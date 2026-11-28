@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 未发布 / Unreleased
+## 0.10.4
 
 - 笔记面板在首次打开较慢时持续显示加载提示，直到文件列表和当前笔记加载完成。移除常驻保存提示，保存失败或冲突时在编辑器下方显示处理操作。
   The Notes panel shows a loading message during slow starts until the file list and current note load. Save failures and conflicts show resolution actions below the editor.
