@@ -1,11 +1,13 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { CalendarDays, CalendarPlus, Check, CheckCheck, Flag, Plus, Search, SlidersHorizontal, Tag, Undo2, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, Flag, Plus, Search, SlidersHorizontal, Tag, Undo2, X } from 'lucide-react';
 import { options, priorities } from './planner-fields.jsx';
 import { plannerDateLabel } from './planner-present.mjs';
 import { usePlannerPopover } from './use-planner-popover.mjs';
 import { PlannerAgenda } from './planner-agenda.jsx';
 
+// A reminder that has not fired yet is shown on the row so people can see it is set.
+const upcomingReminder = (task) => Boolean(task.reminderAt) && Date.parse(task.reminderAt) > Date.now();
 export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAdd }) {
   const language = useTodosLocale();
   const draft = s.quickDraft;
@@ -57,10 +59,11 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAdd })
           <button className="planner-task-open" aria-label={task.title} onClick={() => open('task', task)}>
             <span className="planner-task-copy"><span className="planner-task-title">{task.title}</span>
               {task.body && <span className="planner-task-preview">{task.body.split('\n')[0].slice(0, 100)}</span>}
-              {(task.list || task.plannedDate || task.due || task.priority !== 'normal') && <span className="planner-task-meta">
+              {(task.list || task.plannedDate || task.due || task.priority !== 'normal' || upcomingReminder(task)) && <span className="planner-task-meta">
                 {task.list && <span><Tag size={12} aria-hidden="true" />{task.list}</span>}
                 {task.plannedDate && <span><CalendarDays size={12} aria-hidden="true" /><time dateTime={task.plannedDate} title={task.plannedDate}>{plannerDateLabel(task.plannedDate, language, s.zone)}</time></span>}
                 {task.due && <span data-overdue={task.classification.overdue || undefined}>{uiText('截止')} <time dateTime={task.due.date ?? task.due.at} title={`${task.due.date ?? task.due.at} · ${task.due.timeZone}`}>{plannerDateLabel(task.due.date ?? task.due.at, language, s.zone)}</time></span>}
+                {upcomingReminder(task) && <span className="planner-task-reminder" title={uiText('提醒')}><Bell size={12} aria-hidden="true" /><time dateTime={task.reminderAt}>{plannerDateLabel(task.reminderAt, language, s.zone)}</time></span>}
                 {task.priority !== 'normal' && <span className="planner-priority"><Flag size={12} aria-hidden="true" />{uiText(task.priority === 'urgent' ? '紧急' : '高')}</span>}
               </span>}
             </span>

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { ScheduleService } from "../schedule-service.mjs";
-import { scanReminders, notifications } from "../reminders.mjs";
+import { scanReminders, notifications, upcomingReminders } from "../reminders.mjs";
 async function fixture(t) {
   const root = await mkdtemp("/tmp/corilo-quality-");
   const store = await ScheduleService.open(root);
@@ -276,4 +276,22 @@ test("calendar returns range-bounded events and deadlines, including date and of
     result.tasks.map((x) => x.title),
     ["deadline in"],
   );
+});
+test("upcoming reminders list pending reminders in due order and drop finished owners", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const s = await fixture(t);
+  const later = await create(s, { title: "later", reminderAt: "2026-11-15T03:00:00Z" });
+  await create(s, { title: "sooner", reminderAt: "2026-11-15T01:00:00Z" });
+  const done = await create(s, { title: "done", reminderAt: "2026-11-15T02:00:00Z" });
+  await update(s, done, { status: "done" });
+  await create(s, { title: "meeting", allDay: false, start: "2026-11-15T05:00:00Z", end: "2026-11-15T06:00:00Z", timeZone: "UTC", reminderAt: "2026-11-15T04:00:00Z" }, "event");
+  let page = await upcomingReminders(s);
+  assert.deepEqual(page.items.map((r) => r.source.title), ["sooner", "later", "meeting"]);
+  assert.equal(page.items[0].dueAt, "2026-11-15T01:00:00Z");
+  assert.equal(page.items[1].source.id, later.id);
+  // Once due, a reminder leaves the upcoming list and becomes a notification.
+  t.mock.timers.setTime(start + 3600000 + 1000);
+  page = await upcomingReminders(s);
+  assert.deepEqual(page.items.map((r) => r.source.title), ["later", "meeting"]);
+  assert.equal((await notifications(s)).items[0].source.title, "sooner");
 });

@@ -143,6 +143,14 @@ async function coriloReload() {
     try{await coriloReloading;}finally{coriloReloading=null;for(const cm of [editor,editor2])cm?.setOption('readOnly',coriloNavigating);report();}
 }
 $c('corilo-files').onclick=()=>toggleSidebar();
+// Phones: tapping outside the file drawer, or opening a file, closes it.
+const coriloPhone=matchMedia('(max-width:670px)');
+const coriloScrim=document.createElement('div');coriloScrim.id='corilo-scrim';coriloScrim.setAttribute('aria-hidden','true');document.body.append(coriloScrim);
+coriloScrim.onclick=()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();};
+document.getElementById('sidebar')?.addEventListener('click',event=>{
+  if(!coriloPhone.matches||!event.target.closest('.tree-leaf'))return;
+  setTimeout(()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();},0);
+});
 $c('corilo-empty-new').onclick=()=>newFile().catch(coriloError);
 $c('corilo-retry').onclick=()=>syncCurrentFile(true).catch(coriloError);
 $c('corilo-verify').onclick=async()=>{

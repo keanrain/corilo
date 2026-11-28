@@ -189,6 +189,12 @@ def run():
      page.screenshot(path=str(shots/'workspace-desktop.png'))
      page.set_viewport_size({'width':390,'height':844});page.wait_for_timeout(250)
      frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
+     # The file list overlays the note on phones; the note keeps its width.
+     assert actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")>=300, actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")
+     frame.locator('#corilo-scrim').click(position={'x':370,'y':400});expect(frame.locator('#sidebar')).not_to_be_visible()
+     frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
+     frame.locator('#sidebar .tree-leaf:visible').first.click();expect(frame.locator('#sidebar')).not_to_be_visible()
+     frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
      frame.locator('#close-sidebar').click();expect(frame.locator('#sidebar')).not_to_be_visible()
      assert actual.evaluate('document.documentElement.scrollWidth<=window.innerWidth+1')
      page.screenshot(path=str(shots/'workspace-mobile.png'))

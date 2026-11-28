@@ -48,6 +48,9 @@ def main():
      quick=page.get_by_role('form',name='事项详情')
      expect(quick.get_by_label('计划日期',exact=True)).not_to_have_value('')
      quick.get_by_label('标题',exact=True).fill('今天快速添加')
+     # The save label must be readable on the primary button (it once inherited the muted grey).
+     save=quick.get_by_role('button',name='保存',exact=True)
+     assert save.evaluate("b=>getComputedStyle(b).color")=='rgb(255, 255, 255)', save.evaluate("b=>getComputedStyle(b).color")
      quick.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      quick.get_by_role('button',name='关闭',exact=True).click()
@@ -62,6 +65,20 @@ def main():
      page.get_by_role('button',name='刷新',exact=True).click()
      agenda=page.get_by_role('region',name='今日日程')
      expect(agenda).to_contain_text('今天的全天日程')
+     # A reminder that has not fired is visible on the row and under 提醒 › 即将到来.
+     page.evaluate("""async () => {
+       const send=async(m,a,id)=>(await(await fetch('api/corilo-todos/v2/'+m,{method:'POST',headers:{'content-type':'application/json',...(id?{'x-corilo-todos-id':id}:{})},body:JSON.stringify(a)})).json()).value;
+       const identity=await send('identity',{});
+       await send('tasks/create',{requestId:crypto.randomUUID(),value:{title:'有提醒的任务',reminderAt:new Date(Date.now()+2*3600e3).toISOString()}},identity.id);
+     }""")
+     page.get_by_role('button',name='全部',exact=True).click()
+     page.get_by_role('button',name='刷新',exact=True).click()
+     row=page.locator('li',has=page.get_by_role('button',name='有提醒的任务',exact=True))
+     expect(row.locator('.planner-task-reminder')).to_be_visible()
+     page.get_by_role('button',name='提醒',exact=True).click()
+     expect(page.get_by_role('region',name='即将到来')).to_contain_text('有提醒的任务')
+     expect(page.get_by_text('还没有提醒',exact=True)).to_have_count(0)
+     page.get_by_role('button',name='今天',exact=True).click()
      expect(agenda).to_contain_text('全天')
      # Sidebar lists: a named list is a place with a live count; Enter in the
      # inline field adds straight into it.

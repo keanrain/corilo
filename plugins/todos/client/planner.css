@@ -116,7 +116,7 @@
 .planner-editor footer { position: sticky; bottom: 0; z-index: 2; padding: 16px 0; display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; background: var(--planner-surface); border-top: 1px solid var(--planner-border); }
 .planner-editor footer button { font-size: 12px; }
 .planner-editor footer button[type="submit"] { padding-inline: 24px; }
-.planner-editor footer button:nth-child(2) { border-color: transparent; color: var(--planner-muted); }
+.planner-editor footer button[type="button"] { border-color: transparent; color: var(--planner-muted); }
 .planner-editor > section { padding: 16px; border: 1px solid var(--planner-border); border-radius: 8px; }
 .planner-editor h3 { font-size: 12px; font-weight: 600; margin-bottom: 10px; }
 .planner-latest-content { display: grid; gap: 8px; margin-bottom: 14px; overflow-wrap: anywhere; }
@@ -261,3 +261,5 @@
 .planner-editor-more > summary:focus-visible { outline: 2px solid var(--planner-focus); outline-offset: 2px; border-radius: 4px; }
 .planner-editor-more-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; padding-top: 12px; }
 .planner-editor-more-fields .planner-editor-description { grid-column: 1 / -1; }
+.planner-reminder-heading { margin: 24px 0 0; font-size: 13px; font-weight: 600; color: var(--planner-muted); }
+.corilo-planner .planner-task-reminder { color: var(--planner-accent); }

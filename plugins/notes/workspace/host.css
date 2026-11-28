@@ -52,3 +52,11 @@ body{padding-top:44px;box-sizing:border-box}
 #corilo-workspace-status{background:var(--col-bg)!important;border-bottom-color:var(--col-border)!important}
 #corilo-workspace-status button{border-color:var(--col-border)!important;border-radius:7px!important}
 #corilo-workspace-status button:hover{background:var(--corilo-hover)}
+
+/* Phones: the file list is a drawer over the note, never a column that squeezes it. */
+#corilo-scrim{display:none}
+@media(max-width:670px){
+  body.sidebar-open #sidebar{position:fixed!important;top:44px;left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;box-shadow:0 0 24px #0003}
+  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:44px 0 0 0;background:#0004;z-index:8999}
+}
+@media(max-width:600px){body.sidebar-open #sidebar{top:54px}body.sidebar-open #corilo-scrim{top:54px}}

@@ -22,6 +22,7 @@ function plannerStore(identity) {
     drawer: false,
     deadlines: [],
     notifications: [],
+    upcoming: [],
     query: "",
     list: "",
     priority: "",
@@ -59,10 +60,14 @@ function plannerStore(identity) {
     try {
       let change;
       if (m.view === "reminders") {
-        const p = await read("reminders/list", { offset: more ? m.offset : 0 });
+        const [p, upcoming] = await Promise.all([
+          read("reminders/list", { offset: more ? m.offset : 0 }),
+          more ? null : read("reminders/upcoming", {}),
+        ]);
         change = {
           notifications: more ? [...m.notifications, ...p.items] : p.items,
           offset: p.nextOffset,
+          ...(upcoming ? { upcoming: upcoming.items } : {}),
         };
       } else if (m.view === "calendar") {
         if (!m.range) return;

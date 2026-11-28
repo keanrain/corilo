@@ -6,7 +6,7 @@ export function PlannerReminders({ s, set, open, refresh, call, notify }) {
   const language = useTodosLocale();
   return (
     <>
-      <div className="planner-reminders-intro"><p>{uiText("持久站内提醒；网页通知只在页面打开时尝试发送，关闭页面不推送。")}</p>
+      <div className="planner-reminders-intro"><p>{uiText("页面开着时才会弹出通知。")}</p>
       <button
         disabled={!("Notification" in window) || Notification.permission === "granted"}
         onClick={async () => {
@@ -21,7 +21,25 @@ export function PlannerReminders({ s, set, open, refresh, call, notify }) {
           if (p === "granted") void notify();
         }}
       >{uiText(!("Notification" in window) ? "浏览器不支持网页通知" : Notification.permission === "granted" ? "网页通知已允许" : "允许网页通知")}</button></div>
-      {!s.notifications.length && <div className="planner-empty"><Bell size={32} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText("还没有提醒")}</h2><p>{uiText("到期提醒会显示在这里。")}</p></div>}
+      {!s.notifications.length && !s.upcoming.length && <div className="planner-empty"><Bell size={32} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText("还没有提醒")}</h2><p>{uiText("给任务或日程设置提醒后，会显示在这里。")}</p></div>}
+      {s.upcoming.length > 0 && <section aria-label={uiText("即将到来")}>
+        <h3 className="planner-reminder-heading">{uiText("即将到来")}</h3>
+        <ul className="planner-reminder-list">
+          {s.upcoming.map((r) => (
+            <li key={r.id} data-upcoming="true">
+              <Bell size={18} aria-hidden="true" />
+              <div className="planner-reminder-copy"><p>{r.source.title}</p><small>{plannerDateLabel(r.dueAt, language, s.zone)}</small></div>
+              <div className="planner-reminder-actions">
+                <button onClick={async () => {
+                  try { open(r.source.kind, await call(`${r.source.kind === "task" ? "tasks" : "calendar"}/read`, { id: r.source.id })); }
+                  catch (e) { set({ error: e.message }); }
+                }}>{uiText("查看来源")}</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>}
+      {s.notifications.length > 0 && <h3 className="planner-reminder-heading">{uiText("已到点")}</h3>}
       <ul className="planner-reminder-list">
         {s.notifications.map((n) => (
           <li key={n.id} data-read={Boolean(n.readAt)}>

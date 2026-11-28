@@ -6,6 +6,8 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## 未发布 / Unreleased
 
+- 手机上打开文件列表时，列表改为盖在笔记上的抽屉，点外侧或打开一个文件即收起；此前文件列表与正文并排，正文被挤到约 100 像素宽。
+  On phones the file list is now a drawer over the note that closes when you tap outside it or open a file; it used to sit beside the note and squeeze it to about 100 px.
 - 进入笔记页不再在左上角闪一行“正在打开工作区…”：页面加载时就提前确认界面模式并记住，之后每次进入直接显示，后台再核对一次；首次确实较慢时（超过 0.4 秒）才显示带样式的提示。Files.md 状态栏的“正在打开工作区…”同样延后 0.4 秒出现。知识库切换等错误照常提示。
   Opening Notes no longer flashes "Opening workspace…" in the top-left corner: the interface mode is checked as soon as the page loads and remembered, so later visits render at once while it is re-checked in the background. A styled hint appears only if the first load takes longer than 0.4 s; the Files.md status bar waits 0.4 s too. Errors such as a changed library still show.
 
