@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 未发布 / Unreleased
+## 0.10.3
 
 - 手机上打开文件列表时，列表改为盖在笔记上的抽屉，点外侧或打开一个文件即收起；此前文件列表与正文并排，正文被挤到约 100 像素宽。
   On phones the file list is now a drawer over the note that closes when you tap outside it or open a file; it used to sit beside the note and squeeze it to about 100 px.

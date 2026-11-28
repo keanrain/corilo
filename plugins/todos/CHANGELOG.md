@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 未发布 / Unreleased
+## 0.8.3
 
 - 设了提醒的任务在列表行上显示铃铛和提醒时间；“提醒”页新增“即将到来”一组（新接口 `reminders/upcoming`），设好但未到点的提醒不再显示成“还没有提醒”。
   Tasks with a reminder show a bell and its time on the row; the Reminders page adds an Upcoming group (new `reminders/upcoming` endpoint), so reminders that are set but not yet due no longer read as "No reminders yet".
