@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 未发布 / Unreleased
+
+- 进入待办页不再在左上角闪一行“正在连接任务服务…”：页面加载时就提前确认服务模式并记住，之后每次进入直接显示，后台再核对一次；首次确实较慢时（超过 0.4 秒）才显示带样式的提示。
+  Opening To-dos no longer flashes "Connecting to the task service…" in the top-left corner: the service mode is checked as soon as the page loads and remembered, so later visits render at once while it is re-checked in the background. A styled hint appears only if the first load takes longer than 0.4 s.
+
 ## 0.8.2
 
 - 改为固定兼容 DSH 0.2.2-rc.5（Node.js ≥24.9.0 不变）。rc.3→rc.5 的宿主改动集中在网页搜索、DeepSeek 模型接入和新增的内容拒绝错误码，本包用到的接口未变；锁文件只更新 DSH 包。在 rc.5 上不再因版本要求被宿主拒绝。数据格式不变，无需迁移；rc.3 实例请继续使用上一版本。

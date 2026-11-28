@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 未发布 / Unreleased
+
+- 进入笔记页不再在左上角闪一行“正在打开工作区…”：页面加载时就提前确认界面模式并记住，之后每次进入直接显示，后台再核对一次；首次确实较慢时（超过 0.4 秒）才显示带样式的提示。Files.md 状态栏的“正在打开工作区…”同样延后 0.4 秒出现。知识库切换等错误照常提示。
+  Opening Notes no longer flashes "Opening workspace…" in the top-left corner: the interface mode is checked as soon as the page loads and remembered, so later visits render at once while it is re-checked in the background. A styled hint appears only if the first load takes longer than 0.4 s; the Files.md status bar waits 0.4 s too. Errors such as a changed library still show.
+
 ## 0.10.2
 
 - 改为固定兼容 DSH 0.2.2-rc.5（Node.js ≥24.9.0 不变）。rc.3→rc.5 的宿主改动集中在网页搜索、DeepSeek 模型接入和新增的内容拒绝错误码，本包用到的接口未变；锁文件只更新 DSH 包。在 rc.5 上不再因版本要求被宿主拒绝。数据格式不变，无需迁移；rc.3 实例请继续使用上一版本。
