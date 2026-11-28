@@ -54,7 +54,8 @@ def run():
                                 iframe = page.locator('iframe')
                                 expect(iframe).to_have_attribute('title', 'Corilo Files.md workspace' if english else 'Corilo Files.md 工作区')
                                 frame = iframe.content_frame
-                                expect(frame.locator('#corilo-status')).to_have_text('Saved to host' if english else '已保存到主机')
+                                expect(iframe).to_be_visible()
+                                expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
                                 expect(frame.locator('#corilo-copy')).to_have_text('Save a copy' if english else '保存副本')
                                 # Files.md interface strings follow the language too; note names never do.
                                 expect(frame.locator('#new-file')).to_have_attribute('aria-label', 'New File (⌘N)' if english else '新建笔记（⌘N）')

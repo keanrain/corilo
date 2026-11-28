@@ -8,10 +8,14 @@ window.open=(url,target)=>{const parsed=new URL(url,location.href);if(!['http:',
 let coriloReady = false, coriloSaving = null, coriloNavigation = Promise.resolve(), coriloReloading = null;
 let coriloNavigating = false, coriloPaused = false, coriloChatAttempt = null, coriloCopying = false;
 const coriloBlocked = new Map();
-const coriloPanel = document.createElement('aside'); coriloPanel.id = 'corilo-workspace-status';
-coriloPanel.innerHTML = '<button id="corilo-files" aria-label="工作区文件">文件</button><span id="corilo-status" role="status"></span><div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div><div id="corilo-error" role="alert"></div><div id="corilo-resolution" hidden><button id="corilo-verify">核对文件</button><button id="corilo-copy">保存副本</button><button id="corilo-retry">重试保存</button></div><div id="corilo-latest" hidden><textarea aria-label="文件最新内容" readonly></textarea><button id="corilo-adopt">采用文件内容</button></div>';
-document.body.append(coriloPanel);
+const coriloControls = document.createElement('div');
+coriloControls.innerHTML = '<button id="corilo-files" aria-label="工作区文件">文件</button><div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div>';
+document.body.append(...coriloControls.children);
+const coriloPanel = document.createElement('aside');
+coriloPanel.id = 'corilo-workspace-alert';
+coriloPanel.innerHTML = '<div id="corilo-error" role="alert"></div><div id="corilo-resolution" hidden><button id="corilo-verify">核对文件</button><button id="corilo-copy">保存副本</button><button id="corilo-retry">重试保存</button></div><div id="corilo-latest" hidden><textarea aria-label="文件最新内容" readonly></textarea><button id="corilo-adopt">采用文件内容</button></div>';
 const $c = id => document.getElementById(id);
+$c('editor-container').append(coriloPanel);
 const coriloLabels = {
   'corilo-files': '文件', 'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
   'corilo-retry': '重试保存', 'corilo-adopt': '采用文件内容',
@@ -21,15 +25,8 @@ function coriloTranslate() {
   $c('corilo-files').setAttribute('aria-label',coriloNotesUI.t('工作区文件'));
   $c('corilo-empty').querySelector('p').textContent=coriloNotesUI.t('还没有笔记');
   $c('corilo-latest').querySelector('textarea').setAttribute('aria-label',coriloNotesUI.t('文件最新内容'));
-  if (!coriloReady) $c('corilo-status').textContent=coriloOpeningText();
-  else if(coriloBlocked.size || coriloUnknownWrite) $c('corilo-status').textContent=coriloNotesUI.t('当前修改尚未确认保存');
-  else $c('corilo-status').textContent=coriloNotesUI.t(dirty()?'未保存':'已保存到主机');
   $c('corilo-error').textContent=coriloNotesUI.t($c('corilo-error').textContent);
 }
-// Opening is usually quick: show the loading text only if it lasts longer than 400 ms.
-const coriloStartedAt=performance.now();
-function coriloOpeningText(){return performance.now()-coriloStartedAt>=400?coriloNotesUI.t('正在打开工作区…'):'';}
-setTimeout(()=>{if(!coriloReady)$c('corilo-status').textContent=coriloNotesUI.t('正在打开工作区…');},400);
 coriloNotesUI.subscribe(coriloTranslate);
 window.addEventListener('message',event=>{
   if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='corilo-workspace-locale')return;
@@ -39,7 +36,6 @@ window.addEventListener('message',event=>{
 const dirty = () => [editor, editor2].some(cm => cm?.path && !cm.isClean()) || Boolean(coriloSaving) || Boolean(chatInput?.value);
 function report() { parent.postMessage({type:'corilo-workspace-state',dirty:dirty()||coriloBlocked.size>0||Boolean(coriloUnknownWrite)},location.origin); }
 function coriloError(error, cm = currentEditor) {
-    $c('corilo-status').textContent = coriloNotesUI.t("当前修改尚未确认保存");
     $c('corilo-error').textContent = coriloNotesUI.t(error?.message || String(error));
     $c('corilo-resolution').hidden = !cm?.path;
     $c('corilo-copy').hidden = isChat;
@@ -48,7 +44,6 @@ function coriloError(error, cm = currentEditor) {
     report();
 }
 function coriloSaved() {
-    $c('corilo-status').textContent = dirty() ? coriloNotesUI.t("未保存") : coriloNotesUI.t("已保存到主机");
     if (!coriloBlocked.size && !coriloUnknownWrite) { $c('corilo-error').textContent = ''; $c('corilo-resolution').hidden = true; $c('corilo-latest').hidden = true; }
     report();
 }
@@ -202,19 +197,25 @@ $c('corilo-copy').onclick=async()=>{
     finally{coriloCopying=false;cm.setOption('readOnly',wasReadOnly||coriloNavigating||Boolean(coriloReloading));}
 };
 init=async()=>{
-    const response=await fetch('../identity',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});
-    const result=await response.json();if(!result.ok||!result.value.workspaceId)throw Error(coriloNotesUI.t("工作区身份未确认"));coriloWorkspaceId=result.value.workspaceId;
-    isMemFS=false;files=await loadLocalFiles(coriloRoot);initChat();chatInput.addEventListener('input',report);await renderSidebar();coriloReady=true;
-    for(const cm of [editor,editor2]){
-        cm.on('change',report);
-        cm.getInputField().addEventListener('compositionstart',()=>{cm.state.coriloComposing=true;});
-        cm.getInputField().addEventListener('compositionend',()=>{cm.state.coriloComposing=false;});
-        cm.addKeyMap({'Ctrl-S':()=>syncCurrentFile(true).catch(coriloError),'Cmd-S':()=>syncCurrentFile(true).catch(coriloError)});
+    try {
+        const response=await fetch('../identity',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});
+        const result=await response.json();if(!result.ok||!result.value.workspaceId)throw Error(coriloNotesUI.t("工作区身份未确认"));coriloWorkspaceId=result.value.workspaceId;
+        isMemFS=false;files=await loadLocalFiles(coriloRoot);initChat();chatInput.addEventListener('input',report);await renderSidebar();coriloReady=true;
+        for(const cm of [editor,editor2]){
+            cm.on('change',report);
+            cm.getInputField().addEventListener('compositionstart',()=>{cm.state.coriloComposing=true;});
+            cm.getInputField().addEventListener('compositionend',()=>{cm.state.coriloComposing=false;});
+            cm.addKeyMap({'Ctrl-S':()=>syncCurrentFile(true).catch(coriloError),'Cmd-S':()=>syncCurrentFile(true).catch(coriloError)});
+        }
+        // The workspace opens on the last note read, else the most recently changed one.
+        await coriloOpenDefault();
+        coriloSaved();
+        window.saver=setInterval(()=>{if(!coriloBlocked.size)syncCurrentFile().catch(coriloError);},1000);
+    } catch(error) {
+        coriloError(error);
+    } finally {
+        parent.postMessage({type:'corilo-workspace-opened'},location.origin);
     }
-    // The workspace opens on the last note read, else the most recently changed one.
-    await coriloOpenDefault();
-    coriloSaved();
-    window.saver=setInterval(()=>{if(!coriloBlocked.size)syncCurrentFile().catch(coriloError);},1000);
 };
 window.addEventListener('beforeunload',event=>{if(dirty()||coriloBlocked.size){event.preventDefault();event.returnValue='';}});
 window.addEventListener('unhandledrejection',event=>{coriloError(event.reason);event.preventDefault();});

@@ -4,7 +4,7 @@
 
 Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
 
-**Version 0.10.3** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
+**Version 0.10.4** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
 
 One plugin supplies the Files.md workspace inside Harness: files, Markdown notes,
 checklists, journals, split editing and media, for reading and editing notes only. The complete pinned upstream
@@ -27,7 +27,7 @@ For a received tarball, in a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.10.3.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.10.4.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -44,8 +44,7 @@ The native Files.md interface runs in a persistent iframe document. File access
 uses authenticated Harness routes and the host disk as the sole authority; no
 browser directory grant, local mirror or external sync is required. Native menus,
 new files/folders, search, title rename, move/archive, links, split panes,
-journals and checklists remain; there is no capture page and no Agent button. The
-host save-status bar reserves space above the workspace. External embedded media are not fetched automatically; local media
+journals and checklists remain; there is no capture page and no Agent button. During a slow start, a loading message appears in the workspace. Save problems appear below the editor with actions to resolve them. External embedded media are not fetched automatically; local media
 remain available. The folder chooser explains that the directory is configured on
 the host. External bot/API actions explain that those services are not connected.
 

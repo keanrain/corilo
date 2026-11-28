@@ -28,10 +28,29 @@ def run():
      page.on('pageerror',lambda e:errors.append(str(e)))
      context.on('request',lambda r:external.append(r.url.split('?')[0]) if r.url.startswith('http') and not r.url.startswith(origin+'/') else None)
      page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开工作区/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
+     deferred=[]
+     workspace_fs='**/api/corilo-notes/workspace/fs'
+     def hold_first_read(route):
+      if not deferred:
+       deferred.append(route)
+      else:
+       route.continue_()
+     page.route(workspace_fs,hold_first_read)
      page.goto(url);page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click();page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click();page.get_by_role('button',name='笔记',exact=True).click()
-     iframe=page.locator('iframe[title="Corilo Files.md 工作区"]');expect(iframe).to_be_visible()
+     pending=page.get_by_text('正在打开工作区…',exact=True)
+     expect(pending).to_be_visible()
+     deadline=time.monotonic()+15
+     while not deferred and time.monotonic()<deadline:page.wait_for_timeout(50)
+     assert deferred,'The iframe never requested the workspace files'
+     iframe=page.locator('iframe[title="Corilo Files.md 工作区"]')
+     expect(iframe).to_be_hidden()
+     deferred[0].continue_()
+     page.unroute(workspace_fs,hold_first_read)
+     expect(pending).to_be_hidden()
+     expect(iframe).to_be_visible()
      frame=iframe.content_frame
-     expect(frame.locator('#corilo-status')).to_have_text('已保存到主机',timeout=20000)
+     expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
+     expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)
      actual=page.frames[-1]
      # Notes only: the workspace opens a note; no capture page, capture entry or Agent button.
      wait_open=time.monotonic()+15
@@ -146,6 +165,13 @@ def run():
      (notes/'Hello.md').write_text('外部新版本')
      actual.evaluate('async()=>{try{await syncCurrentFile()}catch(e){coriloError(e)}}')
      expect(frame.locator('#corilo-error')).to_contain_text('其他位置修改')
+     alert=frame.locator('#corilo-workspace-alert')
+     expect(alert).to_be_visible()
+     assert actual.evaluate("""() => {
+      const panel=document.querySelector('#corilo-workspace-alert');
+      const bounds=panel.parentElement.getBoundingClientRect();
+      return panel.getBoundingClientRect().top>bounds.top+bounds.height/2;
+     }""")
      assert (notes/'Hello.md').read_text()=='外部新版本'
      assert '待核对输入' in actual.evaluate('editor.getValue()')
      frame.locator('#corilo-verify').click();expect(frame.get_by_role('textbox',name='文件最新内容')).to_have_value('外部新版本')
