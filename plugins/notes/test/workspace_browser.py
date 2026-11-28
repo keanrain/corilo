@@ -8,6 +8,9 @@ def run():
   (notes/'Cafe\u0301.md').write_text('保留原始文件名')
   (notes/'Hello.md').write_text('原始正文\n- [ ] 阅读')
   (notes/'Later.md').write_text('- [ ] 准备晚饭\n- [x] 买菜\n')
+  image=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+  (notes/'media').mkdir()
+  (notes/'media'/'small.png').write_bytes(image)
   capture=(notes/'Chat.md')
   capture.write_bytes('保留旧收集内容\r\n'.encode('utf-8'))
   overlay=base/'overlay.json';overlay.write_text(json.dumps([{'insert':[{'id':'corilo-notes','name':str(ROOT/'index.mjs'),'config':{'root':str(notes)}}]},{'id':'workspace-controller','config':{'documentsDirectory':str(base/'agent-workspace')}}]))
@@ -29,6 +32,13 @@ def run():
      context.on('request',lambda r:external.append(r.url.split('?')[0]) if r.url.startswith('http') and not r.url.startswith(origin+'/') else None)
      page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开工作区/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
      deferred=[]
+     reads=[];media_requests=[]
+     def observe_reads(request):
+      if request.url.endswith('/workspace/fs') and request.post_data_json.get('method')=='read':
+       reads.append(request.post_data_json['path'].lstrip('/'))
+      if '/workspace/media?' in request.url:
+       media_requests.append(request.url)
+     page.on('request',observe_reads)
      workspace_fs='**/api/corilo-notes/workspace/fs'
      def hold_first_read(route):
       if not deferred:
@@ -56,6 +66,9 @@ def run():
      wait_open=time.monotonic()+15
      while not actual.evaluate("typeof editor.path==='string'") and time.monotonic()<wait_open:time.sleep(.1)
      assert actual.evaluate("!isChat&&editor.path.endsWith('.md')&&editor.path!==CHAT_PATH")
+     assert reads==[actual.evaluate("editor.path.slice(1)")],reads
+     assert not media_requests,media_requests
+     page.remove_listener('request',observe_reads)
      assert capture.read_bytes()=='保留旧收集内容\r\n'.encode('utf-8')
      expect(frame.locator('#chat-container')).to_be_hidden()
      expect(frame.locator('#sidebar .sidebar-chat')).to_be_hidden()
@@ -139,11 +152,17 @@ def run():
      assert actual.evaluate("async()=>{const before=editor.path;await openChat();return editor.path===before&&!isChat}")
      frame.locator('body').press('Control+Enter')
      assert actual.evaluate('!isChat')
-     # Media bytes are preserved by the same host adapter.
-     api('create',path='media',kind='directory');created=api('create',path='media/small.png',kind='file')
-     image=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
-     api('write',path='media/small.png',data=base64.b64encode(image).decode(),expected=created['version'])
-     assert (notes/'media/small.png').read_bytes()==image
+     # The note requests media only when it displays an attachment.
+     (notes/'Image.md').write_text('![Test image](media/small.png)\n\nSample text.')
+     with page.expect_response(lambda response:'/workspace/media?' in response.url) as media:
+      actual.evaluate("async()=>{await coriloReload();await openFile('/Image.md');editor.setCursor(3,0);}")
+     assert media.value.status==200 and media.value.body()==image
+     wait(lambda:actual.evaluate("document.querySelector('img.hmd-image')?.naturalWidth===1"))
+     unauthorized=p.request.new_context()
+     try:
+      assert unauthorized.get(media.value.url).status==401
+     finally:
+      unauthorized.dispose()
      # Existing decomposed Unicode filenames address the original Linux file.
      actual.evaluate('(filename)=>openFile(filename)','/Cafe\u0301.md')
      actual.evaluate("()=>editor.replaceRange('，继续编辑',{line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length})")

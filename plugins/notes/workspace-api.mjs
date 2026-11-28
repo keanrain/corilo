@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 const directory = fileURLToPath(new URL('./', import.meta.url));
 const prefix = '/api/corilo-notes/workspace/';
 const mime = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.json':'application/json', '.woff':'font/woff', '.woff2':'font/woff2', '.ttf':'font/ttf', '.png':'image/png', '.jpg':'image/jpeg', '.gif':'image/gif', '.webp':'image/webp' };
+const mediaMime = new Map(Object.entries({
+  '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.webp':'image/webp',
+  '.mp4':'video/mp4', '.webm':'video/webm', '.mov':'video/quicktime', '.mp3':'audio/mpeg',
+  '.ogg':'audio/ogg', '.oga':'audio/ogg', '.weba':'audio/webm', '.wav':'audio/wav',
+}));
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const json = value => Response.json(value, { headers: { 'cache-control':'no-store' } });
 const requirePatch = (source, before, after) => {
@@ -26,6 +31,16 @@ export function transform(name, data) {
     // different file when an existing name uses decomposed Unicode.
     source = requirePatch(source, "const filename = entry.name.normalize('NFC');", 'const filename = entry.name;');
     source = requirePatch(source, "    path = path.normalize('NFC');", '    // Preserve the exact host filename.');
+    source = requirePatch(source, `                    entry.getFile().then(file => {
+                        currentDir[filename].lastModified = file.lastModified;
+                    });`, '');
+    source = requirePatch(source, `                if (!isMediaPath(filename)) {`, `                currentDir[filename].lastModified = entry.lastModified;
+                if (!isMediaPath(filename)) {`);
+    source = requirePatch(source, `                if (!currentDir[filename].imageUrl) {
+                    getImageUrl(entry).then(imageUrl => {
+                        currentDir[filename].imageUrl = imageUrl;
+                    });
+                }`, '                currentDir[filename].imageUrl = coriloMediaUrl(entry);');
   }
   if (name === 'lib/fold-image.js') {
     source = source.replaceAll('url = cm.hmdResolveURL(rawurl);', 'url = cm.hmdResolveURL(rawurl); if (!window.coriloMediaAllowed(url)) return null;');
@@ -71,6 +86,20 @@ export async function registerWorkspaceApi(ctx, store) {
   for (const name of ['i18n.js','vendor-locale.js','adapter.js','host.js','host.css']) {
     register({ path:prefix+name, methods:['GET'], requestBody:'buffered', async fetch() { return new Response(await fs.readFile(path.join(directory,'workspace',name)), { headers:{'content-type':mime[path.extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff'} }); } });
   }
+  register({ path:prefix+'media', methods:['GET'], requestBody:'buffered', async fetch(request) {
+    const query = new URL(request.url).searchParams;
+    if (query.get('workspace') !== store.identity) return new Response(null, { status:409 });
+    const filename = query.get('path') ?? '';
+    const type = mediaMime.get(path.extname(filename).toLowerCase());
+    if (!type) return new Response(null, { status:404 });
+    try {
+      request.signal.throwIfAborted();
+      const { data } = await store.read(filename);
+      return new Response(data, { headers:{ 'content-type':type, 'cache-control':'no-store', 'x-content-type-options':'nosniff', 'content-security-policy':"default-src 'none'; sandbox" } });
+    } catch (error) {
+      return new Response(null, { status:[400,404,409,413].includes(error.status) ? error.status : 503 });
+    }
+  } });
   // The streaming carrier is bounded here before parsing or allocating a file.
   register({ path:prefix+'fs', methods:['POST'], requestBody:'streaming', async fetch(request) {
     try {
@@ -80,12 +109,13 @@ export async function registerWorkspaceApi(ctx, store) {
       if (request.headers.get('x-corilo-workspace-id') !== store.identity) return json({ ok:false, error:{status:409,message:'工作区已切换，请重新加载页面'} });
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response('JSON required',{status:415});
       let args; try { args=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw Object.assign(new Error('无效 JSON'),{status:400}); }
-      const fields = {copy:['text'],list:['path'],stat:['path'],version:['path'],read:['path'],create:['path','kind'],write:['path','data','expected'],rename:['from','to','expected'],remove:['path','recursive','expected']};
+      const fields = {copy:['text'],list:['path'],browse:['path'],stat:['path'],version:['path'],read:['path'],create:['path','kind'],write:['path','data','expected'],rename:['from','to','expected'],remove:['path','recursive','expected']};
       if (!args || typeof args !== 'object' || Array.isArray(args) || !Object.hasOwn(fields,args.method) || Object.keys(args).some(key=>key!=='method'&&!fields[args.method].includes(key)) || fields[args.method].some(key=> !Object.hasOwn(args,key) || (key==='recursive'? typeof args[key]!=='boolean':typeof args[key]!=='string'))) throw Object.assign(new Error('工作区请求格式无效'),{status:400});
       request.signal.throwIfAborted();
       let value;
       if(args.method==='copy')value=await store.copy(args.text,request.signal);
       else if(args.method==='list')value=await store.list(args.path);
+      else if(args.method==='browse')value=await store.list(args.path, { metadataOnly:true });
       else if(args.method==='stat')value=await store.stat(args.path);
       else if(args.method==='version')value={version:await store.versionOf(args.path)};
       else if(args.method==='read'){const file=await store.read(args.path);value={...file,data:file.data.toString('base64')};}
