@@ -10,6 +10,10 @@ const MAX_MEDIA = 16 * 1024 * 1024;
 const TEXT = /\.(md|markdown|txt)$/i;
 const MEDIA = /\.(png|jpg|jpeg|webp|gif|mp4|webm|mov|mp3|ogg|oga|weba|wav)$/i;
 const check = signal => signal?.throwIfAborted();
+const metadataVersion = stat => 'file-' + digest([
+  stat.dev, stat.ino, stat.mode, stat.nlink, stat.size, stat.mtimeNs, stat.ctimeNs,
+].join(':'));
+const isMetadataVersion = value => typeof value === 'string' && /^file-[a-f0-9]{64}$/.test(value);
 
 // One host directory and the same queue as Agent Markdown tools. No browser
 // directory permission, local mirror, cloud sync, Git, or second Agent loop.
@@ -82,12 +86,17 @@ export class WorkspaceStore {
     await walk(target);
     return 'dir-' + hash.digest('hex');
   }
-  async statUnsafe(input, budget) {
-    const target = await this.resolve(input), stat = await fs.lstat(target);
-    return { name: path.basename(target), kind: stat.isDirectory() ? 'directory' : 'file', size: stat.size, lastModified: stat.mtimeMs, version: stat.isDirectory() ? await this.version(input, budget) : (await this.bytes(input)).etag };
+  async statUnsafe(input, budget, metadataOnly = false) {
+    const target = await this.resolve(input), stat = await fs.lstat(target, { bigint: true });
+    const directory = stat.isDirectory();
+    if (!directory && (!stat.isFile() || stat.nlink !== 1n)) throw fail(400, '工作区不支持链接或特殊文件');
+    if (!directory && stat.size > this.limit(input)) throw fail(413, '文件超过工作区大小限制');
+    const version = directory ? await this.version(input, budget)
+      : metadataOnly ? metadataVersion(stat) : (await this.bytes(input)).etag;
+    return { name: path.basename(target), kind: directory ? 'directory' : 'file', size: Number(stat.size), lastModified: Number(stat.mtimeNs) / 1e6, version };
   }
   stat(input) { return this.serial(() => this.statUnsafe(input)); }
-  list(input = '') {
+  list(input = '', { metadataOnly = false } = {}) {
     return this.serial(async () => {
       const directory = await this.resolve(input), entries = await fs.readdir(directory, { withFileTypes: true });
       if (entries.length > 20000) throw fail(413, '目录超过 20000 项扫描限制');
@@ -99,11 +108,17 @@ export class WorkspaceStore {
         if (!entry.isDirectory() && !TEXT.test(entry.name) && !MEDIA.test(entry.name) && key.replace(/^\/+/, '') !== 'config.json') continue;
         if (Date.now() > budget.deadline) throw fail(413, '目录扫描超时，请缩小工作区');
         if (!entry.isDirectory()) { bytes += (await fs.lstat(path.join(directory, entry.name))).size; if (bytes > 64 * 1024 * 1024) throw fail(413, '目录文件超过 64 MiB 读取限制'); }
-        const item = await this.statUnsafe(key, budget);
+        const item = await this.statUnsafe(key, budget, metadataOnly);
         result.push(item);
       }
       return result;
     });
+  }
+  async matchesVersion(input, expected) {
+    if (typeof expected !== 'string') return false;
+    if (!isMetadataVersion(expected)) return await this.version(input) === expected;
+    const stat = await fs.lstat(await this.resolve(input), { bigint: true });
+    return stat.isFile() && stat.nlink === 1n && metadataVersion(stat) === expected;
   }
   read(input) { return this.serial(() => this.bytes(input)); }
   async copy(text, signal) { await this.resolve(''); return this.notes.create({text,signal}); }
@@ -151,25 +166,31 @@ export class WorkspaceStore {
       check(signal);
       const source = await this.resolve(from), target = await this.resolve(to);
       if (source === this.root || target === this.root || target.startsWith(source + path.sep)) throw fail(400, '不能移动根目录或移入自身');
-      if (await this.version(from) !== expected || typeof expected !== 'string') throw fail(409, '文件或目录已变化，未移动原资料');
+      if (!await this.matchesVersion(from, expected)) throw fail(409, '文件或目录已变化，未移动原资料');
       if (source === target) return {};
       if (await fs.lstat(target).then(() => true, error => { if (missing(error)) return false; throw error; })) throw fail(409, '目标已存在，未覆盖原资料');
       const sourceStat = await fs.lstat(source);
+      let version = expected;
       if (sourceStat.isFile()) {
         this.supported(to);
         const file = await this.bytes(from);
+        const metadataOnly = isMetadataVersion(expected);
+        const sourceUnchanged = async () =>
+          (await this.bytes(from)).etag === (metadataOnly ? file.etag : expected)
+          && (!metadataOnly || await this.matchesVersion(from, expected));
         const temp = path.join(path.dirname(target), `.corilo-${randomUUID()}.tmp`);
         let published = false;
         try {
           const handle = await fs.open(temp, 'wx', 0o600);
           try { await handle.writeFile(file.data); await handle.sync(); } finally { await handle.close(); }
-          if ((await this.bytes(from)).etag !== expected) throw fail(409, '源文件已变化，未移动原资料');
+          if (!await sourceUnchanged()) throw fail(409, '源文件已变化，未移动原资料');
           check(signal); await fs.link(temp, target); published = true; await fs.unlink(temp);
-          if ((await this.bytes(from)).etag !== expected) throw fail(409, '源文件已变化，新旧文件均保留');
+          if (!await sourceUnchanged()) throw fail(409, '源文件已变化，新旧文件均保留');
           await fs.unlink(source);
           for (const directory of new Set([path.dirname(source), path.dirname(target)])) {
             const handle = await fs.open(directory, constants.O_RDONLY); try { await handle.sync(); } finally { await handle.close(); }
           }
+          version = file.etag;
         } catch (error) {
           if (published) throw Object.assign(fail(503, '移动结果待核对，新旧文件均可能存在，请核对后再操作'), { committed: true });
           if (error.code === 'EEXIST') throw fail(409, '目标已存在，未覆盖原资料');
@@ -180,7 +201,7 @@ export class WorkspaceStore {
         // filesystem writers are outside its transaction boundary.
         await fs.rename(source, target);
       }
-      return { from, to };
+      return { from, to, version };
     });
   }
   remove(input, recursive, expected, signal) {
@@ -188,7 +209,7 @@ export class WorkspaceStore {
       check(signal);
       const target = await this.resolve(input);
       if (target === this.root) throw fail(400, '不能删除工作区根目录');
-      if (typeof expected !== 'string' || await this.version(input) !== expected) throw fail(409, '文件或目录已变化，未删除原资料');
+      if (!await this.matchesVersion(input, expected)) throw fail(409, '文件或目录已变化，未删除原资料');
       check(signal);
       const stat = await fs.lstat(target);
       if (stat.isDirectory() && !recursive) await fs.rmdir(target);

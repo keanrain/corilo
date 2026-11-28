@@ -52,10 +52,14 @@ class CoriloDirectory extends CoriloHandle {
     getFileHandle(name, options) { return this.child(name, 'file', options); }
     getDirectoryHandle(name, options) { return this.child(name, 'directory', options); }
     async *values() {
-        for (const entry of await coriloJSON(`/api/fs/list?path=${encodeURIComponent(this.path)}`)) {
+        for (const entry of await coriloJSON(`/api/fs/browse?path=${encodeURIComponent(this.path)}`)) {
             const path = coriloPath(this.path, entry.name);
             coriloVersions.set(coriloKey(path), entry.version);
-            yield entry.kind === 'file' ? new CoriloFile(path) : new CoriloDirectory(path);
+            if (entry.kind === 'file') {
+                const handle = new CoriloFile(path);
+                handle.lastModified = entry.lastModified;
+                yield handle;
+            } else yield new CoriloDirectory(path);
         }
     }
     async *entries() { for await (const entry of this.values()) yield [entry.name, entry]; }
@@ -98,6 +102,9 @@ class CoriloFile extends CoriloHandle {
     }
 }
 const coriloRoot = new CoriloDirectory();
+function coriloMediaUrl(handle) {
+    return 'media?' + new URLSearchParams({ path:handle.path, workspace:coriloWorkspaceId });
+}
 getRootDirHandle = async () => coriloRoot;
 getSavedRootDirHandle = async () => coriloRoot;
 // The upstream HTTP sync protocol is intentionally not used by this application.
@@ -110,7 +117,7 @@ openDir = async () => showToast(coriloNotesUI.t("当前使用 Corilo 本机知�
 rename = async (from, to) => {
     const expected = coriloExpected(from) || (await coriloJSON('/api/fs/version', {path:from})).version;
     const result = await coriloJSON('/api/fs/rename', { from, to, expected });
-    coriloVersions.delete(coriloKey(from)); coriloVersions.set(coriloKey(to), expected);
+    coriloVersions.delete(coriloKey(from)); coriloVersions.set(coriloKey(to), result.version ?? expected);
     return result;
 };
 moveFile = async (from, to) => {

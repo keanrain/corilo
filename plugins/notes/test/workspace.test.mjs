@@ -31,6 +31,29 @@ test('workspace supports Files.md settings and binary media without modifying Ma
  const first=await notes.save({path:'a.md',text:'A',expected:null}),second=await notes.save({path:'b.md',text:'B',expected:null});
  await assert.rejects(store.rename('a.md','b.md',first.version),{status:409});assert.equal((await notes.read('b.md')).version,second.version);
 });
+test('workspace browsing skips file contents and keeps stale file operations blocked', async t => {
+  const { root, store } = await fixture(t);
+  await fs.writeFile(path.join(root,'Note.md'),'before');
+  await fs.mkdir(path.join(root,'folder'));
+  await fs.writeFile(path.join(root,'folder','Child.md'),'child');
+  const bytes = store.bytes.bind(store);
+  store.bytes = async () => assert.fail('Browsing must not read file contents');
+  const listing = await store.list('', { metadataOnly: true });
+  store.bytes = bytes;
+  const note = listing.find(entry => entry.name === 'Note.md');
+  assert.equal(note.size,6);
+  assert.ok(note.lastModified > 0);
+  const folder = listing.find(entry => entry.name === 'folder');
+  assert.equal(folder.version,await store.versionOf('folder'));
+  await assert.rejects(store.write('Note.md',Buffer.from('bad'),note.version),{status:409});
+  await fs.writeFile(path.join(root,'Note.md'),'second');
+  await assert.rejects(store.remove('Note.md',false,note.version),{status:409});
+  await assert.rejects(store.rename('Note.md','Moved.md',note.version),{status:409});
+  const [fresh] = (await store.list('',{metadataOnly:true})).filter(entry => entry.name === 'Note.md');
+  const moved = await store.rename('Note.md','Moved.md',fresh.version);
+  assert.equal(moved.version,(await store.read('Moved.md')).etag);
+  await store.remove('Moved.md',false,moved.version);
+});
 test('workspace refuses hidden/traversal/link/special paths, stale tree operations, cancellation and replaced roots',async t=>{
  const {root,notes,store}=await fixture(t);
  for(const target of ['../outside.md','.config/secret.md','a//b.md','bad\\file.md','bad\ud800.md'])await assert.rejects(store.stat(target),{status:400});
