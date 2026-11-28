@@ -1,5 +1,6 @@
 import { t, useLocale, ui } from './i18n.mjs';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { pendingDelay } from './mode-probe.mjs';
 
 // Keep one iframe mounted for the plugin lifetime. Switching to a Harness
 // conversation hides it without destroying drafts, split panes, or undo history.
@@ -22,15 +23,19 @@ export function createWorkspace(ctx) {
   });
   return {attach(element){target=element;if(!frame.src)frame.src='api/corilo-notes/workspace/index.html';frame.style.display='block';resize();observer=new ResizeObserver(resize);observer.observe(element);frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);return()=>{observer.disconnect();target=null;frame.style.display='none';};}};
 }
-export function WorkspaceEntry({classic:Classic,workspace,...props}) {
+function Pending() {
+  const [show,setShow]=useState(false);
+  useEffect(()=>{const timer=setTimeout(()=>setShow(true),pendingDelay);return()=>clearTimeout(timer);},[]);
+  return <div className="corilo-notes corilo-notes-pending"><p role="status">{show?t("正在打开工作区…"):''}</p></div>;
+}
+export function WorkspaceEntry({classic:Classic,workspace,probe,...props}) {
   useLocale();
-  const [mode,setMode]=useState(null),[error,setError]=useState('');
-  const connect=()=>{setError('');props.call('identity',{}).then(result=>setMode(result.interface||'classic')).catch(error=>setError(error.message));};
-  useEffect(()=>{let alive=true;props.call('identity',{}).then(result=>{if(alive)setMode(result.interface||'classic');}).catch(error=>{if(alive)setError(error.message);});return()=>{alive=false;};},[]);
-  if(error)return <section role="alert">{error}<button onClick={connect}>{t("重新连接")}</button></section>;
+  const {value:mode,error}=useSyncExternalStore(probe.subscribe,probe.snapshot);
+  useEffect(()=>{probe.refresh();},[probe]);
+  if(error)return <section role="alert">{error}<button onClick={()=>probe.refresh()}>{t("重新连接")}</button></section>;
   if(mode==='classic')return <Classic {...props}/>;
   if(mode==='filesmd')return <WorkspacePage workspace={workspace}/>;
-  return <p role="status">{t("正在打开工作区…")}</p>;
+  return <Pending/>;
 }
 function WorkspacePage({workspace}) {
   useLocale();

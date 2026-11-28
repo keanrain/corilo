@@ -4,6 +4,15 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.8.3
+
+- 设了提醒的任务在列表行上显示铃铛和提醒时间；“提醒”页新增“即将到来”一组（新接口 `reminders/upcoming`），设好但未到点的提醒不再显示成“还没有提醒”。
+  Tasks with a reminder show a bell and its time on the row; the Reminders page adds an Upcoming group (new `reminders/upcoming` endpoint), so reminders that are set but not yet due no longer read as "No reminders yet".
+- 编辑器的“保存”按钮文字恢复为白色。一条按位置选择按钮的样式误把它设成了灰色，对比度约 1.4:1。
+  The editor's Save label is white again; a position-based style rule had turned it grey (about 1.4:1 contrast).
+- 进入待办页不再在左上角闪一行“正在连接任务服务…”：页面加载时就提前确认服务模式并记住，之后每次进入直接显示，后台再核对一次；首次确实较慢时（超过 0.4 秒）才显示带样式的提示。
+  Opening To-dos no longer flashes "Connecting to the task service…" in the top-left corner: the service mode is checked as soon as the page loads and remembered, so later visits render at once while it is re-checked in the background. A styled hint appears only if the first load takes longer than 0.4 s.
+
 ## 0.8.2
 
 - 改为固定兼容 DSH 0.2.2-rc.5（Node.js ≥24.9.0 不变）。rc.3→rc.5 的宿主改动集中在网页搜索、DeepSeek 模型接入和新增的内容拒绝错误码，本包用到的接口未变；锁文件只更新 DSH 包。在 rc.5 上不再因版本要求被宿主拒绝。数据格式不变，无需迁移；rc.3 实例请继续使用上一版本。

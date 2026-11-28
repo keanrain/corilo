@@ -1,5 +1,6 @@
 import { t, useLocale, bindLocale, ui } from './i18n.mjs';
 import { createWorkspace, WorkspaceEntry } from './workspace.jsx';
+import { createModeProbe } from './mode-probe.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { defineStore } from '@deepseek-ai/dsh-client-store';
 import { LibraryPanel } from './library.jsx';
@@ -174,6 +175,9 @@ export function apply(ctx) {
     if (!result.ok) throw Object.assign(Error(t(result.error.message)), { code: result.error.code, unknown: result.error.code === 'notes/503' || result.error.details?.committed === true });
     return result.value;
   };
+  // Ask early and remember the answer so reopening the panel does not flash a loading line.
+  const probe = createModeProbe(() => call('identity', {}).then(result => result.interface || 'classic'), { sticky: error => error.code === 'notes/library-changed' });
+  probe.refresh();
   const saves = createNoteSaver({ getDraft: () => snapshot, call, allowed: () => Boolean(identity && !changed) });
   const store = defineStore({ init: () => ({ draft: snapshot, ready: false, libraryRevision: 0 }), actions: {
     refreshLibrary(state) { state.libraryRevision++; },
@@ -186,6 +190,6 @@ export function apply(ctx) {
     window.addEventListener('beforeunload', guard);
     return () => { sheet.remove(); window.removeEventListener('beforeunload', guard); saves.dispose(); };
   });
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'corilo-notes', store, inject: () => ({ call, saves, getDraft: () => snapshot, workspace, classic: NotesPage }) }, WorkspaceEntry));
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'corilo-notes', store, inject: () => ({ call, saves, getDraft: () => snapshot, workspace, probe, classic: NotesPage }) }, WorkspaceEntry));
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: 'corilo-notes', order: 5, label: () => t("笔记") }, NotesIcon));
 }

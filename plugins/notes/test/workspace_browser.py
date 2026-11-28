@@ -27,6 +27,7 @@ def run():
      context=browser.new_context(locale='zh-CN', viewport={'width':1440,'height':1000});page=context.new_page();errors=[];external=[]
      page.on('pageerror',lambda e:errors.append(str(e)))
      context.on('request',lambda r:external.append(r.url.split('?')[0]) if r.url.startswith('http') and not r.url.startswith(origin+'/') else None)
+     page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开工作区/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
      page.goto(url);page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click();page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click();page.get_by_role('button',name='笔记',exact=True).click()
      iframe=page.locator('iframe[title="Corilo Files.md 工作区"]');expect(iframe).to_be_visible()
      frame=iframe.content_frame
@@ -132,8 +133,11 @@ def run():
      # Navigating to another Harness panel preserves the iframe and its editor session.
      actual.evaluate("async()=>{await coriloReload();await openFile('/Hello.md');}")
      actual.evaluate("()=>{window.frameProof='retained';}")
+     page.evaluate('window.__coriloPending=0')
      page.get_by_role('button',name='插件',exact=True).click();expect(iframe).not_to_be_visible()
      page.get_by_role('button',name='笔记',exact=True).click();expect(iframe).to_be_visible()
+     # Returning to the panel reuses the remembered interface: no loading placeholder.
+     assert page.evaluate('window.__coriloPending')==0
      assert actual.evaluate('window.frameProof')=='retained'
      # Stale writes preserve both editor text and external disk content.
      # Returning to the panel starts a read-only reload. Programmatic CodeMirror
@@ -184,6 +188,12 @@ def run():
      shots=pathlib.Path(os.environ.get('CORILO_BROWSER_ARTIFACT_DIR',str(base/'shots')));shots.mkdir(parents=True,exist_ok=True)
      page.screenshot(path=str(shots/'workspace-desktop.png'))
      page.set_viewport_size({'width':390,'height':844});page.wait_for_timeout(250)
+     frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
+     # The file list overlays the note on phones; the note keeps its width.
+     assert actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")>=300, actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")
+     frame.locator('#corilo-scrim').click(position={'x':370,'y':400});expect(frame.locator('#sidebar')).not_to_be_visible()
+     frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
+     frame.locator('#sidebar .tree-leaf:visible').first.click();expect(frame.locator('#sidebar')).not_to_be_visible()
      frame.get_by_role('button',name='工作区文件',exact=True).click();expect(frame.locator('#sidebar')).to_be_visible()
      frame.locator('#close-sidebar').click();expect(frame.locator('#sidebar')).not_to_be_visible()
      assert actual.evaluate('document.documentElement.scrollWidth<=window.innerWidth+1')

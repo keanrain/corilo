@@ -27,6 +27,7 @@ def main():
      browser=p.chromium.launch(headless=True,executable_path=shutil.which('chromium'))
      context=browser.new_context(locale='zh-CN', viewport={'width':1400,'height':950})
      page=context.new_page();errors=[];page.on('pageerror',lambda e:(errors.append(str(e)),print('PAGE ERROR',str(e),flush=True)))
+     page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开工作区/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
      page.goto(url)
      first=page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'),exact=True).or_(page.get_by_role('button',name=re.compile(r'^(Close|关闭)$'),exact=True)).first;first.wait_for()
      if page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'),exact=True).is_visible():page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'),exact=True).click()
@@ -35,12 +36,21 @@ def main():
      # The display zone applies at once: no confirmation gate before the list.
      expect(page.get_by_role('button',name='新建任务',exact=True)).to_be_enabled(timeout=20000)
      expect(page.get_by_role('button',name='确认时区',exact=True)).to_have_count(0)
+     # Returning to the panel reuses the remembered mode: no loading placeholder.
+     page.evaluate('window.__coriloPending=0')
+     page.get_by_role('button',name='插件',exact=True).click()
+     page.get_by_role('button',name='待办',exact=True).click()
+     expect(page.get_by_role('button',name='新建任务',exact=True)).to_be_visible()
+     assert page.evaluate('window.__coriloPending')==0
      # Adding from Today keeps the task in Today (it used to fall into the inbox).
      page.get_by_role('button',name='今天',exact=True).click()
      page.get_by_role('button',name='添加任务',exact=True).click()
      quick=page.get_by_role('form',name='事项详情')
      expect(quick.get_by_label('计划日期',exact=True)).not_to_have_value('')
      quick.get_by_label('标题',exact=True).fill('今天快速添加')
+     # The save label must be readable on the primary button (it once inherited the muted grey).
+     save=quick.get_by_role('button',name='保存',exact=True)
+     assert save.evaluate("b=>getComputedStyle(b).color")=='rgb(255, 255, 255)', save.evaluate("b=>getComputedStyle(b).color")
      quick.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      quick.get_by_role('button',name='关闭',exact=True).click()
@@ -55,6 +65,20 @@ def main():
      page.get_by_role('button',name='刷新',exact=True).click()
      agenda=page.get_by_role('region',name='今日日程')
      expect(agenda).to_contain_text('今天的全天日程')
+     # A reminder that has not fired is visible on the row and under 提醒 › 即将到来.
+     page.evaluate("""async () => {
+       const send=async(m,a,id)=>(await(await fetch('api/corilo-todos/v2/'+m,{method:'POST',headers:{'content-type':'application/json',...(id?{'x-corilo-todos-id':id}:{})},body:JSON.stringify(a)})).json()).value;
+       const identity=await send('identity',{});
+       await send('tasks/create',{requestId:crypto.randomUUID(),value:{title:'有提醒的任务',reminderAt:new Date(Date.now()+2*3600e3).toISOString()}},identity.id);
+     }""")
+     page.get_by_role('button',name='全部',exact=True).click()
+     page.get_by_role('button',name='刷新',exact=True).click()
+     row=page.locator('li',has=page.get_by_role('button',name='有提醒的任务',exact=True))
+     expect(row.locator('.planner-task-reminder')).to_be_visible()
+     page.get_by_role('button',name='提醒',exact=True).click()
+     expect(page.get_by_role('region',name='即将到来')).to_contain_text('有提醒的任务')
+     expect(page.get_by_text('还没有提醒',exact=True)).to_have_count(0)
+     page.get_by_role('button',name='今天',exact=True).click()
      expect(agenda).to_contain_text('全天')
      # Sidebar lists: a named list is a place with a live count; Enter in the
      # inline field adds straight into it.

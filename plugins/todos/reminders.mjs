@@ -1,4 +1,17 @@
 import { instant, Temporal, fail } from "./date-values.mjs";
+// A pending reminder still counts only while its owner is unchanged and open.
+function reminderValid(store, job, snapshot) {
+  const owner = store.row(snapshot.kind, job.owner_id);
+  return (
+    owner.version === job.revision &&
+    ["open", "active"].includes(owner.status) &&
+    !(
+      snapshot.kind === "event" &&
+      owner.taskId &&
+      store.row("task", owner.taskId).status !== "open"
+    )
+  );
+}
 export async function scanReminders(store, now = new Date().toISOString()) {
   now = instant(now);
   await store.check();
@@ -10,15 +23,7 @@ export async function scanReminders(store, now = new Date().toISOString()) {
       )
       .all(now)) {
       const snapshot = JSON.parse(job.snapshot);
-      const owner = store.row(snapshot.kind, job.owner_id);
-      const valid =
-        owner.version === job.revision &&
-        ["open", "active"].includes(owner.status) &&
-        !(
-          snapshot.kind === "event" &&
-          owner.taskId &&
-          store.row("task", owner.taskId).status !== "open"
-        );
+      const valid = reminderValid(store, job, snapshot);
       if (valid) {
         const late =
           Temporal.Instant.from(now).epochMilliseconds -
@@ -71,6 +76,19 @@ export async function notifications(
       })),
     nextOffset: rows.length > 100 ? offset + 100 : null,
   };
+}
+// Reminders that have not fired yet, soonest first, so people can see what is set.
+export async function upcomingReminders(store) {
+  await scanReminders(store);
+  const items = [];
+  for (const job of store.db
+    .prepare("SELECT * FROM reminders WHERE state='pending' ORDER BY due_at,id LIMIT 200")
+    .all()) {
+    const snapshot = JSON.parse(job.snapshot);
+    if (reminderValid(store, job, snapshot)) items.push({ id: job.id, dueAt: job.due_at, source: snapshot });
+    if (items.length === 100) break;
+  }
+  return { items };
 }
 export async function readNotification(store, id) {
   if (typeof id !== "string" || id.length > 40) throw fail("提醒标识无效");

@@ -1,6 +1,7 @@
 import { fields } from "./task-service.mjs";
 import {
   notifications,
+  upcomingReminders,
   readNotification,
   claimNotifications,
 } from "./reminders.mjs";
@@ -30,6 +31,7 @@ export function scheduleMethods(store) {
     ],
     "requests/read": [["requestId"], (a) => store.request(a.requestId)],
     "reminders/list": [["offset", "unread"], (a) => notifications(store, a)],
+    "reminders/upcoming": [[], () => upcomingReminders(store)],
     "reminders/read": [["id"], (a) => readNotification(store, a.id)],
     "reminders/claim": [[], () => claimNotifications(store)],
     export: [[], () => store.export()],
