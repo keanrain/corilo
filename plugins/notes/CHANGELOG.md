@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 未发布 / Unreleased
+## 0.10.5
 
 - 笔记文件树使用目录元数据。首屏读取当前笔记的正文，附件按引用加载。保存继续核对读到的文件版本，移动和删除也会检查所选文件是否已变化。
   The note tree uses directory metadata. The first view reads the current note, and attachments load when referenced. Saves check the version read from disk, and moves and deletions check for changes to the selected file.
