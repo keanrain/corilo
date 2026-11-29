@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.8.5
+
+- 日历中“今天”的日期标记改为胶囊形，中文“29日”不再被挤压换行。
+  The calendar's today marker is a pill, so a Chinese date such as “29日” no longer wraps inside a small circle.
+
 ## 0.8.4
 
 - 采用 Forest 视觉语言，统一任务列表、侧栏、日历和详情。宽屏详情与内容并排，窄屏详情从底部打开。任务、日程、提醒及现有配置继续使用原有格式。

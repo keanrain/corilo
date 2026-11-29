@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.10.7
+
+- 文件树顶部工具栏不再遮住外壳颗粒；所有文件显示文件图标，根目录文件与同级文件夹对齐；任务清单的勾选框改用 Forest 样式，不再显示 Files.md 自带的蓝色和橙色。
+  The file tree toolbar no longer covers the shell grain. Every file shows a file icon, and root files line up with folders at the same level. Task checkboxes use the Forest style instead of Files.md's blue and orange.
+
 ## 0.10.6
 
 - 采用 Forest 视觉语言。文件树位于灰绿外壳，Files.md 编辑区、分栏和经典界面使用统一的颜色、圆角和排版，跟随 DSH 明暗设置。Markdown 和附件继续使用原有格式。

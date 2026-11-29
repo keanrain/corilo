@@ -67,7 +67,7 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   transition: transform var(--forest-motion);
 }
 #sidebar { border-inline-end: 0; font-size: var(--forest-t-sm); }
-#toolbar { background: var(--forest-shell); border: 0; }
+#toolbar { background: transparent; border: 0; }
 #toolbar button { width: var(--forest-control); height: var(--forest-control); border-radius: var(--forest-r-control); }
 #toolbar button:hover { background: var(--forest-hover); }
 #toolbar button svg { width: 16px; height: 16px; }
@@ -100,6 +100,12 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 .tree-container li span.tree-item:hover .tree-mod_icon svg{stroke:var(--col-tx-alt)!important}
 .tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:400}
 .tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--col-tx)!important}
+/* Files.md hides the plain-file glyph, so root files sat flush left and nested ones were padded instead.
+   Draw one file icon in the folder icon's 22px slot and line files up with folders at the same depth. */
+.tree-container li span.tree-item.tree-leaf>span.tree-icon{display:inline-block!important;flex:none;width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;font-size:0;color:transparent;background:var(--col-tx-alt);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/18px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/18px no-repeat}
+.tree-container span.tree-item.tree-leaf.selected>span.tree-icon{background:var(--forest-accent)}
 #toolbar button:hover svg{stroke:var(--corilo-accent)!important}
 .cm-s-hypermd-light span.cm-link,.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink{color:var(--corilo-accent)!important;border-bottom:1px solid color-mix(in srgb,var(--corilo-accent) 35%,transparent)!important}
 .cm-s-hypermd-light pre.CodeMirror-activeline span.cm-link,.cm-s-hypermd-light pre.CodeMirror-activeline span.cm-string.cm-url.cm-hmd-barelink{background:var(--corilo-accent-soft)!important;color:var(--corilo-accent)!important}
@@ -114,3 +120,11 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   body.sidebar-open #sidebar{position:fixed!important;top:var(--corilo-files-clearance);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;background:var(--forest-shell)!important;box-shadow:var(--forest-shadow-pop)}
   body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:var(--corilo-files-clearance) 0 0 0;background:var(--forest-scrim);z-index:8999}
 }
+
+/* Task checkboxes: replace HyperMD's blue/orange sprite with the Forest box. */
+.CodeMirror span.cm-formatting-task{filter:none!important;opacity:1!important;position:relative;box-sizing:border-box;width:16px!important;height:16px!important;margin-inline-end:6px;vertical-align:-3px!important;border-radius:var(--forest-r-tag);background:transparent none!important;box-shadow:inset 0 0 0 1.5px var(--forest-faint);transition:background-color var(--forest-motion),box-shadow var(--forest-motion)}
+.CodeMirror span.cm-formatting-task:hover{box-shadow:inset 0 0 0 1.5px var(--forest-accent)}
+.CodeMirror span.cm-formatting-task.cm-property{background-color:var(--forest-accent)!important;box-shadow:none}
+.CodeMirror span.cm-formatting-task.cm-property::after{content:"";position:absolute;inset:0;background:var(--forest-check-text);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/16px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/16px no-repeat}
