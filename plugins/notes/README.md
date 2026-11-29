@@ -71,17 +71,18 @@ The root is an instance configuration, not a sandbox for all Harness tools.
 
 ## Notes root as the Agent workspace
 
-When the plugin applies, it registers `root` as a DSH workspace (if the host provides the `workspaceController` service; restarts do not create duplicates, a registration failure only logs a warning and never affects notes, and `interface: classic` registers as well). Agent sessions can then use the notes directory as their working directory. Workspace registration creates no files in the notes directory.
+When the plugin applies, it registers `root` as a DSH workspace (if the host provides the `workspaceController` service; restarts do not create duplicates, a registration failure only logs a warning and never affects notes). Agent sessions can then use the notes directory as their working directory. Workspace registration creates no files in the notes directory.
 
 `templates/AGENTS.en.md` (Chinese: `templates/AGENTS.md`) is a "steward rules" template. Review and edit it, then copy it yourself into the notes root as `AGENTS.md`; DSH loads it automatically as project instructions for every session. The plugin never writes into your notes directory on its own.
 
 ## Existing installations and SQLite todos
 
-Old configs still load, with Files.md as the default interface. To keep the prior
-React/CodeMirror 6 notes page explicitly set `interface: classic` in its plugin
-config. Old `stateRoot` is accepted but not used by the current plugin. Old history,
+Old configs still load and always open the Files.md workspace. The earlier
+React/CodeMirror 6 notes page was removed: a config that still says
+`interface: classic` is accepted, logs one warning and uses Files.md; delete the
+setting. Old `stateRoot` is accepted but not used by the current plugin. Old history,
 IndexedDB, SQLite, credentials and conversations are never automatically migrated
-or deleted. Classic recovery helpers remain for pre-existing data only.
+or deleted. Recovery helpers remain for pre-existing data only.
 
 The package CLI above creates a notes-only instance. The repository launcher
 (`npm run init:corilo`) creates notes + todos with planner v2 enabled.
@@ -128,8 +129,7 @@ Upstream: https://github.com/zakirullin/files.md at
 vendored web files are unchanged. `workspace-api.mjs` applies checked runtime
 patches for filename safety, lifecycle, read-error propagation and local-only media.
 `workspace/` adapts file handles and editor state for the host. Original MIT and
-bundled third-party notices are distributed. Classic CodeMirror 6/Astryx code and
-its notices remain only for explicit compatibility.
+bundled third-party notices are distributed.
 
 ```sh
 npm --prefix plugins/notes test
@@ -139,7 +139,7 @@ npm pack --pack-destination /absolute/existing/output-directory
 ```
 
 `test/workspace_browser.py` covers the current real Harness workspace;
-`test/core_browser.py` covers the optional classic page. Node tests cover storage,
+`test/core_browser.py` covers the fallback from a leftover `interface: classic` config. Node tests cover storage,
 Agent pipeline, host boot, isolated production installation, source hashes and
 SQLite migration. All use synthetic data and no models/external services. Physical
 phones, native IME/WebKit, microphone, real models, remote deployments, Linux

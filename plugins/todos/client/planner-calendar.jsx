@@ -6,7 +6,7 @@ import dayGrid from "@fullcalendar/daygrid";
 import timeGrid from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interaction, { Draggable } from "@fullcalendar/interaction";
-import luxon from "@fullcalendar/luxon3";
+import temporalZone from "./planner-fc-timezone.mjs";
 import zh from "@fullcalendar/core/locales/zh-cn";
 import { Temporal } from "./planner-dates.mjs";
 import { strip } from "./planner-record.mjs";
@@ -92,7 +92,7 @@ export function PlannerCalendar({ s, set, open, refresh }) {
         </aside>
         <FullCalendar
           ref={cal}
-          plugins={[dayGrid, timeGrid, listPlugin, interaction, luxon]}
+          plugins={[dayGrid, timeGrid, listPlugin, interaction, temporalZone]}
           locale={language.startsWith("zh") ? zh : "en"}
           initialView={window.innerWidth < 700 ? "listWeek" : "dayGridMonth"}
           headerToolbar={{

@@ -1,6 +1,7 @@
 import { t, useLocale, ui } from './i18n.mjs';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { pendingDelay } from './mode-probe.mjs';
+// Loading text appears only when waiting lasts longer than this.
+const pendingDelay = 400;
 
 // Keep one iframe mounted for the plugin lifetime. Switching to a Harness
 // conversation hides it without destroying drafts, split panes, or undo history.
@@ -44,21 +45,13 @@ export function createWorkspace(ctx) {
 function Pending() {
   const [show,setShow]=useState(false);
   useEffect(()=>{const timer=setTimeout(()=>setShow(true),pendingDelay);return()=>clearTimeout(timer);},[]);
-  return show ? <div className="corilo-notes corilo-notes-pending"><p role="status">{t("正在打开工作区…")}</p></div> : null;
+  return show ? <div className="corilo-notes-pending" style={{display:'grid',minHeight:240,placeItems:'center',opacity:.7,fontSize:13}}><p role="status" style={{margin:0}}>{t("正在打开工作区…")}</p></div> : null;
 }
-export function WorkspaceEntry({classic:Classic,workspace,probe,...props}) {
-  useLocale();
-  const {value:mode,error}=useSyncExternalStore(probe.subscribe,probe.snapshot);
-  useEffect(()=>{probe.refresh();},[probe]);
-  if(error)return <section role="alert">{error}<button onClick={()=>probe.refresh()}>{t("重新连接")}</button></section>;
-  if(mode==='classic')return <Classic {...props}/>;
-  return <WorkspacePage workspace={workspace} enabled={mode==='filesmd'}/>;
-}
-function WorkspacePage({workspace,enabled}) {
+export function WorkspaceEntry({workspace}) {
   useLocale();
   const root=useRef(null);
   const settled=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
-  useEffect(()=>{if(enabled)return workspace.attach(root.current);},[workspace,enabled]);
+  useEffect(()=>workspace.attach(root.current),[workspace]);
   return <section ref={root} aria-label={t("Corilo 工作区")} style={{width:'100%',height:'100%',minHeight:240,paddingTop:'var(--dsh-frame-top-clearance,0px)'}}>
     {!settled && <Pending/>}
   </section>;

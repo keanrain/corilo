@@ -9,7 +9,7 @@ export const name = 'corilo-notes';
 export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
-  interface: z.union(['filesmd', 'classic']).default('filesmd').description('Files.md workspace by default; classic preserves the earlier standalone notes page.'),
+  interface: z.union(['filesmd', 'classic']).default('filesmd').description('Always the Files.md workspace. The value classic is still accepted, logs a warning and is ignored: the classic page was removed.'),
   stateRoot: z.string().description('Legacy recovery path accepted for existing configurations. The current plugin does not read, write or create history there.'),
 });
 
@@ -81,7 +81,7 @@ export function noteTools(store) {
 // nested inject that never blocks or fails plugin load. When the service is
 // absent the callback simply never runs. `create` is idempotent over the same
 // directory, so restarts do not duplicate the Workspace. Registers the root
-// only (never writes into it), for both interfaces.
+// only (never writes into it).
 function registerWorkspace(ctx, root) {
   const warn = error => ctx.logger('corilo-notes').warn(`Could not register the notes root as a DSH workspace: ${error?.message ?? error}`);
   try {
@@ -92,13 +92,15 @@ function registerWorkspace(ctx, root) {
 }
 
 export async function apply(ctx, config) {
+  const logger = ctx.logger('corilo-notes');
+  if (config.interface === 'classic') logger.warn('interface: classic was removed; the Files.md workspace is used instead. Remove the setting from the configuration.');
   const store = await NotesStore.open(config.root);
   for (const tool of noteTools(store)) ctx.tools.register(tool);
-  const workspace = config.interface === 'classic' ? null : await WorkspaceStore.open(store);
+  const workspace = await WorkspaceStore.open(store);
   await ctx.inject(['connection'], async scope => {
-    registerNotesApi(scope, store, { workspace, interface: workspace ? 'filesmd' : 'classic' });
-    if (workspace) await registerWorkspaceApi(scope, workspace);
+    registerNotesApi(scope, store, { workspace });
+    await registerWorkspaceApi(scope, workspace);
   });
   registerWorkspace(ctx, config.root);
-  ctx.logger('corilo-notes').info('Corilo notes tools registered');
+  logger.info('Corilo notes tools registered');
 }

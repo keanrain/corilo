@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## Unreleased
+
+- DSH 宿主及其共享库（`@deepseek-ai/dsh`、`dsh-tools`、`schemastery`、`dsh-home-paths`）改为 peer 依赖：装进已有的 DSH 时复用宿主，不再嵌套一份；版本不符时 npm 直接报错。单独安装时 npm 仍会自动装上固定版本的宿主，安装步骤不变。
+  DSH and its shared libraries (`@deepseek-ai/dsh`, `dsh-tools`, `schemastery`, `dsh-home-paths`) are now peer dependencies: installed next to an existing DSH they reuse the host instead of nesting a second copy, and a version mismatch fails at install. A standalone install still gets the pinned host from npm, so the steps are unchanged.
+- 移除经典笔记页（破坏性变更）：`interface: classic` 不再有效，启动时记录一条警告并改用 Files.md；仅为经典页服务的 HTTP 接口（list/browse/search/read/create/save/rename）一并删除，`identity`、工作区接口和 Agent 工具保持不变。客户端不再打包 CodeMirror 6 和 markdown-it，客户端包由约 1.3 MB 降到约 25 KB（已压缩）；安装包去掉了从不加载的 Files.md 演示图片、欢迎页、离线页等；工作区静态资源带版本号并可被浏览器长期缓存，重新加载不再重复下载。
+  Removed the classic notes page (breaking): `interface: classic` no longer selects it; the plugin logs one warning at startup and uses Files.md. HTTP endpoints that only served the classic page (list/browse/search/read/create/save/rename) are gone; `identity`, the workspace API and the Agent tools are unchanged. The client bundle no longer includes CodeMirror 6 or markdown-it and is minified (about 1.3 MB down to about 25 KB). The package no longer ships Files.md demo images, the welcome page, offline files and other assets that are never loaded. Workspace assets are versioned and cached by the browser (`immutable` when the version matches, ETag/304 otherwise), so reloading no longer downloads them again.
+
 ## 0.10.7
 
 - 文件树顶部工具栏不再遮住外壳颗粒；所有文件显示文件图标，根目录文件与同级文件夹对齐；任务清单的勾选框改用 Forest 样式，不再显示 Files.md 自带的蓝色和橙色。

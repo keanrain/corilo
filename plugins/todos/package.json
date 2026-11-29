@@ -43,24 +43,27 @@
     "test:planner:browser": "python3 test/planner_browser.py && python3 test/planner_visual_browser.py && python3 test/planner_conflict_browser.py"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "0.5.1"
+  },
+  "peerDependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/schemastery": "3.19.0",
-    "@js-temporal/polyfill": "0.5.1"
+    "@deepseek-ai/schemastery": "3.19.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "3.19.0",
     "@fullcalendar/core": "6.1.19",
     "@fullcalendar/daygrid": "6.1.19",
     "@fullcalendar/interaction": "6.1.19",
     "@fullcalendar/list": "6.1.19",
-    "@fullcalendar/luxon3": "6.1.19",
     "@fullcalendar/react": "6.1.19",
     "@fullcalendar/timegrid": "6.1.19",
     "esbuild": "0.25.12",
     "lucide-react": "1.70.0",
-    "luxon": "3.7.2",
     "react-textarea-autosize": "8.5.9",
     "uuid": "11.1.0"
   },

@@ -9,7 +9,7 @@ def run():
         base = pathlib.Path(temp)
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=shutil.which('chromium') or None)
-            for interface in ['filesmd', 'classic']:
+            for interface in ['filesmd']:
                 work = base / interface
                 work.mkdir()
                 notes = work / 'notes'
@@ -50,42 +50,33 @@ def run():
                                 page.get_by_role('button', name='关闭' if english else 'Close', exact=True).last.click()
 
                             page.get_by_role('button', name='Notes' if english else '笔记', exact=True).click()
-                            if interface == 'filesmd':
-                                iframe = page.locator('iframe')
-                                expect(iframe).to_have_attribute('title', 'Corilo Files.md workspace' if english else 'Corilo Files.md 工作区')
-                                frame = iframe.content_frame
-                                expect(iframe).to_be_visible()
-                                expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
-                                expect(frame.locator('#corilo-copy')).to_have_text('Save a copy' if english else '保存副本')
-                                # Files.md interface strings follow the language too; note names never do.
-                                expect(frame.locator('#new-file')).to_have_attribute('aria-label', 'New File (⌘N)' if english else '新建笔记（⌘N）')
-                                expect(frame.locator('#sidebar')).to_contain_text('Language')
-                                # Change only the display language while the iframe holds unsaved text.
-                                actual = page.frames[-1]
-                                if not english:
-                                    defaults = []
-                                    def inspect_prompt(dialog):
-                                        defaults.append((dialog.message, dialog.default_value))
-                                        dialog.dismiss()
-                                    page.once('dialog', inspect_prompt)
-                                    actual.evaluate("() => prompt('Rename folder:', 'New Folder')")
-                                    assert defaults == [('重命名文件夹：', 'New Folder')], defaults
-                                actual.evaluate("async()=>{await openFile('/Language.md');}")
-                                actual.evaluate("()=>{clearInterval(window.saver);editor.replaceRange('保留草稿', {line:editor.lastLine(),ch:0});}")
-                                before = actual.evaluate('()=>editor.getValue()')
-                                switch_language()
-                                expect(frame.locator('#corilo-copy')).to_have_text('保存副本' if english else 'Save a copy')
-                                expect(frame.locator('#new-file')).to_have_attribute('aria-label', '新建笔记（⌘N）' if english else 'New File (⌘N)')
-                                assert actual.evaluate('()=>editor.getValue()') == before
-                                actual.evaluate('async()=>{await syncCurrentFile();}')
-                            else:
-                                panel = page.get_by_role('region', name='Corilo notes' if english else 'Corilo 笔记', exact=True)
-                                expect(panel.get_by_role('button', name='New note' if english else '新笔记', exact=True)).to_be_visible()
-                                body = panel.get_by_role('textbox', name='Note body' if english else '笔记正文', exact=True)
-                                body.fill('Untouched 用户输入')
-                                switch_language()
-                                switched = page.get_by_role('textbox', name='笔记正文' if english else 'Note body', exact=True)
-                                expect(switched).to_have_text('Untouched 用户输入')
+                            iframe = page.locator('iframe')
+                            expect(iframe).to_have_attribute('title', 'Corilo Files.md workspace' if english else 'Corilo Files.md 工作区')
+                            frame = iframe.content_frame
+                            expect(iframe).to_be_visible()
+                            expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
+                            expect(frame.locator('#corilo-copy')).to_have_text('Save a copy' if english else '保存副本')
+                            # Files.md interface strings follow the language too; note names never do.
+                            expect(frame.locator('#new-file')).to_have_attribute('aria-label', 'New File (⌘N)' if english else '新建笔记（⌘N）')
+                            expect(frame.locator('#sidebar')).to_contain_text('Language')
+                            # Change only the display language while the iframe holds unsaved text.
+                            actual = page.frames[-1]
+                            if not english:
+                                defaults = []
+                                def inspect_prompt(dialog):
+                                    defaults.append((dialog.message, dialog.default_value))
+                                    dialog.dismiss()
+                                page.once('dialog', inspect_prompt)
+                                actual.evaluate("() => prompt('Rename folder:', 'New Folder')")
+                                assert defaults == [('重命名文件夹：', 'New Folder')], defaults
+                            actual.evaluate("async()=>{await openFile('/Language.md');}")
+                            actual.evaluate("()=>{clearInterval(window.saver);editor.replaceRange('保留草稿', {line:editor.lastLine(),ch:0});}")
+                            before = actual.evaluate('()=>editor.getValue()')
+                            switch_language()
+                            expect(frame.locator('#corilo-copy')).to_have_text('保存副本' if english else 'Save a copy')
+                            expect(frame.locator('#new-file')).to_have_attribute('aria-label', '新建笔记（⌘N）' if english else 'New File (⌘N)')
+                            assert actual.evaluate('()=>editor.getValue()') == before
+                            actual.evaluate('async()=>{await syncCurrentFile();}')
                             assert not errors, errors
                             context.close()
                     finally:
@@ -96,7 +87,7 @@ def run():
                             host.kill()
                             host.wait()
             browser.close()
-    print('Notes localization passed: English/Chinese Harness startup, live owned UI switching, iframe and CodeMirror drafts preserved.')
+    print('Notes localization passed: English/Chinese Harness startup, live owned UI switching, iframe drafts preserved.')
 
 
 if __name__ == '__main__':

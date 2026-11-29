@@ -41,6 +41,6 @@ Use the native file tree, creation, search, title rename, split panes, and check
 
 Conflicts and unknown save results retain input. Verify the file or explicitly save a separate copy; do not automatically resend. Leaving an unsaved page prompts a warning; refresh/crash recovery is not promised.
 
-Existing dual-plugin instances do not automatically change configuration or migrate SQLite. Keep the independent task plugin and its original database. Only after explicitly choosing Markdown to manage those tasks should you follow the [optional import guide](README.md#existing-installations-and-sqlite-todos): stop services, back up, preview, then explicitly import. Removing the old entry is not the default recommendation. The old notes page can be selected with `interface: classic`.
+Existing dual-plugin instances do not automatically change configuration or migrate SQLite. Keep the independent task plugin and its original database. Only after explicitly choosing Markdown to manage those tasks should you follow the [optional import guide](README.md#existing-installations-and-sqlite-todos): stop services, back up, preview, then explicitly import. Removing the old entry is not the default recommendation. The old classic notes page was removed; `interface: classic` in an existing config logs a warning and opens Files.md.
 
 For a persistent Linux service, see the [Linux guide (Chinese)](LINUX.zh-CN.md). Target devices, remote access, autostart, and NAS still require actual validation; examples do not install a service automatically.

@@ -42,13 +42,13 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 ## 笔记目录即 Agent 工作区
 
-插件启动时会把 `root` 自动登记为 DSH 工作区（宿主提供 `workspaceController` 服务时；重复启动不会产生重复项，登记失败只记录警告，不影响笔记功能；`interface: classic` 同样登记）。这样 Agent 会话可以直接把笔记目录当作工作目录。登记工作区的操作不会在笔记目录中创建文件。
+插件启动时会把 `root` 自动登记为 DSH 工作区（宿主提供 `workspaceController` 服务时；重复启动不会产生重复项，登记失败只记录警告，不影响笔记功能）。这样 Agent 会话可以直接把笔记目录当作工作目录。登记工作区的操作不会在笔记目录中创建文件。
 
 `templates/AGENTS.md`（英文版 `templates/AGENTS.en.md`）是“管家守则”模板。请先审阅、按需修改，再自行复制到笔记根目录并命名为 `AGENTS.md`；DSH 会把它作为项目指令自动加载到每个会话。插件不会自动写入你的笔记目录。
 
 ## 已有安装与 SQLite 待办
 
-旧配置继续加载，Files.md 为默认界面。要保留旧 React／CodeMirror 6 笔记页，请在插件配置中明确设置 `interface: classic`。旧 `stateRoot` 可接受但当前插件不使用。旧历史、IndexedDB、SQLite、凭据和会话均不自动迁移或删除；classic 恢复工具仅用于已有资料。
+旧配置继续加载，始终使用 Files.md 界面。旧 React／CodeMirror 6 笔记页已移除：仍写有 `interface: classic` 的配置可以启动，只记录一条警告并改用 Files.md，请删除该设置。旧 `stateRoot` 可接受但当前插件不使用。旧历史、IndexedDB、SQLite、凭据和会话均不自动迁移或删除；恢复工具仅用于已有资料。
 
 上述包内 CLI 创建单笔记实例。仓库启动器 `npm run init:corilo` 创建 notes＋todos，并启用 planner v2。旧单笔记与双插件配置继续兼容，已有待办数据库不自动迁移。日历、提醒及新目录要求见 [todos 指南](https://github.com/keanrain/corilo/blob/main/plugins/todos/README.md)。以下仅是用户明确选择 Markdown 管理任务后的可选单向导出；导入前停止源和目标服务并备份目录：
 
@@ -67,7 +67,7 @@ corilo-import-todos --source /absolute/old/todos/todos.sqlite --root /absolute/n
 
 七个 `corilo_notes_*` 工具标识保持：list、browse、search、read、create、save、rename；收集工具随收集页一并移除。Agent 将个人清单与日记保存为普通、带版本的 Markdown；其执行计划 todo 是另一概念。真实 DeepSeek 交互需独立验证，不能由合成工具管线测试代替。
 
-上游：https://github.com/zakirullin/files.md ，固定提交 `9e948ba6071e320c41c866f92817cf96f9bb7ba6`。`vendor/filesmd/SOURCE.json` 记录哈希，上游 Web 文件未改动。`workspace-api.mjs` 对文件名安全、生命周期、读取错误传播与仅本地媒体施加校验式运行时补丁；`workspace/` 适配文件句柄和原生 Agent 导航。原 MIT 与第三方声明随包分发。classic CodeMirror 6／Astryx 代码和声明仅为显式兼容保留。
+上游：https://github.com/zakirullin/files.md ，固定提交 `9e948ba6071e320c41c866f92817cf96f9bb7ba6`。`vendor/filesmd/SOURCE.json` 记录哈希，上游 Web 文件未改动。`workspace-api.mjs` 对文件名安全、生命周期、读取错误传播与仅本地媒体施加校验式运行时补丁；`workspace/` 适配文件句柄和原生 Agent 导航。原 MIT 与第三方声明随包分发。
 
 ```sh
 npm --prefix plugins/notes test
@@ -76,4 +76,4 @@ npm --prefix plugins/notes run test:browser
 npm pack --pack-destination /absolute/existing/output-directory
 ```
 
-`test/workspace_browser.py` 覆盖当前真实 Harness 工作区，`test/core_browser.py` 覆盖可选 classic 页面。Node 测试覆盖存储、Agent 管线、宿主启动、隔离生产安装、来源哈希和 SQLite 迁移，均使用合成资料，不调用模型或外部服务。物理手机、原生输入法／WebKit、麦克风、真实模型、远程部署、Linux 服务／自启、NAS 和整实例恢复需单独验证。[Linux 指南](LINUX.zh-CN.md)；[旧恢复指南](BACKUP.zh-CN.md) 仅用于旧 notes/state 备份，不是完整 Harness 实例备份。
+`test/workspace_browser.py` 覆盖当前真实 Harness 工作区，`test/core_browser.py` 覆盖遗留 `interface: classic` 配置回退到 Files.md。Node 测试覆盖存储、Agent 管线、宿主启动、隔离生产安装、来源哈希和 SQLite 迁移，均使用合成资料，不调用模型或外部服务。物理手机、原生输入法／WebKit、麦克风、真实模型、远程部署、Linux 服务／自启、NAS 和整实例恢复需单独验证。[Linux 指南](LINUX.zh-CN.md)；[旧恢复指南](BACKUP.zh-CN.md) 仅用于旧 notes/state 备份，不是完整 Harness 实例备份。
