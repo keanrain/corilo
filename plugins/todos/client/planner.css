@@ -278,8 +278,8 @@
 .planner-list-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--planner-list-color); }
 .planner-task-meta .planner-task-list-name { color: var(--planner-list-color); }
 .corilo-planner .fc .fc-day-today .fc-daygrid-day-number {
-  display: grid; place-items: center; width: 24px; height: 24px; margin: 4px; padding: 0;
-  border-radius: 50%; background: var(--forest-fill); color: var(--forest-fill-text);
+  display: inline-grid; place-items: center; box-sizing: border-box; min-width: 24px; height: 24px; margin: 4px; padding: 0 7px;
+  border-radius: 12px; background: var(--forest-fill); color: var(--forest-fill-text); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .corilo-planner .fc .planner-event-timed .fc-event-time { color: var(--forest-accent); }
 .corilo-planner .fc .fc-event.planner-event-span {
