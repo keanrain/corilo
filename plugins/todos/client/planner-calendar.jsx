@@ -167,7 +167,7 @@ export function PlannerCalendar({ s, set, open, refresh }) {
           }}
         />
       </div>
-      <p className="planner-calendar-help">{uiText("网格显示所选时区；详情保留事件原时区。拖动后需确认保存。")}</p>
+      <p className="planner-calendar-help">{uiText("网格显示设备时区；详情保留事件原时区。拖动后需确认保存。")}</p>
     </>
   );
 }

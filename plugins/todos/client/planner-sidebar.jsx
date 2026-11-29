@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Ban, Bell, CalendarDays, CalendarRange, Check, CheckCheck, CircleCheck, Download, Inbox, ListTodo, Plus, RefreshCw, Sun, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarRange, Check, CheckCheck, Download, Inbox, ListTodo, Plus, RefreshCw, Sun, X } from 'lucide-react';
 import { uiText } from './i18n.mjs';
 import { plannerListColor } from './planner-present.mjs';
 
 export const plannerViews = {
   today: ['今天', Sun], future: ['未来', CalendarRange], inbox: ['收集箱', Inbox], all: ['全部', ListTodo],
   calendar: ['日历', CalendarDays], reminders: ['提醒', Bell],
-  done: ['已完成', CircleCheck], cancelled: ['已取消', Ban],
 };
 
-export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCreateList, children }) {
+export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCreateList }) {
   const sidebar = useRef(null);
   const createButton = useRef(null);
   const [draft, setDraft] = useState(null);
@@ -91,11 +90,10 @@ export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCrea
           </button>)}
         </div>}
         <div className="planner-side-group">{['future', 'all', 'calendar', 'reminders'].map(item)}</div>
-        <div className="planner-side-group planner-side-closed">{['done', 'cancelled'].map(item)}</div>
       </nav>
       <div className="planner-side-footer">
         {draft === null ? <button type="button" className="planner-new-list-toggle" ref={createButton}
-          disabled={!s.confirmed || s.busy || Boolean(s.pending)} onClick={() => setDraft('')}>
+          disabled={s.busy || Boolean(s.pending)} onClick={() => setDraft('')}>
           <Plus size={17} aria-hidden="true" />{uiText('新建清单')}
         </button> : <form className="planner-new-list" aria-label={uiText('新建清单')} onSubmit={createList}>
           <input aria-label={uiText('清单名称')} placeholder={uiText('清单名称')} value={draft}
@@ -108,7 +106,6 @@ export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCrea
           <button type="button" disabled={creating} aria-label={uiText('取消')} onClick={cancelCreate}><X size={16} aria-hidden="true" /></button>
           {error && <p role="alert" className="planner-alert">{uiText(error)}</p>}
         </form>}
-        {children}
       </div>
     </aside>
   </>;

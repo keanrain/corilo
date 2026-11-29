@@ -6,6 +6,9 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## Unreleased
 
+- 精简侧栏，日期自动按设备时区显示。任务和日历各用右下角「＋」新建。
+  The sidebar is simpler and dates follow the device time zone. Use + to create a task in a list or an event in Calendar.
+
 - Planner 更新桌面清单与手机抽屉，支持创建空清单，用「＋」录入标题和多段描述。收集箱按清单归属筛选，已安排日期的事项也能留在收集箱。
   Planner supports persistent empty lists and a responsive task composer with a multiline description. Scheduled tasks stay in Inbox until assigned to a named list.
 

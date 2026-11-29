@@ -6,7 +6,7 @@ import { usePlannerEditor } from "./use-planner-editor.mjs";
 import styles from "./planner.css";
 import editorStyles from "./planner-editor.css";
 import { plannerDraftChanged } from "./planner-present.mjs";
-import { initialZone } from "./planner-zone.mjs";
+import { deviceZone } from "./planner-zone.mjs";
 import { Temporal } from "./planner-dates.mjs";
 let retained;
 function plannerStore(identity) {
@@ -15,8 +15,7 @@ function plannerStore(identity) {
   let snapshot = {
     identity,
     view: "today",
-    ...initialZone(),
-    zoneDraft: null,
+    zone: deviceZone(),
     items: [],
     events: [],
     agenda: [],
@@ -145,7 +144,7 @@ export function usePlanner(identity) {
     };
     window.addEventListener("beforeunload", guard);
     const timer = setInterval(() => {
-      if (get().confirmed && !get().busy) {
+      if (!get().busy) {
         void refresh();
         void notify();
       }
@@ -158,8 +157,8 @@ export function usePlanner(identity) {
     };
   }, [get, refresh]);
   useEffect(() => {
-    if (s.confirmed) void refresh();
-  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.confirmed, s.range, s.completedExpanded]);
+    void refresh();
+  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.range, s.completedExpanded]);
   const editor = usePlannerEditor({ get, set, call, refresh });
   return { s, set, call, refresh, notify, ...editor };
 }

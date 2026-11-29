@@ -4,12 +4,7 @@ import { Temporal } from '../client/planner-dates.mjs';
 import { newTaskDefaults } from '../client/planner-defaults.mjs';
 import { exactLabel, isPast, reminderShortcuts, resolveLocal, splitInstant } from '../client/planner-time.mjs';
 import { agendaRows } from '../client/planner-agenda.mjs';
-import { initialZone, saveZone, savedZone, validZone } from '../client/planner-zone.mjs';
-
-function memoryStorage(initial = {}) {
-  const values = new Map(Object.entries(initial));
-  return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), values };
-}
+import { deviceZone, validZone } from '../client/planner-zone.mjs';
 
 test('a task added from Today or Future keeps a date that leaves it in that view', () => {
   const zone = 'Asia/Shanghai';
@@ -21,24 +16,10 @@ test('a task added from Today or Future keeps a date that leaves it in that view
   assert.deepEqual(newTaskDefaults({ view: 'done', list: '工作', zone }), {});
 });
 
-test('the display zone applies without a confirmation step and survives a reload', () => {
-  const storage = memoryStorage();
-  const first = initialZone(storage);
-  assert.equal(first.confirmed, true, 'a valid device zone is applied immediately');
-  saveZone('America/New_York', storage);
-  assert.deepEqual(initialZone(storage), { zone: 'America/New_York', confirmed: true });
+test('the display zone follows the device', () => {
+  assert.equal(deviceZone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  assert.equal(validZone(deviceZone()), true);
 });
-
-test('an invalid or unreadable stored zone falls back to the device zone', () => {
-  assert.equal(savedZone(memoryStorage({ 'corilo-todos-display-zone': 'Mars/Olympus' })), null);
-  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
-  assert.equal(savedZone(throwing), null);
-  assert.doesNotThrow(() => saveZone('UTC', throwing));
-  assert.equal(initialZone(throwing).confirmed, true);
-  assert.equal(validZone(''), false);
-  assert.equal(validZone('UTC'), true);
-});
-
 
 test('wall-clock input resolves in the record zone and round-trips', () => {
   assert.deepEqual(resolveLocal('2026-11-18', '09:00', 'Asia/Shanghai'), { kind: 'exact', instant: '2026-11-18T01:00:00Z' });

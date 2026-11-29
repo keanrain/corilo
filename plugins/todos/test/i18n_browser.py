@@ -59,7 +59,7 @@ def run(planner):
                         expect(form.get_by_label('Description',exact=True)).to_have_value(description)
                         form.get_by_role('button',name='Close details',exact=True).click()
                         expect(page.get_by_role('button',name='New event',exact=True)).to_have_count(0)
-                        page.get_by_role('button',name='Today',exact=True).first.click()
+                        page.get_by_role('button',name='Calendar',exact=True).click()
                         page.get_by_role('button',name='New event',exact=True).click()
                         form = page.get_by_role('form',name='Item details')
                         form.get_by_label('Title',exact=True).fill('全天 event')

@@ -58,7 +58,8 @@ def exercise_interactions(page, panel, dialogs):
     assert len(writes) == 1, 'Rapid completion must submit only once'
     expect(panel.get_by_role('button', name=title, exact=True)).to_have_count(0)
     def reopen():
-        nav(panel, '已完成')
+        nav(panel, '工作')
+        panel.locator('.planner-completed-group').get_by_role('button', name=re.compile('已完成')).click()
         panel.get_by_role('checkbox', name='恢复：' + title, exact=True).click()
         expect(panel.get_by_role('status')).to_contain_text('任务已恢复')
         nav(panel, '今天')

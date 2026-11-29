@@ -1,8 +1,5 @@
 import { Temporal, localInstant, dayAt } from "./planner-dates.mjs";
 
-// Views where a saved event is visible (Calendar, and Today's agenda).
-export const eventViews = ["today", "calendar"];
-
 // All-day <-> timed. The event keeps its own date and zone; a wall-clock time
 // that does not exist throws (reject disambiguation) instead of being guessed.
 export function toggleAllDay(value, allDay) {

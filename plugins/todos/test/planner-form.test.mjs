@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNoticeDismisser, isTransientNotice } from '../client/planner-notices.mjs';
-import { toggleAllDay, formEnd, storageEnd, eventEndError, moreHasValue, eventViews } from '../client/planner-form.mjs';
+import { toggleAllDay, formEnd, storageEnd, eventEndError, moreHasValue } from '../client/planner-form.mjs';
 import { shiftStart } from '../client/planner-dates.mjs';
 
 function harness(initial = '') {
@@ -106,8 +106,4 @@ test('the folded section opens when any folded field holds non-default data', ()
   assert.equal(moreHasValue('event', ev, zone), false);
   assert.equal(moreHasValue('event', { ...ev, body: 'x' }, zone), false);
   for (const patch of [{ status: 'cancelled' }, { location: 'r' }, { taskId: 't1' }, { timeZone: 'UTC' }]) assert.equal(moreHasValue('event', { ...ev, ...patch }, zone), true, JSON.stringify(patch));
-});
-
-test('the new-event button is offered only where saved events are visible', () => {
-  assert.deepEqual(eventViews, ['today', 'calendar']);
 });

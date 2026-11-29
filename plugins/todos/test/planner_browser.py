@@ -249,17 +249,15 @@ def main():
      form.get_by_label('状态',exact=True).select_option('cancelled')
      form.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
-     form.get_by_role('button',name='关闭',exact=True).click()
-     page.get_by_role('button',name='已取消',exact=True).click()
-     page.get_by_role('button',name='恢复的任务',exact=True).click()
-     more(form)
      form.get_by_label('状态',exact=True).select_option('open')
      form.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      form.get_by_role('button',name='关闭',exact=True).click()
-     # Saved events are only visible in Today and Calendar, so the button is offered only there.
+     for label in ['已完成', '已取消', '显示时区']:
+      expect(side.get_by_text(label,exact=True)).to_have_count(0)
      expect(page.get_by_role('button',name='新建日程',exact=True)).to_have_count(0)
-     side.get_by_role('button',name='今天',exact=True).click()
+     side.get_by_role('button',name='日历',exact=True).click()
+     expect(page.locator('.planner-heading button').filter(has_text='新建日程')).to_have_count(0)
      page.get_by_role('button',name='新建日程',exact=True).click()
      # Descriptions are immediately editable for events as well as tasks.
      expect(form.get_by_label('说明',exact=True)).to_be_visible()
@@ -361,7 +359,7 @@ def main():
      expect(form.get_by_label('关联任务',exact=True)).not_to_have_value('')
      form.get_by_role('button',name='关闭',exact=True).click()
      page.set_viewport_size({'width':390,'height':844})
-     page.get_by_role('button',name='新建任务',exact=True).click()
+     page.get_by_role('button',name='新建日程',exact=True).click()
      expect(form.get_by_role('button',name='保存',exact=True)).to_be_visible()
      assert page.locator('.planner-editor').evaluate('(e)=>e.getBoundingClientRect().width')<=390
      page.screenshot(path='/tmp/corilo-planner-mobile.png')

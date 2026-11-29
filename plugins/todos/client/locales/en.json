@@ -77,7 +77,7 @@
   "可安排任务": "Tasks to schedule",
   "· 安排": "· Schedule",
   "加载更多可安排任务": "Load more tasks to schedule",
-  "网格显示所选时区；详情保留事件原时区。拖动后需确认保存。": "The calendar uses the selected time zone; details retain the event's original zone. Confirm and save after dragging.",
+  "网格显示设备时区；详情保留事件原时区。拖动后需确认保存。": "The calendar uses the device time zone; details retain the event's original zone. Confirm and save after dragging.",
   "事项详情": "Item details",
   "任务详情": "Task details",
   "日程详情": "Event details",
