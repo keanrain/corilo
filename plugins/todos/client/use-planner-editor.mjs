@@ -46,6 +46,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
   }
 
   async function open(kind, item = null, defaults = {}) {
+    const repositioning = kind === "event" && item && Object.hasOwn(defaults, "start");
     const trigger = document.activeElement;
     const current = get().editor;
     if (kind === "task" && current?.kind === kind && item && item.id === current.item?.id) return true;
