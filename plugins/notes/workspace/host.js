@@ -9,7 +9,7 @@ let coriloReady = false, coriloSaving = null, coriloNavigation = Promise.resolve
 let coriloNavigating = false, coriloPaused = false, coriloChatAttempt = null, coriloCopying = false;
 const coriloBlocked = new Map();
 const coriloControls = document.createElement('div');
-coriloControls.innerHTML = '<button id="corilo-files" aria-label="工作区文件">文件</button><div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div>';
+coriloControls.innerHTML = '<div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div>';
 document.body.append(...coriloControls.children);
 const coriloPanel = document.createElement('aside');
 coriloPanel.id = 'corilo-workspace-alert';
@@ -17,12 +17,12 @@ coriloPanel.innerHTML = '<div id="corilo-error" role="alert"></div><div id="cori
 const $c = id => document.getElementById(id);
 $c('editor-container').append(coriloPanel);
 const coriloLabels = {
-  'corilo-files': '文件', 'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
+  'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
   'corilo-retry': '重试保存', 'corilo-adopt': '采用文件内容',
 };
 function coriloTranslate() {
   for (const [id, label] of Object.entries(coriloLabels)) $c(id).textContent=coriloNotesUI.t(label);
-  $c('corilo-files').setAttribute('aria-label',coriloNotesUI.t('工作区文件'));
+  $c('open-sidebar').setAttribute('aria-label',coriloNotesUI.t('打开文件列表'));
   $c('corilo-empty').querySelector('p').textContent=coriloNotesUI.t('还没有笔记');
   $c('corilo-latest').querySelector('textarea').setAttribute('aria-label',coriloNotesUI.t('文件最新内容'));
   $c('corilo-error').textContent=coriloNotesUI.t($c('corilo-error').textContent);
@@ -144,7 +144,6 @@ document.addEventListener('pointermove', event => {
     const top = coriloDivider.getBoundingClientRect().top;
     coriloDivider.style.setProperty('--corilo-divider-y', (event.clientY - top) + 'px');
 });
-$c('corilo-files').onclick=()=>toggleSidebar();
 // Phones: tapping outside the file drawer, or opening a file, closes it.
 const coriloPhone=matchMedia('(max-width:670px)');
 const coriloScrim=document.createElement('div');coriloScrim.id='corilo-scrim';coriloScrim.setAttribute('aria-hidden','true');document.body.append(coriloScrim);

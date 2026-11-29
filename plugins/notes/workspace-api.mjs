@@ -119,6 +119,8 @@ export function transform(name, data, version = '') {
   if (name === 'index.html') {
     source = requirePatch(source, '<html>', '<html class="corilo-notes-workspace">');
     source = requirePatch(source, '<body>', '<body class="corilo-shell-grain">');
+    source = requirePatch(source, '<div id="open-sidebar" onclick="toggleSidebar()" style="display: none"></div>',
+      '<button type="button" id="open-sidebar" aria-label="打开文件列表" aria-controls="sidebar" onclick="toggleSidebar()" style="display: none"></button>');
     source = requirePatch(source, '<div id="content">', '<div id="content" class="corilo-forest-card">');
     source = source.replace('<title>Files.md</title>', '<title>Corilo · Files.md</title>')
       .replace(/    <link rel="canonical"[^\n]+\n/, '').replace(/    <link rel="manifest"[^\n]+\n/, '')

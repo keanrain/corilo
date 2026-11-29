@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## Unreleased
+
+- 移除窄屏编辑页顶部的「文件」按钮和对应留白。文件树可从左侧边缘打开。
+  Removes the Files button and its reserved space above the editor on narrow screens. Open the file tree from the left edge.
+
 ## 0.11.0
 
 - DSH 宿主及其共享库（`@deepseek-ai/dsh`、`dsh-tools`、`schemastery`、`dsh-home-paths`）改为 peer 依赖：装进已有的 DSH 时复用宿主，不再嵌套一份；版本不符时 npm 直接报错。单独安装时 npm 仍会自动装上固定版本的宿主，安装步骤不变。

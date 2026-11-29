@@ -56,6 +56,7 @@ def run():
                             expect(iframe).to_be_visible()
                             expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
                             expect(frame.locator('#corilo-copy')).to_have_text('Save a copy' if english else '保存副本')
+                            expect(frame.locator('#open-sidebar')).to_have_attribute('aria-label', 'Open file list' if english else '打开文件列表')
                             # Files.md interface strings follow the language too; note names never do.
                             expect(frame.locator('#new-file')).to_have_attribute('aria-label', 'New File (⌘N)' if english else '新建笔记（⌘N）')
                             expect(frame.locator('#sidebar')).to_contain_text('Language')
@@ -74,6 +75,7 @@ def run():
                             before = actual.evaluate('()=>editor.getValue()')
                             switch_language()
                             expect(frame.locator('#corilo-copy')).to_have_text('保存副本' if english else 'Save a copy')
+                            expect(frame.locator('#open-sidebar')).to_have_attribute('aria-label', '打开文件列表' if english else 'Open file list')
                             expect(frame.locator('#new-file')).to_have_attribute('aria-label', '新建笔记（⌘N）' if english else 'New File (⌘N)')
                             assert actual.evaluate('()=>editor.getValue()') == before
                             actual.evaluate('async()=>{await syncCurrentFile();}')
