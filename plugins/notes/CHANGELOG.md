@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.11.0
 
 - DSH 宿主及其共享库（`@deepseek-ai/dsh`、`dsh-tools`、`schemastery`、`dsh-home-paths`）改为 peer 依赖：装进已有的 DSH 时复用宿主，不再嵌套一份；版本不符时 npm 直接报错。单独安装时 npm 仍会自动装上固定版本的宿主，安装步骤不变。
   DSH and its shared libraries (`@deepseek-ai/dsh`, `dsh-tools`, `schemastery`, `dsh-home-paths`) are now peer dependencies: installed next to an existing DSH they reuse the host instead of nesting a second copy, and a version mismatch fails at install. A standalone install still gets the pinned host from npm, so the steps are unchanged.
