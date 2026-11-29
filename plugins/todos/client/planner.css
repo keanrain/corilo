@@ -332,3 +332,5 @@
 .planner-undo { gap: 8px; padding-inline: var(--forest-s-3); }
 .planner-undo > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planner-undo > button { flex-shrink: 0; }
+
+.planner-storage-alert { position: absolute; z-index: 100; inset: 0 0 auto; }

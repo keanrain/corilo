@@ -41,11 +41,9 @@ def delayed_save_refresh(page, form, task_id, receipt=False):
  second=first+' plus newer draft'
  more(form)
  form.get_by_label('说明',exact=True).fill(first)
- form.get_by_role('button',name='保存',exact=True).click()
+ form.get_by_label('标题',exact=True).press('Control+Enter')
  if receipt:
   form.get_by_role('button',name='核对操作',exact=True).click()
- expect(page.get_by_role('status')).to_contain_text('已保存')
- expect(form.get_by_role('button',name='保存中…',exact=True)).to_be_disabled()
  expect(form.get_by_role('button',name='关闭详情',exact=True)).to_be_disabled()
  for _ in range(100):
   if held:break
@@ -58,18 +56,17 @@ def delayed_save_refresh(page, form, task_id, receipt=False):
  todos.click()
  more(form)
  expect(form.get_by_label('说明',exact=True)).to_have_value(second)
- expect(form.get_by_role('button',name='保存中…',exact=True)).to_be_disabled()
  # Enter uses requestSubmit, so it also exercises the synchronous hook guard.
  form.get_by_label('标题',exact=True).press('Enter')
  assert len(writes)==1
  assert api(page,'tasks/read',{'id':task_id})['body']==first
  held[0].continue_()
- expect(form.get_by_role('button',name='保存',exact=True)).to_be_enabled()
+ expect(form.get_by_role('button',name='关闭详情',exact=True)).to_be_enabled()
  more(form)
  expect(form.get_by_label('说明',exact=True)).to_have_value(second)
- form.get_by_role('button',name='保存',exact=True).click()
+ form.get_by_label('标题',exact=True).press('Control+Enter')
  expect(page.get_by_role('status')).to_contain_text('已保存')
- expect(form.get_by_role('button',name='保存',exact=True)).to_be_enabled()
+ expect(form.get_by_role('button',name='关闭详情',exact=True)).to_be_enabled()
  assert api(page,'tasks/read',{'id':task_id})['body']==second
  assert len(writes)==2, writes
  assert writes[0]['requestId']!=writes[1]['requestId']
@@ -95,7 +92,7 @@ def check_preview_order(page, form, task_id, external, preview, latest):
  assert_preview(preview,{'截止类型':'精确时间','截止':exact('2027-03-05T15:00:00Z','America/New_York'),'截止时区':'America/New_York'})
  # If the old response was adopted, the actual following save is rejected.
  form.get_by_role('button',name='保留输入，按最新版本编辑',exact=True).click()
- form.get_by_role('button',name='保存',exact=True).click()
+ form.get_by_label('标题',exact=True).press('Control+Enter')
  expect(form.get_by_role('status')).to_have_text('已保存')
 
 def main():
@@ -130,14 +127,14 @@ def main():
      more(form)
      form.get_by_label('说明',exact=True).fill('local draft')
      external=api(page,'tasks/update',{'requestId':str(uuid.uuid4()),'id':task['id'],'expected':task['version'],'patch':{'title':'Remote task title','body':'Remote task body','status':'done','plannedDate':'2027-03-04','list':'Remote list','priority':'urgent','due':{'kind':'date','date':'2027-03-05','timeZone':'Asia/Tokyo'},'reminderAt':'2027-03-04T10:00:00Z'}})
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('版本冲突')
      latest=form.get_by_role('button',name='查看最新记录',exact=True)
      expect(latest).to_be_visible()
      more(form)
      form.get_by_label('说明',exact=True).fill('edited after conflict')
      expect(latest).to_be_visible()
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('版本冲突')
      latest.click()
      preview=form.locator('section').filter(has=page.get_by_role('heading',name='服务器最新内容',exact=True))
@@ -157,7 +154,7 @@ def main():
      more(form)
      form.get_by_label('说明',exact=True).fill('Draft before cleared fields')
      api(page,'tasks/update',{'requestId':str(uuid.uuid4()),'id':task['id'],'expected':persisted['version'],'patch':{'body':'Server cleared optional fields','plannedDate':None,'list':'','due':None,'reminderAt':None}})
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('版本冲突')
      latest.click()
      assert_preview(preview,{'计划日期':'未设置','清单':'未设置','截止类型':'无截止','截止':'未设置','截止时区':'未设置','提醒':'未设置'})

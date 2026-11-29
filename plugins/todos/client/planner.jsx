@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Menu, Plus } from 'lucide-react';
 import { usePlannerKeyboardInset } from './use-planner-keyboard-inset.mjs';
 import { usePlanner } from './use-planner.mjs';
+import { draftKey } from './planner-present.mjs';
 import { PlannerTaskList } from './planner-task-list.jsx';
 import { PlannerCalendar } from './planner-calendar.jsx';
 import { PlannerReminders } from './planner-reminders.jsx';
@@ -70,6 +71,7 @@ export function Planner({ identity }) {
   }
   const title = s.view === 'all' && s.collectionName ? s.collectionName : uiText(plannerViews[s.view][0]);
   return <section ref={shell} tabIndex={-1} data-nav-collapsed={Boolean(s.navCollapsed)} className={`corilo-planner corilo-shell-grain${s.editor ? ' is-editing' : ''}`} aria-label={uiText('任务与日历')}>
+    {s.draftStorageFailed && <p className="planner-alert planner-storage-alert" role="alert">{uiText('草稿仅保留在当前页面，关闭前请保存。')}</p>}
     <datalist id="corilo-planner-zones">{zones.map(zone => <option key={zone} value={zone} />)}</datalist>
     <div className="planner-layout">
     <PlannerSidebar onNavigate={navigate} onCreateList={createList} s={s} set={set} refresh={refresh} exportData={exportData} />
@@ -86,7 +88,7 @@ export function Planner({ identity }) {
       {s.view === 'reminders' && <div className="planner-card corilo-forest-card"><PlannerReminders {...planner} /></div>}
     </div></div>
     <button className="planner-primary planner-add planner-fab" aria-label={createLabel} title={createLabel} disabled={s.busy || Boolean(s.pending)} onClick={() => open(createKind)}><Plus size={24} aria-hidden="true" /></button>
-    {s.editor && <PlannerEditor key={s.editor.kind + (s.editor.item?.id ?? ':new')} {...planner} />}
+    {s.editor && <PlannerEditor key={draftKey(s.editor.kind, s.editor.item, s.editor.initial)} {...planner} />}
     </div>
     </div>
   </section>;

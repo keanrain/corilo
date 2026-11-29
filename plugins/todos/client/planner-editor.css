@@ -13,3 +13,11 @@
 .planner-list-choices { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 10rem; overflow: auto; }
 .planner-list-choices button { overflow-wrap: anywhere; }
 .planner-list-choices [aria-pressed=true] { color: var(--planner-accent); background: var(--planner-accent-bg); }
+.planner-editor-tools button[data-property="dates"] { min-width: 0; text-align: start; }
+.planner-editor-tools button[data-property="dates"] svg { flex: none; }
+.planner-editor-tools button[data-property="dates"] span { white-space: normal; overflow-wrap: anywhere; }
+.planner-editor footer[data-autosave=true] { align-items: center; }
+.planner-editor .planner-editor-save-state:empty { display: none; }
+.planner-editor-heading-copy { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .65rem; }
+.planner-autosave-status { color: var(--planner-muted); font-size: .75rem; }
+.planner-editor footer[data-autosave=true]:empty { display: none; }

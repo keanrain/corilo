@@ -14,6 +14,19 @@ export function plannerDraftChanged(editor) {
   return [...keys].some(key => JSON.stringify(original[key]) !== JSON.stringify(editor.value[key]));
 }
 
+export function draftKey(kind, item, initial) {
+  if (item) return `${kind}:${item.id}`;
+  if (kind === 'event' && initial?.taskId) return `event:new:${initial.taskId}`;
+  return `${kind}:new`;
+}
+
+// Panel edits can still be local to the editor (for example, an unapplied date).
+export function hasPlannerDraft(editor) {
+  if (!editor) return false;
+  return plannerDraftChanged(editor) || Boolean(editor.conflict || editor.saveError ||
+    editor.ui?.panel || Object.keys(editor.ui?.eventTimes ?? {}).length);
+}
+
 const formatters = new Map();
 function format(language, options) {
   const key = JSON.stringify([language, options]);

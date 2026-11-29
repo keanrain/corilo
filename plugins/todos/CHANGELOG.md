@@ -6,6 +6,9 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## Unreleased
 
+- Planner 恢复未提交的编辑与光标位置，分别显示计划和截止时间，支持点选清单和就地建清单。
+  Planner restores unfinished edits and the text selection, distinguishes planned dates from deadlines, and supports choosing or creating a list from the editor.
+
 - 任务详情的日期面板可安排时间，顶部「×」关闭详情。侧栏「更多」收纳刷新和导出。
   Schedule a task from its date settings, close details with the top ×, and find Refresh and Export in the sidebar’s More menu.
 

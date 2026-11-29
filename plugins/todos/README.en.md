@@ -8,6 +8,8 @@ Corilo-owned UI follows the DSH language setting (Chinese/English) without chang
 
 Planner provides task views with search, filters, and pagination, plus planned dates, lists, and priorities. The sidebar shows open counts for Today, Inbox and named lists, and lets you create empty lists. Inbox includes every unassigned open task, including tasks scheduled for today. The + button opens the title and multiline description beside the list on desktop or in a bottom sheet on narrow screens. The month, week, day, and agenda calendar supports independent events, all-day events, and linked task time blocks.
 
+Planner keeps unfinished edits for each library in the current browser. Reopen the item or composer to continue, or reload while editing to restore the open draft. Submitting or discarding clears the draft. Existing tasks autosave. Calendar events use explicit submission.
+
 New source instances enable planner by default. To enable it in an independent DSH overlay, set `planner: true` and point it at a **new, empty root directory**. Existing v1 instances can keep their configuration and database.
 
 The first explicit list creation in an existing Planner v2 database adds a list table. Use a pre-upgrade database backup if rolling back to 0.8.6.

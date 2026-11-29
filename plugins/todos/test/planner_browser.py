@@ -1,6 +1,7 @@
 """Planner in real pinned Harness; synthetic data only."""
 import json, os, pathlib, re, shutil, subprocess, tempfile, time, uuid
 from playwright.sync_api import sync_playwright, expect
+from planner_draft_scenarios import exercise_task_drafts, reload_planner
 
 def more(form):
  # Folded "更多" fields: open the native disclosure before touching them.
@@ -43,6 +44,7 @@ def main():
       menu.get_by_role('button',name='导出').click()
      assert downloaded.value.suggested_filename=='corilo-schedule.json'
      assert json.loads(pathlib.Path(downloaded.value.path()).read_text())['format']=='corilo-schedule-v2'
+     exercise_task_drafts(page)
      # Returning to the panel reuses the remembered mode: no loading placeholder.
      page.evaluate('window.__coriloPending=0')
      page.get_by_role('button',name='插件',exact=True).click()
@@ -58,9 +60,9 @@ def main():
      quick.get_by_role('button',name='应用日期',exact=True).click()
      quick.get_by_label('标题',exact=True).fill('今天快速添加')
      # The save label must be readable on the primary button (it once inherited the muted grey).
-     save=quick.get_by_role('button',name='保存',exact=True)
+     save=quick.get_by_role('button',name='创建',exact=True)
      expect(save).to_have_css('color', 'rgb(253, 253, 253)')
-     quick.get_by_role('button',name='保存',exact=True).click()
+     quick.get_by_role('button',name='创建',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      expect(quick).to_have_count(0)
      expect(page.get_by_role('button',name='今天快速添加',exact=True)).to_be_visible()
@@ -128,7 +130,7 @@ def main():
      plan_date.fill(today)
      form.get_by_role('button',name='应用日期',exact=True).click()
      expect(body).to_have_value(paragraphs)
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='创建',exact=True).click()
      expect(form).to_have_count(0)
      row=page.get_by_role('button',name='侧卧转体',exact=True)
      expect(row).to_contain_text('预备动作及要点。')
@@ -171,15 +173,26 @@ def main():
      expect(row).to_be_visible()
      side.get_by_role('button',name='今天',exact=True).click()
      # Reconcile a committed create whose reply was lost, without duplicating the task.
+     create_writes=[]
+     def watch_create(request):
+      if request.url.endswith('/v2/tasks/create'):
+       create_writes.append(request.post_data_json['requestId'])
+     page.on('request',watch_create)
      def lose_create(route):
       assert route.fetch().json()['ok']
       route.abort()
      page.route('**/api/corilo-todos/v2/tasks/create',lose_create,times=1)
      add.click()
      title.fill('已收回执的任务')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='创建',exact=True).click()
+     expect(form.get_by_role('status')).to_contain_text('保存结果未知')
+     reload_planner(page)
      expect(title).to_have_value('已收回执的任务')
-     form.get_by_role('button',name='核对操作',exact=True).click()
+     expect(form.get_by_role('status')).to_contain_text('保存结果未知')
+     with page.expect_request(lambda request:request.url.endswith('/v2/requests/read')) as receipt:
+      form.get_by_role('button',name='核对操作',exact=True).click()
+     assert [receipt.value.post_data_json['requestId']]==create_writes
+     page.remove_listener('request',watch_create)
      expect(form).to_have_count(0)
      expect(page.get_by_role('button',name='已收回执的任务',exact=True)).to_have_count(1)
      # Editing during a create must keep both the committed snapshot and later text.
@@ -188,8 +201,8 @@ def main():
      add.click()
      title.fill('正在提交的任务')
      body.fill('已提交的第一段')
-     form.get_by_role('button',name='保存',exact=True).click()
-     expect(form.get_by_role('button',name='保存中…',exact=True)).to_be_disabled()
+     form.get_by_role('button',name='创建',exact=True).click()
+     expect(form.get_by_role('status')).to_have_text('创建中…')
      body.fill('提交期间补充了第二段')
      assert len(held)==1
      held[0].continue_()
@@ -224,9 +237,11 @@ def main():
      form.get_by_role('combobox',name='优先级',exact=True).select_option('high')
      more(form)
      form.get_by_role('button',name='选择清单',exact=True).click()
-     form.get_by_label('清单',exact=True).fill('工作')
-     form.get_by_role('button',name='完成',exact=True).click()
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='新建清单',exact=True).click()
+     form.get_by_label('清单名称',exact=True).fill('工作')
+     form.get_by_role('button',name='创建并选中',exact=True).click()
+     expect(form.get_by_role('button',name='选择清单',exact=True)).to_contain_text('工作')
+     form.get_by_role('button',name='创建',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      expect(form).to_have_count(0)
      page.get_by_role('button',name='全部',exact=True).click()
@@ -240,7 +255,7 @@ def main():
      def lose(route):
       route.fetch();route.abort()
      page.route('**/api/corilo-todos/v2/tasks/update',lose,times=1)
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      form.get_by_role('button',name='核对操作',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      more(form)
@@ -253,20 +268,20 @@ def main():
        const identity=await send('identity',{});const list=await send('tasks/list',{view:'all',timeZone:'UTC'},identity.id);const task=list.items.find(t=>t.title==='恢复的任务');
        await send('tasks/update',{requestId:crypto.randomUUID(),id:task.id,expected:task.version,patch:{body:'其他浏览器的修改'}},identity.id);
      }""")
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('版本冲突')
      more(form)
      expect(form.get_by_label('说明',exact=True)).to_have_value('冲突时保留输入')
      form.get_by_role('button',name='查看最新记录',exact=True).click()
      form.get_by_role('button',name='保留输入，按最新版本编辑',exact=True).click()
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('已保存')
      more(form)
      form.get_by_label('状态',exact=True).select_option('cancelled')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('已保存')
      form.get_by_label('状态',exact=True).select_option('open')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_label('标题',exact=True).press('Control+Enter')
      expect(page.get_by_role('status')).to_contain_text('已保存')
      form.get_by_role('button',name='关闭详情',exact=True).click()
      for label in ['已完成', '已取消', '显示时区']:
@@ -278,10 +293,10 @@ def main():
      # Descriptions are immediately editable for events as well as tasks.
      expect(form.get_by_label('说明',exact=True)).to_be_visible()
      form.get_by_label('标题',exact=True).fill('全天安排')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='创建',exact=True).click()
      expect(form.get_by_role('status')).to_contain_text('已保存')
-     # A success notice fades on its own after a few seconds.
-     expect(form.get_by_role('status')).to_have_text('',timeout=6000)
+     # Creation switches the event to a saved record with explicit subsequent saves.
+     expect(form.get_by_role('button',name='保存',exact=True)).to_be_enabled()
      form.get_by_role('button',name='关闭详情',exact=True).click()
      # All-day end is inclusive in the form; unchecking all-day keeps the chosen date.
      page.get_by_role('button',name='新建日程',exact=True).click()
@@ -290,7 +305,7 @@ def main():
      expect(form.get_by_label('结束',exact=True)).to_have_value('2027-02-03')
      form.get_by_label('结束',exact=True).fill('2027-02-02')
      expect(form.get_by_role('alert')).to_contain_text('结束日期不能早于开始日期')
-     expect(form.get_by_role('button',name='保存',exact=True)).to_be_disabled()
+     expect(form.get_by_role('button',name='创建',exact=True)).to_be_disabled()
      # The title's Enter shortcut submits the form directly and must use the same validation.
      rejected_requests = []
      def record_create(request):
@@ -309,7 +324,7 @@ def main():
      expect(form.get_by_label('开始',exact=True)).to_have_value('2027-02-03')
      expect(form.get_by_label('结束',exact=True)).to_have_value('2027-02-03')
      form.get_by_label('结束',exact=True).fill('2027-02-04')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='创建',exact=True).click()
      expect(form.get_by_role('status')).to_contain_text('已保存')
      saved_allday=page.evaluate("""async () => {
        const send=async(m,a,id)=>(await(await fetch('api/corilo-todos/v2/'+m,{method:'POST',headers:{'content-type':'application/json',...(id?{'x-corilo-todos-id':id}:{})},body:JSON.stringify(a)})).json()).value;
@@ -332,7 +347,7 @@ def main():
      expect(form.get_by_label('结束时间',exact=True)).to_have_value('09:30')
      form.get_by_role('button',name='开始前 1 小时',exact=True).click()
      expect(form.get_by_label('提醒时间',exact=True)).to_have_value('08:00')
-     form.get_by_role('button',name='保存',exact=True).click()
+     form.get_by_role('button',name='创建',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      form.get_by_role('button',name='关闭详情',exact=True).click()
      saved=page.evaluate("""async () => {
@@ -377,7 +392,7 @@ def main():
      form.get_by_role('button',name='关闭详情',exact=True).click()
      page.set_viewport_size({'width':390,'height':844})
      page.get_by_role('button',name='新建日程',exact=True).click()
-     expect(form.get_by_role('button',name='保存',exact=True)).to_be_visible()
+     expect(form.get_by_role('button',name='创建',exact=True)).to_be_visible()
      assert page.locator('.planner-editor').evaluate('(e)=>e.getBoundingClientRect().width')<=390
      page.screenshot(path='/tmp/corilo-planner-mobile.png')
      assert not errors,errors

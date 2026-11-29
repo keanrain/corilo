@@ -110,7 +110,7 @@ def exercise_interactions(page, panel, dialogs):
     expect(panel.get_by_role('button', name='手机草稿', exact=True)).to_have_count(0)
     panel.get_by_role('button', name='新建任务', exact=True).click()
     expect(body).to_have_value(long_body)
-    form.get_by_role('button', name='保存', exact=True).click()
+    form.get_by_role('button', name='创建', exact=True).click()
     expect(form).to_have_count(0)
     expect(panel.get_by_role('button', name='手机草稿', exact=True)).to_be_visible()
 
@@ -239,18 +239,19 @@ def main():
                             frame = panel.bounding_box()
                             box = form.bounding_box()
                             assert box['width'] <= frame['width'] + 1 and box['x'] >= frame['x'] - 1, (frame, box)
-                            form.get_by_role('button', name='保存', exact=True).scroll_into_view_if_needed()
-                            box = form.get_by_role('button', name='保存', exact=True).bounding_box()
-                            assert box and 0 <= box['y'] < height - 20, 'Save action is unreachable'
+                            status = form.get_by_role('status')
+                            expect(status).to_contain_text('已保存')
+                            expect(form.get_by_role('button', name='保存', exact=True)).to_have_count(0)
                             page.screenshot(path=str(artifacts / f'planner-{scheme}-{layout}-details.png'), animations='disabled')
                             count = len(dialogs)
                             if form.evaluate('(el)=>getComputedStyle(el).position') == 'absolute':
-                                assert abs(frame['y'] + frame['height'] - form.bounding_box()['y'] - form.bounding_box()['height']) <= 8
-                                form.get_by_role('button', name='保存', exact=True).focus()
-                                page.keyboard.press('Tab')
-                                expect(form.get_by_role('button', name='关闭详情', exact=True)).to_be_focused()
+                                assert abs(frame['y'] + frame['height'] - box['y'] - box['height']) <= 8
+                                close = form.get_by_role('button', name='关闭详情', exact=True)
+                                close.focus()
                                 page.keyboard.press('Shift+Tab')
-                                expect(form.get_by_role('button', name='保存', exact=True)).to_be_focused()
+                                assert form.evaluate('el => el.contains(document.activeElement)')
+                                page.keyboard.press('Tab')
+                                expect(close).to_be_focused()
                             else:
                                 assert form.bounding_box()['x'] >= panel.locator('.planner-card').bounding_box()['x'] + panel.locator('.planner-card').bounding_box()['width']
                             form.get_by_role('button', name='关闭详情', exact=True).click()
@@ -278,8 +279,9 @@ def main():
                                 more(form)
                                 form.get_by_label('Description', exact=True).fill('AnUnbrokenDescription' * 60)
                                 form.get_by_role('button', name='Choose list', exact=True).click()
-                                form.get_by_label('List', exact=True).fill('projects-' + 'x' * 91)
-                                form.get_by_role('button', name='Complete', exact=True).click()
+                                form.get_by_role('button', name='New list', exact=True).click()
+                                form.get_by_label('List name', exact=True).fill('projects-' + 'x' * 91)
+                                form.get_by_role('button', name='Create and select', exact=True).click()
                                 form.get_by_label('Title', exact=True).press('Enter')
                                 expect(panel.get_by_role('status')).to_contain_text('Saved')
                                 expect(form).to_have_count(0)

@@ -266,5 +266,14 @@
   "放弃草稿": "Discard draft",
   "新建清单": "New list",
   "清单名称": "List name",
-  "请补全日期、时间或时区": "Complete the date, time, or time zone."
+  "请补全日期、时间或时区": "Complete the date, time, or time zone.",
+  "计划": "Planned",
+  "计划 {date}": "Planned {date}",
+  "截止 {date}": "Due {date}",
+  "创建并选中": "Create and select",
+  "创建": "Create",
+  "创建中…": "Creating…",
+  "已保留草稿": "Draft kept",
+  "草稿仅保留在当前页面，关闭前请保存。": "Your draft is only available on this page. Save it before closing.",
+  "清单名称最多可写 100 个字符": "List names can contain up to 100 characters."
 }

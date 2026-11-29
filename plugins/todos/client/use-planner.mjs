@@ -5,13 +5,14 @@ import { createPlannerApi, PLANNER_READ_TIMEOUT_MS } from "./planner-api.mjs";
 import { usePlannerEditor } from "./use-planner-editor.mjs";
 import styles from "./planner.css";
 import editorStyles from "./planner-editor.css";
-import { plannerDraftChanged } from "./planner-present.mjs";
+import { createDraftJournal } from "./planner-drafts.mjs";
 import { deviceZone } from "./planner-zone.mjs";
 import { Temporal } from "./planner-dates.mjs";
 let retained;
 function plannerStore(identity) {
   if (retained && retained.get().identity === identity) return retained;
   const listeners = new Set();
+  const journal = createDraftJournal(identity);
   let snapshot = {
     identity,
     view: "today",
@@ -38,12 +39,19 @@ function plannerStore(identity) {
     busy: false,
     error: "",
     notice: "",
+    drafts: {},
+    draftStorageFailed: false,
+    ...journal.initial,
   };
   const get = () => snapshot;
   function set(change) {
     const patch = typeof change === "function" ? change(snapshot) : change;
     if (!patch) return;
     snapshot = { ...snapshot, ...patch };
+    if (['editor', 'drafts', 'pending', 'notice', 'error', 'view', 'list', 'collectionName', 'query', 'priority']
+      .some(key => Object.hasOwn(patch, key))) {
+      snapshot.draftStorageFailed = !journal.save(snapshot);
+    }
     for (const listener of listeners) listener();
   }
   function subscribe(listener) {
@@ -137,7 +145,7 @@ export function usePlanner(identity) {
     sheet.textContent = styles + editorStyles;
     document.head.append(sheet);
     const guard = (e) => {
-      if (plannerDraftChanged(get().editor) || get().pending || get().taskDraft) {
+      if (get().draftStorageFailed) {
         e.preventDefault();
         e.returnValue = "";
       }
