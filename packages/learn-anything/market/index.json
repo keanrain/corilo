@@ -25,6 +25,17 @@
       },
       "versions": [
         {
+          "version": "0.1.4",
+          "publishTimestamp": 1795937227,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "24b2e5ec5a8ba45910d40112dee0824e9b15aed9",
+            "path": "packages/learn-anything"
+          },
+          "engines": { "dsh": "0.2.2-rc.5" }
+        },
+        {
           "version": "0.1.3",
           "publishTimestamp": 1795871672,
           "source": {
