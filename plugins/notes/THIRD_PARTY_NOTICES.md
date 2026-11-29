@@ -11,7 +11,7 @@ React and the Harness store are supplied by the host, not bundled again.
 
 ## Files.md workspace (MIT and bundled third-party licenses)
 
-The complete pinned Files.md web tree is included under `vendor/filesmd/web/`.
+The Files.md runtime assets are distributed under `vendor/filesmd/web/`.
 Source: https://github.com/zakirullin/files.md at commit
 `9e948ba6071e320c41c866f92817cf96f9bb7ba6`.
 The original web files are preserved; runtime integration transforms are in

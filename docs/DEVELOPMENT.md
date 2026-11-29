@@ -48,9 +48,9 @@
 
 ## 浏览器与分发检查
 
-笔记默认浏览器验收为 `plugins/notes/test/workspace_browser.py`，旧 `core_browser.py` 只保护 `interface: classic`。todos planner 使用 `npm --prefix plugins/todos run test:planner:browser`；`test:browser` 包含三套 v1 回归及真实 DSH 中英切换测试。导师真实 DSH 启动测试为 `npm run test:boot:learn-anything`，使用模拟模型，不能替代 Web 页面验收。新页面应在真实发布版 Harness 中验证，不能用旧应用浏览器脚本替代。Python 浏览器环境按 `requirements-dev.txt` 安装并准备 Playwright Chromium；可用脚本与准确运行方法分别见[笔记 README](../plugins/notes/README.md)、[待办 README](../plugins/todos/README.md)及对应插件 CI。使用隔离 home、临时合成资料，不调用真实模型；记录实际通过的流程与未验收设备。
+笔记默认浏览器验收为 `plugins/notes/test/workspace_browser.py`，`core_browser.py` 验证现有 `interface: classic` 配置能打开 Files.md。todos planner 使用 `npm --prefix plugins/todos run test:planner:browser`；`test:browser` 包含三套 v1 回归及真实 DSH 中英切换测试。导师真实 DSH 启动测试为 `npm run test:boot:learn-anything`，使用模拟模型，不能替代 Web 页面验收。新页面应在真实发布版 Harness 中验证，不能用旧应用浏览器脚本替代。Python 浏览器环境按 `requirements-dev.txt` 安装并准备 Playwright Chromium；可用脚本与准确运行方法分别见[笔记 README](../plugins/notes/README.md)、[待办 README](../plugins/todos/README.md)及对应插件 CI。使用隔离 home、临时合成资料，不调用真实模型；记录实际通过的流程与未验收设备。
 
-CI 已接入 notes 的 Files.md／classic／中英切换测试，以及 todos 的 v1 三套回归／中英切换／planner 测试；导师 CI 在临时目录安装兼容 DSH 后运行模拟模型启动检查，再上传构建包。它们不代表真实模型或导师完整 Web 流程验收。
+CI 已接入 notes 的 Files.md／旧配置回退／中英切换测试，以及 todos 的 v1 三套回归／中英切换／planner 测试；导师 CI 在临时目录安装兼容 DSH 后运行模拟模型启动检查，再上传构建包。它们不代表真实模型或导师完整 Web 流程验收。
 
 变更共享入口时运行 `test:startup`；变更插件按范围运行对应 Node／真实宿主／浏览器检查。修改文件接口或 UI 还需按 AGENTS 保护旧应用的三套浏览器回归。普通文档调整检查本地链接及命令路径即可，不把未运行检查写作通过。
 

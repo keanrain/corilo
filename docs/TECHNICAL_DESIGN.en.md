@@ -14,7 +14,7 @@ All three plugins target DSH 0.2.2-rc.5 and Node.js ≥24.9.0. Each has independ
 
 Pinned Files.md upstream resources live in `plugins/notes/vendor/filesmd/` and run in a persistent iframe. `workspace-api.mjs` adapts the host and provides authenticated file routes. `workspace-store.mjs` and `storage.mjs` handle files, versions, and write queues. UI and native Agent tools operate on the same disk data.
 
-Handle upstream differences in adapters, without editing vendor code to hide failures or relaxing host-wide CSP. classic remains compatible; its tests do not replace Files.md acceptance.
+Handle upstream differences in adapters, without editing vendor code to hide failures or relaxing host-wide CSP. Existing `interface: classic` configurations log a warning and use the same Files.md adapter.
 
 ## Tasks and calendars
 
