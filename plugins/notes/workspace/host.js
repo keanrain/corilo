@@ -137,6 +137,13 @@ async function coriloReload() {
     })();
     try{await coriloReloading;}finally{coriloReloading=null;for(const cm of [editor,editor2])cm?.setOption('readOnly',coriloNavigating);report();}
 }
+// Track the pointer within the existing Files.md resize target.
+const coriloDivider = document.querySelector('#sidebar .resize');
+document.addEventListener('pointermove', event => {
+    if (!coriloDivider || (!coriloDivider.contains(event.target) && !document.body.classList.contains('dragging'))) return;
+    const top = coriloDivider.getBoundingClientRect().top;
+    coriloDivider.style.setProperty('--corilo-divider-y', (event.clientY - top) + 'px');
+});
 $c('corilo-files').onclick=()=>toggleSidebar();
 // Phones: tapping outside the file drawer, or opening a file, closes it.
 const coriloPhone=matchMedia('(max-width:670px)');

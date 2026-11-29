@@ -18,7 +18,7 @@ export function ConceptCompareCard({ view }) {
     h('h3', null, view.left, ' / ', view.right),
     h('p', null, `A: ${view.left} · B: ${view.right}`),
     h('figure', null, h('svg', { viewBox: '0 0 200 104', width: 240, role: 'img', 'aria-label': relationText[view.relation]?.[en ? 1 : 0] },
-      circles.map(([cx, cy, r], i) => h('circle', { key: i, cx, cy, r, fill: i ? '#f59e0b22' : '#3b82f622', stroke: i ? '#b7791f' : '#3b82f6', strokeWidth: 2 }))),
+      circles.map(([cx, cy, r], i) => h('circle', { key: i, cx, cy, r, fill: i ? 'color-mix(in srgb, var(--forest-series-4) 16%, transparent)' : 'color-mix(in srgb, var(--forest-series-2) 16%, transparent)', stroke: i ? 'var(--forest-series-4)' : 'var(--forest-series-2)', strokeWidth: 2 }))),
     h('figcaption', null, relationText[view.relation]?.[en ? 1 : 0])),
     h('table', null,
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, label('特征', 'Feature')), h('th', { scope: 'col' }, view.left), h('th', { scope: 'col' }, view.right))),

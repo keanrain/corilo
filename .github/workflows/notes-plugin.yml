@@ -3,11 +3,13 @@ on:
   push:
     paths:
       - 'plugins/notes/**'
+      - 'design/forest.css'
       - 'requirements-dev.txt'
       - '.github/workflows/notes-plugin.yml'
   pull_request:
     paths:
       - 'plugins/notes/**'
+      - 'design/forest.css'
       - 'requirements-dev.txt'
       - '.github/workflows/notes-plugin.yml'
 permissions:

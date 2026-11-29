@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.1.4
+
+- 采用 Forest 视觉语言，统一学习概览、路线、互动题、闪卡和判题反馈的样式，跟随 DSH 明暗设置。独立演示加载英文文案后即时刷新。学习数据格式和正式判题规则保持兼容。
+  Adopts the Forest visual language for the learning overview, routes, exercises, flashcards, and grading feedback. The theme follows DSH, and standalone demos update when English copy loads. Learning data formats and formal grading rules remain compatible.
+
 ## 0.1.3
 
 - 修复学习路线等卡片在回复与题卡同一步时显示为点不动的「学习路线」链接：与提问、题卡或闪卡同一步的回复也会显示卡片；无法显示的卡片引用只保留标题文字。

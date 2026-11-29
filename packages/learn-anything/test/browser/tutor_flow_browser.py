@@ -100,9 +100,18 @@ with tempfile.TemporaryDirectory(prefix='tutor-full-web-') as temp:
      send('FLOW_QUIZ_'+str(index)+'：请用一个新情境验证。')
      quiz=page.locator('.la-quiz').last
      expect(quiz.get_by_role('heading',name='新增一批饮料' if index==0 else '复诊 '+str(index),exact=True)).to_be_visible(timeout=30000)
+     if index==0:
+      expect(quiz).to_have_css('border-radius','10px')
+      expect(quiz).to_have_css('background-color','rgb(255, 255, 255)')
+      page.emulate_media(color_scheme='dark')
+      expect(page.locator('.la-learning')).to_have_css('background-color','rgb(36, 38, 36)')
+      expect(quiz).to_have_css('background-color','rgb(25, 27, 26)')
      if index==1: quiz.locator('.la-option').filter(has_text='不对').click()
      quiz.get_by_label('你的方案与理由',exact=True).fill('新增收入大于新增成本，应追加；固定支出不随本次决策变化。')
      quiz.get_by_role('button',name='Confident',exact=True).click()
+     if index==0:
+      expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_css('color','rgb(8, 8, 7)')
+      page.emulate_media(color_scheme='light')
      quiz.get_by_role('button',name='Submit answer',exact=True).click()
      expect(page.get_by_text('grade'+str(index)+' 完成。',exact=False)).to_be_visible(timeout=30000)
      records=read_verifications()

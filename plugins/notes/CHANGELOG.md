@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.10.6
+
+- 采用 Forest 视觉语言。文件树位于灰绿外壳，Files.md 编辑区、分栏和经典界面使用统一的颜色、圆角和排版，跟随 DSH 明暗设置。Markdown 和附件继续使用原有格式。
+  Adopts the Forest visual language. The grey-green shell surrounds the file tree, and the Files.md editor, split panes, and classic interface share the new palette, corners, and typography. The theme follows DSH. Existing Markdown and attachments keep their formats.
+
 ## 0.10.5
 
 - 笔记文件树使用目录元数据。首屏读取当前笔记的正文，附件按引用加载。保存继续核对读到的文件版本，移动和删除也会检查所选文件是否已变化。

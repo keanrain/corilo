@@ -59,7 +59,7 @@ export function PlannerEditor({
     if (event.key === 'Escape' && !event.defaultPrevented && event.target.tagName !== 'SELECT') {
       event.preventDefault(); event.stopPropagation(); close();
     }
-    if (event.key !== 'Tab' || getComputedStyle(form.current).position !== 'fixed') return;
+    if (event.key !== 'Tab' || getComputedStyle(form.current).position !== 'absolute') return;
     const controls = [...form.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')].filter(el => el.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
@@ -101,7 +101,7 @@ export function PlannerEditor({
   return (
     <form
       ref={form}
-      className="planner-editor"
+      className="planner-editor corilo-forest-card"
       onKeyDown={onKeyDown}
       aria-label={uiText("事项详情")}
       onSubmit={save}

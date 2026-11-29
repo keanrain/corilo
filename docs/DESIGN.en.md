@@ -4,9 +4,17 @@
 
 2026-11-15. This describes current entry points and interaction boundaries. Original layouts remain in the [v0.34 interaction proposal (Chinese)](history/v0.34/DESIGN.md); rules are in the [specification](PRODUCT-SPEC.en.md).
 
+## Forest visual language
+
+The three plugins use a grey-green shell, content cards with 10px corners, and forest green for actions and selection. Subtle grain sits on the shell. Spacing groups navigation controls, and fine rules separate rows inside cards. In dark mode, the cards are darker than the shell and primary buttons use dark text on green. Numbers use tabular figures. Desktop controls use a 32px baseline and primary controls on narrow screens have 44px touch targets.
+
+The Notes file tree occupies the shell beside the editor card. Todos keeps the view title, lists and filters on the shell and puts the list, calendar and editor on cards. The tutor uses the same hierarchy for its learning workspace and retains text and graphic indicators for grading. All three follow the DSH theme.
+
+Each plugin includes the [shared visual tokens](../design/forest.css) in its build. The supplied Forest reference credits [Mayoi’s MIT-licensed theme](https://github.com/sorrycc/Mayoi) for its palette.
+
 ## Notes workspace
 
-Open the Files.md notes panel within DSH. It is for reading and editing notes: retain the file tree, editing, search, renaming, moving, archiving, split panes, journals, and checklists, with no capture page and no Agent button. The workspace opens the last note read, else the most recently changed note, and offers to create one when the library is empty. Colours match the task planner: a warm grey sidebar, a white page and a single blue accent. Files.md interface text follows the host language while note names and contents are never translated. New notes select their placeholder title so typing names them. Save before switching to another host panel; returning retains the iframe editor state. Save conflicts preserve input without silently overwriting external changes.
+Open the Files.md notes panel within DSH. It is for reading and editing notes: retain the file tree, editing, search, renaming, moving, archiving, split panes, journals, and checklists, with no capture page and no Agent button. The workspace opens the last note read, else the most recently changed note, and offers to create one when the library is empty. Files.md interface text follows the host language while note names and contents are never translated. New notes select their placeholder title so typing names them. Save before switching to another host panel; returning retains the iframe editor state. Save conflicts preserve input without silently overwriting external changes.
 
 ## Tasks and calendars
 
@@ -18,7 +26,7 @@ Calendar views include month, week, day, and agenda, supporting independent even
 
 Reminders retain an in-app history. Browser notifications require explicit authorization; closing the page disables delivery. Do not describe a notification claim as guaranteed receipt.
 
-Planner uses compact top navigation, grouped task rows, collapsible filters, and a consistent calendar. Wide screens place details beside the list; narrow layouts have scrollable view navigation and a full-width editor. Theme and language follow the host. Native controls retain visible keyboard focus, and errors or unknown results appear beside the detail fields.
+Planner uses grouped task rows, collapsible filters, and a consistent calendar. Wide screens place details beside the list. Narrow layouts open details from the bottom. Theme and language follow the host. Native controls retain visible keyboard focus, and errors or unknown results appear beside the detail fields.
 
 Conflict previews show all editable task/event fields and cleared values, and remain accessible while editing. Review the entire form before keeping local input; adopting the server version clears the conflict. Save and receipt checks release the controls after the list refresh finishes or times out. New input is preserved.
 

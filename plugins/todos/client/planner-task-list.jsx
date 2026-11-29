@@ -1,8 +1,8 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, Flag, Plus, Search, SlidersHorizontal, Tag, Undo2, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, Flag, Plus, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { options, priorities } from './planner-fields.jsx';
-import { plannerDateLabel } from './planner-present.mjs';
+import { plannerDateLabel, plannerListColor } from './planner-present.mjs';
 import { usePlannerPopover } from './use-planner-popover.mjs';
 import { PlannerAgenda } from './planner-agenda.jsx';
 
@@ -46,32 +46,34 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAdd })
         </div>
       </details>
     </div>
-    {s.view === 'today' && !filtered && <PlannerAgenda s={s} open={open} />}
-    {filtered && <div className="planner-list-summary"><span>{uiText('{count} 项任务', { count: s.total })}</span><button onClick={() => set({ query: '', list: '', priority: '' })}>{uiText('清空筛选')}</button></div>}
-    {!s.items.length && <div className="planner-empty"><CheckCheck size={34} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText(filtered ? '没有找到匹配的任务' : '这里还没有任务')}</h2><p>{uiText(filtered ? '试试其他关键词，或清空筛选。' : '记下一件要做的事，慢慢来。')}</p></div>}
-    {[...groups].map(([group, items]) => <section className="planner-task-group" key={group || 'tasks'}>
-      {group && <h2 className="planner-group-heading" data-overdue={group === '逾期截止' || undefined}>{uiText(group)}<small>{items.length}</small></h2>}
-      <ul className="planner-task-rows" aria-label={uiText('待办列表')}>
-        {items.map((task) => <li key={task.id} data-status={task.status} data-priority={task.priority} data-selected={s.editor?.item?.id === task.id || undefined}>
-          <button className="planner-task-check" role="checkbox" aria-checked={task.status === 'done'} aria-label={uiText(task.status === 'open' ? '完成：{title}' : '恢复：{title}', { title: task.title })} disabled={s.busy || Boolean(s.pending) || Boolean(s.editor)} onClick={() => toggleTask(task)}>
-            {task.status === 'done' ? <Check size={13} aria-hidden="true" /> : task.status === 'cancelled' ? <Undo2 size={13} aria-hidden="true" /> : null}
-          </button>
-          <button className="planner-task-open" aria-label={task.title} onClick={() => open('task', task)}>
-            <span className="planner-task-copy"><span className="planner-task-title">{task.title}</span>
-              {task.body && <span className="planner-task-preview">{task.body.split('\n')[0].slice(0, 100)}</span>}
-              {(task.list || task.plannedDate || task.due || task.priority !== 'normal' || upcomingReminder(task)) && <span className="planner-task-meta">
-                {task.list && <span><Tag size={12} aria-hidden="true" />{task.list}</span>}
-                {task.plannedDate && <span><CalendarDays size={12} aria-hidden="true" /><time dateTime={task.plannedDate} title={task.plannedDate}>{plannerDateLabel(task.plannedDate, language, s.zone)}</time></span>}
-                {task.due && <span data-overdue={task.classification.overdue || undefined}>{uiText('截止')} <time dateTime={task.due.date ?? task.due.at} title={`${task.due.date ?? task.due.at} · ${task.due.timeZone}`}>{plannerDateLabel(task.due.date ?? task.due.at, language, s.zone)}</time></span>}
-                {upcomingReminder(task) && <span className="planner-task-reminder" title={uiText('提醒')}><Bell size={12} aria-hidden="true" /><time dateTime={task.reminderAt}>{plannerDateLabel(task.reminderAt, language, s.zone)}</time></span>}
-                {task.priority !== 'normal' && <span className="planner-priority"><Flag size={12} aria-hidden="true" />{uiText(task.priority === 'urgent' ? '紧急' : '高')}</span>}
-              </span>}
-            </span>
-          </button>
-          <button className="planner-schedule-button" aria-label={uiText('安排时间')} title={uiText('安排时间')} onClick={() => open('event', null, { title: task.title, taskId: task.id })}><CalendarPlus size={17} aria-hidden="true" /><span>{uiText('安排时间')}</span></button>
-        </li>)}
-      </ul>
-    </section>)}
-    {s.cursor && <button className="planner-load-more" onClick={() => refresh(true)}>{uiText('加载更多任务')}</button>}
+    <div className="planner-card corilo-forest-card">
+      {s.view === 'today' && !filtered && <PlannerAgenda s={s} open={open} />}
+      {filtered && <div className="planner-list-summary"><span>{uiText('{count} 项任务', { count: s.total })}</span><button onClick={() => set({ query: '', list: '', priority: '' })}>{uiText('清空筛选')}</button></div>}
+      {!s.items.length && <div className="planner-empty"><CheckCheck size={34} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText(filtered ? '没有找到匹配的任务' : '这里还没有任务')}</h2><p>{uiText(filtered ? '试试其他关键词，或清空筛选。' : '记下一件要做的事，慢慢来。')}</p></div>}
+      {[...groups].map(([group, items]) => <section className="planner-task-group" key={group || 'tasks'}>
+        {group && <h2 className="planner-group-heading" data-overdue={group === '逾期截止' || undefined}>{uiText(group)}<small>{items.length}</small></h2>}
+        <ul className="planner-task-rows" aria-label={uiText('待办列表')}>
+          {items.map((task) => <li key={task.id} data-status={task.status} data-priority={task.priority} data-selected={s.editor?.item?.id === task.id || undefined}>
+            <button className="planner-task-check" role="checkbox" aria-checked={task.status === 'done'} aria-label={uiText(task.status === 'open' ? '完成：{title}' : '恢复：{title}', { title: task.title })} disabled={s.busy || Boolean(s.pending) || Boolean(s.editor)} onClick={() => toggleTask(task)}>
+              {task.status === 'done' ? <Check size={13} aria-hidden="true" /> : task.status === 'cancelled' ? <Undo2 size={13} aria-hidden="true" /> : null}
+            </button>
+            <button className="planner-task-open" aria-label={task.title} onClick={() => open('task', task)}>
+              <span className="planner-task-copy"><span className="planner-task-title">{task.title}</span>
+                {task.body && <span className="planner-task-preview">{task.body.split('\n')[0].slice(0, 100)}</span>}
+                {(task.list || task.plannedDate || task.due || task.priority !== 'normal' || upcomingReminder(task)) && <span className="planner-task-meta">
+                  {task.list && <span className="planner-task-list-name" style={{ '--planner-list-color': plannerListColor(task.list) }}><span className="planner-list-dot" aria-hidden="true" />{task.list}</span>}
+                  {task.plannedDate && <span><CalendarDays size={12} aria-hidden="true" /><time dateTime={task.plannedDate} title={task.plannedDate}>{plannerDateLabel(task.plannedDate, language, s.zone)}</time></span>}
+                  {task.due && <span data-overdue={task.classification.overdue || undefined}>{uiText('截止')} <time dateTime={task.due.date ?? task.due.at} title={`${task.due.date ?? task.due.at} · ${task.due.timeZone}`}>{plannerDateLabel(task.due.date ?? task.due.at, language, s.zone)}</time></span>}
+                  {upcomingReminder(task) && <span className="planner-task-reminder" title={uiText('提醒')}><Bell size={12} aria-hidden="true" /><time dateTime={task.reminderAt}>{plannerDateLabel(task.reminderAt, language, s.zone)}</time></span>}
+                  {task.priority !== 'normal' && <span className="planner-priority"><Flag size={12} aria-hidden="true" />{uiText(task.priority === 'urgent' ? '紧急' : '高')}</span>}
+                </span>}
+              </span>
+            </button>
+            <button className="planner-schedule-button" aria-label={uiText('安排时间')} title={uiText('安排时间')} onClick={() => open('event', null, { title: task.title, taskId: task.id })}><CalendarPlus size={17} aria-hidden="true" /><span>{uiText('安排时间')}</span></button>
+          </li>)}
+        </ul>
+      </section>)}
+      {s.cursor && <button className="planner-load-more" onClick={() => refresh(true)}>{uiText('加载更多任务')}</button>}
+    </div>
   </>;
 }

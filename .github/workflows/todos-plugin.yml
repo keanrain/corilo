@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'plugins/todos/**'
+      - 'design/forest.css'
       - 'plugins/notes/**'
       - 'requirements-dev.txt'
       - 'package.json'
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'plugins/todos/**'
+      - 'design/forest.css'
       - 'plugins/notes/**'
       - 'requirements-dev.txt'
       - 'package.json'

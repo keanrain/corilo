@@ -59,12 +59,15 @@ export function transform(name, data) {
     source = source.slice(0, start) + source.slice(end);
   }
   if (name === 'index.html') {
+    source = requirePatch(source, '<html>', '<html class="corilo-notes-workspace">');
+    source = requirePatch(source, '<body>', '<body class="corilo-shell-grain">');
+    source = requirePatch(source, '<div id="content">', '<div id="content" class="corilo-forest-card">');
     source = source.replace('<title>Files.md</title>', '<title>Corilo · Files.md</title>')
       .replace(/    <link rel="canonical"[^\n]+\n/, '').replace(/    <link rel="manifest"[^\n]+\n/, '')
       .replace(/    <script src="welcome.js[^\n]+\n/, '')
       .replace(/    \/\/ Allow offline mode\.[\s\S]*?\.catch\([^\n]+\n/, '')
       .replace('    init();', '    init().catch(coriloError);');
-    source = requirePatch(source, '<script>\n    window.COMMIT_HASH', '<link rel="stylesheet" href="host.css">\n<script src="i18n.js"></script>\n<script src="vendor-locale.js"></script>\n<script src="adapter.js"></script>\n<script src="host.js"></script>\n<script>\n    window.COMMIT_HASH');
+    source = requirePatch(source, '<script>\n    window.COMMIT_HASH', '<link rel="stylesheet" href="forest.css">\n<link rel="stylesheet" href="host.css">\n<script src="i18n.js"></script>\n<script src="vendor-locale.js"></script>\n<script src="adapter.js"></script>\n<script src="host.js"></script>\n<script>\n    window.COMMIT_HASH');
   }
   return Buffer.from(source);
 }
@@ -83,8 +86,9 @@ export async function registerWorkspaceApi(ctx, store) {
     }
   };
   await walk(path.join(directory, 'vendor/filesmd/web'));
-  for (const name of ['i18n.js','vendor-locale.js','adapter.js','host.js','host.css']) {
-    register({ path:prefix+name, methods:['GET'], requestBody:'buffered', async fetch() { return new Response(await fs.readFile(path.join(directory,'workspace',name)), { headers:{'content-type':mime[path.extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff'} }); } });
+  for (const name of ['i18n.js','vendor-locale.js','adapter.js','host.js','host.css','forest.css']) {
+    const assetDirectory = name === 'forest.css' ? 'lib' : 'workspace';
+    register({ path:prefix+name, methods:['GET'], requestBody:'buffered', async fetch() { return new Response(await fs.readFile(path.join(directory,assetDirectory,name)), { headers:{'content-type':mime[path.extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff'} }); } });
   }
   register({ path:prefix+'media', methods:['GET'], requestBody:'buffered', async fetch(request) {
     const query = new URL(request.url).searchParams;

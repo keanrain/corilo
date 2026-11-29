@@ -1,6 +1,7 @@
 import React from 'react';
-import { Ban, Bell, CalendarDays, CalendarRange, CheckCheck, CircleCheck, Download, Inbox, List, ListTodo, RefreshCw, Sun } from 'lucide-react';
+import { Ban, Bell, CalendarDays, CalendarRange, CheckCheck, CircleCheck, Download, Inbox, ListTodo, RefreshCw, Sun } from 'lucide-react';
 import { uiText } from './i18n.mjs';
+import { plannerListColor } from './planner-present.mjs';
 
 export const plannerViews = {
   today: ['今天', Sun], future: ['未来', CalendarRange], inbox: ['收集箱', Inbox], all: ['全部', ListTodo],
@@ -38,7 +39,7 @@ export function PlannerSidebar({ s, set, refresh, exportData, children }) {
         {s.summary?.lists?.length > 0 && <div className="planner-side-group">
           <h2 className="planner-side-heading">{uiText('清单')}</h2>
           {s.summary.lists.map((entry) => <button key={entry.name} data-list={entry.name} aria-pressed={s.view === 'all' && s.list === entry.name} onClick={() => go({ view: 'all', list: entry.name })}>
-            <List size={17} strokeWidth={1.7} aria-hidden="true" /><span className="planner-side-label">{entry.name}</span>
+            <span className="planner-list-dot" aria-hidden="true" style={{ '--planner-list-color': plannerListColor(entry.name) }} /><span className="planner-side-label">{entry.name}</span>
             <span className="planner-side-count" aria-hidden="true">{entry.count}</span>
           </button>)}
         </div>}

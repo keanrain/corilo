@@ -1,8 +1,7 @@
-"""Scoped Astryx token adaptation in the real published Harness.
+"""Scoped Forest token adaptation in the real published Harness.
 
 Light/dark come from browser system preference and Harness native theme projection.
 Chromium viewport/touch emulation is not physical-phone or WebKit evidence.
-No Astryx React 19 components are loaded into the host's React 18 renderer.
 """
 import json
 import os
@@ -59,7 +58,7 @@ def main():
                         if width <= 700:
                             pg.touchscreen.tap(width - 8, 220)
                         region = pg.get_by_role('region', name='Corilo 待办')
-                        expect(region).to_have_attribute('data-ui', 'astryx-neutral')
+                        expect(region).to_have_attribute('data-ui', 'forest')
                         field = region.get_by_role('textbox', name='快速新增待办', exact=True)
                         expect(field).to_be_enabled()
                         region.get_by_role('group', name='待办状态筛选').get_by_role('button', name='全部', exact=True).click()
@@ -126,10 +125,10 @@ def main():
                                   return (high+.05)/(low+.05);
                                 };
                                 const surface = getComputedStyle(el).backgroundColor;
-                                const secondary = resolve('var(--ax-color-text-secondary)');
-                                const info = resolve('var(--ax-color-text-info)');
+                                const secondary = resolve('var(--forest-muted)');
+                                const info = resolve('var(--forest-accent)');
                                 const state = {};
-                                for (const name of ['success', 'error', 'warning']) state[name] = ratio(resolve('var(--ax-color-text-' + name + ')'), surface);
+                                for (const name of ['accent', 'danger', 'warning']) state[name] = ratio(resolve('var(--forest-' + name + ')'), surface);
                                 return { surface, secondary, focus: info, secondaryRatio: ratio(secondary,surface), focusRatio: ratio(info,surface),
                                   placeholderOpacity: getComputedStyle(q,'::placeholder').opacity,
                                   checkedBorderRatio: ratio(getComputedStyle(check,'::before').borderTopColor,surface),
@@ -154,7 +153,7 @@ def main():
                             contrast.append({'scheme': scheme, 'viewport': label, **colors,
                                              'uncheckedHoverBorderRatio': hover_colors['uncheckedBorderRatio']})
                             if destination:
-                                page.screenshot(path=str(destination / f'todos-astryx-{scheme}-{label}.png'), animations='disabled')
+                                page.screenshot(path=str(destination / f'todos-forest-{scheme}-{label}.png'), animations='disabled')
 
                     # Disable only the todos stylesheet and compare native
                     # chrome + the other plugin. A scoped adaptation must not
@@ -178,11 +177,11 @@ def main():
                     assert not errors, errors
                     assert not external, external
                     if destination:
-                        (destination / 'todos-astryx-contrast.json').write_text(json.dumps(contrast, indent=2))
+                        (destination / 'todos-forest-contrast.json').write_text(json.dumps(contrast, indent=2))
                     context.close(); browser.close()
                 host.terminate()
                 assert host.wait(timeout=10) == 0
-                print('Harness todos Astryx-token visual passed: desktop/390px light-dark, first-screen quick capture, focus and measured text/status/checkbox contrast, scoped native-host/notes styles, zero model/font/external requests. No Astryx React-component or physical-phone claim.')
+                print('Harness todos Forest visual passed: desktop/390px light-dark, first-screen quick capture, focus and measured text/status/checkbox contrast, scoped native-host/notes styles, zero model/font/external requests. Chromium with synthetic data.')
             finally:
                 if host.poll() is None:
                     host.kill(); host.wait()

@@ -72,6 +72,7 @@ const client = await bundle({
   platform: 'browser',
   target: 'es2022',
   minify: true,
+  loader: { '.css': 'text' },
   define: { 'process.env.NODE_ENV': '"production"' },
   external: ['react', 'react-dom', 'react/jsx-runtime'],
   // One copy of lang-core: the one the Host validates quizzes with.

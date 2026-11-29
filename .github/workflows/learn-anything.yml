@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'packages/learn-anything/**'
+      - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
       - 'packages/learn-anything/package-lock.json'
@@ -11,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'packages/learn-anything/**'
+      - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
       - 'packages/learn-anything/package-lock.json'

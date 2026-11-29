@@ -59,6 +59,12 @@ def run():
      expect(pending).to_be_hidden()
      expect(iframe).to_be_visible()
      frame=iframe.content_frame
+     expect(frame.locator('#content')).to_have_css('border-radius','10px')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
+     page.emulate_media(color_scheme='dark')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(36, 38, 36)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(25, 27, 26)')
+     page.emulate_media(color_scheme='light')
      expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
      expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)
      actual=page.frames[-1]

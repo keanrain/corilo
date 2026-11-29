@@ -9,7 +9,7 @@ import { MarkdownPreview } from './preview.jsx';
 import { MarkdownEditor } from './editor.jsx';
 import { RenameNote } from './rename.jsx';
 import styles from './notes.css';
-import tokens from './astryx-tokens.css';
+import tokens from '../../../design/forest.css';
 
 function NotesPage({ useStore, actions, call, saves, getDraft }) {
   useLocale();
@@ -104,7 +104,7 @@ function NotesPage({ useStore, actions, call, saves, getDraft }) {
     finally { if (alive.current) setLoading(false); }
   }
   const unresolved = d.status === 'conflict' || d.autosave === 'blocked';
-  return <section ref={page} className={`corilo-notes${libraryOpen ? ' is-browsing' : ''}`} data-ui="astryx-neutral" data-note-state={d.status} aria-label={t("Corilo 笔记")}
+  return <section ref={page} className={`corilo-notes corilo-shell-grain${libraryOpen ? ' is-browsing' : ''}`} data-ui="forest" data-note-state={d.status} aria-label={t("Corilo 笔记")}
     onKeyDown={event => {
       if (event.target.closest('.corilo-notes-editor') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); void save();
@@ -122,7 +122,7 @@ function NotesPage({ useStore, actions, call, saves, getDraft }) {
       <div id="corilo-notes-library" className={`corilo-notes-library${libraryOpen ? ' is-open' : ''}`}>
         <LibraryPanel call={call} onOpen={open} disabled={busy} selectedPath={d.path} revision={libraryRevision} />
       </div>
-      <div className="corilo-notes-editor">
+      <div className="corilo-notes-editor corilo-forest-card">
         {d.path.includes('/') && <p className="corilo-notes-breadcrumb">{d.path.slice(0, d.path.lastIndexOf('/'))}</p>}
         {d.expected === null ? <h2 className="corilo-notes-document-title">{t("未命名")}</h2> :
           <RenameNote key={d.path} call={call} draft={d} locked={operationBusy} open={renameOpen} onOpen={value => { setRenameOpen(value); if (!value) focusBody(); }}
