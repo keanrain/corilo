@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.10.7
 
 - 文件树顶部工具栏不再遮住外壳颗粒；所有文件显示文件图标，根目录文件与同级文件夹对齐；任务清单的勾选框改用 Forest 样式，不再显示 Files.md 自带的蓝色和橙色。
   The file tree toolbar no longer covers the shell grain. Every file shows a file icon, and root files line up with folders at the same level. Task checkboxes use the Forest style instead of Files.md's blue and orange.
