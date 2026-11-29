@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.8.4
+
+- 采用 Forest 视觉语言，统一任务列表、侧栏、日历和详情。宽屏详情与内容并排，窄屏详情从底部打开。任务、日程、提醒及现有配置继续使用原有格式。
+  Adopts the Forest visual language across the task list, sidebar, calendar, and details. Details sit beside the content on wide screens and open from the bottom in narrow layouts. Tasks, events, reminders, and existing configuration keep their formats.
+
 ## 0.8.3
 
 - 设了提醒的任务在列表行上显示铃铛和提醒时间；“提醒”页新增“即将到来”一组（新接口 `reminders/upcoming`），设好但未到点的提醒不再显示成“还没有提醒”。
