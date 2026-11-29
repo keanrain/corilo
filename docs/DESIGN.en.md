@@ -36,6 +36,6 @@ After installation, users select the learning tutor preset in an existing DSH wo
 
 ## Compatibility and acceptance
 
-Existing notes classic and todos v1 retain their own interfaces without automatic conversion. Unimplemented note-source links, recurrence, and external notifications must not appear as usable features.
+Existing `interface: classic` configurations open Files.md. Todos v1 retains its own interface. Unimplemented note-source links, recurrence, and external notifications must not appear as usable features.
 
 Record browser coverage separately for Files.md, planner, legacy compatibility pages, and the tutor. Narrow-screen Chromium tests are not physical-phone acceptance. See the [handoff log (Chinese)](HANDOFF.md) for executed checks.

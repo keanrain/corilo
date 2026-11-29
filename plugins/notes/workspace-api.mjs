@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const directory = fileURLToPath(new URL('./', import.meta.url));
@@ -11,6 +12,59 @@ const mediaMime = new Map(Object.entries({
   '.ogg':'audio/ogg', '.oga':'audio/ogg', '.weba':'audio/webm', '.wav':'audio/wav',
 }));
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const immutable = 'public, max-age=31536000, immutable';
+// Vendor files the Files.md page can never request once transform() has removed
+// the capture page, Agent button, offline mode and welcome screen. They are also
+// excluded from the published package (package.json "files"); the server simply
+// has no route for them.
+export const unusedVendorFiles = [
+  'offline.js',
+  'manifest.json',
+  'welcome.js',
+  'img/bot.gif',
+  'img/base.png',
+  'img/appdark.png',
+  'img/applight.png',
+  'img/bot.png',
+  'img/appsplit.png',
+  'img/server.png',
+  'img/app.png',
+  'img/notes.jpg',
+  'img/note1.png',
+  'img/journal.png',
+  'img/note2.png',
+  'img/task.png',
+  'img/actions.png',
+  'img/install.png',
+  'img/tomas_sanchez.jpg',
+  'img/slipbox.webp',
+  'lib/theme-dark.css',
+  'lib/theme-light.css',
+  'lib/theme-flexoki.css',
+  'lib/hypermd-image-error.png',
+  'img/icon_small.png',
+  'robots.txt',
+  'AGENTS.md',
+];
+const sha = (...parts) => { const hash = createHash('sha256'); for (const part of parts) hash.update(part); return hash.digest('hex'); };
+const readIf = async file => fs.readFile(file).catch(() => Buffer.alloc(0));
+// A version stamp that changes whenever the package or any file we serve changes.
+export async function assetVersion() {
+  const pkg = JSON.parse(await fs.readFile(path.join(directory, 'package.json'), 'utf8'));
+  const parts = [await readIf(path.join(directory, 'workspace-api.mjs')), await readIf(path.join(directory, 'vendor/filesmd/SOURCE.json')), await readIf(path.join(directory, 'lib/forest.css'))];
+  for (const name of (await fs.readdir(path.join(directory, 'workspace'))).sort()) parts.push(name, await readIf(path.join(directory, 'workspace', name)));
+  return `${pkg.version}-${sha(...parts).slice(0, 10)}`;
+}
+// Serve a static asset. A request carrying the matching ?v= may be cached forever;
+// anything else must revalidate through its ETag.
+export function staticResponse(request, version, body, headers) {
+  const etag = `"${sha(body).slice(0, 32)}"`;
+  const versioned = new URL(request.url).searchParams.get('v') === version;
+  const all = { ...headers, etag, 'cache-control': versioned ? immutable : 'no-cache' };
+  const match = request.headers.get('if-none-match');
+  if (match && match.split(',').some(tag => tag.trim().replace(/^W\//, '') === etag)) return new Response(null, { status: 304, headers: all });
+  return new Response(request.method === 'HEAD' ? null : body, { headers: all });
+}
 const json = value => Response.json(value, { headers: { 'cache-control':'no-store' } });
 const requirePatch = (source, before, after) => {
   if (!source.includes(before)) throw new Error('Pinned Files.md integration no longer matches its source');
@@ -19,9 +73,13 @@ const requirePatch = (source, before, after) => {
 // Only text assets carry integration patches; images and fonts must reach the
 // browser byte for byte, so they never pass through a string conversion.
 const textAssets = new Set(['.html', '.js', '.css', '.svg', '.json']);
-export function transform(name, data) {
+export function transform(name, data, version = '') {
   if (!textAssets.has(path.extname(name))) return data;
   let source = data.toString();
+  if (name.endsWith('.css') && version) {
+    // Fonts and images named by url() would otherwise revalidate on every load.
+    source = source.replace(/url\((['"]?)(?!data:|https?:|\/|#)([^)'"?#]+)\1\)/g, (_all, quote, file) => `url(${quote}${file}?v=${version}${quote})`);
+  }
   if (name === 'lib/sidebar.js') {
     source = requirePatch(source, 'span_desc.innerHTML = ret + name + "</span>";', 'span_desc.innerHTML = ret; span_desc.appendChild(document.createTextNode(name));');
     source = requirePatch(source, "span_desc.innerHTML = ret + node.toString() + '</span>';", 'span_desc.innerHTML = ret; span_desc.appendChild(document.createTextNode(node.toString()));');
@@ -67,28 +125,36 @@ export function transform(name, data) {
       .replace(/    <script src="welcome.js[^\n]+\n/, '')
       .replace(/    \/\/ Allow offline mode\.[\s\S]*?\.catch\([^\n]+\n/, '')
       .replace('    init();', '    init().catch(coriloError);');
-    source = requirePatch(source, '<script>\n    window.COMMIT_HASH', '<link rel="stylesheet" href="forest.css">\n<link rel="stylesheet" href="host.css">\n<script src="i18n.js"></script>\n<script src="vendor-locale.js"></script>\n<script src="adapter.js"></script>\n<script src="host.js"></script>\n<script>\n    window.COMMIT_HASH');
+    source = requirePatch(source, '<script>\n    window.COMMIT_HASH', '<link rel="stylesheet" href="forest.css?v=">\n<link rel="stylesheet" href="host.css?v=">\n<script src="i18n.js?v="></script>\n<script src="vendor-locale.js?v="></script>\n<script src="adapter.js?v="></script>\n<script src="host.js?v="></script>\n<script>\n    window.COMMIT_HASH');
+    if (version) source = source.replaceAll('?v=', `?v=${version}`);
   }
   return Buffer.from(source);
 }
 export async function registerWorkspaceApi(ctx, store) {
   const register = route => ctx.effect(() => ctx.connection.fetch.register(route));
+  const version = await assetVersion();
   const walk = async (dir, relative = '') => {
     for (const entry of await fs.readdir(dir, { withFileTypes:true })) {
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
       const name = relative + entry.name;
       if (entry.isDirectory()) { await walk(path.join(dir, entry.name), name + '/'); continue; }
-      if (!mime[path.extname(name)] || name === 'offline.js' || name === 'manifest.json' || name === 'welcome.js') continue;
+      if (!mime[path.extname(name)] || unusedVendorFiles.includes(name)) continue;
       register({ path: prefix + name, methods:['GET','HEAD'], requestBody:'buffered', async fetch(request) {
         const bytes = await fs.readFile(path.join(dir, entry.name));
-        return new Response(request.method === 'HEAD' ? null : transform(name, bytes), { headers:{ 'content-type':mime[path.extname(name)], 'content-security-policy':csp, 'cache-control':'no-store', 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer' } });
+        const headers = { 'content-type':mime[path.extname(name)], 'content-security-policy':csp, 'x-content-type-options':'nosniff', 'referrer-policy':'no-referrer' };
+        const body = transform(name, bytes, version);
+        // The page itself names the version; it must never be cached.
+        if (name === 'index.html') return new Response(request.method === 'HEAD' ? null : body, { headers:{ ...headers, 'cache-control':'no-store' } });
+        return staticResponse(request, version, body, headers);
       } });
     }
   };
   await walk(path.join(directory, 'vendor/filesmd/web'));
   for (const name of ['i18n.js','vendor-locale.js','adapter.js','host.js','host.css','forest.css']) {
     const assetDirectory = name === 'forest.css' ? 'lib' : 'workspace';
-    register({ path:prefix+name, methods:['GET'], requestBody:'buffered', async fetch() { return new Response(await fs.readFile(path.join(directory,assetDirectory,name)), { headers:{'content-type':mime[path.extname(name)],'cache-control':'no-store','x-content-type-options':'nosniff'} }); } });
+    register({ path:prefix+name, methods:['GET','HEAD'], requestBody:'buffered', async fetch(request) {
+      return staticResponse(request, version, await fs.readFile(path.join(directory,assetDirectory,name)), { 'content-type':mime[path.extname(name)], 'x-content-type-options':'nosniff' });
+    } });
   }
   register({ path:prefix+'media', methods:['GET'], requestBody:'buffered', async fetch(request) {
     const query = new URL(request.url).searchParams;

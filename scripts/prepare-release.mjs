@@ -20,7 +20,7 @@ export function releaseMetadata(pkg, lock, changelog) {
   for (const entry of [lock, lock.packages?.['']]) {
     if (entry?.name !== pkg.name || entry?.version !== pkg.version) throw new Error('Package and lock name/version differ')
   }
-  const dsh = pkg.engines?.dsh ?? pkg.dependencies?.['@deepseek-ai/dsh']
+  const dsh = pkg.engines?.dsh ?? pkg.peerDependencies?.['@deepseek-ai/dsh'] ?? pkg.dependencies?.['@deepseek-ai/dsh']
   if (!exactVersion.test(dsh ?? '')) throw new Error('Package must declare an exact compatible DSH version')
   const heading = `## ${pkg.version}`
   const sections = changelog.split(/(?=^## )/m)

@@ -161,11 +161,12 @@ def main():
                     context.close()
                     context, page, panel, quick = open_context('dark', 1280, 900)
                     page.get_by_role('button', name='笔记', exact=True).click()
-                    expect(page.get_by_role('region', name='Corilo 笔记')).to_be_visible()
+                    expect(page.get_by_role('region', name='Corilo 工作区')).to_be_visible()
                     unchanged = page.evaluate('''() => {
-                      const sheet = [...document.querySelectorAll('style')].find(el => el.textContent.includes('.corilo-todos-check::before'));
+                      const sheet = [...document.querySelectorAll('style')].find(el => /\\.corilo-todos-check::?before/.test(el.textContent));
                       if (!sheet) throw Error('No todo adaptation stylesheet');
-                      const capture = () => [document.body, document.querySelector('.corilo-notes'), document.querySelector('.corilo-notes button')].map(el => {
+                      const notes = [...document.querySelectorAll('section[aria-label]')].find(el => el.getAttribute('aria-label') === 'Corilo 工作区');
+                      const capture = () => [document.body, notes].map(el => {
                         const s = getComputedStyle(el);
                         return [s.color,s.backgroundColor,s.fontFamily,s.fontSize,s.borderRadius,s.padding];
                       });

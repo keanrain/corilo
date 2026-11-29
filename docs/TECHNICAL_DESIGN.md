@@ -14,7 +14,7 @@
 
 Files.md 固定上游资源保留于 `plugins/notes/vendor/filesmd/`，通过持久 iframe 显示。`workspace-api.mjs` 负责宿主适配与鉴权文件路由，`workspace-store.mjs` 和 `storage.mjs` 处理文件、版本及写入队列。UI 与原生 Agent 工具操作同一磁盘资料。
 
-上游差异通过适配层处理，不修改 vendor 掩盖错误、不放宽整个宿主 CSP。classic 界面继续兼容，其测试不能替代 Files.md 验收。
+上游差异通过适配层处理，不修改 vendor 掩盖错误、不放宽整个宿主 CSP。现有 `interface: classic` 配置会记录警告，并使用同一 Files.md 适配层。
 
 ## 任务与日历
 

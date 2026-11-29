@@ -98,7 +98,7 @@ export async function inspect(input) {
     fail('Notes configuration paths do not match the combined instance. Preserve and inspect the original configuration.');
   }
   if (dual) { const todo = JSON.parse(await readFile(path.join(todosRoot, 'package.json'), 'utf8'));
-    if (todo.dependencies['@deepseek-ai/dsh'] !== checked.harness) fail('The two plugins declare different Harness versions. Restore the pinned dependencies.'); }
+    if (todo.peerDependencies?.['@deepseek-ai/dsh'] !== checked.harness) fail('The two plugins declare different Harness versions. Restore the pinned dependencies.'); }
   return { ...locations, node: checked.node, harnessVersion: checked.harness, git: checked.git, noteState: checked.state, todosValidation: dual ? 'on-start' : 'not-loaded', client: 'built' };
 }
 export async function start(input, port = '3000') {

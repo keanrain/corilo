@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { initialize, initializeDirectory, inspect, maintain, rebind } from '../cli.mjs';
 import { NotesStore } from '../storage.mjs';
+import { unusedVendorFiles } from '../workspace-api.mjs';
 
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -125,7 +126,8 @@ test('npm tarball installs outside the checkout with production dependencies and
   const packed = await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env, maxBuffer: 8 * 1024 * 1024 });
   const report = JSON.parse(packed.stdout)[0];
   const files = report.files.map(file => file.path);
-  for (const file of ['workspace-api.mjs', 'workspace-store.mjs', 'workspace/adapter.js', 'workspace/host.js', 'workspace/host.css', 'vendor/filesmd/web/index.html', 'vendor/filesmd/LICENSE', 'vendor/filesmd/web/lib/LICENSES.txt', 'import-todos.mjs', 'cli.mjs', 'index.mjs', 'api.mjs', 'storage.mjs', 'library.mjs', 'history.mjs', 'recovery-tools.mjs', 'lib/client.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'QUICKSTART.zh-CN.md', 'restore.mjs', 'BACKUP.zh-CN.md', 'LINUX.zh-CN.md', 'corilo-notes.service.example', 'templates/AGENTS.md', 'templates/AGENTS.en.md']) assert.ok(files.includes(file), `Missing runtime file: ${file}`);
+  for (const file of ['workspace-api.mjs', 'workspace-store.mjs', 'workspace/adapter.js', 'workspace/host.js', 'workspace/host.css', 'vendor/filesmd/web/index.html', 'vendor/filesmd/LICENSE', 'vendor/filesmd/web/lib/LICENSES.txt', 'vendor/filesmd/web/img/icon.png', 'vendor/filesmd/web/chat.js', 'vendor/filesmd/web/lib/mermaid.min.js', 'import-todos.mjs', 'cli.mjs', 'index.mjs', 'api.mjs', 'storage.mjs', 'library.mjs', 'history.mjs', 'recovery-tools.mjs', 'lib/client.js', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'QUICKSTART.zh-CN.md', 'restore.mjs', 'BACKUP.zh-CN.md', 'LINUX.zh-CN.md', 'corilo-notes.service.example', 'templates/AGENTS.md', 'templates/AGENTS.en.md']) assert.ok(files.includes(file), `Missing runtime file: ${file}`);
+  for (const file of unusedVendorFiles) assert.ok(!files.includes('vendor/filesmd/web/' + file), `Unused vendor file shipped: ${file}`);
   assert.ok(files.every(file => !/^(client\/|test\/|node_modules\/|\.env|.*\.patch\.json$)/.test(file)), 'Distribution excludes sources/tests/user configs');
   const installRoot = path.join(base, 'independent-install');
   await mkdir(installRoot);
@@ -133,7 +135,8 @@ test('npm tarball installs outside the checkout with production dependencies and
   await exec('npm', ['install', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline', path.join(base, report.filename)], { cwd: installRoot, env, maxBuffer: 8 * 1024 * 1024, timeout: 120000 });
   const cli = path.join(installRoot, 'node_modules/@corilo/dsh-notes/cli.mjs');
   const installed = JSON.parse(await readFile(path.join(installRoot, 'node_modules/@corilo/dsh-notes/package.json'), 'utf8'));
-  assert.equal(installed.dependencies['@deepseek-ai/dsh'], '0.2.2-rc.5');
+  assert.equal(installed.peerDependencies['@deepseek-ai/dsh'], '0.2.2-rc.5');
+  assert.equal(installed.dependencies['@deepseek-ai/dsh'], undefined);
   assert.equal(installed.license, 'MIT');
   const restoreExport = await exec(process.execPath, ['--input-type=module', '-e', `
     import {pathToFileURL} from 'node:url';
@@ -177,7 +180,7 @@ test('npm tarball installs outside the checkout with production dependencies and
   }
   assert.ok(address, 'Installed tarball did not launch the real Harness Web profile');
   assert.equal((await fetch(address)).status, 401);
-  assert.equal((await fetch(address + 'api/corilo-notes/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+  assert.equal((await fetch(address + 'api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
   const launch = /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?[^\s\x1b]+)/.exec(output)?.[1];
   assert.ok(launch);
   const login = await fetch(launch, {redirect:'manual'}), cookie = login.headers.getSetCookie()[0]?.split(';')[0];
@@ -236,7 +239,7 @@ test('npm tarball installs outside the checkout with production dependencies and
   assert.ok((await previousStore.search({ query: '蓝鲸' })).items.some(item => item.kind === 'content'));
 });
 
-test('explicit classic interface is validated and preserved by declarative rebind',async t=>{
+test('a legacy classic interface value stays valid in generated overlays (the plugin ignores it with a warning)',async t=>{
  const base=await mkdtemp(path.join(os.tmpdir(),'corilo-classic-config-'));t.after(()=>rm(base,{recursive:true,force:true}));
  const original=path.join(base,'old.json'),next=path.join(base,'new.json');
  await initialize({root:path.join(base,'notes'),configPath:original,interface:'classic'});

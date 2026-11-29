@@ -35,14 +35,14 @@ test('current independent manifests, locks, source pins and market agree', () =>
 
 test('dependency range cannot silently replace an exact pin', (t) => {
   const f = fixture(t);
-  f.edit('plugins/notes/package.json', (value) => { value.dependencies['@deepseek-ai/dsh'] = `^${reference}`; });
-  assert.match(f.errors(), /plugins\/notes\/package.json dependencies.@deepseek-ai\/dsh: expected/);
+  f.edit('plugins/notes/package.json', (value) => { value.peerDependencies['@deepseek-ai/dsh'] = `^${reference}`; });
+  assert.match(f.errors(), /plugins\/notes\/package.json peerDependencies.@deepseek-ai\/dsh: expected/);
 });
 
 test('stale lock root metadata is rejected even when resolution still matches', (t) => {
   const f = fixture(t);
-  f.edit('plugins/todos/package-lock.json', (value) => { value.packages[''].dependencies['@deepseek-ai/dsh-tools'] = drift; });
-  assert.match(f.errors(), /packages\[""\] dependencies.@deepseek-ai\/dsh-tools: expected/);
+  f.edit('plugins/todos/package-lock.json', (value) => { value.packages[''].peerDependencies['@deepseek-ai/dsh-tools'] = drift; });
+  assert.match(f.errors(), /packages\[""\] peerDependencies.@deepseek-ai\/dsh-tools: expected/);
 });
 
 test('nested resolved DSH drift is rejected but unrelated nested versions are allowed', (t) => {

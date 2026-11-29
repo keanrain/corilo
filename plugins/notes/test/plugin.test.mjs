@@ -88,7 +88,7 @@ test('registers the notes root as a DSH workspace through the optional workspace
   assert.equal(ctx.tools.definitions().length, 7);
 });
 
-test('registers the workspace for the classic interface too', async t => {
+test('registers the workspace when a legacy classic interface is configured', async t => {
   const calls = [];
   await bootWithWorkspaceController(t, { create: async request => { calls.push(request); return { workspace: {}, created: false }; } }, { interface: 'classic' });
   await waitFor(() => calls.length === 1, 'workspace create');
@@ -107,4 +107,25 @@ test('a failing workspace registration only warns and keeps the tools', async t 
   assert.equal(ctx.tools.definitions().length, 7);
   const sync = await bootWithWorkspaceController(t, { create() { throw new Error('sync boom'); } });
   assert.equal(sync.ctx.tools.definitions().length, 7);
+});
+
+test('interface: classic is accepted, logs one warning and serves Files.md', async t => {
+  const messages = [];
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-classic-'));
+  const ctx = new Context();
+  ctx.logger.exporters.set('test', { export: message => messages.push(message) });
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  const routes = new Map();
+  ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
+  await ctx.plugin(notes, { root, interface: 'classic' });
+  assert.equal(ctx.tools.definitions().length, 7);
+  const classic = messages.filter(message => message.type === 'warn' && /classic was removed/.test(message.args.join(' ')));
+  assert.equal(classic.length, 1);
+  await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');
+  const identity = await (await routes.get('/api/corilo-notes/identity').fetch(new Request('http://host/api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))).json();
+  assert.equal(identity.value.interface, 'filesmd');
+  assert.ok(routes.has('/api/corilo-notes/workspace/index.html'));
+  assert.equal(messages.filter(message => message.type === 'warn').length, 1, 'no other warning');
+  for (const gone of ['list', 'browse', 'search', 'read', 'create', 'save', 'rename']) assert.ok(!routes.has('/api/corilo-notes/' + gone), `${gone} endpoint served only the classic page`);
 });

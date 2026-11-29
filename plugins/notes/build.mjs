@@ -8,6 +8,9 @@ await build({
   entryPoints: ['client/index.jsx'], outfile: 'lib/client.js', bundle: true,
   format: 'cjs', platform: 'browser', target: 'es2022',
   loader: { '.css': 'text' },
+  // Minify the body only: the banner/footer loader wrapper is added after minification.
+  minify: true, legalComments: 'eof',
+  define: { 'process.env.NODE_ENV': '"production"' },
   external: ['react', '@deepseek-ai/dsh-client-store'],
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{var module={exports:{}};var exports=module.exports;` },
   footer: { js: 'return module.exports;}});' },

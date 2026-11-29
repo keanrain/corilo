@@ -135,8 +135,20 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   const notesIdentity = await call('notes', 'identity', {});
   assert.equal(notesIdentity.interface, 'filesmd');
   const todoIdentity = legacyDual ? await call('todos', 'identity', {}) : null;
-  const saved = await call('notes', 'create', { text: '统一入口保存的虚构笔记' }, notesIdentity.id);
-  assert.equal((await call('notes', 'read', { path: saved.path }, notesIdentity.id)).text, '统一入口保存的虚构笔记');
+  // Notes are edited through the Files.md workspace file API.
+  const fs = async (args) => {
+    const response = await fetch(`${origin}/api/corilo-notes/workspace/fs`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'x-corilo-workspace-id': notesIdentity.workspaceId }, body: JSON.stringify(args) });
+    assert.equal(response.status, 200);
+    const result = await response.json(); assert.equal(result.ok, true, JSON.stringify(result.error)); return result.value;
+  };
+  const writeNote = async (file, text) => {
+    await fs({ method: 'create', path: file, kind: 'file' }).catch(() => {});
+    const { version } = await fs({ method: 'version', path: file });
+    await fs({ method: 'write', path: file, data: Buffer.from(text).toString('base64'), expected: version });
+    return Buffer.from((await fs({ method: 'read', path: file })).data, 'base64').toString('utf8');
+  };
+  const saved = { path: '统一入口.md' };
+  assert.equal(await writeNote(saved.path, '统一入口保存的虚构笔记'), '统一入口保存的虚构笔记');
   if (legacyDual) {
   const created = await call('todos', 'create', { requestId: randomUUID(), title: '统一入口的个人待办' }, todoIdentity.id);
   const done = await call('todos', 'update', { requestId: randomUUID(), id: created.id, expected: created.version, patch: { status: 'done' } }, todoIdentity.id);
@@ -146,8 +158,7 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
     const plannerIdentity = await call('todos', 'v2/identity', {});
     const task = await call('todos', 'v2/tasks/create', {requestId: randomUUID(), value:{title:'新版任务'}}, plannerIdentity.id);
     assert.equal((await call('todos', 'v2/tasks/read', {id:task.id}, plannerIdentity.id)).title, '新版任务');
-    await call('notes','save',{path:'Later.md',text:'- [ ] 统一工作区的个人待办\n',expected:null},notesIdentity.id);
-    assert.equal((await call('notes','read',{path:'Later.md'},notesIdentity.id)).text,'- [ ] 统一工作区的个人待办\n');
+    assert.equal(await writeNote('Later.md', '- [ ] 统一工作区的个人待办\n'), '- [ ] 统一工作区的个人待办\n');
   }
   assert.equal((await fetch(origin + '/api/corilo-todos/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
   child.kill('SIGTERM');
