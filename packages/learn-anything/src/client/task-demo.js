@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { t } from './locale.js'
+import { t, useUiLocale } from './locale.js'
 import { validateDemo, demoDefaults, demoStep } from '../quiz/demo.js'
 
 const h = React.createElement
@@ -17,6 +17,7 @@ export const TASK_DEMO_SCENE = {
 
 /** A local observation exercise. No messages, persistence, quiz answers or grading. */
 export function TaskDemo(props) {
+  useUiLocale()
   return h(props.config?.kind === 'state-machine' ? StateMachineDemo : LegacyTaskDemo, props)
 }
 

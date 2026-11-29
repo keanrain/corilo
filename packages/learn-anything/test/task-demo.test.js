@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 function demo(config, generic = false) {
   let cursor = 0, disabled = false
   const states = [], events = []
-  const runtime = { ...React, useState(initial) {
+  const runtime = { ...React, useSyncExternalStore: (_subscribe, snapshot) => snapshot(), useState(initial) {
     const index = cursor++
     if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
     return [states[index], (next) => { states[index] = typeof next === 'function' ? next(states[index]) : next }]
