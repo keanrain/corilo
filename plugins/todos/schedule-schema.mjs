@@ -8,3 +8,11 @@ export const scheduleSchema = [
   `CREATE INDEX reminders_due ON reminders(state, due_at)`,
   `CREATE INDEX reminders_owner ON reminders(owner_id, state)`,
 ];
+
+// Existing v2 libraries remain readable as-is. The first explicit list creation
+// installs this extension in the same transaction as the name.
+export const taskListsSchema = "CREATE TABLE task_lists (name TEXT PRIMARY KEY) STRICT";
+
+export function hasTaskLists(db) {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='task_lists'").get());
+}

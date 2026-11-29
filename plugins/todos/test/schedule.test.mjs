@@ -241,3 +241,30 @@ test("task summary counts open tasks per smart view and per named list", async (
       summary.views[view],
     );
 });
+
+test("inbox membership follows the list even when scheduled, completed, or restored", async t => {
+  const { store } = await fixture(t);
+  const now = "2026-11-29T10:00:00Z";
+  const today = { view: "today", now, timeZone: "UTC" };
+  const inbox = { ...today, view: "inbox" };
+  const work = { ...today, view: "all", list: "工作" };
+  let task = await create(store, { title: "review", body: "agenda\n\ncheck figures" });
+  task = await update(store, task, { plannedDate: "2026-11-29" });
+  assert.equal((await store.tasks(inbox)).items[0].id, task.id);
+  assert.equal((await store.tasks(today)).items[0].id, task.id);
+  task = await update(store, task, { list: "工作" });
+  assert.equal((await store.tasks(inbox)).total, 0);
+  assert.equal((await store.tasks(today)).items[0].list, "工作");
+  assert.equal((await store.tasks({ ...work, query: "figures" })).total, 1);
+  task = await update(store, task, { status: "done" });
+  assert.equal((await store.tasks(work)).completedTotal, 1);
+  assert.equal((await store.tasks(inbox)).completedTotal, 0);
+  assert.equal((await store.tasks({ ...work, completed: true })).items[0].id, task.id);
+  assert.equal((await store.tasks(today)).total, 0);
+  task = await update(store, task, { list: "" });
+  assert.equal((await store.tasks({ ...inbox, completed: true })).items[0].id, task.id);
+  task = await update(store, task, { status: "open" });
+  assert.equal((await store.tasks(inbox)).items[0].id, task.id);
+  assert.equal((await store.tasks(inbox)).completedTotal, 0);
+  assert.equal((await store.taskSummary({ now, timeZone: "UTC" })).views.today, 1);
+});

@@ -77,11 +77,12 @@ async function files(root) {
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw fail(400, '待办数据库不支持链接或特殊文件');
   }
 }
-function validateDatabase(db, definition = schema, format = FORMAT) {
+function validateDatabase(db, definition, format, compatibleDefinitions) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   const app = db.prepare('PRAGMA application_id').get().application_id;
   const actual = db.prepare("SELECT sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY sql").all().map(row => row.sql).sort().join('\n');
-  if (version !== format || app !== APPLICATION || actual !== [...definition].sort().join("\n")) throw fail(400, '待办数据库格式未知，请保留原文件并使用兼容版本');
+  const recognized = [definition, ...compatibleDefinitions].some(candidate => actual === [...candidate].sort().join("\n"));
+  if (version !== format || app !== APPLICATION || !recognized) throw fail(400, '待办数据库格式未知，请保留原文件并使用兼容版本');
   const metadata = db.prepare('SELECT id, identity FROM metadata').all();
   if (metadata.length !== 1 || metadata[0].id !== 1 || !uuid(metadata[0].identity)) throw fail(400, '待办数据库身份无效');
   if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw fail(400, '待办数据库校验失败，请保留原文件');
@@ -95,7 +96,7 @@ function sqliteFailure(error) {
 // SQLite provides persistence, locking and atomic transactions. This is a local
 // personal database, not a sandbox for default shell tools or external writers.
 export class TodoStore {
-  static async open(input, { notesRoot, schemaDefinition = schema, format = FORMAT, StoreClass = TodoStore } = {}) {
+  static async open(input, { notesRoot, schemaDefinition = schema, compatibleDefinitions = [], format = FORMAT, StoreClass = TodoStore } = {}) {
     let db;
     try {
       const root = await directory(input);
@@ -109,7 +110,7 @@ export class TodoStore {
       const exists = await fs.lstat(filename).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
       if (exists) {
         const inspect = new DatabaseSync(filename, { readOnly: true, enableDoubleQuotedStringLiterals: false });
-        try { validateDatabase(inspect, schemaDefinition, format); } finally { inspect.close(); }
+        try { validateDatabase(inspect, schemaDefinition, format, compatibleDefinitions); } finally { inspect.close(); }
       } else {
         // Exclusive creation prevents accidentally adopting a concurrent creator
         // or truncating a pre-existing, unrecognised database.
@@ -127,7 +128,7 @@ export class TodoStore {
           db.exec(`PRAGMA user_version=${format}; PRAGMA application_id=${APPLICATION}; COMMIT;`);
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       }
-      const identity = validateDatabase(db, schemaDefinition, format);
+      const identity = validateDatabase(db, schemaDefinition, format, compatibleDefinitions);
       await files(root);
       const stat = await fs.lstat(filename);
       return new StoreClass(root, db, identity, { dev: stat.dev, ino: stat.ino });

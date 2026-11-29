@@ -6,13 +6,15 @@ Corilo-owned UI follows the DSH language setting (Chinese/English) without chang
 
 ## Planner v2
 
-Planner provides six task views with search, filters, and pagination, plus planned dates, lists, and priorities. A left sidebar lists the views and named lists with open-task counts (a drawer on narrow screens), and each task view starts with an inline add field. The month, week, day, and agenda calendar supports independent events, all-day events, and linked task time blocks.
+Planner provides six task views with search, filters, and pagination, plus planned dates, lists, and priorities. The sidebar shows open counts for Today, Inbox and named lists, and lets you create empty lists. Inbox includes every unassigned open task, including tasks scheduled for today. The + button opens the title and multiline description beside the list on desktop or in a bottom sheet on narrow screens. The month, week, day, and agenda calendar supports independent events, all-day events, and linked task time blocks.
 
 New source instances enable planner by default. To enable it in an independent DSH overlay, set `planner: true` and point it at a **new, empty root directory**. Existing v1 instances can keep their configuration and database.
 
+The first explicit list creation in an existing Planner v2 database adds a list table. Use a pre-upgrade database backup if rolling back to 0.8.6.
+
 A date deadline is `{kind:"date",date:"2026-11-20",timeZone:"Asia/Taipei"}`. An exact deadline is `{kind:"instant",at:"2026-11-20T09:00:00+08:00",timeZone:"Asia/Taipei"}`. All-day ends are exclusive in storage and the API; the form shows the inclusive last day. Exact-time fields need an offset. Enter a separate instant for the reminder or leave it empty. Changing the start preserves duration, and the form can set 30 or 60 minutes directly. Dragging or resizing opens a form for confirmation.
 
-Save task details explicitly. Conflict previews list editable server fields. Keeping your input replaces the server version with the current form. Check the receipt when an outcome is unknown, and retry the original request if there is no receipt. Switching panels preserves edits. Save becomes available again when list refresh finishes or times out.
+Create new tasks explicitly. Edits to existing tasks save automatically. Conflict previews list editable server fields. Keeping your input replaces the server version with the current form. Check the receipt when an outcome is unknown, and retry the original request if there is no receipt. Switching panels preserves edits. Save becomes available again when list refresh finishes or times out.
 
 Reminders live in SQLite and are checked at startup and every 30 seconds. Browser notifications require permission. An atomic claim records one delivery attempt, and closing the page ends browser delivery. Ordinary edits preserve due reminders that are still pending. Cancellation, completion, or changing the reminder can invalidate the old reminder. Reopening reschedules future reminders.
 

@@ -251,5 +251,20 @@
   "页面开着时才会弹出通知。": "Notifications only appear while this page is open.",
   "给任务或日程设置提醒后，会显示在这里。": "Reminders you set on tasks or events appear here.",
   "即将到来": "Upcoming",
-  "已到点": "Due"
+  "已到点": "Due",
+  "描述": "Description",
+  "日期设置": "Date settings",
+  "选择优先级": "Choose priority",
+  "选择清单": "Choose list",
+  "应用日期": "Apply dates",
+  "创建后可安排时间段": "Create this task to schedule a time block",
+  "取消日期设置": "Cancel date changes",
+  "描述最多可写 20,000 个字符": "Descriptions can contain up to 20,000 characters",
+  "展开编辑器": "Expand editor",
+  "收起编辑器": "Collapse editor",
+  "收起详情": "Dismiss details",
+  "放弃草稿": "Discard draft",
+  "新建清单": "New list",
+  "清单名称": "List name",
+  "请补全日期、时间或时区": "Complete the date, time, or time zone."
 }

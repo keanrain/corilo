@@ -4,6 +4,8 @@ import { useSyncExternalStore, useEffect, useRef, useMemo } from "react";
 import { createPlannerApi, PLANNER_READ_TIMEOUT_MS } from "./planner-api.mjs";
 import { usePlannerEditor } from "./use-planner-editor.mjs";
 import styles from "./planner.css";
+import editorStyles from "./planner-editor.css";
+import { plannerDraftChanged } from "./planner-present.mjs";
 import { initialZone } from "./planner-zone.mjs";
 import { Temporal } from "./planner-dates.mjs";
 let retained;
@@ -26,7 +28,7 @@ function plannerStore(identity) {
     query: "",
     list: "",
     priority: "",
-    quickDraft: "",
+    completedExpanded: false,
     total: 0,
     counts: {},
     cursor: null,
@@ -133,10 +135,10 @@ export function usePlanner(identity) {
   useEffect(() => {
     mounted.current = true;
     const sheet = document.createElement("style");
-    sheet.textContent = styles;
+    sheet.textContent = styles + editorStyles;
     document.head.append(sheet);
     const guard = (e) => {
-      if (get().editor || get().pending || get().quickDraft) {
+      if (plannerDraftChanged(get().editor) || get().pending || get().taskDraft) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -157,7 +159,7 @@ export function usePlanner(identity) {
   }, [get, refresh]);
   useEffect(() => {
     if (s.confirmed) void refresh();
-  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.confirmed, s.range]);
+  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.confirmed, s.range, s.completedExpanded]);
   const editor = usePlannerEditor({ get, set, call, refresh });
   return { s, set, call, refresh, notify, ...editor };
 }

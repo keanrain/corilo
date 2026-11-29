@@ -9,7 +9,6 @@ import interaction, { Draggable } from "@fullcalendar/interaction";
 import temporalZone from "./planner-fc-timezone.mjs";
 import zh from "@fullcalendar/core/locales/zh-cn";
 import { Temporal } from "./planner-dates.mjs";
-import { strip } from "./planner-record.mjs";
 export function PlannerCalendar({ s, set, open, refresh }) {
   const language = useTodosLocale();
   const cal = useRef(),
@@ -45,7 +44,6 @@ export function PlannerCalendar({ s, set, open, refresh }) {
   function moved(info) {
     const item = info.event.extendedProps.record;
     const value = {
-      ...strip(item),
       allDay: info.event.allDay,
       start: info.event.allDay
         ? info.event.startStr.slice(0, 10)
@@ -56,11 +54,7 @@ export function PlannerCalendar({ s, set, open, refresh }) {
     };
     info.revert();
     if (s.pending || s.busy) return;
-    if (!open("event", item)) return;
-    set({
-      editor: { kind: "event", item, value },
-      notice: "调整尚未保存，请核对并保存",
-    });
+    void open("event", item, value);
   }
   return (
     <>

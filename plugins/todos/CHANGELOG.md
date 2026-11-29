@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## Unreleased
+
+- Planner 更新桌面清单与手机抽屉，支持创建空清单，用「＋」录入标题和多段描述。收集箱按清单归属筛选，已安排日期的事项也能留在收集箱。
+  Planner supports persistent empty lists and a responsive task composer with a multiline description. Scheduled tasks stay in Inbox until assigned to a named list.
+
 ## 0.8.6
 
 - DSH 宿主及其共享库（`@deepseek-ai/dsh`、`dsh-tools`、`schemastery`）改为 peer 依赖：装进已有的 DSH 时复用宿主，不再嵌套一份；版本不符时 npm 直接报错。单独安装时 npm 仍会自动装上固定版本的宿主，安装步骤不变。

@@ -46,8 +46,8 @@
 .planner-brand svg { color: var(--planner-accent); }
 .corilo-planner .planner-icon-button { width: var(--forest-control); min-width: var(--forest-control); padding: 7px; border-color: transparent; color: var(--planner-muted); background: transparent; }
 .corilo-planner .planner-add { padding-inline: 12px; font-size: 12px; margin-inline-start: 8px; }
-.planner-body { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.planner-main { overflow: auto; min-width: 0; min-height: 0; padding: var(--forest-s-4) var(--forest-gap-card) var(--forest-gap-card) 0; scrollbar-gutter: stable; }
+.planner-body { grid-column: 2; grid-row: 1; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.planner-main { grid-column: 1; grid-row: 1; overflow: auto; min-width: 0; min-height: 0; padding: var(--forest-s-4) var(--forest-gap-card) var(--forest-gap-card) 0; scrollbar-gutter: stable; }
 .planner-content { min-width: 0; }
 .planner-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--forest-s-4); margin: 0 var(--forest-s-3) var(--forest-s-3); }
 .corilo-planner h1 { font-size: var(--forest-t-xl); font-weight: 600; line-height: 1.4; }
@@ -104,7 +104,7 @@
 .planner-alert { color: var(--planner-danger); background: var(--planner-danger-bg); }
 .planner-notice { color: var(--planner-muted); background: var(--planner-subtle); }
 .planner-resolution { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.planner-editor { position: absolute; z-index: 90; inset: auto var(--forest-gap-card) var(--forest-gap-card); max-height: calc(100% - var(--forest-s-6)); overflow: auto; padding: 0 var(--forest-s-4); display: flex; flex-direction: column; gap: var(--forest-s-4); scrollbar-gutter: stable; }
+.planner-editor { position: absolute; z-index: 90; inset: auto 0 var(--planner-keyboard-inset, 0px); max-height: calc(100% - var(--planner-keyboard-inset, 0px) - var(--forest-s-3)); overflow: auto; padding: 0 var(--forest-s-4); display: flex; flex-direction: column; gap: var(--forest-s-4); scrollbar-gutter: stable; }
 .planner-editor-heading { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 62px; background: var(--planner-surface); border-bottom: 1px solid var(--planner-border); flex-shrink: 0; }
 .planner-editor h2 { font-size: var(--forest-t-lg); color: var(--planner-text); font-weight: 600; }
 .corilo-planner .planner-editor-title textarea { border: 0; border-radius: 0; min-height: 0; padding: 0; resize: none; font-size: var(--forest-t-xl); font-weight: 600; line-height: 1.45; background: transparent; }
@@ -153,8 +153,8 @@
 .planner-reminder-actions button { font-size: 11px; }
 .planner-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 @container (min-width: 900px) {
-  .planner-body:has(.planner-editor) { grid-template-columns: minmax(0, 1fr) minmax(290px, 32%); padding-inline-end: var(--forest-gap-card); }
-  .planner-editor { position: relative; inset: auto; max-height: none; min-height: 0; margin-block: var(--forest-s-4) var(--forest-gap-card); }
+  .planner-body:has(.planner-editor) { grid-template-columns: minmax(0, 1fr) minmax(310px, 40%); padding-inline-end: var(--forest-gap-card); }
+  .planner-editor { position: relative; grid-column: 2; grid-row: 1; inset: auto; max-height: none; min-height: 0; margin-block: var(--forest-s-4) var(--forest-gap-card); }
   .is-editing .planner-main { padding-inline-end: var(--forest-gap-card); }
 }
 @container (max-width: 800px) {
@@ -169,9 +169,6 @@
   .planner-task-check { flex-basis: var(--forest-hit); }
   .corilo-planner .planner-schedule-button { width: var(--forest-hit); opacity: 1; }.planner-task-meta { gap: 4px 9px; }
   .planner-calendar-controls { justify-content: flex-start; }.planner-reminders-intro, .planner-reminder-list li { flex-wrap: wrap; }.planner-timezone-fields { width: min(250px, calc(100cqw - 36px)); inset-inline-start: 0; inset-inline-end: auto; }
-}
-@media (max-width: 600px) {
-  .planner-editor { padding-inline: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .corilo-planner *, .corilo-planner *::before, .corilo-planner *::after { transition: none !important; } }
 
@@ -216,9 +213,10 @@
 }
 
 /* Sidebar: views, calendar, lists and closed views in one quiet column. */
-.planner-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.planner-sidebar { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: max(14px, var(--dsh-frame-top-clearance, 0px)) 10px 12px; background: transparent; }
-.planner-side-nav { display: flex; flex-direction: column; flex: 1; }
+.planner-layout { display: grid; grid-template-columns: clamp(172px, 19cqw, 236px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.planner-sidebar { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: max(14px, var(--dsh-frame-top-clearance, 0px)) 10px 12px; background: transparent; }
+.planner-side-nav { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+.planner-side-group + .planner-side-group { border-top: 1px solid var(--planner-border); }
 .planner-side-group { display: flex; flex-direction: column; gap: 1px; padding-block: 6px; }
 .planner-side-closed { margin-top: auto; }
 .corilo-planner .planner-side-heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 500; color: var(--planner-muted); letter-spacing: .02em; }
@@ -229,24 +227,18 @@
 .corilo-planner .planner-side-nav button[aria-pressed="true"] svg { color: var(--planner-text); }
 .planner-side-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planner-side-count { color: var(--planner-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.planner-side-footer { padding-top: 8px; }
+.planner-side-footer { flex: none; padding-top: 8px; border-top: 1px solid var(--planner-border); }
 .planner-side-footer .planner-timezone summary { justify-content: flex-start; }
 .planner-side-footer .planner-timezone summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.planner-side-footer .planner-timezone-fields { top: auto; bottom: calc(100% + 6px); inset-inline-start: 0; inset-inline-end: auto; }
-.corilo-planner .planner-drawer-toggle { display: none; }
+.planner-side-footer .planner-timezone-fields { width: min(250px, 100%); top: auto; bottom: calc(100% + 6px); inset-inline-start: 0; inset-inline-end: auto; }
+.corilo-planner .planner-drawer-toggle { display: inline-flex; flex: none; }
 .planner-heading-title { flex: 1; min-width: 0; }
 .planner-heading-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.planner-quick-add { display: flex; align-items: center; gap: 10px; margin: 0 var(--forest-s-3) var(--forest-s-3); padding: 0 var(--forest-s-1) 0 var(--forest-s-2); border: 1px solid transparent; border-radius: 10px; background: var(--planner-subtle); color: var(--planner-muted); }
-.planner-quick-add:focus-within { border-color: var(--planner-accent); background: var(--planner-surface); }
-.planner-quick-add svg { flex-shrink: 0; color: var(--planner-accent); }
-.corilo-planner .planner-quick-add input { flex: 1; min-height: var(--forest-control); padding: 0; border: 0; background: transparent; font-size: 14px; }
-.corilo-planner .planner-quick-add input:focus-visible { outline: 0; }
-.corilo-planner .planner-quick-more { flex-shrink: 0; border: 0; background: transparent; color: var(--planner-muted); font-size: 12px; }
-.planner-scrim { display: none; }
+.corilo-planner .planner-scrim, .corilo-planner .planner-editor-scrim { display: none; }
 @container (max-width: 760px) {
   .planner-layout { grid-template-columns: minmax(0, 1fr); }
   .planner-body { grid-column: 1; }
-  .planner-sidebar { position: absolute; z-index: 95; inset-block: 0; inset-inline-start: 0; width: min(272px, 86cqw); background: var(--planner-side-bg); transform: translateX(-102%); visibility: hidden; transition: transform var(--forest-motion), visibility 0s linear var(--forest-motion-duration); box-shadow: none; }
+  .planner-sidebar { position: absolute; z-index: 95; inset-block: 0; inset-inline-start: 0; width: min(300px, 86cqw); background: var(--planner-side-bg); transform: translateX(-102%); visibility: hidden; transition: transform var(--forest-motion), visibility 0s linear var(--forest-motion-duration); box-shadow: none; }
   .planner-sidebar.is-open { transform: none; visibility: visible; transition: transform var(--forest-motion); box-shadow: var(--forest-shadow-pop); }
   .corilo-planner .planner-scrim { display: block; position: absolute; z-index: 94; inset: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--forest-scrim); }
   .corilo-planner .planner-drawer-toggle { display: inline-flex; flex-shrink: 0; margin-inline-start: -8px; }
@@ -265,14 +257,12 @@
 .planner-card { padding: var(--forest-s-2); min-width: 0; }
 .planner-card.planner-empty { padding: var(--forest-s-6); }
 .corilo-planner .planner-primary:active:not(:disabled), .planner-editor button[type="submit"]:active:not(:disabled) { background: var(--forest-fill-pressed); }
-.is-editing .planner-add:not(:disabled) { background: var(--forest-surface); color: var(--forest-text); border-color: var(--forest-border); }
 .corilo-planner input:focus-visible, .corilo-planner select:focus-visible, .corilo-planner textarea:focus-visible {
   border-color: var(--forest-accent);
   outline: 0;
   box-shadow: 0 0 0 3px var(--forest-focus);
 }
-.corilo-planner .planner-quick-add input:focus-visible { box-shadow: none; }
-.planner-quick-add:focus-within, .planner-search:focus-within { box-shadow: 0 0 0 3px var(--forest-focus); }
+.planner-search:focus-within { box-shadow: 0 0 0 3px var(--forest-focus); }
 .corilo-planner .planner-search { padding-inline: var(--forest-s-2); border-radius: var(--forest-r-control); }
 .corilo-planner .planner-search input:focus-visible { box-shadow: none; }
 .planner-list-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--planner-list-color); }
@@ -293,3 +283,60 @@
   .planner-main { padding-inline-start: var(--forest-gap-card); }
   .corilo-planner .planner-side-nav button { min-height: var(--forest-hit); }
 }
+
+.corilo-planner .planner-fab {
+  grid-column: 1;
+  grid-row: 1;
+  place-self: end;
+  position: relative;
+  z-index: 3;
+  width: 50px;
+  min-height: 50px;
+  padding: 0;
+  margin: 0 max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) 0;
+  border-radius: 50%;
+  box-shadow: var(--forest-shadow-pop);
+}
+.planner-fab svg { width: 23px; height: 23px; }
+.planner-main:has(~ .planner-fab) { padding-bottom: 84px; }
+.planner-new-list-toggle { width: 100%; }
+.corilo-planner .planner-new-list-toggle {
+  justify-content: flex-start; padding: 7px 10px; border: 0; background: transparent;
+}
+.planner-new-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; }
+.planner-new-list button { padding: 5px; }
+.planner-new-list p { grid-column: 1 / -1; }
+@container (min-width: 761px) {
+  [data-nav-collapsed="true"] .planner-layout { grid-template-columns: minmax(0, 1fr); }
+  [data-nav-collapsed="true"] .planner-sidebar { display: none; }
+  [data-nav-collapsed="true"] .planner-body { grid-column: 1; padding-inline-start: var(--forest-gap-card); }
+}
+@container (max-width: 899.98px) {
+  .corilo-planner .planner-editor-scrim {
+    display: block; position: absolute; inset: 0; z-index: 89; padding: 0;
+    border: 0; border-radius: 0; background: var(--forest-scrim);
+  }
+  .corilo-planner .planner-editor-scrim:hover:not(:disabled), .corilo-planner .planner-scrim:hover:not(:disabled) { background: var(--forest-scrim); }
+  .planner-body .planner-editor {
+    margin: 0;
+    border-radius: var(--forest-r-card) var(--forest-r-card) 0 0;
+    padding-inline: clamp(12px, 4cqw, 24px);
+    padding-bottom: env(safe-area-inset-bottom);
+    overscroll-behavior: contain;
+  }
+  .corilo-planner .planner-sidebar.is-open { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+.planner-body .planner-editor[data-expanded="true"] {
+  position: absolute; inset: var(--forest-s-2) var(--forest-s-2) var(--planner-keyboard-inset, 0px);
+  grid-column: 1 / -1; margin: 0; max-height: none;
+}
+
+.planner-group-heading > button[aria-expanded] {
+  justify-content: flex-start; min-height: 34px; gap: 8px;
+  border: 0; padding: 0 5px; font: inherit; color: inherit; background: transparent;
+}
+.planner-group-heading > button[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.planner-completed-group { margin-block-start: var(--forest-s-3); }
+.planner-undo { gap: 8px; padding-inline: var(--forest-s-3); }
+.planner-undo > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-undo > button { flex-shrink: 0; }

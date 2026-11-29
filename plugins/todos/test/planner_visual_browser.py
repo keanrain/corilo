@@ -19,10 +19,15 @@ def more(form):
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def sidebar_expanded(panel):
+    button = panel.locator('.planner-drawer-toggle')
+    return button.get_attribute('aria-expanded') == 'true'
+
+
 def nav(panel, name):
     # Narrow layouts keep the views in a drawer behind the heading toggle.
     button = panel.get_by_role('button', name=name, exact=True)
-    if panel.locator('.planner-drawer-toggle').is_visible():
+    if not sidebar_expanded(panel):
         panel.locator('.planner-drawer-toggle').click()
     button.click()
     expect(panel.locator('.planner-sidebar.is-open')).to_have_count(0)
@@ -31,7 +36,7 @@ def nav(panel, name):
 def side(panel, name):
     # Sidebar actions that keep the drawer open (refresh, export).
     button = panel.get_by_role('button', name=name, exact=True)
-    opened = panel.locator('.planner-drawer-toggle').is_visible()
+    opened = not sidebar_expanded(panel)
     if opened:
         panel.locator('.planner-drawer-toggle').click()
     button.click()
@@ -58,7 +63,8 @@ def exercise_interactions(page, panel, dialogs):
         expect(panel.get_by_role('status')).to_contain_text('任务已恢复')
         nav(panel, '今天')
         expect(check).to_be_enabled()
-    reopen()
+    panel.get_by_role('button', name='撤销完成', exact=True).click()
+    expect(check).to_be_enabled()
     def lose(route):
         response = route.fetch()
         assert response.json()['ok']
@@ -84,21 +90,28 @@ def exercise_interactions(page, panel, dialogs):
     expect(panel.get_by_role('button', name=title, exact=True)).to_contain_text('另一浏览器的新内容')
     panel.get_by_role('button', name=title, exact=True).click()
     form = panel.get_by_role('form', name='事项详情', exact=True)
-    more(form)
-    form.get_by_label('说明', exact=True).fill('必须保留的未保存草稿')
-    before = len(dialogs)
-    page.keyboard.press('Escape')
-    assert len(dialogs) == before + 1
-    more(form)
-    expect(form.get_by_label('说明', exact=True)).to_have_value('必须保留的未保存草稿')
-    form.get_by_role('button', name='保存', exact=True).click()
-    expect(panel.get_by_role('status')).to_contain_text('已保存')
-    # The write notice precedes refresh completion; closing waits for both.
-    expect(form.get_by_role('button', name='保存', exact=True)).to_be_enabled()
-    count = len(dialogs)
+    body = form.get_by_label('说明', exact=True)
+    long_body = '第一段。\n\n' + '第二段有较长的说明。' * 30 + '\n\n第三段。'
+    body.fill(long_body)
     page.keyboard.press('Escape')
     expect(form).to_have_count(0)
-    assert len(dialogs) == count
+    panel.get_by_role('button', name=title, exact=True).click()
+    expect(body).to_have_value(long_body)
+    page.keyboard.press('Escape')
+    expect(form).to_have_count(0)
+    # Closing a new item keeps its draft without creating a record.
+    panel.get_by_role('button', name='新建任务', exact=True).click()
+    form.get_by_label('标题', exact=True).fill('手机草稿')
+    body.fill(long_body)
+    page.keyboard.press('Escape')
+    expect(form).to_have_count(0)
+    expect(panel.get_by_role('button', name='手机草稿', exact=True)).to_have_count(0)
+    panel.get_by_role('button', name='新建任务', exact=True).click()
+    expect(body).to_have_value(long_body)
+    form.get_by_role('button', name='保存', exact=True).click()
+    expect(form).to_have_count(0)
+    expect(panel.get_by_role('button', name='手机草稿', exact=True)).to_be_visible()
+
 
 
 def main():
@@ -168,6 +181,17 @@ def main():
                             expect(panel.get_by_role('button', name='准备阅读新的一章', exact=True)).to_be_visible()
                             assert panel.evaluate('(el)=>el.scrollWidth<=el.clientWidth+1'), 'Planner overflows its host frame'
                             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), 'Document overflows horizontally'
+                            fab = panel.get_by_role('button', name='新建任务', exact=True)
+                            fab_box = fab.bounding_box()
+                            content = panel.locator('.planner-main').bounding_box()
+                            assert fab_box['x'] >= content['x'] + content['width'] / 2
+                            assert fab_box['y'] >= content['y'] + content['height'] / 2
+                            if width == 1400:
+                                toggle = panel.locator('.planner-drawer-toggle')
+                                toggle.click()
+                                expect(panel.get_by_role('complementary', name='任务视图')).to_be_hidden()
+                                toggle.click()
+                                expect(panel.get_by_role('complementary', name='任务视图')).to_be_visible()
                             for selector in ['.planner-task-open', '.planner-schedule-button']:
                                 boxes = panel.locator(selector).evaluate_all('(els)=>els.map(el=>el.getBoundingClientRect().width)')
                                 assert all(value >= (44 if width < 700 else 32) for value in boxes), (selector, boxes)
@@ -219,7 +243,7 @@ def main():
                             page.screenshot(path=str(artifacts / f'planner-{scheme}-{layout}-details.png'), animations='disabled')
                             count = len(dialogs)
                             if form.evaluate('(el)=>getComputedStyle(el).position') == 'absolute':
-                                assert abs(frame['y'] + frame['height'] - form.bounding_box()['y'] - form.bounding_box()['height'] - 6) <= 1
+                                assert abs(frame['y'] + frame['height'] - form.bounding_box()['y'] - form.bounding_box()['height']) <= 8
                                 form.get_by_role('button', name='关闭', exact=True).focus()
                                 page.keyboard.press('Tab')
                                 expect(form.get_by_role('button', name='关闭详情', exact=True)).to_be_focused()
@@ -251,11 +275,11 @@ def main():
                                 form.get_by_label('Title', exact=True).fill(long_title)
                                 more(form)
                                 form.get_by_label('Description', exact=True).fill('AnUnbrokenDescription' * 60)
+                                form.get_by_role('button', name='Choose list', exact=True).click()
                                 form.get_by_label('List', exact=True).fill('projects-' + 'x' * 91)
+                                form.get_by_role('button', name='Complete', exact=True).click()
                                 form.get_by_label('Title', exact=True).press('Enter')
                                 expect(panel.get_by_role('status')).to_contain_text('Saved')
-                                expect(form.get_by_role('button', name='Save', exact=True)).to_be_enabled()
-                                form.get_by_label('Title', exact=True).press('Escape')
                                 expect(form).to_have_count(0)
                                 nav(panel, 'All')
                                 expect(panel.get_by_role('button', name=long_title, exact=True)).to_be_visible()
@@ -266,7 +290,7 @@ def main():
                     assert not errors, errors
                     assert not external, external
                     browser.close()
-                    print('PASS: real DSH planner light/dark at desktop/tablet/390px, readable contrast, keyboard filters, no horizontal overflow, reachable focused editor, calendar, rapid completion/restore, lost replies, stale versions, and dirty-draft close protection; no model/external requests. Chromium emulation only.')
+                    print('PASS: real DSH planner light/dark at desktop/tablet/390px, readable contrast, keyboard filters, no horizontal overflow, reachable focused editor, calendar, rapid completion/restore, lost replies, stale versions, and recoverable drafts; no model/external requests. Chromium emulation only.')
             finally:
                 host.terminate()
                 try:

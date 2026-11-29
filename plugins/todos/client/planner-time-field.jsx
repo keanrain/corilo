@@ -22,9 +22,11 @@ export function PlannerTimeField({ label, value, zone, onChange, clearable = fal
     if (result.kind === "exact") { setChoice(null); onChange(result.instant); }
     else setChoice(result.kind === "ambiguous" || result.kind === "missing" ? result : null);
   }
+  const saved = splitInstant(value, zone);
+  const unfinished = Boolean(choice) || draft.date !== saved.date || draft.time !== saved.time;
   const past = warnPast && value && isPast(value);
   return (
-    <fieldset className="planner-time-field" aria-describedby={`${id}-zone`}>
+    <fieldset className="planner-time-field" data-unfinished={unfinished || undefined} aria-describedby={`${id}-zone`}>
       <legend>{label}</legend>
       <div className="planner-time-inputs">
         <input type="date" aria-label={uiText("{label}日期", { label })} value={draft.date}

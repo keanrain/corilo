@@ -71,7 +71,7 @@ def delayed_save_refresh(page, form, task_id, receipt=False):
  expect(page.get_by_role('status')).to_contain_text('已保存')
  expect(form.get_by_role('button',name='保存',exact=True)).to_be_enabled()
  assert api(page,'tasks/read',{'id':task_id})['body']==second
- assert len(writes)==2
+ assert len(writes)==2, writes
  assert writes[0]['requestId']!=writes[1]['requestId']
  page.remove_listener('request',record)
 
@@ -145,7 +145,9 @@ def main():
      assert_preview(preview,{'标题':'Remote task title','说明':'Remote task body','状态':'完成','计划日期':'2027-03-04','清单':'Remote list','优先级':'紧急','截止类型':'日期','截止':'2027-03-05','截止时区':'Asia/Tokyo','提醒':exact('2027-03-04T10:00:00Z','UTC')})
      more(form)
      expect(form.get_by_label('说明',exact=True)).to_have_value('edited after conflict')
-     assert form.get_by_label('计划日期',exact=True).input_value()=='2026-12-01'
+     form.get_by_role('button',name='日期设置',exact=True).click()
+     expect(form.get_by_label('计划日期',exact=True)).to_have_value('2026-12-01')
+     page.keyboard.press('Escape')
      check_preview_order(page,form,task['id'],external,preview,latest)
      persisted=api(page,'tasks/read',{'id':task['id']})
      assert persisted['plannedDate']=='2026-12-01' and persisted['reminderAt']=='2026-12-01T09:00:00Z'
@@ -165,9 +167,11 @@ def main():
      expect(form.get_by_role('alert')).to_have_count(0)
      more(form)
      expect(form.get_by_label('说明',exact=True)).to_have_value('Server cleared optional fields')
+     form.get_by_role('button',name='日期设置',exact=True).click()
      expect(form.get_by_label('计划日期',exact=True)).to_have_value('')
      expect(form.get_by_label('提醒日期',exact=True)).to_have_value('')
      expect(form.get_by_label('提醒时间',exact=True)).to_have_value('')
+     page.keyboard.press('Escape')
      delayed_save_refresh(page,form,task['id'])
      delayed_save_refresh(page,form,task['id'],receipt=True)
      form.get_by_role('button',name='关闭详情',exact=True).click()

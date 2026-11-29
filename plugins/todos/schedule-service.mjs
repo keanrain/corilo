@@ -2,11 +2,12 @@ import {
   installQueryFunctions,
   queryTasks,
   queryTaskSummary,
+  namedTaskLists,
   queryCalendar,
 } from "./schedule-queries.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import { TodoStore } from "./storage.mjs";
-import { scheduleSchema } from "./schedule-schema.mjs";
+import { scheduleSchema, taskListsSchema, hasTaskLists } from "./schedule-schema.mjs";
 import { fields, text, taskValue } from "./task-service.mjs";
 import { fail, range, instant, Temporal } from "./date-values.mjs";
 const uuid = (value) => {
@@ -77,7 +78,8 @@ export class ScheduleService extends TodoStore {
   static async open(root, options = {}) {
     const store = await TodoStore.open(root, {
       ...options,
-      schemaDefinition: scheduleSchema,
+      schemaDefinition: [...scheduleSchema, taskListsSchema],
+      compatibleDefinitions: [scheduleSchema],
       format: 2,
       StoreClass: ScheduleService,
     });
@@ -235,6 +237,16 @@ export class ScheduleService extends TodoStore {
     await this.check();
     return queryTasks(this, args);
   }
+  async createList(args) {
+    fields(args, ["name"]);
+    const name = text(args.name, 100, true);
+    await this.check();
+    return this.transaction(() => {
+      if (!hasTaskLists(this.db)) this.db.exec(taskListsSchema);
+      this.db.prepare("INSERT INTO task_lists(name) VALUES (?) ON CONFLICT(name) DO NOTHING").run(name);
+      return { name };
+    });
+  }
   async taskSummary(args) {
     await this.check();
     return queryTaskSummary(this, args);
@@ -248,6 +260,7 @@ export class ScheduleService extends TodoStore {
     const value = {
       format: "corilo-schedule-v2",
       exportedAt: new Date().toISOString(),
+      lists: namedTaskLists(this.db).map(({ name }) => name),
       tasks: this.all("task"),
       events: this.all("event"),
     };

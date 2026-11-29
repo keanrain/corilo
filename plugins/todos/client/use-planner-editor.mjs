@@ -18,14 +18,44 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     dismiss.schedule(get().notice);
     return dismiss.dispose;
   }, [dismiss, get]);
-  function open(kind, item = null, defaults = {}) {
-    const { pending, busy, editor, zone, view, list } = get();
+  const saving = useRef(null);
+  const navigation = useRef(0);
+
+  // Complete a pending autosave before leaving a detail. Only the most recent
+  // navigation can act; an edit made during the write stays in its own editor.
+  async function closeEditor({ discard = false, focus = true } = {}) {
+    const sequence = ++navigation.current;
+    if (saving.current) await saving.current;
+    const { editor, pending, busy } = get();
+    if (sequence !== navigation.current || pending || busy) return false;
+    if (!editor) return true;
+    let taskDraft = get().taskDraft;
+    if (editor.kind === "task" && !editor.item) {
+      taskDraft = !discard && plannerDraftChanged(editor) ? editor : null;
+    } else if (plannerDraftChanged(editor)) {
+      if (editor.kind === "event") {
+        if (!window.confirm(uiText("关闭编辑并放弃未提交的修改？"))) return false;
+      } else {
+        if (editor.conflict || !await save()) return false;
+        if (sequence !== navigation.current || plannerDraftChanged(get().editor)) return false;
+      }
+    }
+    set({ editor: null, taskDraft, error: "", notice: "" });
+    if (focus) returnFocus.current?.focus({ preventScroll: true });
+    return true;
+  }
+
+  async function open(kind, item = null, defaults = {}) {
+    const trigger = document.activeElement;
+    const current = get().editor;
+    if (kind === "task" && current?.kind === kind && item && item.id === current.item?.id) return true;
+    if (current && !await closeEditor({ focus: false })) return false;
+    const { pending, busy, taskDraft, zone, view, list } = get();
     if (pending || busy) return;
-    if (plannerDraftChanged(editor) && !window.confirm(uiText("放弃当前未提交的编辑？"))) return;
-    returnFocus.current = document.activeElement;
+    returnFocus.current = trigger;
     const day = Temporal.Now.plainDateISO(zone).toString();
     const value = item
-      ? strip(item)
+      ? { ...strip(item), ...defaults }
       : kind === "task"
         ? {
             title: "",
@@ -52,7 +82,10 @@ export function usePlannerEditor({ get, set, call, refresh }) {
             reminderAt: null,
             ...defaults,
           };
-    set({ editor: { kind, item, value, initial: structuredClone(value) }, error: "", notice: "" });
+    const restored = kind === "task" && !item ? taskDraft : null;
+    set({ editor: restored || { kind, item, value, initial: structuredClone(value) },
+      ...(restored ? { taskDraft: null } : {}), error: "",
+      notice: repositioning ? "调整尚未保存，请核对并保存" : restored ? "未保存" : "" });
     setTimeout(() => title.current?.focus(), 0);
     return true;
   }
@@ -60,25 +93,31 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     set((old) => ({
       editor: { ...old.editor, value: { ...old.editor.value, [k]: v } },
       notice: "未保存",
+      error: old.editor.conflict || old.pending ? old.error : "",
     }));
   async function accept(value, p) {
     const e = get().editor;
     const settled = { pending: null, error: "" };
     if (p.operation === "task-status") {
-      set({ ...settled, notice: value.status === "done" ? "任务已完成" : "任务已恢复" });
-    } else if (p.operation === "task-quick") {
-      set((current) => ({
-        ...settled,
-        quickDraft: current.quickDraft === p.snapshot ? "" : current.quickDraft,
-        notice: "已添加",
-      }));
+      const active = e?.kind === "task" && e.item?.id === value.id;
+      // A row action can finish while someone is typing in its open details.
+      // Move the version forward without replacing that text or a newer status.
+      const changedStatus = active && e.value.status !== p.previousStatus;
+      const updated = active ? { ...e, item: value, value: { ...e.value,
+        status: changedStatus ? e.value.status : value.status } } : e;
+      set({ ...settled, ...(active ? { editor: updated } : {}),
+        undoTask: value.status === "done" ? value : null,
+        notice: updated ? (plannerDraftChanged(updated) ? "未保存" : "已保存")
+          : value.status === "done" ? "任务已完成" : "任务已恢复" });
     } else if (e) {
       const changed = JSON.stringify(e.value) !== JSON.stringify(p.snapshot);
       set({
         ...settled,
-        editor: { ...e, item: value, value: changed ? e.value : strip(value), conflict: false, latest: null },
+        editor: !changed && e.kind === "task" && !e.item ? null
+          : { ...e, item: value, value: changed ? e.value : strip(value), conflict: false, latest: null },
         notice: changed ? "提交快照已保存，后续输入仍未保存" : "已保存",
       });
+
     } else set(settled);
     dismiss.schedule(get().notice);
     await refresh();
@@ -89,6 +128,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     set({ busy: true, pending: p, error: "" });
     try {
       await accept(await call(p.method, p.args), p);
+      return true;
     } catch (e) {
       set((old) => ({
         ...(e.code === "schedule/409" && p.operation !== "task-status" && old.editor
@@ -105,42 +145,48 @@ export function usePlannerEditor({ get, set, call, refresh }) {
       if (p.operation === "task-status" && e.code === "schedule/409") await refresh();
     } finally {
       set({ busy: false });
+      if (!get().editor && p.method === 'tasks/create') requestAnimationFrame(() => {
+        if (!get().editor && document.activeElement === document.body) returnFocus.current?.focus({ preventScroll: true });
+      });
     }
   }
-  // Inline add: a title and Enter creates the task in the current view, with
-  // the same receipt handling as any other write.
-  async function quickAdd() {
-    const { busy, pending, zone, view, list, quickDraft } = get();
-    const text = quickDraft.trim();
-    if (!text || busy || pending) return;
-    const value = {
-      title: text, body: "", status: "open", plannedDate: null, due: null,
-      priority: "normal", list: "", reminderAt: null,
-      ...newTaskDefaults({ view, list, zone }),
-    };
-    await submit({
-      operation: "task-quick",
-      method: "tasks/create",
-      args: { requestId: uuid(), value },
-      snapshot: quickDraft,
-    });
-  }
   async function toggleTask(item) {
-    const current = get();
-    if (current.pending || current.busy || current.editor) return;
+    const { editor, pending, busy } = get();
+    if (pending || busy) return;
+    let expected = item.version;
+    if (editor?.kind === "task" && editor.item?.id === item.id) {
+      if (editor.conflict) return;
+      if (plannerDraftChanged(editor)) {
+        if (!await save() || plannerDraftChanged(get().editor)) return;
+      }
+      const saved = get().editor;
+      if (saved?.item?.id !== item.id) return;
+      expected = saved.item.version;
+    }
     const p = {
       operation: "task-status",
       method: "tasks/update",
-      args: { requestId: uuid(), id: item.id, expected: item.version, patch: { status: item.status === "open" ? "done" : "open" } },
+      previousStatus: item.status,
+      args: { requestId: uuid(), id: item.id, expected,
+        patch: { status: item.status === "open" ? "done" : "open" } },
     };
     await submit(p);
   }
   async function save(event) {
-    event.preventDefault();
+    event?.preventDefault();
     const { busy, pending, editor } = get();
     if (composing.current || pending || busy || !editor) return;
     const { kind, item, value } = editor;
-    if (kind === "event" && eventEndError(value)) return;
+    if (item && !plannerDraftChanged(editor) && !editor.conflict) {
+      set({ notice: "已保存" });
+      dismiss.schedule("已保存");
+      return true;
+    }
+    if (!value.title.trim() || [...value.title].length > 200 || [...value.body].length > 20000) {
+      set({ error: !value.title.trim() ? "待办标题不能为空。" : "文字为空或超出长度限制" });
+      return false;
+    }
+    if (kind === "event" && eventEndError(value)) return false;
     const p = {
       method: `${kind === "task" ? "tasks" : "calendar"}/${item ? "update" : "create"}`,
       args: item
@@ -153,8 +199,23 @@ export function usePlannerEditor({ get, set, call, refresh }) {
         : { requestId: uuid(), value },
       snapshot: structuredClone(value),
     };
-    await submit(p);
+    const request = submit(p);
+    saving.current = request;
+    try { return await request; }
+    finally { if (saving.current === request) saving.current = null; }
   }
+
+  const state = get();
+  const editor = state.editor;
+  useEffect(() => {
+    if (editor?.kind !== "task" || !editor.item || editor.conflict || state.busy ||
+      state.pending || state.error || !plannerDraftChanged(editor) || !editor.value.title.trim()) return;
+    const timer = setTimeout(() => {
+      if (get().editor === editor && !composing.current) void save();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [editor, state.busy, state.pending, state.error]);
+
   async function reconcile() {
     const { pending: p, busy } = get();
     if (!p || busy) return;
@@ -193,7 +254,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
   }
   return {
     open,
-    quickAdd,
+    closeEditor,
     toggleTask,
     edit,
     save,
