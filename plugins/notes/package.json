@@ -18,6 +18,7 @@
     "storage.mjs",
     "api.mjs",
     "lib/client.js",
+    "lib/forest.css",
     "README.md",
     "notes.patch.example.yml",
     "cli.mjs",

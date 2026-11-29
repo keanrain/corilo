@@ -50,7 +50,7 @@ def main():
      quick.get_by_label('标题',exact=True).fill('今天快速添加')
      # The save label must be readable on the primary button (it once inherited the muted grey).
      save=quick.get_by_role('button',name='保存',exact=True)
-     assert save.evaluate("b=>getComputedStyle(b).color")=='rgb(255, 255, 255)', save.evaluate("b=>getComputedStyle(b).color")
+     expect(save).to_have_css('color', 'rgb(253, 253, 253)')
      quick.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
      quick.get_by_role('button',name='关闭',exact=True).click()

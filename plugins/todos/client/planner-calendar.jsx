@@ -71,7 +71,7 @@ export function PlannerCalendar({ s, set, open, refresh }) {
           }
         />
       </label></div>
-      <div className="planner-calendar">
+      <div className="planner-calendar planner-card corilo-forest-card">
         <aside className="planner-calendar-tasks" ref={drags} aria-label={uiText("可安排任务")}>
           <h2>{uiText("可安排任务")}</h2><p>{uiText("拖动任务，或点击安排时间。")}</p>
           {s.items.map((t) => (
@@ -106,6 +106,13 @@ export function PlannerCalendar({ s, set, open, refresh }) {
           selectable
           editable
           droppable
+          eventClassNames={({ event }) => {
+            if (event.extendedProps.task) return ["planner-calendar-deadline"];
+            const firstDay = Temporal.PlainDate.from(event.startStr.slice(0, 10));
+            const lastDay = event.endStr && event.endStr.slice(0, 10);
+            const boundary = event.allDay ? firstDay.add({ days: 1 }) : firstDay;
+            return [lastDay > boundary.toString() ? "planner-event-span" : "planner-event-timed"];
+          }}
           events={[
             ...s.events.map((e) => ({
               id: e.id,

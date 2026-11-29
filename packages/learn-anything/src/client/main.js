@@ -1,4 +1,5 @@
 import { t, useUiLocale, labels, installLocale } from './locale.js'
+import forest from '../../../../design/forest.css'
 // Read-only cards belong to final answers; tasks live in the native right sidebar.
 // Turn data retains validated views for answer history and draft recovery.
 // Built into src/client/index.js by scripts/build.mjs.
@@ -9,7 +10,7 @@ import { partialJson } from './stream.js'
 import { registerAnswerCards } from './answer.js'
 import { withFeedbackCard } from './feedback-row.js'
 import { Icon } from './icons.js'
-import { CARD_CSS, PRESENTATION_CSS, NOTE_EDITOR_CSS } from './styles.js'
+import { CARD_CSS, PRESENTATION_CSS, NOTE_EDITOR_CSS, CONTROL_CSS } from './styles.js'
 import { Sources } from './sources.js'
 import { TargetEditor } from './target-editor.js'
 import { OutlineEditor } from './outline.js'
@@ -39,7 +40,7 @@ const TOOL_LABEL = labels({
   target_map_update: '更新我的理解', progress_get: '学习进度', quiz_show: '互动题', verification_record: '判题', flashcard_show: '翻面闪卡',
 })
 
-const css = NOTE_EDITOR_CSS + CARD_CSS + QUIZ_CSS + FLASHCARD_CSS + PRESENTATION_CSS
+const css = forest + NOTE_EDITOR_CSS + CARD_CSS + QUIZ_CSS + FLASHCARD_CSS + PRESENTATION_CSS + CONTROL_CSS
 const tagId = 'learn-anything/client.css'
 if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {
   const tag = document.createElement('style')

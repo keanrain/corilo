@@ -1,18 +1,15 @@
 /* The Files button is mobile navigation. Save errors sit below the editor. */
 :root{--corilo-files-clearance:0px}
 body{padding-top:var(--corilo-files-clearance);box-sizing:border-box}
-#content{max-height:calc(100vh - var(--corilo-files-clearance))}
-#editor2-container{top:var(--corilo-files-clearance);height:calc(100vh - var(--corilo-files-clearance))}
 #corilo-files{display:none}
-#corilo-files,#corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:7px;padding:4px 8px;min-height:32px}
+#corilo-files,#corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
 #corilo-files:hover,#corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
 #corilo-workspace-alert{order:100;flex:none;max-height:40vh;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:8px 12px;border-top:1px solid var(--col-border);font:13px/1.5 system-ui}
 #corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))){display:none}
 #corilo-error:empty{display:none}
-#corilo-error{color:#b42f35;white-space:pre-wrap;overflow-wrap:anywhere}
+#corilo-error{color:var(--forest-danger);white-space:pre-wrap;overflow-wrap:anywhere}
 #corilo-workspace-alert button{margin:6px 8px 0 0}
 #corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box}
-@media(prefers-color-scheme:dark){#corilo-error{color:#ffaaa9}}
 @media(max-width:670px){
   :root{--corilo-files-clearance:44px}
   #corilo-files{display:block;position:fixed;z-index:9999;top:5px;left:44px}
@@ -29,26 +26,79 @@ body{padding-top:var(--corilo-files-clearance);box-sizing:border-box}
 #corilo-empty p{margin:0}
 #corilo-empty button{pointer-events:auto;float:none!important;margin:0!important}
 
-/* Corilo palette: a quiet warm sidebar, a white page and one blue accent,
-   matching the task planner. Replaces the high-contrast "brutal" accents. */
-:root{
-  --corilo-accent:#345fe5;--corilo-accent-soft:#edf2ff;--corilo-hover:#efebe7;--corilo-selected:#e9e4df;
-  --color-neo-blue:var(--corilo-accent)!important;--color-neo-orange:#b5651d!important;--color-neo-lime:var(--corilo-accent-soft)!important;
-  --col-tx:#25282f!important;--col-tx-alt:#6b6f78!important;--col-bg:#ffffff!important;--col-bg-alt:#f6f3f0!important;
-  --col-bg-active:var(--corilo-selected)!important;--col-border:#e6e1dc!important;--col-url:#6b6f78!important;
-  --col-inline-code-bg:#f3f0ec!important;--col-marker:var(--corilo-accent)!important;
+/* Map the Files.md extension styles to Forest without modifying the pinned editor. */
+:root {
+  --font: var(--forest-font);
+  --font-mono: var(--forest-mono);
+  --corilo-accent: var(--forest-accent);
+  --corilo-accent-soft: var(--forest-active);
+  --corilo-hover: var(--forest-hover);
+  --corilo-selected: var(--forest-active);
+  --color-neo-blue: var(--forest-accent) !important;
+  --color-neo-orange: var(--forest-warning) !important;
+  --color-neo-lime: var(--forest-active) !important;
+  --col-tx: var(--forest-text) !important;
+  --col-tx-alt: var(--forest-muted) !important;
+  --col-tx-hover: var(--forest-accent) !important;
+  --col-bg: var(--forest-card) !important;
+  --col-bg-alt: var(--forest-shell) !important;
+  --col-bg-active: var(--forest-active) !important;
+  --col-border: var(--forest-border) !important;
+  --col-url: var(--forest-accent) !important;
+  --col-inline-code: var(--forest-text) !important;
+  --col-inline-code-bg: var(--forest-surface-hover) !important;
+  --col-marker: var(--forest-accent) !important;
 }
-@media (prefers-color-scheme: dark){:root{
-  --corilo-accent:#adc2ff;--corilo-accent-soft:#2a3554;--corilo-hover:#26282e;--corilo-selected:#2e3037;
-  --color-neo-orange:#e0a56b!important;
-  --col-tx:#eceef3!important;--col-tx-alt:#a8afbd!important;--col-bg:#202227!important;--col-bg-alt:#1c1d21!important;
-  --col-border:#343842!important;--col-url:#a8afbd!important;--col-inline-code:#eceef3!important;--col-inline-code-bg:#2a2d34!important;
-}}
-#sidebar,.sidebar{background:var(--col-bg-alt)!important}
-.tree-container li span.tree-item{border-radius:7px!important;margin-inline-end:6px!important}
+body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
+#content.corilo-forest-card {
+  min-width: 0;
+  margin: var(--forest-gap-card) var(--forest-gap-card) var(--forest-gap-card) 0;
+  max-height: calc(100% - 2 * var(--forest-gap-card) - var(--corilo-files-clearance));
+  overflow: hidden;
+}
+#editor2-container {
+  top: calc(var(--corilo-files-clearance) + var(--forest-gap-card));
+  inset-inline-end: var(--forest-gap-card);
+  height: calc(100vh - var(--corilo-files-clearance) - 2 * var(--forest-gap-card));
+  border: 1px solid var(--forest-border);
+  border-radius: var(--forest-r-card);
+  box-shadow: var(--forest-shadow-card);
+  overflow: hidden;
+  transition: transform var(--forest-motion);
+}
+#sidebar { border-inline-end: 0; font-size: var(--forest-t-sm); }
+#toolbar { background: var(--forest-shell); border: 0; }
+#toolbar button { width: var(--forest-control); height: var(--forest-control); border-radius: var(--forest-r-control); }
+#toolbar button:hover { background: var(--forest-hover); }
+#toolbar button svg { width: 16px; height: 16px; }
+#sidebar .resize:hover::after, #sidebar .resize:focus-visible::after, body.dragging #sidebar .resize::after {
+  inset-inline-end: 5px;
+  width: 2px;
+  background: radial-gradient(ellipse 2px 45px at center var(--corilo-divider-y, 50%), var(--forest-accent), transparent);
+}
+.tree-container li span.tree-item { min-height: var(--forest-row); }
+.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-md); line-height: 1.7; }
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 { font-size: var(--forest-t-2xl); font-weight: 600; }
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 { font-size: var(--forest-t-xl); font-weight: 600; }
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 { font-size: var(--forest-t-lg); font-weight: 600; }
+.cm-s-hypermd-light .CodeMirror-selected, .cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected { background: var(--forest-selection); }
+#corilo-files:focus-visible, #toolbar button:focus-visible, #corilo-workspace-alert button:focus-visible {
+  outline: 2px solid var(--forest-accent);
+  outline-offset: 2px;
+}
+#corilo-empty button { background: var(--forest-fill); color: var(--forest-fill-text); }
+#corilo-empty button:hover { background: var(--forest-fill-hover); }
+@media (max-width: 670px) {
+  #content.corilo-forest-card { margin-inline-start: var(--forest-gap-card); }
+  #toolbar button, #corilo-files { min-height: var(--forest-hit); min-width: var(--forest-hit); }
+  .tree-container li span.tree-item { min-height: var(--forest-hit); }
+}
+
+#sidebar,.sidebar{background:transparent!important}
+.tree-container li span.tree-item{border-radius:var(--forest-r-control)!important;margin-inline-end:6px!important}
 .tree-container li span.tree-item:hover{background-color:var(--corilo-hover)!important;color:var(--col-tx)!important}
 .tree-container li span.tree-item:hover .tree-mod_icon svg{stroke:var(--col-tx-alt)!important}
-.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:600}
+.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:400}
 .tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--col-tx)!important}
 #toolbar button:hover svg{stroke:var(--corilo-accent)!important}
 .cm-s-hypermd-light span.cm-link,.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink{color:var(--corilo-accent)!important;border-bottom:1px solid color-mix(in srgb,var(--corilo-accent) 35%,transparent)!important}
@@ -61,6 +111,6 @@ body{padding-top:var(--corilo-files-clearance);box-sizing:border-box}
 /* Phones: the file list is a drawer over the note, never a column that squeezes it. */
 #corilo-scrim{display:none}
 @media(max-width:670px){
-  body.sidebar-open #sidebar{position:fixed!important;top:var(--corilo-files-clearance);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;box-shadow:0 0 24px #0003}
-  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:var(--corilo-files-clearance) 0 0 0;background:#0004;z-index:8999}
+  body.sidebar-open #sidebar{position:fixed!important;top:var(--corilo-files-clearance);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;background:var(--forest-shell)!important;box-shadow:var(--forest-shadow-pop)}
+  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:var(--corilo-files-clearance) 0 0 0;background:var(--forest-scrim);z-index:8999}
 }

@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import TextareaAutosize from 'react-textarea-autosize';
 import { ArrowLeft, Check, CheckCheck, CircleCheck, Download, ListTodo, Plus, RefreshCw, Search, Undo2, X } from 'lucide-react';
 import styles from './todos.css';
-import tokens from './astryx-tokens.css';
+import tokens from '../../../design/forest.css';
 
 const labels = { open: '未完成', done: '已完成' };
 const fresh = () => ({ title: '', body: '' });
@@ -220,7 +220,7 @@ function TodosPage({ useStore, actions, call, getState }) {
     finally { set({ loading: false }); }
   }
   const edit = (key, value) => set({ draft: { ...getState().draft, [key]: value }, saveState: 'dirty', notice: '' });
-  return <section ref={page} tabIndex={-1} className={`corilo-todos${model.editorOpen ? ' is-editing' : ''}`} data-ui="astryx-neutral" aria-label={uiText("Corilo 待办")}
+  return <section ref={page} tabIndex={-1} className={`corilo-todos corilo-shell-grain${model.editorOpen ? ' is-editing' : ''}`} data-ui="forest" aria-label={uiText("Corilo 待办")}
     onKeyDown={event => {
       if (event.nativeEvent.isComposing || event.keyCode === 229 || detailComposing.current || quickComposing.current) return;
       if (event.key === 'Escape') {
@@ -253,7 +253,7 @@ function TodosPage({ useStore, actions, call, getState }) {
     {model.lastRow && <p className="corilo-todos-undo" aria-live="polite"><CircleCheck size={16} aria-hidden="true" />{uiText("已完成：")}{model.lastRow.title} <button disabled={busy} onClick={() => toggleRow(model.lastRow)}><Undo2 size={15} aria-hidden="true" />{uiText("撤销完成")}</button></p>}
     {model.notice && !['已添加，可以继续记录。', '已撤销完成。'].includes(model.notice) && <p className="corilo-todos-notice" aria-live="polite">{uiText(model.notice)}</p>}
     <div className={`corilo-todos-grid ${model.editorOpen ? 'has-editor' : ''}`}>
-      <aside aria-label={uiText("待办列表")}>
+      <aside className="corilo-forest-card" aria-label={uiText("待办列表")}>
         <div className="corilo-todos-browser-toolbar"><div className="corilo-todos-list-tools"><div className="corilo-todos-tabs" role="group" aria-label={uiText("待办状态筛选")}>
           {['open', 'done', 'all'].map(status => <button key={status} aria-pressed={model.filter === status} disabled={unavailable || model.listing}
             onClick={() => list({ filter: status })}>{uiText(labels[status] || '全部')}</button>)}
@@ -282,7 +282,7 @@ function TodosPage({ useStore, actions, call, getState }) {
         </li>)}</ul>
         {model.hasMore && <button disabled={model.listing || unavailable} onClick={() => list({ more: true })}>{uiText("加载更多待办")}</button>}
       </aside>
-      {model.editorOpen && model.item && <div className="corilo-todos-editor" onBlur={leaveDetail} onCompositionStart={() => { detailComposing.current = true; }} onCompositionEnd={() => { detailComposing.current = false; }}>
+      {model.editorOpen && model.item && <div className="corilo-todos-editor corilo-forest-card" onBlur={leaveDetail} onCompositionStart={() => { detailComposing.current = true; }} onCompositionEnd={() => { detailComposing.current = false; }}>
         <div className="corilo-todos-editor-heading">
           {<button className="corilo-todos-detail-check" role="checkbox" aria-checked={model.item.status === 'done'} aria-label={model.item.status === 'open' ? uiText('完成待办') : uiText('重新打开待办')} disabled={busy || model.conflict || model.leaveSaveBlocked} onClick={() => toggleRow(model.item)}>{model.item.status === 'done' ? <CircleCheck size={22} aria-hidden="true" /> : <span className="corilo-todos-detail-circle" />}</button>}
           <span className="corilo-todos-record-state" data-testid="todo-record-state">{model.item ? uiText(labels[model.item.status]) : ''}</span>

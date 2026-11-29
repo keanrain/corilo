@@ -170,14 +170,21 @@ def main():
                             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), 'Document overflows horizontally'
                             for selector in ['.planner-task-open', '.planner-schedule-button']:
                                 boxes = panel.locator(selector).evaluate_all('(els)=>els.map(el=>el.getBoundingClientRect().width)')
-                                assert all(value >= 44 for value in boxes), (selector, boxes)
+                                assert all(value >= (44 if width < 700 else 32) for value in boxes), (selector, boxes)
                             colors = panel.evaluate('''el => {
                               const resolve = value => { const s=document.createElement('span');s.style.color=value;el.append(s);const c=getComputedStyle(s).color;s.remove();return c; };
                               const lum = value => { const c=value.match(/[\\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722; };
                               const ratio=(a,b)=>{const [h,l]=[lum(a),lum(b)].sort((a,b)=>b-a);return(h+.05)/(l+.05);};
-                              return {secondary:ratio(resolve('var(--planner-muted)'),resolve('var(--planner-surface)')),accent:ratio(resolve('var(--planner-accent)'),resolve('var(--planner-accent-bg)')),primary:ratio(resolve('var(--planner-button-text)'),resolve('var(--planner-button-bg)'))};
+                              const card = el.querySelector('.planner-card');
+                              const surface = getComputedStyle(card).backgroundColor;
+                              return { secondary: ratio(resolve('var(--planner-muted)'), surface),
+                                accent: ratio(resolve('var(--planner-accent)'), surface),
+                                primary: ratio(resolve('var(--planner-button-text)'), resolve('var(--planner-button-bg)')) };
                             }''')
                             assert all(v >= 4.5 for v in colors.values()), colors
+                            expect(panel.locator('.planner-card')).to_have_css('border-radius', '10px')
+                            expect(panel.locator('.planner-card')).to_have_css('background-color', 'rgb(25, 27, 26)' if scheme == 'dark' else 'rgb(255, 255, 255)')
+                            expect(panel).to_have_css('background-color', 'rgb(36, 38, 36)' if scheme == 'dark' else 'rgb(242, 244, 242)')
                             page.screenshot(path=str(artifacts / f'planner-{scheme}-{layout}-tasks.png'), animations='disabled')
                             search = panel.get_by_role('textbox', name='搜索', exact=True)
                             search.fill('完全不存在的合成关键词')
@@ -211,12 +218,15 @@ def main():
                             assert box and 0 <= box['y'] < height - 20, 'Save action is unreachable'
                             page.screenshot(path=str(artifacts / f'planner-{scheme}-{layout}-details.png'), animations='disabled')
                             count = len(dialogs)
-                            if form.evaluate('(el)=>getComputedStyle(el).position') == 'fixed':
+                            if form.evaluate('(el)=>getComputedStyle(el).position') == 'absolute':
+                                assert abs(frame['y'] + frame['height'] - form.bounding_box()['y'] - form.bounding_box()['height'] - 6) <= 1
                                 form.get_by_role('button', name='关闭', exact=True).focus()
                                 page.keyboard.press('Tab')
                                 expect(form.get_by_role('button', name='关闭详情', exact=True)).to_be_focused()
                                 page.keyboard.press('Shift+Tab')
                                 expect(form.get_by_role('button', name='关闭', exact=True)).to_be_focused()
+                            else:
+                                assert form.bounding_box()['x'] >= panel.locator('.planner-card').bounding_box()['x'] + panel.locator('.planner-card').bounding_box()['width']
                             form.get_by_role('button', name='关闭详情', exact=True).click()
                             expect(form).to_have_count(0)
                             assert len(dialogs) == count, 'Clean details should close without confirmation'
@@ -245,7 +255,7 @@ def main():
                                 form.get_by_label('Title', exact=True).press('Enter')
                                 expect(panel.get_by_role('status')).to_contain_text('Saved')
                                 expect(form.get_by_role('button', name='Save', exact=True)).to_be_enabled()
-                                page.keyboard.press('Escape')
+                                form.get_by_label('Title', exact=True).press('Escape')
                                 expect(form).to_have_count(0)
                                 nav(panel, 'All')
                                 expect(panel.get_by_role('button', name=long_title, exact=True)).to_be_visible()

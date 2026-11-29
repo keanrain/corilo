@@ -36,11 +36,11 @@ export function Planner({ identity }) {
       e.currentTarget.closest('details')?.removeAttribute('open');
     }}>{uiText('使用此时区')}</button>{s.zone !== deviceZone() && <p className="planner-timezone-hint">{uiText('此设备时区为 {zone}', { zone: deviceZone() })}</p>}</div>
   </details>;
-  return <section className={`corilo-planner${s.editor ? ' is-editing' : ''}`} aria-label={uiText('任务与日历')}>
+  return <section className={`corilo-planner corilo-shell-grain${s.editor ? ' is-editing' : ''}`} aria-label={uiText('任务与日历')}>
     <datalist id="corilo-planner-zones">{zones.map(zone => <option key={zone} value={zone} />)}</datalist>
     <div className="planner-layout">
     <PlannerSidebar s={s} set={set} refresh={refresh} exportData={exportData}>{timezone}</PlannerSidebar>
-    <div className="planner-body"><div className="planner-main"><div className={`planner-content${s.view === 'calendar' ? ' is-calendar' : ''}`}>
+    <div className="planner-body"><div className="planner-main"><div className="planner-content">
       <header className="planner-heading">
         <button className="planner-icon-button planner-drawer-toggle" aria-label={uiText('打开清单栏')} aria-expanded={s.drawer} onClick={() => set({ drawer: !s.drawer })}><Menu size={18} aria-hidden="true" /></button>
         <div className="planner-heading-title"><h1>{title}</h1>{taskView && <p className="planner-heading-meta">{s.view === 'today' ? date : ''}{s.confirmed && <span>{uiText('{count} 项任务', { count: s.total })}</span>}</p>}</div>
@@ -55,8 +55,8 @@ export function Planner({ identity }) {
       {s.confirmed ? <>
         {taskView && <PlannerTaskList {...planner} />}
         {s.view === 'calendar' && <PlannerCalendar {...planner} />}
-        {s.view === 'reminders' && <PlannerReminders {...planner} />}
-      </> : <div className="planner-empty"><Clock3 size={28} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText('确认显示时区')}</h2><p>{uiText('日期、日历和提醒将使用这个时区。')}</p></div>}
+        {s.view === 'reminders' && <div className="planner-card corilo-forest-card"><PlannerReminders {...planner} /></div>}
+      </> : <div className="planner-card corilo-forest-card planner-empty"><Clock3 size={28} strokeWidth={1.3} aria-hidden="true" /><h2>{uiText('确认显示时区')}</h2><p>{uiText('日期、日历和提醒将使用这个时区。')}</p></div>}
     </div></div>
     {s.editor && <PlannerEditor {...planner} />}
     </div>

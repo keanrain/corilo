@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { readFile } from 'node:fs/promises';
+import { copyFile, readFile } from 'node:fs/promises';
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)));
 // Reproduce the pinned Harness lazy-CJS contract; React/store identities come
 // from the shell's frozen platform table, never a second bundled runtime.
@@ -12,3 +12,4 @@ await build({
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{var module={exports:{}};var exports=module.exports;` },
   footer: { js: 'return module.exports;}});' },
 });
+await copyFile(new URL('../../design/forest.css', import.meta.url), new URL('./lib/forest.css', import.meta.url));
