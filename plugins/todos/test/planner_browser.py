@@ -36,6 +36,13 @@ def main():
      # The display zone applies at once: no confirmation gate before the list.
      expect(page.get_by_role('button',name='新建任务',exact=True)).to_be_enabled(timeout=20000)
      expect(page.get_by_role('button',name='确认时区',exact=True)).to_have_count(0)
+     menu=page.locator('.planner-brand-actions')
+     expect(menu.get_by_role('button',name='导出')).to_have_count(0)
+     menu.locator('summary').click()
+     with page.expect_download() as downloaded:
+      menu.get_by_role('button',name='导出').click()
+     assert downloaded.value.suggested_filename=='corilo-schedule.json'
+     assert json.loads(pathlib.Path(downloaded.value.path()).read_text())['format']=='corilo-schedule-v2'
      # Returning to the panel reuses the remembered mode: no loading placeholder.
      page.evaluate('window.__coriloPending=0')
      page.get_by_role('button',name='插件',exact=True).click()
@@ -64,6 +71,7 @@ def main():
        const day=new Intl.DateTimeFormat('en-CA',{timeZone:zone}).format(new Date());
        await send('calendar/create',{requestId:crypto.randomUUID(),value:{title:'今天的全天日程',allDay:true,start:day,end:new Date(Date.parse(day)+864e5).toISOString().slice(0,10),timeZone:zone}},identity.id);
      }""", page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone'))
+     page.locator('.planner-brand-actions summary').click()
      page.get_by_role('button',name='刷新',exact=True).click()
      agenda=page.get_by_role('region',name='今日日程')
      expect(agenda).to_contain_text('今天的全天日程')
@@ -74,6 +82,7 @@ def main():
        await send('tasks/create',{requestId:crypto.randomUUID(),value:{title:'有提醒的任务',reminderAt:new Date(Date.now()+2*3600e3).toISOString()}},identity.id);
      }""")
      page.get_by_role('button',name='全部',exact=True).click()
+     page.locator('.planner-brand-actions summary').click()
      page.get_by_role('button',name='刷新',exact=True).click()
      row=page.locator('li',has=page.get_by_role('button',name='有提醒的任务',exact=True))
      expect(row.locator('.planner-task-reminder')).to_be_visible()
@@ -129,6 +138,13 @@ def main():
      expect(row).to_contain_text('康复')
      row.click()
      expect(body).to_have_value(paragraphs)
+     form.get_by_role('button',name='日期设置',exact=True).click()
+     form.get_by_role('button',name='安排时间',exact=True).click()
+     expect(title).to_have_value('侧卧转体')
+     more(form)
+     expect(form.get_by_label('关联任务',exact=True)).not_to_have_value('')
+     form.get_by_role('button',name='关闭详情',exact=True).click()
+     row.click()
      # A desktop user can finish a different row while typing a description.
      body.fill(paragraphs+'临时')
      page.get_by_role('checkbox',name='完成：今天快速添加',exact=True).click()
@@ -252,7 +268,7 @@ def main():
      form.get_by_label('状态',exact=True).select_option('open')
      form.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      for label in ['已完成', '已取消', '显示时区']:
       expect(side.get_by_text(label,exact=True)).to_have_count(0)
      expect(page.get_by_role('button',name='新建日程',exact=True)).to_have_count(0)
@@ -266,7 +282,7 @@ def main():
      expect(form.get_by_role('status')).to_contain_text('已保存')
      # A success notice fades on its own after a few seconds.
      expect(form.get_by_role('status')).to_have_text('',timeout=6000)
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      # All-day end is inclusive in the form; unchecking all-day keeps the chosen date.
      page.get_by_role('button',name='新建日程',exact=True).click()
      form.get_by_label('标题',exact=True).fill('全天往返')
@@ -302,7 +318,7 @@ def main():
        return r.items.find(e=>e.title==='全天往返');
      }""")
      assert saved_allday['start']=='2027-02-03' and saved_allday['end']=='2027-02-05', saved_allday
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      # Timed events and reminders use date + time controls in the record's zone.
      zone=page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone')
      from datetime import datetime, timezone as tz
@@ -318,7 +334,7 @@ def main():
      expect(form.get_by_label('提醒时间',exact=True)).to_have_value('08:00')
      form.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('已保存')
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      saved=page.evaluate("""async () => {
        const send=async(m,a,id)=>(await(await fetch('api/corilo-todos/v2/'+m,{method:'POST',headers:{'content-type':'application/json',...(id?{'x-corilo-todos-id':id}:{})},body:JSON.stringify(a)})).json()).value;
        const identity=await send('identity',{});
@@ -337,7 +353,7 @@ def main():
      expect(form.get_by_text('这个时间已过，不会提醒')).to_have_count(0)
      form.get_by_role('button',name='应用日期',exact=True).click()
      page.on('dialog',lambda d:d.accept())
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      page.get_by_role('button',name='日历',exact=True).click()
      expect(page.locator('.fc')).to_be_visible()
      for name in ['周','日','日程','月']:
@@ -348,6 +364,7 @@ def main():
        const identity=await send('identity',{});
        for(let i=0;i<105;i++)await send('tasks/create',{requestId:crypto.randomUUID(),value:{title:'分页合成 '+i}},identity.id);
      }""")
+     page.locator('.planner-brand-actions summary').click()
      page.get_by_role('button',name='刷新',exact=True).click()
      sidebar=page.get_by_label('可安排任务',exact=True)
      sidebar.get_by_role('button',name='加载更多可安排任务',exact=True).wait_for()
@@ -357,7 +374,7 @@ def main():
      expect(form.get_by_label('标题',exact=True)).to_have_value('恢复的任务')
      more(form)
      expect(form.get_by_label('关联任务',exact=True)).not_to_have_value('')
-     form.get_by_role('button',name='关闭',exact=True).click()
+     form.get_by_role('button',name='关闭详情',exact=True).click()
      page.set_viewport_size({'width':390,'height':844})
      page.get_by_role('button',name='新建日程',exact=True).click()
      expect(form.get_by_role('button',name='保存',exact=True)).to_be_visible()

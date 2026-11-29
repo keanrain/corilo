@@ -39,6 +39,7 @@ def side(panel, name):
     opened = not sidebar_expanded(panel)
     if opened:
         panel.locator('.planner-drawer-toggle').click()
+    panel.locator('.planner-brand-actions summary').click()
     button.click()
     if opened:
         box = panel.locator('.planner-scrim').bounding_box()
@@ -193,9 +194,9 @@ def main():
                                 expect(panel.get_by_role('complementary', name='任务视图')).to_be_hidden()
                                 toggle.click()
                                 expect(panel.get_by_role('complementary', name='任务视图')).to_be_visible()
-                            for selector in ['.planner-task-open', '.planner-schedule-button']:
-                                boxes = panel.locator(selector).evaluate_all('(els)=>els.map(el=>el.getBoundingClientRect().width)')
-                                assert all(value >= (44 if width < 700 else 32) for value in boxes), (selector, boxes)
+                            expect(panel.locator('.planner-task-rows').get_by_role('button', name='安排时间')).to_have_count(0)
+                            boxes = panel.locator('.planner-task-open').evaluate_all('(els)=>els.map(el=>el.getBoundingClientRect().width)')
+                            assert boxes and all(value >= (44 if width < 700 else 32) for value in boxes), boxes
                             colors = panel.evaluate('''el => {
                               const resolve = value => { const s=document.createElement('span');s.style.color=value;el.append(s);const c=getComputedStyle(s).color;s.remove();return c; };
                               const lum = value => { const c=value.match(/[\\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722; };
@@ -245,11 +246,11 @@ def main():
                             count = len(dialogs)
                             if form.evaluate('(el)=>getComputedStyle(el).position') == 'absolute':
                                 assert abs(frame['y'] + frame['height'] - form.bounding_box()['y'] - form.bounding_box()['height']) <= 8
-                                form.get_by_role('button', name='关闭', exact=True).focus()
+                                form.get_by_role('button', name='保存', exact=True).focus()
                                 page.keyboard.press('Tab')
                                 expect(form.get_by_role('button', name='关闭详情', exact=True)).to_be_focused()
                                 page.keyboard.press('Shift+Tab')
-                                expect(form.get_by_role('button', name='关闭', exact=True)).to_be_focused()
+                                expect(form.get_by_role('button', name='保存', exact=True)).to_be_focused()
                             else:
                                 assert form.bounding_box()['x'] >= panel.locator('.planner-card').bounding_box()['x'] + panel.locator('.planner-card').bounding_box()['width']
                             form.get_by_role('button', name='关闭详情', exact=True).click()

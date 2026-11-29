@@ -323,11 +323,6 @@ export function PlannerEditor({
         <button type="submit" disabled={s.busy || Boolean(s.pending) || Boolean(endError) || bodyTooLong || panel === 'dates'}>
           {s.busy ? uiText("保存中…") : uiText("保存")}
         </button>
-        <button
-          type="button"
-          disabled={s.busy || Boolean(s.pending)}
-          onClick={() => closeEditor()}
-        >{uiText("关闭")}</button>
         {task && !s.editor.item && dirty && <button type="button" disabled={s.busy || Boolean(s.pending)}
           onClick={() => closeEditor({ discard: true })}>{uiText("放弃草稿")}</button>}
         {s.editor.item && s.editor.conflict && (

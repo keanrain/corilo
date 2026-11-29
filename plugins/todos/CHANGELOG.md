@@ -6,6 +6,9 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## Unreleased
 
+- 任务详情的日期面板可安排时间，顶部「×」关闭详情。侧栏「更多」收纳刷新和导出。
+  Schedule a task from its date settings, close details with the top ×, and find Refresh and Export in the sidebar’s More menu.
+
 - 精简侧栏，日期自动按设备时区显示。任务和日历各用右下角「＋」新建。
   The sidebar is simpler and dates follow the device time zone. Use + to create a task in a list or an event in Calendar.
 

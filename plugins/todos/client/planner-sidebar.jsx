@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, CalendarRange, Check, CheckCheck, Download, Inbox, ListTodo, Plus, RefreshCw, Sun, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarRange, Check, CheckCheck, Download, Ellipsis, Inbox, ListTodo, Plus, RefreshCw, Sun, X } from 'lucide-react';
 import { uiText } from './i18n.mjs';
 import { plannerListColor } from './planner-present.mjs';
+
+import { usePlannerPopover } from './use-planner-popover.mjs';
 
 export const plannerViews = {
   today: ['今天', Sun], future: ['未来', CalendarRange], inbox: ['收集箱', Inbox], all: ['全部', ListTodo],
@@ -9,6 +11,7 @@ export const plannerViews = {
 };
 
 export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCreateList }) {
+  const actions = usePlannerPopover();
   const sidebar = useRef(null);
   const createButton = useRef(null);
   const [draft, setDraft] = useState(null);
@@ -75,10 +78,16 @@ export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCrea
     <aside ref={sidebar} onKeyDown={onDrawerKey} className={`planner-sidebar${s.drawer ? ' is-open' : ''}`} aria-label={uiText('任务视图')}>
       <div className="planner-brand">
         <CheckCheck size={19} strokeWidth={1.7} aria-hidden="true" /><span>{uiText('待办')}</span>
-        <span className="planner-brand-actions">
-          <button className="planner-icon-button" aria-label={uiText('刷新')} title={uiText('刷新')} onClick={() => refresh()}><RefreshCw size={15} aria-hidden="true" /></button>
-          <button className="planner-icon-button" aria-label={uiText('导出')} title={uiText('导出')} onClick={exportData}><Download size={15} aria-hidden="true" /></button>
-        </span>
+        <details className="planner-brand-actions" ref={actions}>
+          <summary className="planner-icon-button" aria-label={uiText('更多')} title={uiText('更多')}><Ellipsis size={18} aria-hidden="true" /></summary>
+          <div className="planner-brand-menu" onClick={() => {
+            actions.current.open = false;
+            actions.current.querySelector('summary').focus();
+          }}>
+            <button type="button" onClick={() => refresh()}><RefreshCw size={15} aria-hidden="true" />{uiText('刷新')}</button>
+            <button type="button" onClick={exportData}><Download size={15} aria-hidden="true" />{uiText('导出')}</button>
+          </div>
+        </details>
       </div>
       <nav className="planner-side-nav">
         <div className="planner-side-group">{['today', 'inbox'].map(item)}</div>

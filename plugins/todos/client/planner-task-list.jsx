@@ -1,6 +1,6 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, Flag, ChevronDown, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { Bell, CalendarDays, Check, CheckCheck, Flag, ChevronDown, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { options, priorities } from './planner-fields.jsx';
 import { plannerDateLabel, plannerListColor } from './planner-present.mjs';
 import { usePlannerPopover } from './use-planner-popover.mjs';
@@ -29,7 +29,6 @@ function TaskRows({ items, s, open, toggleTask, showSource }) {
             </span>}
           </span>
         </button>
-        {task.status === 'open' && <button className="planner-schedule-button" aria-label={uiText('安排时间')} title={uiText('安排时间')} onClick={() => open('event', null, { title: task.title, taskId: task.id })}><CalendarPlus size={17} aria-hidden="true" /><span>{uiText('安排时间')}</span></button>}
       </li>)}
     </ul>
   );

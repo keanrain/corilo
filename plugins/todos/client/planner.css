@@ -42,7 +42,12 @@
 .corilo-planner .planner-primary, .planner-editor button[type="submit"] { border-color: transparent; color: var(--planner-button-text); background: var(--planner-button-bg); font-weight: 500; }
 .corilo-planner .planner-primary:hover:not(:disabled), .planner-editor button[type="submit"]:hover:not(:disabled) { background: var(--forest-fill-hover); }
 .planner-brand { display: flex; align-items: center; gap: 8px; padding: 2px 6px 12px 10px; font-size: 13px; font-weight: 600; }
-.planner-brand-actions { display: flex; margin-inline-start: auto; }
+.planner-brand-actions { position: relative; margin-inline-start: auto; }
+.planner-brand-actions summary { display: grid; place-items: center; min-height: var(--forest-control); cursor: pointer; list-style: none; }
+.planner-brand-actions summary::-webkit-details-marker { display: none; }
+.planner-brand-actions[open] summary { background: var(--planner-side-active); }
+.planner-brand-menu { position: absolute; z-index: 5; inset-inline-end: 0; top: 100%; min-width: 108px; padding: 4px; border: 1px solid var(--planner-border); border-radius: var(--forest-r-control); background: var(--planner-surface); box-shadow: var(--forest-shadow-pop); }
+.corilo-planner .planner-brand-menu button { width: 100%; justify-content: flex-start; border: 0; background: transparent; }
 .planner-brand svg { color: var(--planner-accent); }
 .corilo-planner .planner-icon-button { width: var(--forest-control); min-width: var(--forest-control); padding: 7px; border-color: transparent; color: var(--planner-muted); background: transparent; }
 .corilo-planner .planner-add { padding-inline: 12px; font-size: 12px; margin-inline-start: 8px; }
@@ -88,10 +93,6 @@
 .planner-task-check svg { z-index: 1; color: var(--forest-check-text); }
 .corilo-planner [data-status="cancelled"] .planner-task-check::before { display: none; }
 [data-status="cancelled"] .planner-task-check svg { color: var(--planner-muted); }
-.corilo-planner .planner-schedule-button { flex-shrink: 0; width: var(--forest-row); min-height: var(--forest-row); padding: 8px; border: 0; background: transparent; color: var(--planner-muted); opacity: 0; transition: opacity var(--forest-motion); }
-.planner-schedule-button span { display: none; }
-.planner-task-rows > li:hover .planner-schedule-button { opacity: 1; transition-delay: var(--forest-reveal-delay); }
-.planner-task-rows > li:focus-within .planner-schedule-button { opacity: 1; transition-delay: 0s; }
 .corilo-planner .planner-load-more { display: flex; margin: 20px auto; font-size: 12px; }
 .planner-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 55px 16px; color: var(--planner-muted); }
 .corilo-planner .planner-empty h2 { font-size: 15px; color: var(--planner-text); font-weight: 500; }
@@ -161,9 +162,9 @@
   .planner-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--forest-s-2); }
   .planner-heading-meta { font-size: 11px; }
   .corilo-planner input, .corilo-planner select, .corilo-planner textarea, .corilo-planner label input, .corilo-planner label select, .corilo-planner label textarea, .corilo-planner .planner-search input { font-size: 16px; }
-  .corilo-planner button, .planner-filter-options summary, .corilo-planner .fc .fc-button { min-height: var(--forest-hit); }.corilo-planner .planner-icon-button, .corilo-planner .planner-task-check { min-width: var(--forest-hit); }
+  .corilo-planner button, .planner-brand-actions summary, .planner-filter-options summary, .corilo-planner .fc .fc-button { min-height: var(--forest-hit); }.corilo-planner .planner-icon-button, .corilo-planner .planner-task-check { min-width: var(--forest-hit); }
   .planner-task-check { flex-basis: var(--forest-hit); }
-  .corilo-planner .planner-schedule-button { width: var(--forest-hit); opacity: 1; }.planner-task-meta { gap: 4px 9px; }
+  .planner-task-meta { gap: 4px 9px; }
   .planner-calendar-controls { justify-content: flex-start; }.planner-reminders-intro, .planner-reminder-list li { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .corilo-planner *, .corilo-planner *::before, .corilo-planner *::after { transition: none !important; } }
