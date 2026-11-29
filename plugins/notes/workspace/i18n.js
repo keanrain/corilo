@@ -3,8 +3,7 @@
   const en = {
   "Corilo Files.md 工作区": "Corilo Files.md workspace",
   "Corilo 工作区": "Corilo workspace",
-  "工作区文件": "Workspace files",
-  "文件": "Files",
+  "打开文件列表": "Open file list",
   "核对文件": "Check file",
   "保存副本": "Save a copy",
   "重试保存": "Retry save",
