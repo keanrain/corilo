@@ -138,7 +138,7 @@ export function classifyWithSchedule(
           ? "此前计划未完成"
           : null,
     future,
-    inbox: !task.list && !task.plannedDate && !task.due && !schedule.upcoming,
+    inbox: !task.list,
   };
 }
 export function classify(task, events, timeZone, now) {

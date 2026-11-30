@@ -1,8 +1,5 @@
 import { Temporal, localInstant, dayAt } from "./planner-dates.mjs";
 
-// Views where a saved event is visible (Calendar, and Today's agenda).
-export const eventViews = ["today", "calendar"];
-
 // All-day <-> timed. The event keeps its own date and zone; a wall-clock time
 // that does not exist throws (reject disambiguation) instead of being guessed.
 export function toggleAllDay(value, allDay) {
@@ -37,10 +34,6 @@ export function eventEndError(value) {
 
 // Folded ("更多") fields must never hide existing data.
 export function moreHasValue(kind, value, zone) {
-  if (value.body) return true;
-  if (kind === "task") {
-    return Boolean(value.list) || value.status !== "open" || value.priority !== "normal"
-      || Boolean(value.due && value.due.timeZone !== zone);
-  }
+  if (kind === "task") return value.status !== "open";
   return Boolean(value.location) || value.status !== "active" || Boolean(value.taskId) || value.timeZone !== zone;
 }

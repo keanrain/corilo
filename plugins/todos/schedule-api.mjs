@@ -9,9 +9,10 @@ export function scheduleMethods(store) {
   return {
     identity: [[], () => ({ id: store.identity, format: 2 })],
     "tasks/list": [
-      ["view", "query", "list", "priority", "cursor", "timeZone"],
+      ["view", "query", "list", "priority", "completed", "cursor", "timeZone"],
       (a) => store.tasks(a),
     ],
+    "lists/create": [["name"], (a) => store.createList(a)],
     "tasks/summary": [["timeZone"], (a) => store.taskSummary(a)],
     "tasks/read": [["id"], (a) => store.read("task", a.id)],
     "tasks/create": [["requestId", "value"], (a) => store.mutate("task", a)],

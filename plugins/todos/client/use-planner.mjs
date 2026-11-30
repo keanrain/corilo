@@ -4,17 +4,19 @@ import { useSyncExternalStore, useEffect, useRef, useMemo } from "react";
 import { createPlannerApi, PLANNER_READ_TIMEOUT_MS } from "./planner-api.mjs";
 import { usePlannerEditor } from "./use-planner-editor.mjs";
 import styles from "./planner.css";
-import { initialZone } from "./planner-zone.mjs";
+import editorStyles from "./planner-editor.css";
+import { createDraftJournal } from "./planner-drafts.mjs";
+import { deviceZone } from "./planner-zone.mjs";
 import { Temporal } from "./planner-dates.mjs";
 let retained;
 function plannerStore(identity) {
   if (retained && retained.get().identity === identity) return retained;
   const listeners = new Set();
+  const journal = createDraftJournal(identity);
   let snapshot = {
     identity,
     view: "today",
-    ...initialZone(),
-    zoneDraft: null,
+    zone: deviceZone(),
     items: [],
     events: [],
     agenda: [],
@@ -26,7 +28,7 @@ function plannerStore(identity) {
     query: "",
     list: "",
     priority: "",
-    quickDraft: "",
+    completedExpanded: false,
     total: 0,
     counts: {},
     cursor: null,
@@ -37,12 +39,19 @@ function plannerStore(identity) {
     busy: false,
     error: "",
     notice: "",
+    drafts: {},
+    draftStorageFailed: false,
+    ...journal.initial,
   };
   const get = () => snapshot;
   function set(change) {
     const patch = typeof change === "function" ? change(snapshot) : change;
     if (!patch) return;
     snapshot = { ...snapshot, ...patch };
+    if (['editor', 'drafts', 'pending', 'notice', 'error', 'view', 'list', 'collectionName', 'query', 'priority']
+      .some(key => Object.hasOwn(patch, key))) {
+      snapshot.draftStorageFailed = !journal.save(snapshot);
+    }
     for (const listener of listeners) listener();
   }
   function subscribe(listener) {
@@ -133,17 +142,17 @@ export function usePlanner(identity) {
   useEffect(() => {
     mounted.current = true;
     const sheet = document.createElement("style");
-    sheet.textContent = styles;
+    sheet.textContent = styles + editorStyles;
     document.head.append(sheet);
     const guard = (e) => {
-      if (get().editor || get().pending || get().quickDraft) {
+      if (get().draftStorageFailed) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", guard);
     const timer = setInterval(() => {
-      if (get().confirmed && !get().busy) {
+      if (!get().busy) {
         void refresh();
         void notify();
       }
@@ -156,8 +165,8 @@ export function usePlanner(identity) {
     };
   }, [get, refresh]);
   useEffect(() => {
-    if (s.confirmed) void refresh();
-  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.confirmed, s.range]);
+    void refresh();
+  }, [refresh, s.view, s.query, s.list, s.priority, s.zone, s.range, s.completedExpanded]);
   const editor = usePlannerEditor({ get, set, call, refresh });
   return { s, set, call, refresh, notify, ...editor };
 }

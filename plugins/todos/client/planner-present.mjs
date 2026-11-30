@@ -14,6 +14,36 @@ export function plannerDraftChanged(editor) {
   return [...keys].some(key => JSON.stringify(original[key]) !== JSON.stringify(editor.value[key]));
 }
 
+export function draftKey(kind, item, initial) {
+  if (item) return `${kind}:${item.id}`;
+  if (kind === 'event' && initial?.taskId) return `event:new:${initial.taskId}`;
+  return `${kind}:new`;
+}
+
+export function hasStagedDates(ui) {
+  return Boolean(ui?.dates || Object.values(ui?.dateTimes ?? {}).some(Boolean));
+}
+
+export function closePropertyPanel(ui) {
+  const panel = ui.panel;
+  const patch = panel === 'dates' ? { dates: null, dateTimes: null, dateError: '' }
+    : panel === 'list' ? { listName: null, listError: '' } : {};
+  const next = panel !== 'dates' && hasStagedDates(ui) ? 'dates'
+    : panel !== 'list' && ui.listName != null ? 'list' : '';
+  return { ...patch, panel: next };
+}
+
+export function hasPropertyDraft(ui) {
+  return Boolean(ui?.panel || hasStagedDates(ui) || ui?.listName != null || Object.keys(ui?.eventTimes ?? {}).length);
+}
+
+// Panel edits can still be local to the editor (for example, an unapplied date).
+export function hasPlannerDraft(editor) {
+  if (!editor) return false;
+  return plannerDraftChanged(editor) || Boolean(editor.conflict || editor.saveError ||
+    hasPropertyDraft(editor.ui));
+}
+
 const formatters = new Map();
 function format(language, options) {
   const key = JSON.stringify([language, options]);

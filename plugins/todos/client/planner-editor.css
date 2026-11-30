@@ -1,0 +1,23 @@
+.planner-editor-actions,
+.planner-editor-tools,
+.planner-property-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.planner-editor-tools button { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; }
+.planner-editor-tools span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-editor-tools [aria-expanded=true] { color: var(--planner-accent); background: var(--planner-accent-bg); }
+.planner-editor .planner-property-panel { padding: .85rem; margin-top: .5rem; display: grid; gap: .8rem; border: 1px solid var(--planner-border); border-radius: .6rem; background: var(--planner-surface); }
+.planner-property-actions { justify-content: flex-end; }
+.planner-property-actions button:first-child { margin-inline-end: auto; }
+.planner-editor .planner-editor-description { min-width: 0; }
+.planner-editor input, .planner-editor select { min-width: 0; max-width: 100%; }
+.planner-editor .planner-editor-description textarea { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.planner-list-choices { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 10rem; overflow: auto; }
+.planner-list-choices button { overflow-wrap: anywhere; }
+.planner-list-choices [aria-pressed=true] { color: var(--planner-accent); background: var(--planner-accent-bg); }
+.planner-editor-tools button[data-property="dates"] { min-width: 0; text-align: start; }
+.planner-editor-tools button[data-property="dates"] svg { flex: none; }
+.planner-editor-tools button[data-property="dates"] span { white-space: normal; overflow-wrap: anywhere; }
+.planner-editor footer[data-autosave=true] { align-items: center; }
+.planner-editor .planner-editor-save-state:empty { display: none; }
+.planner-editor-heading-copy { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .65rem; }
+.planner-autosave-status { color: var(--planner-muted); font-size: .75rem; }
+.planner-editor footer[data-autosave=true]:empty { display: none; }

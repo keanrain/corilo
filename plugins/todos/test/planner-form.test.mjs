@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNoticeDismisser, isTransientNotice } from '../client/planner-notices.mjs';
-import { toggleAllDay, formEnd, storageEnd, eventEndError, moreHasValue, eventViews } from '../client/planner-form.mjs';
+import { toggleAllDay, formEnd, storageEnd, eventEndError, moreHasValue } from '../client/planner-form.mjs';
 import { shiftStart } from '../client/planner-dates.mjs';
 
 function harness(initial = '') {
@@ -99,13 +99,11 @@ test('the folded section opens when any folded field holds non-default data', ()
   const task = { body: '', status: 'open', list: '', priority: 'normal', due: null };
   assert.equal(moreHasValue('task', task, zone), false);
   assert.equal(moreHasValue('task', { ...task, due: { kind: 'date', date: '2026-12-01', timeZone: zone } }, zone), false);
-  for (const patch of [{ body: 'x' }, { status: 'done' }, { list: 'w' }, { priority: 'high' },
-    { due: { kind: 'date', date: '2026-12-01', timeZone: 'UTC' } }]) assert.equal(moreHasValue('task', { ...task, ...patch }, zone), true, JSON.stringify(patch));
+  assert.equal(moreHasValue('task', { ...task, status: 'done' }, zone), true);
+  for (const patch of [{ body: 'x' }, { list: 'w' }, { priority: 'high' },
+    { due: { kind: 'date', date: '2026-12-01', timeZone: 'UTC' } }]) assert.equal(moreHasValue('task', { ...task, ...patch }, zone), false, JSON.stringify(patch));
   const ev = { body: '', status: 'active', location: '', taskId: null, timeZone: zone };
   assert.equal(moreHasValue('event', ev, zone), false);
-  for (const patch of [{ body: 'x' }, { status: 'cancelled' }, { location: 'r' }, { taskId: 't1' }, { timeZone: 'UTC' }]) assert.equal(moreHasValue('event', { ...ev, ...patch }, zone), true, JSON.stringify(patch));
-});
-
-test('the new-event button is offered only where saved events are visible', () => {
-  assert.deepEqual(eventViews, ['today', 'calendar']);
+  assert.equal(moreHasValue('event', { ...ev, body: 'x' }, zone), false);
+  for (const patch of [{ status: 'cancelled' }, { location: 'r' }, { taskId: 't1' }, { timeZone: 'UTC' }]) assert.equal(moreHasValue('event', { ...ev, ...patch }, zone), true, JSON.stringify(patch));
 });

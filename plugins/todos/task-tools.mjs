@@ -25,6 +25,7 @@ export function taskTools(store) {
         query: { type: "string" },
         list: { type: "string" },
         priority: { type: "string" },
+        completed: { type: "boolean" },
         cursor: { type: "string" },
         timeZone: string,
       },

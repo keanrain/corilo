@@ -2,10 +2,6 @@
 import json, os, pathlib, re, shutil, subprocess, tempfile, time
 from playwright.sync_api import sync_playwright, expect
 
-def more(form):
- # Folded "更多" fields: open the native disclosure before touching them.
- form.evaluate("f=>{const d=f.querySelector('details.planner-editor-more');if(d)d.open=true}")
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def switch_language(page, current, target):
@@ -21,7 +17,7 @@ def run(planner):
         patch = base/'patch.json'
         patch.write_text(json.dumps([{'insert':[{'id':'corilo-todos','name':str(ROOT/'index.mjs'),'config':{'root':str(base/'data'),'planner':planner}}]}, {'id':'workspace-controller','config':{'documentsDirectory':str(base/'workspace')}}]))
         with (base/'host.log').open('w') as log:
-            env = dict(os.environ, DSH_HOME=str(base/'home'), DSH_AGENTS_HOME=str(base/'agents'), XDG_CONFIG_HOME=str(base/'config'))
+            env = dict(os.environ, HOME=str(base/'user-home'), DSH_HOME=str(base/'home'), DSH_AGENTS_HOME=str(base/'agents'), XDG_CONFIG_HOME=str(base/'config'))
             host = subprocess.Popen(['node',str(ROOT/'node_modules/@deepseek-ai/dsh/lib/bin.js'),'web','--patch',str(patch),'--no-open','--port','0'], cwd=base, env=env, stdout=log, stderr=log)
             try:
                 url = None
@@ -46,35 +42,47 @@ def run(planner):
                         page.get_by_role('button',name='New task',exact=True).click()
                         form = page.get_by_role('form',name='Item details')
                         form.get_by_label('Title',exact=True).fill(title)
-                        more(form)
-                        form.get_by_label('Description',exact=True).fill('未保存 is user content')
+                        description = '未保存 is user content\n\nSecond paragraph'
+                        form.get_by_label('Description',exact=True).fill(description)
                         # Native settings overlay must not remount the editor or lose its draft.
                         switch_language(page, 'English', '中文')
                         form = page.get_by_role('form',name='事项详情')
                         expect(form.get_by_label('标题',exact=True)).to_have_value(title)
-                        more(form)
-                        expect(form.get_by_label('说明',exact=True)).to_have_value('未保存 is user content')
-                        form.get_by_role('button',name='保存',exact=True).click()
+                        expect(form.get_by_label('说明',exact=True)).to_have_value(description)
+                        form.get_by_role('button',name='创建',exact=True).click()
                         expect(page.get_by_role('status')).to_contain_text('已保存')
-                        page.on('dialog',lambda d:d.accept())
-                        form.get_by_role('button',name='关闭',exact=True).click()
+                        expect(form).to_have_count(0)
                         switch_language(page, '中文', 'English')
                         page.get_by_role('button',name='All',exact=True).click()
-                        expect(page.get_by_role('button',name=title,exact=True)).to_be_visible()
+                        page.get_by_role('button',name=title,exact=True).click()
+                        form = page.get_by_role('form',name='Item details')
+                        expect(form.get_by_label('Description',exact=True)).to_have_value(description)
+                        form.get_by_role('button',name='Close details',exact=True).click()
                         expect(page.get_by_role('button',name='New event',exact=True)).to_have_count(0)
-                        page.get_by_role('button',name='Today',exact=True).first.click()
+                        page.get_by_role('button',name='Calendar',exact=True).click()
                         page.get_by_role('button',name='New event',exact=True).click()
                         form = page.get_by_role('form',name='Item details')
                         form.get_by_label('Title',exact=True).fill('全天 event')
+                        event_body = form.get_by_label('Description',exact=True)
+                        event_body.fill('Room A\n\nBring materials.')
+                        event_body.press('Control+Home')
+                        event_body.press('ArrowRight')
+                        form.get_by_role('button',name='Close details',exact=True).click()
+                        expect(form).to_have_count(0)
+                        page.get_by_role('button',name='New event',exact=True).click()
+                        expect(form.get_by_label('Title',exact=True)).to_have_value('全天 event')
+                        expect(event_body).to_have_value('Room A\n\nBring materials.')
+                        expect(event_body).to_be_focused()
+                        assert event_body.evaluate('el => el.selectionStart') == 1
                         end = form.get_by_label('End',exact=True)
                         original_end = end.input_value()
                         end.fill('2000-01-01')
                         expect(form.get_by_role('alert')).to_contain_text('End date cannot be before the start date')
-                        expect(form.get_by_role('button',name='Save',exact=True)).to_be_disabled()
+                        expect(form.get_by_role('button',name='Create',exact=True)).to_be_disabled()
                         end.fill(original_end)
-                        form.get_by_role('button',name='Save',exact=True).click()
+                        form.get_by_role('button',name='Create',exact=True).click()
                         expect(page.get_by_role('status')).to_contain_text('Saved')
-                        form.get_by_role('button',name='Close',exact=True).click()
+                        form.get_by_role('button',name='Close details',exact=True).click()
                         page.get_by_role('button',name='Calendar',exact=True).click()
                         for name in ['week','day','list','month']:
                             page.locator('.fc').get_by_role('button',name=name,exact=True).click()

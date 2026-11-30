@@ -1,30 +1,33 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useId, useState } from "react";
 import { uiText } from "./i18n.mjs";
 import { isPast, resolveLocal, splitInstant } from "./planner-time.mjs";
 
 // A wall-clock date + time in `zone`, stored as an exact instant. Partial
 // input stays local until both parts are present; a gap or overlap time asks
 // the person to pick one of the explicit offsets instead of guessing.
-export function PlannerTimeField({ label, value, zone, onChange, clearable = false, warnPast = false, children }) {
+export function PlannerTimeField({ label, value, zone, onChange, clockDraft, onClockDraftChange, clearable = false, warnPast = false, children }) {
   const id = useId();
-  const [draft, setDraft] = useState(() => splitInstant(value, zone));
-  const [choice, setChoice] = useState(null);
-  useEffect(() => {
-    const shown = resolveLocal(draft.date, draft.time, zone);
-    if (shown.instant !== value) { setDraft(splitInstant(value, zone)); setChoice(null); }
-    // Only an outside change (or zone change) resets the draft.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, zone]);
-  function update(next) {
-    setDraft(next);
-    if (!next.date && !next.time) { setChoice(null); if (clearable) onChange(null); return; }
-    const result = resolveLocal(next.date, next.time, zone);
-    if (result.kind === "exact") { setChoice(null); onChange(result.instant); }
-    else setChoice(result.kind === "ambiguous" || result.kind === "missing" ? result : null);
+  const [localDraft, setLocalDraft] = useState(null);
+  const stored = onClockDraftChange ? clockDraft : localDraft;
+  const setPartial = onClockDraftChange ?? setLocalDraft;
+  const partial = stored && stored.zone === zone && stored.source === (value ?? null) ? stored : null;
+  const draft = partial ?? splitInstant(value, zone);
+  const unresolved = partial && resolveLocal(partial.date, partial.time, zone);
+  const choice = unresolved && ["ambiguous", "missing"].includes(unresolved.kind) ? unresolved : null;
+  function commit(instant) {
+    setPartial(null);
+    onChange(instant);
   }
+  function update(next) {
+    if (!next.date && !next.time && clearable) { commit(null); return; }
+    const result = resolveLocal(next.date, next.time, zone);
+    if (result.kind === "exact") { commit(result.instant); return; }
+    setPartial({ date: next.date, time: next.time, zone, source: value ?? null });
+  }
+  const unfinished = Boolean(partial);
   const past = warnPast && value && isPast(value);
   return (
-    <fieldset className="planner-time-field" aria-describedby={`${id}-zone`}>
+    <fieldset className="planner-time-field" data-unfinished={unfinished || undefined} aria-describedby={`${id}-zone`}>
       <legend>{label}</legend>
       <div className="planner-time-inputs">
         <input type="date" aria-label={uiText("{label}日期", { label })} value={draft.date}
@@ -40,7 +43,7 @@ export function PlannerTimeField({ label, value, zone, onChange, clearable = fal
         <div className="planner-time-choice" aria-live="polite">
           <p>{uiText(choice.kind === "ambiguous" ? "这个时间在 {zone} 出现两次，请选择一个：" : "这个时间在 {zone} 不存在（夏令时调整），请选择一个：", { zone })}</p>
           {choice.candidates.map((c) => (
-            <button key={c.instant} type="button" onClick={() => { setChoice(null); onChange(c.instant); setDraft(splitInstant(c.instant, zone)); }}>{c.label}</button>
+            <button key={c.instant} type="button" onClick={() => commit(c.instant)}>{c.label}</button>
           ))}
         </div>
       )}

@@ -16,7 +16,7 @@ The source launcher configures notes + todos planner for new instances. The lear
 
 Everyday note and task operations require no model. Notes and attachments are ordinary files on the host; tasks and calendars live in the todos SQLite database. Markdown checkboxes remain document content and are not synchronized automatically with the task database.
 
-Planner provides six task views, search and pagination, planned dates, deadlines, priorities, and lists. The calendar offers month/week/day/agenda views, independent events, all-day events, and task time blocks. In-app reminders are persistent. Browser notifications require explicit permission and do not deliver when the page is closed.
+Planner provides the Today, Future, Inbox, and All task views, search and pagination, planned dates, deadlines, priorities, and lists. The calendar offers month/week/day/agenda views, independent events, all-day events, and task time blocks. In-app reminders are persistent. Browser notifications require explicit permission and do not deliver when the page is closed.
 
 The learning tutor stores records in `.learn/` in the session workspace and uses native DSH conversations and interactive UI. See the [tutor guide](../packages/learn-anything/README.en.md).
 
