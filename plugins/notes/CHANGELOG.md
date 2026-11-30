@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.11.1
 
 - 移除窄屏编辑页顶部的「文件」按钮和对应留白。文件树可从左侧边缘打开。
   Removes the Files button and its reserved space above the editor on narrow screens. Open the file tree from the left edge.
