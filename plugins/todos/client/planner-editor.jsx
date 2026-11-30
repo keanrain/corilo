@@ -2,7 +2,7 @@ import { uiText } from './i18n.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { hasPlannerDraft, plannerDraftChanged } from './planner-present.mjs';
+import { closePropertyPanel, hasStagedDates, hasPlannerDraft, plannerDraftChanged } from './planner-present.mjs';
 import { TaskProperties, shortcutLabels } from './planner-task-properties.jsx';
 import { PlannerLatest } from './planner-latest.jsx';
 import { options, useLinkedTaskLabel } from "./planner-fields.jsx";
@@ -37,7 +37,7 @@ export function PlannerEditor({
   const autosave = task && !creation;
   const expanded = Boolean(ui.expanded);
   const panel = ui.panel || '';
-  const hasUnappliedProperties = panel === 'dates' || (panel === 'list' && ui.listName != null) ||
+  const hasUnappliedProperties = panel === 'dates' || hasStagedDates(ui) || ui.listName != null ||
     Object.entries(ui.eventTimes ?? {}).some(([key, draft]) => draft?.source === (s.editor.value[key] ?? null) &&
       draft.zone === (key === 'reminderAt' ? s.zone : s.editor.value.timeZone));
   const bodyTooLong = [...s.editor.value.body].length > 20000;
@@ -120,7 +120,7 @@ export function PlannerEditor({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape' && panel && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation();
-      setUI({ panel: '', dates: null, dateTimes: null, dateError: '', listName: null, listError: '' });
+      setUI(closePropertyPanel);
       returnToText(); return;
     }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.defaultPrevented) {

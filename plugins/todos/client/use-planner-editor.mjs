@@ -3,7 +3,7 @@ import { v4 as uuid } from "uuid";
 import { Temporal } from "./planner-dates.mjs";
 import { newTaskDefaults } from "./planner-defaults.mjs";
 import { strip } from "./planner-record.mjs";
-import { draftKey, hasPlannerDraft, plannerDraftChanged } from "./planner-present.mjs";
+import { draftKey, hasPlannerDraft, hasPropertyDraft, plannerDraftChanged } from "./planner-present.mjs";
 import { PLANNER_READ_TIMEOUT_MS } from "./planner-api.mjs";
 import { createNoticeDismisser } from "./planner-notices.mjs";
 import { eventEndError } from "./planner-form.mjs";
@@ -97,9 +97,16 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     const next = restored
       ? { ...restored, conflict, latest: conflict ? null : restored.latest }
       : { kind, item, value, initial: structuredClone(value) };
+    if (restored && repositioning) {
+      next.value = { ...restored.value, ...defaults };
+      const eventTimes = { ...restored.ui?.eventTimes };
+      delete eventTimes.start;
+      delete eventTimes.end;
+      next.ui = { ...restored.ui, eventTimes };
+    }
     set({ editor: next, drafts: remaining, error: next.saveError || "",
       notice: conflict ? "版本冲突，请查看最新记录" : next.saveError ? "保存失败"
-        : restored ? "未保存" : repositioning ? "调整尚未保存，请核对并保存" : "" });
+        : repositioning ? "调整尚未保存，请核对并保存" : restored ? "未保存" : "" });
     return true;
   }
   const edit = (k, v) => set(old => {
@@ -131,7 +138,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
           : value.status === "done" ? "任务已完成" : "任务已恢复" });
     } else if (e) {
       const changed = JSON.stringify(e.value) !== JSON.stringify(p.snapshot);
-      const localProperties = Boolean(e.ui?.panel || Object.keys(e.ui?.eventTimes ?? {}).length);
+      const localProperties = hasPropertyDraft(e.ui);
       set({
         ...settled,
         editor: !changed && !localProperties && e.kind === "task" && !e.item ? null

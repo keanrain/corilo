@@ -180,6 +180,16 @@ def main():
      page.locator('.fc-event').filter(has_text='Conflict event').first.click()
      more(form)
      form.get_by_label('说明',exact=True).fill('Local event draft')
+     form.get_by_role('button',name='关闭详情',exact=True).click()
+     target=page.locator('.fc-daygrid-day[data-date]').evaluate_all(
+       '(cells, day) => cells.map(c => c.dataset.date).find(d => d > day) || cells.at(-2).dataset.date',day)
+     event_node=page.locator('.fc-event').filter(has_text='Conflict event').first
+     cell=page.locator(f'.fc-daygrid-day[data-date="{target}"]')
+     event_node.drag_to(cell)
+     expect(form.get_by_label('开始日期',exact=True)).to_have_value(target)
+     expect(form.get_by_label('结束日期',exact=True)).to_have_value(target)
+     expect(form.get_by_label('说明',exact=True)).to_have_value('Local event draft')
+     assert api(page,'calendar/read',{'id':event['id']})['version']==event['version']
      remote=api(page,'calendar/update',{'requestId':str(uuid.uuid4()),'id':event['id'],'expected':event['version'],'patch':{'title':'Remote event','body':'Remote event body','status':'cancelled','start':day+'T11:00:00Z','end':day+'T12:00:00Z','timeZone':'Asia/Tokyo','location':'Room 2','taskId':completed['id'],'reminderAt':day+'T10:30:00Z'}})
      form.get_by_role('button',name='保存',exact=True).click()
      expect(page.get_by_role('status')).to_contain_text('版本冲突')

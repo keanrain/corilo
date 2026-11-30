@@ -3,7 +3,7 @@ import { CalendarDays, Check, Flag, ListTodo, X } from 'lucide-react';
 import { uiText, useTodosLocale } from './i18n.mjs';
 import { validZone } from './planner-zone.mjs';
 import { Temporal } from './planner-dates.mjs';
-import { plannerDateLabel } from './planner-present.mjs';
+import { closePropertyPanel, plannerDateLabel } from './planner-present.mjs';
 import { options, priorities } from './planner-fields.jsx';
 import { PlannerTimeField } from './planner-time-field.jsx';
 import { reminderShortcuts } from './planner-time.mjs';
@@ -29,7 +29,7 @@ export function TaskProperties({ s, set, setUI, call, refresh, edit, open, retur
 
   function hide() {
     sequence.current++;
-    setUI({ panel: '', dates: null, dateError: '', dateTimes: null, listName: null, listError: '' });
+    setUI(closePropertyPanel);
     trigger.current?.focus({ preventScroll: true });
   }
   function show(name, button) {
@@ -79,7 +79,8 @@ export function TaskProperties({ s, set, setUI, call, refresh, edit, open, retur
       setUI({ dateError: '请补全日期、时间或时区' });
       return false;
     }
-    set(old => ({ editor: { ...old.editor, value: { ...old.editor.value, ...dates } }, notice: '未保存',
+    set(old => ({ editor: { ...old.editor, saveError: old.editor.conflict || old.pending ? old.editor.saveError : null,
+      value: { ...old.editor.value, ...dates } }, notice: old.editor.conflict || old.pending ? old.notice : '未保存',
       error: old.editor.conflict || old.pending ? old.error : '' }));
     hide();
     returnToText();

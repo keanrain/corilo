@@ -31,6 +31,7 @@ function restore(data) {
 export function createDraftJournal(identity, host = globalThis) {
   const prefix = 'corilo-planner-draft-v1:' + identity + ':';
   const pointer = prefix + 'tab';
+  const snapshot = prefix + 'snapshot';
   let slot, previous = null, initial = {};
   try {
     slot = host.sessionStorage.getItem(pointer);
@@ -51,8 +52,11 @@ export function createDraftJournal(identity, host = globalThis) {
     }
     slot ||= prefix + uuid();
     host.sessionStorage.setItem(pointer, slot);
-    previous = host.localStorage.getItem(slot);
-    if (previous) initial = restore(JSON.parse(previous).data);
+    previous = host.sessionStorage.getItem(snapshot) ?? host.localStorage.getItem(slot);
+    if (previous) {
+      initial = restore(JSON.parse(previous).data);
+      host.sessionStorage.setItem(snapshot, previous);
+    }
   } catch { /* The in-memory editor also works when browser storage is blocked. */ }
 
   function save(state) {
@@ -60,6 +64,7 @@ export function createDraftJournal(identity, host = globalThis) {
       const editor = hasPlannerDraft(state.editor) || state.pending ? state.editor : null;
       if (!editor && !state.pending && !Object.keys(state.drafts).length) {
         if (previous && host.localStorage.getItem(slot) === previous) host.localStorage.removeItem(slot);
+        host.sessionStorage.removeItem(snapshot);
         previous = null;
         return true;
       }
@@ -69,6 +74,7 @@ export function createDraftJournal(identity, host = globalThis) {
       const record = JSON.stringify({ updated: Date.now(), data: { editor, drafts, pending,
         error: editor || pending ? error : '', view, list, collectionName, query, priority } });
       host.localStorage.setItem(slot, record);
+      host.sessionStorage.setItem(snapshot, record);
       previous = record;
       return true;
     } catch { return false; }

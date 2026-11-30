@@ -50,3 +50,16 @@ test('unavailable browser storage reports an unsaved recovery copy', () => {
   const host = { get localStorage() { throw Error('disabled'); }, get sessionStorage() { throw Error('disabled'); } };
   assert.equal(createDraftJournal('one', host).save({ ...clean, editor: draft('keep me') }), false);
 });
+
+test('discarding a recovered copy leaves the original tab draft available on reload', () => {
+  const localStorage = storage();
+  const first = { localStorage, sessionStorage: storage() };
+  const second = { localStorage, sessionStorage: storage() };
+  const editor = draft('still editing');
+  createDraftJournal('one', first).save({ ...clean, editor });
+  const recovered = createDraftJournal('one', second);
+  assert.deepEqual(recovered.initial.editor, editor);
+  recovered.save(clean);
+  assert.deepEqual(createDraftJournal('one', first).initial.editor, editor);
+  assert.deepEqual(createDraftJournal('one', second).initial, {});
+});

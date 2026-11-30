@@ -20,11 +20,28 @@ export function draftKey(kind, item, initial) {
   return `${kind}:new`;
 }
 
+export function hasStagedDates(ui) {
+  return Boolean(ui?.dates || Object.values(ui?.dateTimes ?? {}).some(Boolean));
+}
+
+export function closePropertyPanel(ui) {
+  const panel = ui.panel;
+  const patch = panel === 'dates' ? { dates: null, dateTimes: null, dateError: '' }
+    : panel === 'list' ? { listName: null, listError: '' } : {};
+  const next = panel !== 'dates' && hasStagedDates(ui) ? 'dates'
+    : panel !== 'list' && ui.listName != null ? 'list' : '';
+  return { ...patch, panel: next };
+}
+
+export function hasPropertyDraft(ui) {
+  return Boolean(ui?.panel || hasStagedDates(ui) || ui?.listName != null || Object.keys(ui?.eventTimes ?? {}).length);
+}
+
 // Panel edits can still be local to the editor (for example, an unapplied date).
 export function hasPlannerDraft(editor) {
   if (!editor) return false;
   return plannerDraftChanged(editor) || Boolean(editor.conflict || editor.saveError ||
-    editor.ui?.panel || Object.keys(editor.ui?.eventTimes ?? {}).length);
+    hasPropertyDraft(editor.ui));
 }
 
 const formatters = new Map();
