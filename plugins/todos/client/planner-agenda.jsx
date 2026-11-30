@@ -1,5 +1,5 @@
 import React from "react";
-import { CalendarClock, Link2, MapPin } from "lucide-react";
+import { CalendarClock, Link2 } from "lucide-react";
 import { uiText } from "./i18n.mjs";
 import { agendaRows } from "./planner-agenda.mjs";
 
@@ -14,7 +14,6 @@ export function PlannerAgenda({ s, open }) {
             <button type="button" disabled={s.busy || Boolean(s.pending)} onClick={() => open("event", item)}>
               <span className="planner-agenda-time">{allDay ? uiText("全天") : `${from ?? "…"}–${to ?? "…"}`}</span>
               <span className="planner-agenda-title">{item.title}</span>
-              {item.location && <span className="planner-agenda-meta"><MapPin size={12} aria-hidden="true" />{item.location}</span>}
               {item.taskId && <span className="planner-agenda-meta" title={uiText("任务时间块")}><Link2 size={12} aria-hidden="true" /></span>}
             </button>
           </li>

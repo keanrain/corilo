@@ -24,14 +24,10 @@ export function PlannerLatest({ kind, value, linkedTaskLabel, zone }) {
         {field("优先级", priorities().find(([key]) => key === value.priority)?.[1])}
         {field("截止类型", uiText(value.due ? value.due.kind === "date" ? "日期" : "精确时间" : "无截止"))}
         {field("截止", value.due?.date ?? exactLabel(value.due?.at, value.due?.timeZone))}
-        {field("截止时区", value.due?.timeZone)}
       </> : <>
         {field("全天", uiText(value.allDay ? "是" : "否"))}
         {field("开始", value.allDay ? value.start : exactLabel(value.start, value.timeZone))}
         {field("结束", value.allDay ? formEnd(value) : exactLabel(value.end, value.timeZone))}
-        {field("日程原时区", value.timeZone)}
-        {field("地点", value.location)}
-        {field("关联任务", linkedTaskLabel)}
       </>}
       {field("提醒", exactLabel(value.reminderAt, zone))}
     </dl>

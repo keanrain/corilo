@@ -1,6 +1,6 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Menu, Plus } from 'lucide-react';
+import { Menu, Plus, Search } from 'lucide-react';
 import { usePlannerKeyboardInset } from './use-planner-keyboard-inset.mjs';
 import { usePlanner } from './use-planner.mjs';
 import { draftKey } from './planner-present.mjs';
@@ -10,7 +10,6 @@ import { PlannerReminders } from './planner-reminders.jsx';
 import { PlannerEditor } from './planner-editor.jsx';
 import { PlannerSidebar, plannerViews } from './planner-sidebar.jsx';
 
-const zones = [...new Set(['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])];
 export function Planner({ identity }) {
   const language = useTodosLocale();
   const planner = usePlanner(identity);
@@ -21,6 +20,7 @@ export function Planner({ identity }) {
   const shell = useRef(null);
   usePlannerKeyboardInset(shell, Boolean(s.editor));
   const [narrow, setNarrow] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   useLayoutEffect(() => {
     const el = shell.current;
     const size = () => setNarrow(el.clientWidth <= 760);
@@ -40,15 +40,18 @@ export function Planner({ identity }) {
       if (event.key.toLowerCase() === 'n' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
         && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer) {
         event.preventDefault();
-        void open(createKind);
+        const quick = !narrow && taskView && shell.current?.querySelector('.planner-quick-add input');
+        if (quick) quick.focus({ preventScroll: true });
+        else void open(createKind);
       }
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [open, s.editor, s.drawer, createKind]);
+  }, [open, s.editor, s.drawer, createKind, narrow, taskView]);
   async function navigate(change) {
     if (s.editor ? !(await planner.closeEditor({ focus: false })) : s.pending || s.busy) return false;
     const sameView = s.view === change.view && s.list === change.list && !s.query && !s.priority && !s.completedExpanded;
+    setSearchOpen(false);
     set({ query: '', priority: '', completedExpanded: false, collectionName: change.list || '',
       items: [], completedItems: [], cursor: null, completedCursor: null, total: 0, completedTotal: 0,
       counts: {}, agenda: [], queryKey: null, ...change, drawer: false });
@@ -72,23 +75,24 @@ export function Planner({ identity }) {
   const title = s.view === 'all' && s.collectionName ? s.collectionName : uiText(plannerViews[s.view][0]);
   return <section ref={shell} tabIndex={-1} data-nav-collapsed={Boolean(s.navCollapsed)} className={`corilo-planner corilo-shell-grain${s.editor ? ' is-editing' : ''}`} aria-label={uiText('任务与日历')}>
     {s.draftStorageFailed && <p className="planner-alert planner-storage-alert" role="alert">{uiText('草稿仅保留在当前页面，关闭前请保存。')}</p>}
-    <datalist id="corilo-planner-zones">{zones.map(zone => <option key={zone} value={zone} />)}</datalist>
     <div className="planner-layout">
     <PlannerSidebar onNavigate={navigate} onCreateList={createList} s={s} set={set} refresh={refresh} exportData={exportData} />
     <div className="planner-body"><div className="planner-main"><div className="planner-content">
       <header className="planner-heading">
         <button className="planner-icon-button planner-drawer-toggle" aria-label={uiText((narrow ? s.drawer : !s.navCollapsed) ? '关闭清单栏' : '打开清单栏')} aria-expanded={narrow ? s.drawer : !s.navCollapsed} onClick={() => narrow ? set({ drawer: !s.drawer }) : set({ navCollapsed: !s.navCollapsed })}><Menu size={18} aria-hidden="true" /></button>
-        <div className="planner-heading-title"><h1>{title}</h1>{taskView && <p className="planner-heading-meta">{s.view === 'today' ? date : ''}<span>{uiText('{count} 项任务', { count: s.total })}</span></p>}</div>
+        <div className="planner-heading-title"><h1>{title}</h1>{taskView && s.view === 'today' && <span className="planner-heading-date">{date}</span>}</div>
+        {taskView && <button type="button" className="planner-icon-button planner-search-toggle" aria-label={uiText('搜索任务')} aria-expanded={searchOpen || Boolean(s.query || s.priority)} onClick={() => setSearchOpen(!searchOpen)}><Search size={17} aria-hidden="true" /></button>}
+        {!narrow && !taskView && <button className="planner-primary planner-add" disabled={s.busy || Boolean(s.pending)} onClick={() => open(createKind)}><Plus size={16} aria-hidden="true" />{createLabel}</button>}
       </header>
       {!s.editor && s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
       {!s.editor && s.notice && <p className="planner-notice" role="status">{uiText(s.notice)}</p>}
       {!s.editor && s.pending && <div className="planner-resolution"><button disabled={s.busy} onClick={reconcile}>{uiText('核对操作')}</button>{s.notice === '未找到回执，可重试原请求' && <button disabled={s.busy} onClick={() => submit(s.pending)}>{uiText('重试原请求')}</button>}</div>}
-      {taskView && <PlannerTaskList {...planner} />}
+      {taskView && <PlannerTaskList {...planner} narrow={narrow} searchOpen={searchOpen} />}
       {s.view === 'calendar' && <PlannerCalendar {...planner} />}
       {s.view === 'reminders' && <div className="planner-card corilo-forest-card"><PlannerReminders {...planner} /></div>}
     </div></div>
-    <button className="planner-primary planner-add planner-fab" aria-label={createLabel} title={createLabel} disabled={s.busy || Boolean(s.pending)} onClick={() => open(createKind)}><Plus size={24} aria-hidden="true" /></button>
-    {s.editor && <PlannerEditor key={draftKey(s.editor.kind, s.editor.item, s.editor.initial)} {...planner} />}
+    {narrow && <button className="planner-primary planner-add planner-fab" aria-label={createLabel} title={createLabel} disabled={s.busy || Boolean(s.pending)} onClick={() => open(createKind)}><Plus size={24} aria-hidden="true" /></button>}
+    {s.editor && <PlannerEditor key={draftKey(s.editor.kind, s.editor.item, s.editor.initial)} {...planner} narrow={narrow} />}
     </div>
     </div>
   </section>;

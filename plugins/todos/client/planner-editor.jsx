@@ -1,16 +1,43 @@
-import { uiText } from './i18n.mjs';
+import { uiText, useTodosLocale } from './i18n.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { Bell, CalendarClock, Ellipsis, Maximize2, Minimize2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { closePropertyPanel, hasStagedDates, hasPlannerDraft, plannerDraftChanged } from './planner-present.mjs';
+import { closePropertyPanel, hasStagedDates, hasPlannerDraft, plannerDraftChanged, plannerRelativeDateLabel } from './planner-present.mjs';
 import { TaskProperties, shortcutLabels } from './planner-task-properties.jsx';
 import { PlannerLatest } from './planner-latest.jsx';
-import { options, useLinkedTaskLabel } from "./planner-fields.jsx";
+import { useLinkedTaskLabel } from "./planner-fields.jsx";
 import { strip } from "./planner-record.mjs";
 import { shiftStart } from "./planner-dates.mjs";
-import { toggleAllDay, formEnd, storageEnd, eventEndError, moreHasValue } from "./planner-form.mjs";
+import { toggleAllDay, formEnd, storageEnd, eventEndError } from "./planner-form.mjs";
 import { PlannerTimeField } from "./planner-time-field.jsx";
 import { reminderShortcuts } from "./planner-time.mjs";
+
+function formatEventSlot(value, language, zone) {
+  if (!value?.start) return '';
+  try {
+    const z = value.timeZone || zone || 'UTC';
+    if (value.allDay) {
+      const startLabel = plannerRelativeDateLabel(value.start, language, z);
+      const endIso = formEnd(value);
+      const range = endIso && endIso !== value.start
+        ? `${startLabel} – ${plannerRelativeDateLabel(endIso, language, z)}`
+        : startLabel;
+      return `${range} · ${uiText('全天')}`;
+    }
+    const startLabel = plannerRelativeDateLabel(value.start, language, z);
+    if (!value.end) return startLabel;
+    const dayFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: z });
+    const startDay = dayFmt.format(new Date(value.start));
+    const endDay = dayFmt.format(new Date(value.end));
+    if (startDay === endDay) {
+      const endTime = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: z }).format(new Date(value.end));
+      return `${startLabel}–${endTime}`;
+    }
+    return `${startLabel} – ${plannerRelativeDateLabel(value.end, language, z)}`;
+  } catch {
+    return '';
+  }
+}
 
 export function PlannerEditor({
   s,
@@ -26,16 +53,20 @@ export function PlannerEditor({
   latest,
   reconcile,
   submit,
+  narrow = false,
 }) {
   const form = useRef(null);
   const body = useRef(null);
   const lastText = useRef(null);
+  const eventTimeWrapRef = useRef(null);
+  const language = useTodosLocale();
   const ui = s.editor.ui || {};
   const { kind, item } = s.editor;
   const task = kind === 'task';
   const creation = !item;
-  const autosave = task && !creation;
   const expanded = Boolean(ui.expanded);
+  const compactCreate = narrow && task && creation && !expanded;
+  const autosave = task && !creation;
   const panel = ui.panel || '';
   const hasUnappliedProperties = panel === 'dates' || hasStagedDates(ui) || ui.listName != null ||
     Object.entries(ui.eventTimes ?? {}).some(([key, draft]) => draft?.source === (s.editor.value[key] ?? null) &&
@@ -44,8 +75,8 @@ export function PlannerEditor({
   const dirty = plannerDraftChanged(s.editor);
   const hasDraft = hasPlannerDraft(s.editor);
   const endError = task ? '' : eventEndError(s.editor.value);
-  const hasFolded = moreHasValue(kind, s.editor.value, s.zone);
-  const moreOpen = ui.moreOpen ?? hasFolded;
+  const moreOpen = Boolean(ui.moreOpen);
+  const eventSlotSummary = !task ? formatEventSlot(s.editor.value, language, s.zone) : '';
   const wasBusy = useRef(false);
   const originalUI = useRef(ui);
   const setUI = useCallback(patch => {
@@ -76,13 +107,23 @@ export function PlannerEditor({
       return { eventTimes };
     }) };
   }
+  useEffect(() => {
+    if (panel !== 'event-time') return;
+    function onPointerDown(e) {
+      if (eventTimeWrapRef.current && !eventTimeWrapRef.current.contains(e.target)) {
+        setUI(closePropertyPanel);
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [panel, setUI]);
   useLayoutEffect(() => {
     const saved = originalUI.current;
     const el = saved.field === 'body' ? body.current : title.current;
     lastText.current = el;
     if (saved.panel) {
       const nameInput = saved.panel === 'list' && saved.listName != null && form.current.querySelector('.planner-inline-list-name');
-      const input = nameInput || form.current.querySelector('.planner-property-panel input, .planner-property-panel select, .planner-property-panel button');
+      const input = nameInput || form.current.querySelector('.planner-floating-popover input, .planner-floating-popover select, .planner-floating-popover button');
       input?.focus({ preventScroll: true });
     } else {
       el?.focus({ preventScroll: true });
@@ -91,11 +132,6 @@ export function PlannerEditor({
     if (saved.bodyScroll) body.current.scrollTop = saved.bodyScroll;
     if (saved.scrollTop) form.current.scrollTop = saved.scrollTop;
   }, []);
-  const previousFolded = useRef(hasFolded);
-  useEffect(() => {
-    if (!previousFolded.current && hasFolded) setUI({ moreOpen: true });
-    previousFolded.current = hasFolded;
-  }, [hasFolded, setUI]);
 
   const savingEditor = s.busy && s.pending?.operation !== 'task-status' && s.pending;
   const feedback = savingEditor ? (creation ? '创建中…' : '保存中…')
@@ -171,6 +207,7 @@ export function PlannerEditor({
       className="planner-editor corilo-forest-card"
       data-kind={s.editor.kind}
       data-expanded={expanded || undefined}
+      data-compact-create={compactCreate || undefined}
       onKeyDown={onKeyDown}
       onScroll={e => { if (e.target === form.current) setUI({ scrollTop: e.target.scrollTop }); }}
       aria-label={uiText("事项详情")}
@@ -184,25 +221,151 @@ export function PlannerEditor({
         set(old => ({ compositionEnd: (old.compositionEnd || 0) + 1 }));
       }}
     >
-      <div className="planner-editor-heading"><div className="planner-editor-heading-copy"><h2>{task ? uiText(s.editor.item ? "任务详情" : "新建任务") : uiText("日程详情")}</h2>
-          {autosave && <span className="planner-autosave-status" role="status">{uiText(feedback)}</span>}
-          {autosave && s.editor.saveError && !s.editor.conflict && !s.pending &&
-            <button type="submit" disabled={s.busy || bodyTooLong || hasUnappliedProperties}>{uiText("重试保存")}</button>}
-        </div>
-        <div className="planner-editor-actions">
-          <button type="button" className="planner-icon-button" aria-label={uiText("关闭详情")} disabled={s.busy || Boolean(s.pending)} onClick={() => closeEditor()}><X size={18} aria-hidden="true" /></button>
-          <button type="button" className="planner-icon-button" aria-label={uiText(expanded ? "收起编辑器" : "展开编辑器")} aria-expanded={expanded}
-            onClick={() => { setExpanded(!expanded); returnToText(); }}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
-        </div>
-      </div>
+      {!compactCreate && (
+        <>
+          <div className="planner-editor-top-bar">
+            {task ? (
+              <TaskProperties s={s} set={set} call={call} refresh={refresh} setUI={setUI} edit={edit} open={open} panel={panel} returnToText={returnToText} />
+            ) : (
+              <div ref={eventTimeWrapRef} className="planner-event-time-wrap">
+                <button
+                  type="button"
+                  className="planner-event-time-pill"
+                  data-error={endError ? "true" : undefined}
+                  aria-label={uiText("日期设置")}
+                  aria-expanded={panel === 'event-time'}
+                  onClick={() => setUI({ panel: panel === 'event-time' ? '' : 'event-time' })}
+                >
+                  <CalendarClock size={15} aria-hidden="true" />
+                  <span>{eventSlotSummary || uiText("日期设置")}</span>
+                  {s.editor.value.reminderAt && <Bell size={12} className="planner-event-bell" aria-hidden="true" />}
+                </button>
+                {panel === 'event-time' && (
+                  <div className="planner-floating-popover planner-floating-event-time" role="dialog" aria-label={uiText("日期设置")}>
+                    <div className="planner-event-props">
+                      <div className="planner-event-prop-row">
+                        <span className="planner-event-prop-label">{uiText("全天")}</span>
+                        <label className="planner-switch">
+                          <input
+                            type="checkbox"
+                            aria-label={uiText("全天")}
+                            checked={s.editor.value.allDay}
+                            onChange={(e) => {
+                              try {
+                                const next = toggleAllDay(s.editor.value, e.target.checked);
+                                set((old) => ({
+                                  editor: { ...old.editor, saveError: null, ui: { ...old.editor.ui, eventTimes: null }, value: { ...old.editor.value, ...next } },
+                                  error: "",
+                                  notice: "未保存",
+                                }));
+                              } catch (err) {
+                                set({ error: err.message });
+                              }
+                            }}
+                          />
+                          <span className="planner-switch-track" aria-hidden="true" />
+                        </label>
+                      </div>
+                      {s.editor.value.allDay ? (
+                        <>
+                          <div className="planner-event-prop-row">
+                            <label className="planner-event-inline-date">
+                              <span className="planner-event-prop-label">{uiText("开始")}</span>
+                              <input type="date" value={s.editor.value.start} onChange={(e) => moveStart(e.target.value)} />
+                            </label>
+                          </div>
+                          <div className="planner-event-prop-row">
+                            <label className="planner-event-inline-date">
+                              <span className="planner-event-prop-label">{uiText("结束")}</span>
+                              <input type="date" value={formEnd(s.editor.value) ?? ""} aria-invalid={endError ? "true" : undefined}
+                                onChange={(e) => edit("end", storageEnd(e.target.value))} />
+                            </label>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <PlannerTimeField {...clockProps("start")} label={uiText("开始")} value={s.editor.value.start}
+                            zone={s.editor.value.timeZone} showZone={false} onChange={moveStart} />
+                          <PlannerTimeField {...clockProps("end")} label={uiText("结束")} value={s.editor.value.end}
+                            zone={s.editor.value.timeZone} showZone={false} onChange={(end) => edit("end", end)}>
+                            <div className="planner-event-durations">
+                              {[30, 60].map((minutes) => {
+                                const activeDur = Math.round((Date.parse(s.editor.value.end) - Date.parse(s.editor.value.start)) / 60000) === minutes;
+                                return (
+                                  <button
+                                    key={minutes}
+                                    type="button"
+                                    data-active={activeDur || undefined}
+                                    onClick={() => {
+                                      try {
+                                        const value = shiftStart(s.editor.value, s.editor.value.start, minutes);
+                                        set((old) => {
+                                          const eventTimes = { ...old.editor.ui?.eventTimes };
+                                          delete eventTimes.end;
+                                          return {
+                                            editor: {
+                                              ...old.editor,
+                                              saveError: null,
+                                              ui: { ...old.editor.ui, eventTimes },
+                                              value: { ...old.editor.value, ...value },
+                                            },
+                                            error: "",
+                                            notice: old.pending || old.editor.conflict ? old.notice : "未保存",
+                                          };
+                                        });
+                                      } catch (e) {
+                                        set({ error: e.message });
+                                      }
+                                    }}
+                                  >
+                                    {minutes}{" "}{uiText("分钟")}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </PlannerTimeField>
+                        </>
+                      )}
+                      {endError && <p className="planner-alert" role="alert">{uiText(endError)}</p>}
+                      <PlannerTimeField {...clockProps("reminderAt")} label={uiText("提醒")} value={s.editor.value.reminderAt} zone={s.zone}
+                        showZone={false} clearable warnPast onChange={(at) => edit("reminderAt", at)}>
+                        <div className="planner-time-shortcuts">
+                          {reminderShortcuts(s.editor.value, s.editor.kind, s.zone).map((shortcut) => (
+                            <button key={shortcut.key} type="button" onClick={() => edit("reminderAt", shortcut.instant)}>{uiText(shortcutLabels[shortcut.key])}</button>
+                          ))}
+                        </div>
+                      </PlannerTimeField>
+                    </div>
+                    <div className="planner-event-popover-footer">
+                      <button type="button" className="planner-primary" onClick={() => { setUI(closePropertyPanel); returnToText(); }}>
+                        {uiText("完成")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="planner-editor-actions">
+              {autosave && s.editor.saveError && !s.editor.conflict && !s.pending && (
+                <button type="submit" disabled={s.busy || bodyTooLong || hasUnappliedProperties}>{uiText("重试保存")}</button>
+              )}
+              <button type="button" className="planner-icon-button" aria-label={uiText(expanded ? "收起编辑器" : "展开编辑器")} aria-expanded={expanded}
+                onClick={() => { setExpanded(!expanded); returnToText(); }}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+              <button type="button" className="planner-icon-button" aria-label={uiText("关闭详情")} disabled={s.busy || Boolean(s.pending)} onClick={() => closeEditor()}><X size={18} aria-hidden="true" /></button>
+            </div>
+          </div>
+          <div className="planner-editor-divider" aria-hidden="true" />
+        </>
+      )}
       {s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
+      {!task && endError && panel !== 'event-time' && <p className="planner-alert" role="alert">{uiText(endError)}</p>}
       <label className="planner-editor-title"><span className="planner-sr-only">{uiText("标题")}</span><TextareaAutosize
           ref={title}
           onFocus={rememberSelection}
           onSelect={rememberSelection}
           aria-label={uiText("标题")}
           minRows={1}
-          maxRows={5}
+          maxRows={compactCreate ? 3 : 5}
           placeholder={uiText("要做什么？")}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -221,8 +384,8 @@ export function PlannerEditor({
           onFocus={rememberSelection}
           onSelect={rememberSelection}
           onScroll={e => setUI({ bodyScroll: e.currentTarget.scrollTop })}
-          minRows={expanded ? 9 : 2}
-          maxRows={expanded ? 35 : 12}
+          minRows={compactCreate ? 1 : expanded ? 10 : 6}
+          maxRows={compactCreate ? 4 : expanded ? 35 : 20}
           placeholder={uiText("描述")}
           aria-label={uiText("说明")}
           aria-invalid={bodyTooLong || undefined}
@@ -231,122 +394,27 @@ export function PlannerEditor({
         />
       </label>
       {bodyTooLong && <p className="planner-alert" role="alert">{uiText("描述最多可写 20,000 个字符")}</p>}
-      {task ? <TaskProperties s={s} set={set} call={call} refresh={refresh} setUI={setUI} edit={edit} open={open} panel={panel} returnToText={returnToText}/> : (
-        <div className="planner-editor-properties">
-          <label>{uiText("全天")}<input
-              type="checkbox"
-              checked={s.editor.value.allDay}
-              onChange={(e) => {
-                try {
-                  const next = toggleAllDay(s.editor.value, e.target.checked);
-                  set((old) => ({
-                    editor: { ...old.editor, saveError: null, ui: { ...old.editor.ui, eventTimes: null }, value: { ...old.editor.value, ...next } },
-                    error: "",
-                    notice: "未保存",
-                  }));
-                } catch (err) {
-                  set({ error: err.message });
-                }
-              }}
-            />
-          </label>
-          {s.editor.value.allDay ? (
-            <label>{uiText("开始")}<input
-                type="date"
-                value={s.editor.value.start}
-                onChange={(e) => moveStart(e.target.value)}
-              />
-            </label>
-          ) : (
-            <PlannerTimeField {...clockProps("start")} label={uiText("开始")} value={s.editor.value.start}
-              zone={s.editor.value.timeZone} onChange={moveStart} />
-          )}
-          {s.editor.value.allDay
-            ? <label>{uiText("结束")}<input type="date" value={formEnd(s.editor.value) ?? ""}
-                aria-invalid={endError ? "true" : undefined}
-                onChange={(e) => edit("end", storageEnd(e.target.value))} /></label>
-            : <PlannerTimeField {...clockProps("end")} label={uiText("结束")} value={s.editor.value.end}
-                zone={s.editor.value.timeZone} onChange={(end) => edit("end", end)} />}
-          {!s.editor.value.allDay &&
-            [30, 60].map((minutes) => (
-              <button
-                key={minutes}
-                type="button"
-                onClick={() => {
-                  try {
-                    const value = shiftStart(
-                      s.editor.value,
-                      s.editor.value.start,
-                      minutes,
-                    );
-                    set((old) => ({
-                      editor: {
-                        ...old.editor,
-                        value: { ...old.editor.value, ...value },
-                      },
-                    }));
-                  } catch (e) {
-                    set({ error: e.message });
-                  }
-                }}
-              >
-                {minutes}{" "}{uiText("分钟")}</button>
-            ))}
-        </div>
-      )}
-      {endError && <p className="planner-alert" role="alert">{uiText(endError)}</p>}
-      {!task && <PlannerTimeField {...clockProps("reminderAt")} label={uiText("提醒")} value={s.editor.value.reminderAt} zone={s.zone}
-        clearable warnPast onChange={(at) => edit("reminderAt", at)}>
-        <div className="planner-time-shortcuts">
-          {reminderShortcuts(s.editor.value, s.editor.kind, s.zone).map((shortcut) => (
-            <button key={shortcut.key} type="button" onClick={() => edit("reminderAt", shortcut.instant)}>{uiText(shortcutLabels[shortcut.key])}</button>
-          ))}
-        </div>
-      </PlannerTimeField>}
-      <details className="planner-editor-more" open={moreOpen || undefined}
-        onToggle={e => { if (e.currentTarget.open !== Boolean(moreOpen)) setUI({ moreOpen: e.currentTarget.open }); }}>
-        <summary>{uiText("更多")}</summary>
-        <div className="planner-editor-more-fields">
-      <label>{uiText("状态")}<select
-          aria-label={uiText("状态")}
-          value={s.editor.value.status}
-          onChange={(e) => edit("status", e.target.value)}
-        >
-          {options(
-            s.editor.kind === "task"
-              ? [
-                  ["open", uiText("未完成")],
-                  ["done", uiText("完成")],
-                  ["cancelled", uiText("取消")],
-                ]
-              : [
-                  ["active", uiText("有效")],
-                  ["cancelled", uiText("取消")],
-                ],
-          )}
-        </select>
-      </label>
-          {!task && (
-            <>
-          {field(uiText("日程原时区"), "timeZone")}
-          {field(uiText("地点"), "location")}
-          <label>{uiText("关联任务")}<select
-              aria-label={uiText("关联任务")}
-              value={s.editor.value.taskId ?? ""}
-              onChange={(e) => edit("taskId", e.target.value || null)}
-            >
-              {options([
-                ["", uiText("独立事件")],
-                ...(taskId && !listedTask ? [[taskId, linkedTaskLabel]] : []),
-                ...s.items.map((t) => [t.id, t.id === taskId ? linkedTaskLabel : t.title]),
-              ])}
-            </select>
-          </label>
-
-            </>
-          )}
-        </div>
-      </details>
+      {task && compactCreate && <TaskProperties s={s} set={set} call={call} refresh={refresh} setUI={setUI} edit={edit} open={open} panel={panel} returnToText={returnToText}
+        compact={compactCreate}
+        extraTools={<>
+          <button type="button" className="planner-compact-more" aria-label={uiText("更多")} title={uiText("更多")} aria-expanded={moreOpen} onClick={() => setUI({ panel: '', moreOpen: !moreOpen })}><Ellipsis size={16} aria-hidden="true" /></button>
+          <button type="submit" className="planner-primary planner-compact-submit" disabled={s.busy || Boolean(s.pending) || Boolean(endError) || bodyTooLong || hasUnappliedProperties || Boolean(s.editor.conflict) || !s.editor.value.title.trim()}>
+            {uiText(s.busy ? "创建中…" : "创建")}
+          </button>
+        </>} />}
+      {compactCreate && moreOpen && <div className="planner-compact-more-panel">
+        <button type="button" className="planner-qm-row" onClick={() => { setUI({ expanded: true, moreOpen: false, panel: '' }); returnToText(); }}>
+          <Maximize2 size={15} aria-hidden="true" />
+          <span className="planner-qm-row-text">{uiText("展开编辑器")}</span>
+        </button>
+        {hasDraft && <>
+          <div className="planner-qm-divider" />
+          <button type="button" className="planner-qm-row" disabled={s.busy || Boolean(s.pending)}
+            onClick={() => closeEditor({ discard: true })}>
+            <span className="planner-qm-row-text">{uiText("放弃草稿")}</span>
+          </button>
+        </>}
+      </div>}
       {s.editor.latest && (
         <section>
           <h3>{uiText("服务器最新内容")}</h3>
@@ -391,12 +459,12 @@ export function PlannerEditor({
           >{uiText("采用服务器内容")}</button>
         </section>
       )}
-      <footer data-autosave={autosave || undefined}>
-        {!autosave && <p className="planner-editor-save-state" role="status">{uiText(feedback)}</p>}
-        {!autosave && <button type="submit" disabled={s.busy || Boolean(s.pending) || Boolean(endError) || bodyTooLong || hasUnappliedProperties || Boolean(s.editor.conflict) || !s.editor.value.title.trim()}>
+      {(!compactCreate || s.pending) && <footer data-autosave={autosave || undefined}>
+        {!autosave && !compactCreate && <p className="planner-editor-save-state" role="status">{uiText(feedback)}</p>}
+        {!autosave && !compactCreate && <button type="submit" disabled={s.busy || Boolean(s.pending) || Boolean(endError) || bodyTooLong || hasUnappliedProperties || Boolean(s.editor.conflict) || !s.editor.value.title.trim()}>
           {uiText(creation ? (s.busy ? "创建中…" : "创建") : (s.busy ? "保存中…" : "保存"))}
         </button>}
-        {hasDraft && <button type="button" disabled={s.busy || Boolean(s.pending)}
+        {hasDraft && !compactCreate && <button type="button" disabled={s.busy || Boolean(s.pending)}
           onClick={() => closeEditor({ discard: true })}>{uiText("放弃草稿")}</button>}
         {s.editor.item && s.editor.conflict && (
           <button
@@ -417,7 +485,7 @@ export function PlannerEditor({
             )}
           </>
         )}
-      </footer>
+      </footer>}
     </form></>
   );
 }

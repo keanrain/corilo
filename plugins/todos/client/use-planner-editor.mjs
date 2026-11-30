@@ -125,7 +125,9 @@ export function usePlannerEditor({ get, set, call, refresh }) {
   async function accept(value, p) {
     const e = get().editor;
     const settled = { pending: null, error: "" };
-    if (p.operation === "task-status") {
+    if (p.operation === "quick-add") {
+      set({ ...settled, notice: "已添加" });
+    } else if (p.operation === "task-status") {
       const active = e?.kind === "task" && e.item?.id === value.id;
       // A row action can finish while someone is typing in its open details.
       // Move the version forward without replacing that text or a newer status.
@@ -158,7 +160,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
       return true;
     } catch (e) {
       set((old) => ({
-        ...(p.operation !== "task-status" && old.editor
+        ...(p.operation !== "task-status" && p.operation !== "quick-add" && old.editor
           ? { editor: { ...old.editor, saveError: e.message, ...(e.code === "schedule/409"
             ? { conflict: true, latest: null, latestRequest: null } : {}) } }
           : {}),
@@ -173,10 +175,38 @@ export function usePlannerEditor({ get, set, call, refresh }) {
       if (p.operation === "task-status" && e.code === "schedule/409") await refresh();
     } finally {
       set({ busy: false });
-      if (!get().editor && p.method === 'tasks/create') requestAnimationFrame(() => {
+      if (!get().editor && p.method === 'tasks/create' && p.operation !== 'quick-add') requestAnimationFrame(() => {
         if (!get().editor && document.activeElement === document.body) returnFocus.current?.focus({ preventScroll: true });
       });
     }
+  }
+  async function quickAddTask(rawTitle, overrides = {}) {
+    const { busy, pending, zone, view, list } = get();
+    const trimmed = rawTitle.trim();
+    if (busy || pending || !trimmed) return false;
+    if ([...trimmed].length > 200) {
+      set({ error: "文字为空或超出长度限制" });
+      return false;
+    }
+    const value = {
+      title: trimmed,
+      body: "",
+      status: "open",
+      plannedDate: null,
+      due: null,
+      priority: "normal",
+      list: "",
+      reminderAt: null,
+      ...newTaskDefaults({ view, list, zone }),
+      ...overrides,
+    };
+    const p = {
+      operation: "quick-add",
+      method: "tasks/create",
+      args: { requestId: uuid(), value },
+      snapshot: structuredClone(value),
+    };
+    return Boolean(await submit(p));
   }
   async function toggleTask(item) {
     const { editor, pending, busy } = get();
@@ -289,6 +319,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     open,
     closeEditor,
     toggleTask,
+    quickAddTask,
     edit,
     save,
     title,

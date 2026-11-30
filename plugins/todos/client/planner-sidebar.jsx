@@ -91,31 +91,35 @@ export function PlannerSidebar({ s, set, refresh, exportData, onNavigate, onCrea
       </div>
       <nav className="planner-side-nav">
         <div className="planner-side-group">{['today', 'inbox'].map(item)}</div>
-        {s.summary?.lists?.length > 0 && <div className="planner-side-group">
-          <h2 className="planner-side-heading">{uiText('清单')}</h2>
-          {s.summary.lists.map((entry) => <button key={entry.name} data-list={entry.name} aria-pressed={s.view === 'all' && s.collectionName === entry.name} onClick={() => go({ view: 'all', list: entry.name })}>
+        <div className="planner-side-group">
+          <div className="planner-side-heading-row">
+            <h2 className="planner-side-heading">{uiText('清单')}</h2>
+            <button type="button" className="planner-icon-button planner-new-list-toggle" ref={createButton}
+              aria-label={uiText('新建清单')} title={uiText('新建清单')}
+              aria-expanded={draft !== null}
+              disabled={s.busy || Boolean(s.pending)}
+              onClick={() => draft === null ? setDraft('') : cancelCreate()}>
+              <Plus size={15} aria-hidden="true" />
+            </button>
+          </div>
+          {draft !== null && <form className="planner-new-list" aria-label={uiText('新建清单')} onSubmit={createList}>
+            <input aria-label={uiText('清单名称')} placeholder={uiText('清单名称')} value={draft}
+              autoFocus required maxLength={100} disabled={creating} onChange={event => setDraft(event.target.value)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelCreate(); }
+              }} />
+            <button type="submit" disabled={creating || !draft.trim()} aria-label={uiText('添加')}><Check size={16} aria-hidden="true" /></button>
+            <button type="button" disabled={creating} aria-label={uiText('取消')} onClick={cancelCreate}><X size={16} aria-hidden="true" /></button>
+            {error && <p role="alert" className="planner-alert">{uiText(error)}</p>}
+          </form>}
+          {s.summary?.lists?.map((entry) => <button key={entry.name} data-list={entry.name} aria-pressed={s.view === 'all' && s.collectionName === entry.name} onClick={() => go({ view: 'all', list: entry.name })}>
             <span className="planner-list-dot" aria-hidden="true" style={{ '--planner-list-color': plannerListColor(entry.name) }} /><span className="planner-side-label">{entry.name}</span>
             <span className="planner-side-count" aria-hidden="true">{entry.count}</span>
           </button>)}
-        </div>}
+        </div>
         <div className="planner-side-group">{['future', 'all', 'calendar', 'reminders'].map(item)}</div>
       </nav>
-      <div className="planner-side-footer">
-        {draft === null ? <button type="button" className="planner-new-list-toggle" ref={createButton}
-          disabled={s.busy || Boolean(s.pending)} onClick={() => setDraft('')}>
-          <Plus size={17} aria-hidden="true" />{uiText('新建清单')}
-        </button> : <form className="planner-new-list" aria-label={uiText('新建清单')} onSubmit={createList}>
-          <input aria-label={uiText('清单名称')} placeholder={uiText('清单名称')} value={draft}
-            autoFocus required maxLength={100} disabled={creating} onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-              if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelCreate(); }
-            }} />
-          <button type="submit" disabled={creating || !draft.trim()} aria-label={uiText('添加')}><Check size={16} aria-hidden="true" /></button>
-          <button type="button" disabled={creating} aria-label={uiText('取消')} onClick={cancelCreate}><X size={16} aria-hidden="true" /></button>
-          {error && <p role="alert" className="planner-alert">{uiText(error)}</p>}
-        </form>}
-      </div>
     </aside>
   </>;
 }
