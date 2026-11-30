@@ -71,7 +71,7 @@ syncCurrentFile = async (explicit = false) => {
                     await coriloJSON('/api/fs/rename', {from:oldPath,to:newPath,expected:handle.etag});
                     cm.coriloRename=null;
                     const old = getMemFile(oldPath);removeMemFile(oldPath);addMemFile(newPath,{...old,path:newPath,handle:await getFileHandle(newPath)});
-                    cm.path=newPath;handle.path=newPath;handle.name=toFilename(newPath);await renderSidebar();
+                    cm.path=newPath;handle.path=newPath;handle.name=toFilename(newPath);if (cm === editor) coriloRememberPosition();await renderSidebar();
                 }
                 coriloBlocked.delete(cm);
                 if(cm.isClean(generation))cm.markClean();
@@ -82,7 +82,23 @@ syncCurrentFile = async (explicit = false) => {
 };
 // Every upstream path that would open the capture page (start-up, the idle
 // timer, keyboard shortcuts, deleting the open note) keeps or opens a note.
-const coriloLastKey='corilo-notes-last';
+// Only the main pane owns the library's reading position.
+const coriloPositionKey = () => 'corilo-notes-position:' + coriloWorkspaceId;
+let coriloPositionTimer;
+function coriloRememberPosition() {
+    clearTimeout(coriloPositionTimer);
+    if (!coriloWorkspaceId || !editor?.coriloFileHandle || coriloNavigating || !editor.path) return;
+    const position = { path: editor.path, cursor: editor.getCursor(), top: editor.getScrollInfo().top };
+    try { localStorage.setItem(coriloPositionKey(), JSON.stringify(position)); } catch {}
+}
+function coriloQueuePosition() {
+    clearTimeout(coriloPositionTimer);
+    coriloPositionTimer = setTimeout(coriloRememberPosition, 120);
+}
+window.addEventListener('pagehide', coriloRememberPosition);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) coriloRememberPosition();
+});
 function coriloNotes(){
     const out=[];const walk=tree=>{for(const entry of Object.values(tree||{})){
         if(entry?.isFile){if(entry.path.endsWith('.md')&&entry.path!==CHAT_PATH)out.push(entry);}
@@ -90,10 +106,21 @@ function coriloNotes(){
     }};walk(files);return out;
 }
 async function coriloOpenDefault(){
-    const notes=coriloNotes();let last=null;try{last=localStorage.getItem(coriloLastKey);}catch{}
+    const notes=coriloNotes();
+    let position, last;
+    try {
+        position = JSON.parse(localStorage.getItem(coriloPositionKey()));
+        last = position?.path ?? localStorage.getItem('corilo-notes-last');
+    } catch {}
     const target=notes.find(note=>note.path===last)||notes.sort((a,b)=>(b.lastModified||0)-(a.lastModified||0))[0];
     $c('corilo-empty').hidden=Boolean(target);
-    if(target)await openFile(target.path);
+    if (!target) return;
+    await openFile(target.path);
+    if (position?.path === editor.path && Number.isInteger(position.cursor?.line) && Number.isInteger(position.cursor.ch)) {
+        editor.setCursor(position.cursor);
+        if (Number.isFinite(position.top)) editor.scrollTo(null, position.top);
+        coriloRememberPosition();
+    }
 }
 openChat = async () => {
     await syncCurrentFile();
@@ -103,8 +130,8 @@ openChat = async () => {
 openChatModal = async () => {};
 toggleChatModal = () => {};
 const upstreamNewFile = newFile;
-newFile = async (...args) => {
-    await upstreamNewFile(...args);
+newFile = async (parentDir = '/inbox') => {
+    await upstreamNewFile(parentDir);
     // Select the placeholder title so typing names the note right away.
     const line=editor.getLine(0)||'';
     if(line.startsWith('# '))editor.setSelection({line:0,ch:line.length},{line:0,ch:2});
@@ -119,7 +146,18 @@ openFile = (...args) => {
             await upstreamOpenFile(...args);
             const cm=args[2]==='editor2-textarea'?editor2:editor;
             const loaded=getMemFile(cm.path)?.handle;
-            if(loaded){cm.coriloFileHandle=new CoriloFile(cm.path);cm.coriloFileHandle.etag=loaded.etag;$c('corilo-empty').hidden=true;try{localStorage.setItem(coriloLastKey,cm.path);}catch{}}
+            if (!loaded || cm.path !== args[0]) return;
+            cm.coriloFileHandle=new CoriloFile(cm.path);
+            cm.coriloFileHandle.etag=loaded.etag;
+            $c('corilo-empty').hidden=true;
+            if (cm === editor) {
+                if (!editor.coriloTracksPosition) {
+                    editor.on('cursorActivity', coriloQueuePosition);
+                    editor.on('scroll', coriloQueuePosition);
+                    editor.coriloTracksPosition = true;
+                }
+                coriloQueuePosition();
+            }
         }finally{coriloNavigating=false;for(const cm of [editor,editor2])cm?.setOption('readOnly',Boolean(coriloReloading));report();}
     });
     coriloNavigation=task.catch(()=>{});return task;
@@ -148,10 +186,10 @@ document.addEventListener('pointermove', event => {
 const coriloPhone=matchMedia('(max-width:670px)');
 const coriloScrim=document.createElement('div');coriloScrim.id='corilo-scrim';coriloScrim.setAttribute('aria-hidden','true');document.body.append(coriloScrim);
 coriloScrim.onclick=()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();};
-document.getElementById('sidebar')?.addEventListener('click',event=>{
-  if(!coriloPhone.matches||!event.target.closest('.tree-leaf'))return;
-  setTimeout(()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();},0);
-});
+async function coriloOpenFromTree(path) {
+    await openFile(path);
+    if (editor.path === path && coriloPhone.matches && document.body.classList.contains('sidebar-open')) toggleSidebar();
+}
 $c('corilo-empty-new').onclick=()=>newFile().catch(coriloError);
 $c('corilo-retry').onclick=()=>syncCurrentFile(true).catch(coriloError);
 $c('corilo-verify').onclick=async()=>{
@@ -179,6 +217,7 @@ $c('corilo-verify').onclick=async()=>{
                 const error=Object.assign(Error(coriloNotesUI.t("正文已核对，文件名尚未更新；可明确重试保存")),{status:400});coriloBlocked.set(cm,error);coriloError(error,cm);return;
             }
             cm.path=verifiedPath;cm.coriloFileHandle.path=verifiedPath;cm.coriloFileHandle.name=toFilename(verifiedPath);cm.coriloRename=null;
+            if (cm === editor) coriloRememberPosition();
             coriloBlocked.delete(cm);cm.markClean();coriloSaved();
         }else{
             $c('corilo-latest').hidden=false;$c('corilo-latest').querySelector('textarea').value=text;

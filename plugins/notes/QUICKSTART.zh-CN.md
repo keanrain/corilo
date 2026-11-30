@@ -22,7 +22,7 @@ npm run start:corilo -- --directory /absolute/corilo-instance
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.11.1.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.12.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -37,7 +37,7 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 ## 使用与升级
 
-原生文件树、新建、查找、标题改名、分栏和清单按 Files.md 方式操作。笔记自动保存。保存有问题时，编辑器下方会显示提示。工作区打开上次查看的笔记；不提供收集页和 Agent 按钮，Agent 从宿主侧栏进入，返回保留工作区。普通记录不调用模型。
+原生文件树、新建、查找、标题改名、分栏和清单按 Files.md 方式操作。笔记自动保存。保存有问题时，编辑器下方会显示提示。默认新建到 `inbox/`，在文件夹菜单中新建则使用所选目录。工作区按知识库恢复主编辑器的笔记、光标和滚动位置；不提供收集页和 Agent 按钮，Agent 从宿主侧栏进入，返回保留工作区。普通记录不调用模型。
 
 冲突和未知保存结果保留输入，先核对文件或明确保存副本，不自动重发。关闭未保存页面时提醒；刷新／崩溃恢复不作承诺。
 

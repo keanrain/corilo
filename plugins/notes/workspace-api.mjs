@@ -81,6 +81,12 @@ export function transform(name, data, version = '') {
     source = source.replace(/url\((['"]?)(?!data:|https?:|\/|#)([^)'"?#]+)\1\)/g, (_all, quote, file) => `url(${quote}${file}?v=${version}${quote})`);
   }
   if (name === 'lib/sidebar.js') {
+    for (const [node, target] of [['laterNode', 'LATER_PATH'], ['node', 'path'], ['fileNode', 'path']]) {
+      const click = `${node}.on('click', async function (n, node) {`;
+      source = requirePatch(source, `${click}
+            await openFile(${target});`, `${click}
+            await coriloOpenFromTree(${target});`);
+    }
     source = requirePatch(source, 'span_desc.innerHTML = ret + name + "</span>";', 'span_desc.innerHTML = ret; span_desc.appendChild(document.createTextNode(name));');
     source = requirePatch(source, "span_desc.innerHTML = ret + node.toString() + '</span>';", 'span_desc.innerHTML = ret; span_desc.appendChild(document.createTextNode(node.toString()));');
   }

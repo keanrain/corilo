@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.12.0
+
+- 编辑页默认在 `inbox/` 新建笔记，文件夹菜单仍在所选目录新建。重新打开知识库时恢复主编辑器的笔记、光标和滚动位置。手机文件列表在笔记成功打开后收起。
+  New notes default to `inbox/`. The folder menu uses the selected directory. Reopening a library restores the main note, cursor, and scroll position. The mobile drawer closes after the selected note opens.
+
 ## 0.11.1
 
 - 移除窄屏编辑页顶部的「文件」按钮和对应留白。文件树可从左侧边缘打开。

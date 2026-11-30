@@ -105,13 +105,15 @@ def run():
      assert frame.locator('#corilo-input, #corilo-model, #corilo-send').count()==0
      page.once('dialog',lambda dialog:dialog.accept('原生目录'))
      frame.locator('#new-folder').click();wait(lambda:(notes/'原生目录').is_dir())
+     actual.evaluate("async()=>{await newFile('/原生目录');await syncCurrentFile()}")
+     assert (notes/'原生目录/未命名.md').is_file()
      # Real native new-file control and editing surface.
      frame.locator('#new-file').click()
      # The placeholder title is selected, so typing names the note at once.
      wait(lambda:actual.evaluate("editor.getSelection()==='未命名'"))
-     wait(lambda:actual.evaluate("()=>editor.path==='/未命名.md'"))
+     wait(lambda:actual.evaluate("()=>editor.path==='/inbox/未命名.md'"))
      frame.locator('.CodeMirror').first.click();page.keyboard.press('Control+End');page.keyboard.insert_text('直接写作，保存为普通 Markdown')
-     wait(lambda:(notes/'未命名.md').read_text()=='直接写作，保存为普通 Markdown')
+     wait(lambda:(notes/'inbox/未命名.md').read_text()=='直接写作，保存为普通 Markdown')
      # A navigation must not discard text typed while its save acknowledgement is pending.
      actual.evaluate("""()=>{
       clearInterval(window.saver);
@@ -134,20 +136,32 @@ def run():
      actual.evaluate("()=>{window.chatResult=null;openChat().then(()=>window.chatResult='opened',error=>window.chatResult=error.message);editor.replaceRange('，等待时的新输入',{line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length});window.releaseSave();}")
      wait(lambda:actual.evaluate('window.navigationResult!==null&&window.chatResult!==null'))
      assert actual.evaluate("!isChat"), 'A capture-page request must keep the open note'
-     assert actual.evaluate("editor.path==='/未命名.md'&&!editor.isClean()&&editor.getValue().includes('等待时的新输入')"), 'Navigation discarded input typed during save'
-     assert '等待时的新输入' not in (notes/'未命名.md').read_text()
+     assert actual.evaluate("editor.path==='/inbox/未命名.md'&&!editor.isClean()&&editor.getValue().includes('等待时的新输入')"), 'Navigation discarded input typed during save'
+     assert '等待时的新输入' not in (notes/'inbox/未命名.md').read_text()
      actual.evaluate('async()=>{await syncCurrentFile();}')
-     assert '等待时的新输入' in (notes/'未命名.md').read_text()
+     assert '等待时的新输入' in (notes/'inbox/未命名.md').read_text()
      actual.evaluate("()=>{window.saver=setInterval(()=>{if(!coriloBlocked.size)syncCurrentFile().catch(coriloError);},1000);}")
      # The filename is the editable first heading, with native rename semantics.
      actual.evaluate("()=>editor.replaceRange('# 新名字',{line:0,ch:0},{line:0,ch:editor.getLine(0).length})")
-     wait(lambda:(notes/'新名字.md').exists() and not (notes/'未命名.md').exists())
-     assert (notes/'新名字.md').read_text()=='直接写作，保存为普通 Markdown，第一段，等待时的新输入'
+     wait(lambda:(notes/'inbox/新名字.md').exists() and not (notes/'inbox/未命名.md').exists())
+     assert (notes/'inbox/新名字.md').read_text()=='直接写作，保存为普通 Markdown，第一段，等待时的新输入'
      # Split-pane version ownership and unchanged underlying Markdown checklists.
      actual.evaluate("async()=>{await openFile('/Later.md',true,'editor2-textarea');}")
      expect(frame.locator('#editor2-container')).to_be_visible()
      frame.locator('#editor2-container .cm-formatting-task').first.click()
      wait(lambda:(notes/'Later.md').read_text().startswith('- [x] 准备晚饭'))
+     # The main note owns the resume target after rename and split-pane navigation.
+     actual.evaluate("async()=>{await syncCurrentFile()}")
+     actual.evaluate(r"""async()=>{
+       editor.replaceRange('\n' + '一段文字\n'.repeat(180), {line:editor.lastLine(),ch:Infinity});
+       await syncCurrentFile();
+       editor.setCursor(80,2);
+       editor.scrollTo(null,1200);
+     }""")
+     wait(lambda:actual.evaluate("JSON.parse(localStorage.getItem(coriloPositionKey()))?.top===1200"))
+     actual.goto(actual.url)
+     wait(lambda:actual.evaluate("typeof editor!=='undefined' && editor?.path==='/inbox/新名字.md' && editor.getCursor().line===80"))
+     assert actual.evaluate("editor.getCursor().ch===2 && Math.abs(editor.getScrollInfo().top-1200)<3")
      # Native keyboard search is retained.
      frame.locator('body').press('Control+k')
      expect(frame.locator('#search')).to_be_visible()
@@ -247,7 +261,20 @@ def run():
      assert actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")>=300, actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")
      frame.locator('#corilo-scrim').click(position={'x':370,'y':400});expect(frame.locator('#sidebar')).not_to_be_visible()
      open_files.press('Enter');expect(frame.locator('#sidebar')).to_be_visible()
-     frame.locator('#sidebar .tree-leaf:visible').first.click();expect(frame.locator('#sidebar')).not_to_be_visible()
+     leaf=frame.locator('#sidebar .tree-leaf:visible').first
+     actual.evaluate("""()=>{clearInterval(window.saver);editor.replaceRange('保留编辑',{line:1,ch:0})}""")
+     def fail_write(route):
+      if route.request.post_data_json['method']=='write':
+       route.fulfill(json={'ok':False,'error':{'status':400,'message':'测试写入失败'}})
+      else: route.continue_()
+     page.route(workspace_fs,fail_write)
+     leaf.click()
+     expect(frame.locator('#corilo-error')).to_contain_text('测试写入失败')
+     expect(frame.locator('#sidebar')).to_be_visible()
+     assert actual.evaluate("editor.getValue().includes('保留编辑') && !editor.isClean()")
+     page.unroute(workspace_fs,fail_write)
+     actual.evaluate("async()=>{await syncCurrentFile(true)}")
+     leaf.click();expect(frame.locator('#sidebar')).not_to_be_visible()
      open_files.click();expect(frame.locator('#sidebar')).to_be_visible()
      frame.locator('#close-sidebar').click();expect(frame.locator('#sidebar')).not_to_be_visible()
      assert actual.evaluate('document.documentElement.scrollWidth<=window.innerWidth+1')
