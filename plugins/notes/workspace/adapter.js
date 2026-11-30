@@ -129,6 +129,7 @@ moveFile = async (from, to) => {
         if (cm?.path !== from) continue;
         cm.path = to;
         if (cm.coriloFileHandle) { cm.coriloFileHandle.path = to; cm.coriloFileHandle.name = toFilename(to); }
+        if (cm === editor) coriloRememberPosition();
         if (toFilename(from) !== toFilename(to)) {
             const content = cm.getValue();
             cm.setValue(toHeader(toFilename(to)) + content.slice(content.indexOf('\n')));
