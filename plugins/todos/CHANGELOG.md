@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.9.0
 
 - Planner 恢复未提交的编辑与光标位置，分别显示计划和截止时间，支持点选清单和就地建清单。
   Planner restores unfinished edits and the text selection, distinguishes planned dates from deadlines, and supports choosing or creating a list from the editor.
