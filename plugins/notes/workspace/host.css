@@ -1,27 +1,20 @@
-/* The Files button is mobile navigation. Save errors sit below the editor. */
-:root{--corilo-files-clearance:0px}
-body{padding-top:var(--corilo-files-clearance);box-sizing:border-box}
-#corilo-files{display:none}
-#corilo-files,#corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
-#corilo-files:hover,#corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
+/* Save errors sit below the editor. */
+body{box-sizing:border-box}
+#corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
+#corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
 #corilo-workspace-alert{order:100;flex:none;max-height:40vh;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:8px 12px;border-top:1px solid var(--col-border);font:13px/1.5 system-ui}
 #corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))){display:none}
 #corilo-error:empty{display:none}
 #corilo-error{color:var(--forest-danger);white-space:pre-wrap;overflow-wrap:anywhere}
 #corilo-workspace-alert button{margin:6px 8px 0 0}
 #corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box}
-@media(max-width:670px){
-  :root{--corilo-files-clearance:44px}
-  #corilo-files{display:block;position:fixed;z-index:9999;top:5px;left:44px}
-}
 @media(max-width:600px){
-  :root{--corilo-files-clearance:54px}
-  #corilo-files,#corilo-workspace-alert button{min-height:44px}
+  #corilo-workspace-alert button{min-height:44px}
 }
 
 /* Notes only: no capture page or capture entry in the tree. */
 #sidebar li:has(> .sidebar-chat),#sidebar .sidebar-chat,#chat-container,#close-chat,#fullscreen-chat{display:none!important}
-#corilo-empty{position:fixed;inset:var(--corilo-files-clearance) 0 0 var(--corilo-empty-left,0);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--col-tx-alt);font:14px/1.5 var(--font);pointer-events:none}
+#corilo-empty{position:fixed;inset:0 0 0 var(--corilo-empty-left,0);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--col-tx-alt);font:14px/1.5 var(--font);pointer-events:none}
 #corilo-empty[hidden]{display:none}
 #corilo-empty p{margin:0}
 #corilo-empty button{pointer-events:auto;float:none!important;margin:0!important}
@@ -53,13 +46,13 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 #content.corilo-forest-card {
   min-width: 0;
   margin: var(--forest-gap-card) var(--forest-gap-card) var(--forest-gap-card) 0;
-  max-height: calc(100% - 2 * var(--forest-gap-card) - var(--corilo-files-clearance));
+  max-height: calc(100% - 2 * var(--forest-gap-card));
   overflow: hidden;
 }
 #editor2-container {
-  top: calc(var(--corilo-files-clearance) + var(--forest-gap-card));
+  top: var(--forest-gap-card);
   inset-inline-end: var(--forest-gap-card);
-  height: calc(100vh - var(--corilo-files-clearance) - 2 * var(--forest-gap-card));
+  height: calc(100vh - 2 * var(--forest-gap-card));
   border: 1px solid var(--forest-border);
   border-radius: var(--forest-r-card);
   box-shadow: var(--forest-shadow-card);
@@ -82,15 +75,17 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 { font-size: var(--forest-t-xl); font-weight: 600; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 { font-size: var(--forest-t-lg); font-weight: 600; }
 .cm-s-hypermd-light .CodeMirror-selected, .cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected { background: var(--forest-selection); }
-#corilo-files:focus-visible, #toolbar button:focus-visible, #corilo-workspace-alert button:focus-visible {
+#open-sidebar { border: 0; padding: 0; }
+#open-sidebar:focus-visible, #toolbar button:focus-visible, #corilo-workspace-alert button:focus-visible {
   outline: 2px solid var(--forest-accent);
   outline-offset: 2px;
 }
+#open-sidebar:focus-visible { opacity: 1; outline-offset: -2px; }
 #corilo-empty button { background: var(--forest-fill); color: var(--forest-fill-text); }
 #corilo-empty button:hover { background: var(--forest-fill-hover); }
 @media (max-width: 670px) {
   #content.corilo-forest-card { margin-inline-start: var(--forest-gap-card); }
-  #toolbar button, #corilo-files { min-height: var(--forest-hit); min-width: var(--forest-hit); }
+  #toolbar button { min-height: var(--forest-hit); min-width: var(--forest-hit); }
   .tree-container li span.tree-item { min-height: var(--forest-hit); }
 }
 
@@ -117,8 +112,28 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 /* Phones: the file list is a drawer over the note, never a column that squeezes it. */
 #corilo-scrim{display:none}
 @media(max-width:670px){
-  body.sidebar-open #sidebar{position:fixed!important;top:var(--corilo-files-clearance);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;background:var(--forest-shell)!important;box-shadow:var(--forest-shadow-pop)}
-  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:var(--corilo-files-clearance) 0 0 0;background:var(--forest-scrim);z-index:8999}
+  /* Keep the Files.md opener at the left edge without reserving a row above the note. */
+  #open-sidebar, #open-sidebar:hover {
+    top: calc(50% - var(--forest-hit) / 2);
+    width: var(--forest-hit);
+    height: var(--forest-hit);
+    opacity: 1;
+    background: transparent;
+  }
+  #open-sidebar::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    width: 7px;
+    height: 7px;
+    background: var(--forest-card);
+    border: solid var(--forest-muted);
+    border-width: 1.5px 1.5px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+  }
+  body.sidebar-open #sidebar{position:fixed!important;top:var(--forest-hit);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;background:var(--forest-shell)!important;box-shadow:var(--forest-shadow-pop)}
+  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:0;background:var(--forest-scrim);z-index:8999}
 }
 
 /* Task checkboxes: replace HyperMD's blue/orange sprite with the Forest box. */
