@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plannerDraftChanged, plannerDateLabel } from '../client/planner-present.mjs';
+import { plannerDraftChanged, plannerDateLabel, plannerRelativeDateLabel } from '../client/planner-present.mjs';
 
 test('draft checks allow clean close after opening/saving and retain meaningful unsaved changes', () => {
   const item = { id: 'id', version: 1, createdAt: 'then', title: '任务', body: '', priority: 'normal', due: null };
@@ -25,4 +25,18 @@ test('calendar dates stay on their original day while exact instants follow the 
   assert.equal(plannerDateLabel('bad', 'en-US'), 'bad');
   assert.equal(plannerDateLabel(null, 'en-US'), '');
   assert.equal(plannerDateLabel('2026-01-01', 'invalid locale'), '2026-01-01');
+});
+
+test('relative date labels prefer 今天/昨天/明天/上周/下周 before falling back to calendar dates', () => {
+  // 2026-11-30 is Monday
+  const now = new Date('2026-11-30T12:00:00Z');
+  assert.equal(plannerRelativeDateLabel('2026-11-30', 'zh-CN', 'UTC', now), '今天');
+  assert.equal(plannerRelativeDateLabel('2026-11-29', 'zh-CN', 'UTC', now), '昨天');
+  assert.equal(plannerRelativeDateLabel('2026-12-01', 'zh-CN', 'UTC', now), '明天');
+  assert.equal(plannerRelativeDateLabel('2026-11-27', 'zh-CN', 'UTC', now), '上周五');
+  assert.equal(plannerRelativeDateLabel('2026-12-08', 'zh-CN', 'UTC', now), '下周二');
+  assert.equal(plannerRelativeDateLabel('2026-11-30', 'en-US', 'UTC', now), 'Today');
+  assert.equal(plannerRelativeDateLabel('2026-11-29', 'en-US', 'UTC', now), 'Yesterday');
+  assert.equal(plannerRelativeDateLabel('2026-11-27', 'en-US', 'UTC', now), 'Last Fri');
+  assert.equal(plannerRelativeDateLabel('2026-12-08', 'en-US', 'UTC', now), 'Next Tue');
 });

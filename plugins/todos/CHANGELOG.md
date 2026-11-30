@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.10.0
+
+- 桌面清单支持快速输入，任务日期可通过月历和快捷按钮选择，移动端新建表单更紧凑。
+  Desktop lists support quick entry. A month grid and shortcuts select task dates, and the mobile task composer uses a compact layout.
+- 已知问题：切换优先级会丢失尚未应用的日期。请先点击「应用日期」。
+  Switching priority can discard a pending date selection. Apply the date first.
+
 ## 0.9.0
 
 - Planner 恢复未提交的编辑与光标位置，分别显示计划和截止时间，支持点选清单和就地建清单。

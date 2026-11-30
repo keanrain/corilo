@@ -69,3 +69,44 @@ export function plannerDateLabel(value, language, timeZone = 'UTC', now = new Da
     }).format(date);
   } catch { return value; }
 }
+
+const ZH_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const EN_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function plannerRelativeDateLabel(value, language = 'zh', timeZone = 'UTC', now = new Date()) {
+  if (!value) return '';
+  try {
+    const dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const targetIso = dayOnly
+      ? value
+      : format('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(new Date(value));
+    const todayIso = format('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(now);
+    const toUtcDay = (iso) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
+    };
+    const targetUtc = toUtcDay(targetIso);
+    const todayUtc = toUtcDay(todayIso);
+    const delta = Math.round((targetUtc - todayUtc) / 86400000);
+    const isZh = String(language).startsWith('zh');
+    const timeSuffix = dayOnly ? '' : ' ' + format(language, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(new Date(value));
+
+    if (delta === 0) return (isZh ? '今天' : 'Today') + timeSuffix;
+    if (delta === 1) return (isZh ? '明天' : 'Tomorrow') + timeSuffix;
+    if (delta === -1) return (isZh ? '昨天' : 'Yesterday') + timeSuffix;
+    if (isZh && delta === 2) return '后天' + timeSuffix;
+    if (isZh && delta === -2) return '前天' + timeSuffix;
+
+    const mondayOf = (utcMs) => {
+      const wd = new Date(utcMs).getUTCDay();
+      return utcMs - ((wd === 0 ? 6 : wd - 1) * 86400000);
+    };
+    const weekDiff = Math.round((mondayOf(targetUtc) - mondayOf(todayUtc)) / (7 * 86400000));
+    const wd = new Date(targetUtc).getUTCDay();
+    if (weekDiff === 0) return (isZh ? `本${ZH_WEEKDAYS[wd]}` : EN_WEEKDAYS[wd]) + timeSuffix;
+    if (weekDiff === 1) return (isZh ? `下${ZH_WEEKDAYS[wd]}` : `Next ${EN_WEEKDAYS[wd]}`) + timeSuffix;
+    if (weekDiff === -1) return (isZh ? `上${ZH_WEEKDAYS[wd]}` : `Last ${EN_WEEKDAYS[wd]}`) + timeSuffix;
+
+    return plannerDateLabel(value, language, timeZone, now);
+  } catch { return plannerDateLabel(value, language, timeZone, now); }
+}

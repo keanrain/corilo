@@ -43,18 +43,20 @@ export function PlannerCalendar({ s, set, open, refresh }) {
   }
   function moved(info) {
     const item = info.event.extendedProps.record;
-    const value = {
-      allDay: info.event.allDay,
-      start: info.event.allDay
-        ? info.event.startStr.slice(0, 10)
-        : info.event.start.toISOString(),
-      end: info.event.allDay
-        ? info.event.endStr.slice(0, 10)
-        : info.event.end.toISOString(),
-    };
+    const allDay = info.event.allDay;
+    const start = allDay
+      ? info.event.startStr.slice(0, 10)
+      : info.event.start.toISOString();
+    const end = allDay
+      ? (info.event.endStr
+          ? info.event.endStr.slice(0, 10)
+          : Temporal.PlainDate.from(start).add({ days: 1 }).toString())
+      : (info.event.end
+          ? info.event.end.toISOString()
+          : new Date(info.event.start.getTime() + 1800000).toISOString());
     info.revert();
     if (s.pending || s.busy) return;
-    void open("event", item, value);
+    void open("event", item, { allDay, start, end });
   }
   return (
     <>
@@ -97,6 +99,9 @@ export function PlannerCalendar({ s, set, open, refresh }) {
           timeZone={s.zone}
           scrollTime="08:00:00"
           height={timeGridView ? 720 : "auto"}
+          nowIndicator
+          dayMaxEvents={3}
+          forceEventDuration
           selectable
           editable
           droppable
@@ -167,7 +172,6 @@ export function PlannerCalendar({ s, set, open, refresh }) {
           }}
         />
       </div>
-      <p className="planner-calendar-help">{uiText("网格显示设备时区；详情保留事件原时区。拖动后需确认保存。")}</p>
     </>
   );
 }
