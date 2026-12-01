@@ -179,7 +179,24 @@ export function usePlannerEditor({ get, set, call, refresh }) {
             ? p.operation === "task-status" ? "任务已更新，请核对后重试" : "版本冲突，请查看最新记录"
             : "保存失败",
       }));
-      if (p.operation === "task-status" && e.code === "schedule/409") await refresh();
+      if (p.operation === "task-status" && e.code === "schedule/409") {
+        const id = p.args.id;
+        if (get().editor?.kind === "task" && get().editor.item?.id === id) {
+          try {
+            const latest = await call("tasks/read", { id }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS));
+            set(({ editor }) => {
+              if (editor?.kind !== "task" || editor.item?.id !== id) return;
+              if (hasPlannerDraft(editor)) {
+                return { editor: { ...editor, conflict: true, latest }, notice: "版本冲突，请查看最新记录" };
+              }
+              return { editor: { ...editor, item: latest, value: strip(latest) }, error: "" };
+            });
+          } catch (readError) {
+            set({ error: readError.message });
+          }
+        }
+        await refresh();
+      }
     } finally {
       set({ busy: false });
       if (!get().editor && p.method === 'tasks/create' && p.operation !== 'quick-add') requestAnimationFrame(() => {
