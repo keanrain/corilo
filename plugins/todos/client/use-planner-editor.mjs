@@ -126,7 +126,14 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     const e = get().editor;
     const settled = { pending: null, error: "" };
     if (p.operation === "quick-add") {
-      set({ ...settled, notice: "已添加" });
+      const stripped = strip(value);
+      set({
+        ...settled,
+        editor: { kind: "task", item: value, value: stripped, initial: structuredClone(stripped), ui: { field: "body" } },
+        notice: "已添加",
+      });
+    } else if (p.operation === "event-cancel") {
+      set({ ...settled, editor: null, notice: "已保存" });
     } else if (p.operation === "task-status") {
       const active = e?.kind === "task" && e.item?.id === value.id;
       // A row action can finish while someone is typing in its open details.
@@ -172,7 +179,24 @@ export function usePlannerEditor({ get, set, call, refresh }) {
             ? p.operation === "task-status" ? "任务已更新，请核对后重试" : "版本冲突，请查看最新记录"
             : "保存失败",
       }));
-      if (p.operation === "task-status" && e.code === "schedule/409") await refresh();
+      if (p.operation === "task-status" && e.code === "schedule/409") {
+        const id = p.args.id;
+        if (get().editor?.kind === "task" && get().editor.item?.id === id) {
+          try {
+            const latest = await call("tasks/read", { id }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS));
+            set(({ editor }) => {
+              if (editor?.kind !== "task" || editor.item?.id !== id) return;
+              if (hasPlannerDraft(editor)) {
+                return { editor: { ...editor, conflict: true, latest }, notice: "版本冲突，请查看最新记录" };
+              }
+              return { editor: { ...editor, item: latest, value: strip(latest) }, error: "" };
+            });
+          } catch (readError) {
+            set({ error: readError.message });
+          }
+        }
+        await refresh();
+      }
     } finally {
       set({ busy: false });
       if (!get().editor && p.method === 'tasks/create' && p.operation !== 'quick-add') requestAnimationFrame(() => {
@@ -181,13 +205,16 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     }
   }
   async function quickAddTask(rawTitle, overrides = {}) {
-    const { busy, pending, zone, view, list } = get();
     const trimmed = rawTitle.trim();
-    if (busy || pending || !trimmed) return false;
+    if (!trimmed) return false;
     if ([...trimmed].length > 200) {
       set({ error: "文字为空或超出长度限制" });
       return false;
     }
+    const current = get().editor;
+    if (current && !await closeEditor({ focus: false })) return false;
+    const { busy, pending, zone, view, list } = get();
+    if (busy || pending) return false;
     const value = {
       title: trimmed,
       body: "",
@@ -229,6 +256,21 @@ export function usePlannerEditor({ get, set, call, refresh }) {
         patch: { status: item.status === "open" ? "done" : "open" } },
     };
     await submit(p);
+  }
+  async function cancelEvent() {
+    const { editor, pending, busy } = get();
+    if (pending || busy || editor?.kind !== "event" || !editor.item || editor.conflict) return false;
+    const p = {
+      operation: "event-cancel",
+      method: "calendar/update",
+      args: {
+        requestId: uuid(),
+        id: editor.item.id,
+        expected: editor.item.version,
+        patch: { status: "cancelled" },
+      },
+    };
+    return Boolean(await submit(p));
   }
   async function save(event) {
     event?.preventDefault();
@@ -319,6 +361,7 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     open,
     closeEditor,
     toggleTask,
+    cancelEvent,
     quickAddTask,
     edit,
     save,

@@ -302,8 +302,8 @@
 }
 .planner-fab svg { width: 23px; height: 23px; }
 .planner-main:has(~ .planner-fab) { padding-bottom: 84px; }
-.planner-side-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-inline-end: 2px; }
-.planner-side-heading-row .planner-side-heading { flex: 1; min-width: 0; }
+.planner-side-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 1px 4px 10px; }
+.corilo-planner .planner-side-heading-row .planner-side-heading { flex: 1; min-width: 0; padding: 0; line-height: 1; }
 .corilo-planner .planner-side-heading-row .planner-new-list-toggle {
   width: 26px; min-width: 26px; min-height: 26px; padding: 0; justify-content: center;
   border: 0; border-radius: var(--forest-r-control); color: var(--planner-muted); background: transparent;

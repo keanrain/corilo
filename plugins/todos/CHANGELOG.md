@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.10.1
+
+- 快速新建后可直接填写描述。任务详情支持勾选完成和恢复，遇到版本冲突会读取最新记录并保留正在输入的内容。
+  Quick entry opens the description editor. Complete or reopen a task from its details. A status conflict refreshes the record and preserves in-progress edits.
+- 日程详情支持删除（标记为已取消）。任务列表支持用 / 打开搜索，用 Esc 清除搜索。
+  Delete an event from its details to mark it cancelled. In the task list, press / to search and Esc to clear the search.
+
 ## 0.10.0
 
 - 桌面清单支持快速输入，任务日期可通过月历和快捷按钮选择，移动端新建表单更紧凑。
