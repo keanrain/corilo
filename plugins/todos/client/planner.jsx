@@ -43,6 +43,11 @@ export function Planner({ identity }) {
         const quick = !narrow && taskView && shell.current?.querySelector('.planner-quick-add input');
         if (quick) quick.focus({ preventScroll: true });
         else void open(createKind);
+      } else if (event.key === '/' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
+        && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer && taskView) {
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => shell.current?.querySelector('.planner-search input')?.focus({ preventScroll: true }));
       }
     }
     document.addEventListener('keydown', handleKey);
@@ -87,7 +92,7 @@ export function Planner({ identity }) {
       {!s.editor && s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
       {!s.editor && s.notice && <p className="planner-notice" role="status">{uiText(s.notice)}</p>}
       {!s.editor && s.pending && <div className="planner-resolution"><button disabled={s.busy} onClick={reconcile}>{uiText('核对操作')}</button>{s.notice === '未找到回执，可重试原请求' && <button disabled={s.busy} onClick={() => submit(s.pending)}>{uiText('重试原请求')}</button>}</div>}
-      {taskView && <PlannerTaskList {...planner} narrow={narrow} searchOpen={searchOpen} />}
+      {taskView && <PlannerTaskList {...planner} narrow={narrow} searchOpen={searchOpen} onCloseSearch={() => { set({ query: '' }); setSearchOpen(false); }} />}
       {s.view === 'calendar' && <PlannerCalendar {...planner} />}
       {s.view === 'reminders' && <div className="planner-card corilo-forest-card"><PlannerReminders {...planner} /></div>}
     </div></div>

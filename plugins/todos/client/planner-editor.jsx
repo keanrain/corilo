@@ -1,6 +1,6 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { Bell, CalendarClock, Ellipsis, Maximize2, Minimize2, X } from 'lucide-react';
+import { Bell, CalendarClock, Check, Ellipsis, Maximize2, Minimize2, Trash2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { closePropertyPanel, hasStagedDates, hasPlannerDraft, plannerDraftChanged, plannerRelativeDateLabel } from './planner-present.mjs';
 import { TaskProperties, shortcutLabels } from './planner-task-properties.jsx';
@@ -50,6 +50,8 @@ export function PlannerEditor({
   composing,
   open,
   closeEditor,
+  toggleTask,
+  cancelEvent,
   latest,
   reconcile,
   submit,
@@ -224,6 +226,20 @@ export function PlannerEditor({
       {!compactCreate && (
         <>
           <div className="planner-editor-top-bar">
+            {task && item && (
+              <button
+                type="button"
+                className="planner-task-check planner-editor-check"
+                role="checkbox"
+                data-priority={s.editor.value.priority}
+                aria-checked={s.editor.value.status === 'done'}
+                aria-label={uiText(s.editor.value.status === 'open' ? '完成：{title}' : '恢复：{title}', { title: s.editor.value.title || item.title })}
+                disabled={s.busy || Boolean(s.pending) || Boolean(s.editor.conflict)}
+                onClick={() => void toggleTask?.(item)}
+              >
+                {s.editor.value.status === 'done' && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
+              </button>
+            )}
             {task ? (
               <TaskProperties s={s} set={set} call={call} refresh={refresh} setUI={setUI} edit={edit} open={open} panel={panel} returnToText={returnToText} />
             ) : (
@@ -348,6 +364,12 @@ export function PlannerEditor({
             <div className="planner-editor-actions">
               {autosave && s.editor.saveError && !s.editor.conflict && !s.pending && (
                 <button type="submit" disabled={s.busy || bodyTooLong || hasUnappliedProperties}>{uiText("重试保存")}</button>
+              )}
+              {!task && item && (
+                <button type="button" className="planner-icon-button planner-delete-event" aria-label={uiText("删除日程")} title={uiText("删除日程")}
+                  disabled={s.busy || Boolean(s.pending) || Boolean(s.editor.conflict)} onClick={() => void cancelEvent?.()}>
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
               )}
               <button type="button" className="planner-icon-button" aria-label={uiText(expanded ? "收起编辑器" : "展开编辑器")} aria-expanded={expanded}
                 onClick={() => { setExpanded(!expanded); returnToText(); }}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>

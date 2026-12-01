@@ -275,5 +275,6 @@
   "创建中…": "Creating…",
   "已保留草稿": "Draft kept",
   "草稿仅保留在当前页面，关闭前请保存。": "Your draft is only available on this page. Save it before closing.",
-  "清单名称最多可写 100 个字符": "List names can contain up to 100 characters."
+  "清单名称最多可写 100 个字符": "List names can contain up to 100 characters.",
+  "删除日程": "Delete event"
 }

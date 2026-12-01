@@ -1,6 +1,6 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { Bell, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, Flag, ListTodo, Plus, Search, SlidersHorizontal, SquarePen, Undo2, X } from 'lucide-react';
+import { Bell, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, Flag, ListTodo, Plus, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { options, priorities } from './planner-fields.jsx';
 import { plannerDateLabel, plannerListColor, plannerRelativeDateLabel } from './planner-present.mjs';
 import { newTaskDefaults } from './planner-defaults.mjs';
@@ -49,7 +49,7 @@ function GroupHeading({ label, count, expanded, toggle, overdue }) {
   </h2>;
 }
 
-export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTask, narrow = false, searchOpen = false }) {
+export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTask, narrow = false, searchOpen = false, onCloseSearch = null }) {
   const language = useTodosLocale();
   const filters = usePlannerPopover();
   const quickWrap = React.useRef(null);
@@ -115,18 +115,10 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTas
     const ok = await quickAddTask(quickTitle, quickOverrides);
     if (ok) {
       setQuickTitle('');
+      setQuickOverrides({});
       setQuickPop('');
-      requestAnimationFrame(() => quickInput.current?.focus({ preventScroll: true }));
+      setMenuListsOpen(false);
     }
-  }
-  function openQuickDetails() {
-    const draft = quickTitle.trim();
-    const overrides = { ...quickOverrides, ...(draft ? { title: draft } : {}) };
-    setQuickTitle('');
-    setQuickOverrides({});
-    setQuickPop('');
-    setMenuListsOpen(false);
-    void open('task', null, overrides);
   }
   return <>
     {s.undoTask && <div className="planner-list-summary planner-undo">
@@ -134,7 +126,13 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTas
       <button disabled={s.busy || Boolean(s.pending)} onClick={() => toggleTask(s.undoTask)}><Undo2 size={14} aria-hidden="true" />{uiText('撤销完成')}</button>
     </div>}
     {(searchOpen || filtered) && <div className="planner-filters">
-      <label className="planner-search"><Search size={17} aria-hidden="true" /><span className="planner-sr-only">{uiText('搜索')}</span><input autoFocus={searchOpen && !filtered} placeholder={uiText('搜索任务')} value={s.query} onChange={(e) => set({ query: e.target.value })} /></label>
+      <label className="planner-search"><Search size={17} aria-hidden="true" /><span className="planner-sr-only">{uiText('搜索')}</span><input autoFocus={searchOpen && !filtered} placeholder={uiText('搜索任务')} value={s.query} onChange={(e) => set({ query: e.target.value })} onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          e.preventDefault();
+          e.stopPropagation();
+          onCloseSearch?.();
+        }
+      }} /></label>
       <details ref={filters} className="planner-filter-options">
         <summary><SlidersHorizontal size={16} aria-hidden="true" />{uiText('筛选')}{filtered && <span className="planner-filter-dot" aria-hidden="true" />}</summary>
         <div className="planner-filter-fields">
@@ -219,7 +217,15 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTas
         )}
 
         {quickPop === 'menu' && (
-          <div className="planner-quick-popover planner-quick-menu" role="dialog" aria-label={uiText('更多')}>
+          <div className="planner-quick-popover planner-quick-menu" role="dialog" aria-label={uiText('更多')} onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuickPop('');
+              setMenuListsOpen(false);
+              quickInput.current?.focus({ preventScroll: true });
+            }
+          }}>
             <div className="planner-qm-section">
               <div className="planner-qm-label">{uiText('优先级')}</div>
               <div className="planner-qm-flags">
@@ -271,11 +277,6 @@ export function PlannerTaskList({ s, set, open, refresh, toggleTask, quickAddTas
                 ))}
               </div>
             )}
-            <div className="planner-qm-divider" />
-            <button type="button" className="planner-qm-row" aria-label={uiText('新建任务')} onClick={openQuickDetails}>
-              <SquarePen size={15} aria-hidden="true" />
-              <span className="planner-qm-row-text">{uiText('打开详情填写更多')}</span>
-            </button>
           </div>
         )}
       </div>}
