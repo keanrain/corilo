@@ -276,5 +276,22 @@
   "已保留草稿": "Draft kept",
   "草稿仅保留在当前页面，关闭前请保存。": "Your draft is only available on this page. Save it before closing.",
   "清单名称最多可写 100 个字符": "List names can contain up to 100 characters.",
-  "删除日程": "Delete event"
+  "删除日程": "Delete event",
+  "删除任务": "Delete task",
+  "任务已删除": "Task deleted",
+  "撤销删除": "Undo delete",
+  "移动到清单": "Move to list",
+  "排序": "Sort",
+  "默认排序": "Default",
+  "按日期": "By date",
+  "按优先级": "By priority",
+  "时间段": "Duration",
+  "下周": "Next week",
+  "无日期": "No date",
+  "结束时间必须晚于开始时间": "End time must be after start time",
+  "确定": "Confirm",
+  "重命名": "Rename",
+  "删除清单": "Delete list",
+  "颜色": "Color",
+  "清单操作": "List actions"
 }

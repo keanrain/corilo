@@ -12,7 +12,7 @@ import { coreTodos } from './core.mjs';
 export const name = 'corilo-todos';
 export const inject = ['tools'];
 export const Config = z.object({
-  planner: z.boolean().description('Enable the v2 planner in a new empty directory. Never migrates an existing v1 database.'),
+  planner: z.boolean().description('Enable the v3 planner in a new empty directory. Existing v1 and v2 databases require their compatible configuration and package.'),
   root: z.string().required().description('Absolute private directory for this personal todo SQLite database, outside the Markdown knowledge base.'),
   notesRoot: z.string().description('Optional absolute Markdown library directory. It must not overlap the todo data directory.'),
 });

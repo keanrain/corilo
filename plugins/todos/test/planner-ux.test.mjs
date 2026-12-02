@@ -9,11 +9,11 @@ import { deviceZone, validZone } from '../client/planner-zone.mjs';
 test('a task added from Today or Future keeps a date that leaves it in that view', () => {
   const zone = 'Asia/Shanghai';
   const today = Temporal.Now.plainDateISO(zone);
-  assert.deepEqual(newTaskDefaults({ view: 'today', list: '', zone }), { plannedDate: today.toString() });
-  assert.deepEqual(newTaskDefaults({ view: 'future', list: '', zone }), { plannedDate: today.add({ days: 1 }).toString() });
-  assert.deepEqual(newTaskDefaults({ view: 'inbox', list: '', zone }), {});
-  assert.deepEqual(newTaskDefaults({ view: 'all', list: '工作', zone }), { list: '工作' });
-  assert.deepEqual(newTaskDefaults({ view: 'done', list: '工作', zone }), {});
+  assert.deepEqual(newTaskDefaults({ view: 'today', listId: '', zone }), { startAt: today.toString(), endAt: null, allDay: true });
+  assert.deepEqual(newTaskDefaults({ view: 'future', listId: '', zone }), { startAt: today.add({ days: 1 }).toString(), endAt: null, allDay: true });
+  assert.deepEqual(newTaskDefaults({ view: 'inbox', listId: '', zone }), {});
+  assert.deepEqual(newTaskDefaults({ view: 'all', listId: 'list-work', zone }), { listId: 'list-work' });
+  assert.deepEqual(newTaskDefaults({ view: 'done', listId: 'list-work', zone }), {});
 });
 
 test('the display zone follows the device', () => {

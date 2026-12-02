@@ -1,7 +1,7 @@
 // Success notices fade on their own; errors, conflicts, pending and unknown
 // states stay until the person handles them, so only this allow-list is cleared.
 export const NOTICE_DISMISS_MS = 3000;
-const TRANSIENT = new Set(["已添加", "已保存", "任务已完成", "任务已恢复"]);
+const TRANSIENT = new Set(["已添加", "已保存", "任务已完成", "任务已恢复", "任务已删除"]);
 export const isTransientNotice = (notice) => TRANSIENT.has(notice);
 
 export function createNoticeDismisser({

@@ -1,331 +1,190 @@
-import { hasTaskLists } from "./schedule-schema.mjs";
-import { createHash } from "node:crypto";
-import {
-  fields,
-  text,
-  classifyWithSchedule,
-  summarizeBlocks,
-  taskClock,
-} from "./task-service.mjs";
-import {
-  fail,
-  zone,
-  instant,
-  dayAt,
-  dayStart,
-  Temporal,
-} from "./date-values.mjs";
-const PAGE_SIZE = 100;
-const hash = (value) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const encode = (value) =>
-  Buffer.from(JSON.stringify(value)).toString("base64url");
-function cursorValue(cursor, filter) {
-  if (cursor == null) return null;
-  try {
-    if (typeof cursor !== "string" || cursor.length > 4096) throw 0;
-    const value = JSON.parse(Buffer.from(cursor, "base64url"));
-    if (value.filter !== filter) throw 0;
-    return value;
-  } catch {
-    throw fail("分页或筛选已改变，请刷新");
-  }
-}
-function snapshot(db, operation) {
-  db.exec("BEGIN");
-  try {
-    const result = operation();
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-const metadataSql = `SELECT id,version,json_extract(data,'$.createdAt') createdAt,
- json_extract(data,'$.plannedDate') plannedDate,json_extract(data,'$.due') due,
- json_extract(data,'$.priority') priority,json_extract(data,'$.list') list FROM records`;
-const blockSql = `SELECT json_extract(data,'$.taskId') taskId,json_extract(data,'$.allDay') allDay,
- json_extract(data,'$.start') start,json_extract(data,'$.end') end, 'active' status FROM records
- WHERE kind='event' AND json_extract(data,'$.status')='active' AND json_extract(data,'$.taskId') IS NOT NULL`;
-function schedules(db, ids, timeZone, now, clock) {
-  const wanted = new Set(ids),
-    grouped = new Map();
-  // One streamed metadata scan, never a scan for each task or a load of bodies.
-  for (const block of db.prepare(blockSql).iterate())
-    if (wanted.has(block.taskId)) {
-      const blocks = grouped.get(block.taskId) ?? [];
-      blocks.push(block);
-      grouped.set(block.taskId, blocks);
-    }
-  return new Map(
-    [...grouped].map(([id, blocks]) => [
-      id,
-      summarizeBlocks(blocks, timeZone, now, clock),
-    ]),
-  );
-}
-const emptySchedule = { scheduled: false, upcoming: false, future: null };
-function classify(item, groups, timeZone, now, clock) {
+import { fields, text, classifyTask, taskClock } from "./task-service.mjs";
+import { fail, zone, instant, dayStart, Temporal } from "./date-values.mjs";
+
+const SELECT_TASK = `
+  SELECT t.*, COALESCE(l.name, '') AS list_name
+  FROM tasks t
+  LEFT JOIN lists l ON l.id = t.list_id
+`;
+
+export function hydrateTask(row) {
   return {
-    ...item,
-    classification: classifyWithSchedule(
-      item,
-      groups.get(item.id) ?? emptySchedule,
-      timeZone,
-      now,
-      clock,
-    ),
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    status: row.status,
+    priority: row.priority,
+    listId: row.list_id ?? null,
+    listName: row.list_name ?? "",
+    startAt: row.start_at ?? null,
+    endAt: row.end_at ?? null,
+    allDay: Boolean(row.all_day),
+    reminderAt: row.reminder_at ?? null,
+    sortOrder: row.sort_order ?? 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at ?? null,
+    deletedAt: row.deleted_at ?? null,
   };
 }
+
 export function queryTasks(store, args = {}) {
-  fields(args, [
-    "view",
-    "query",
-    "list",
-    "priority",
-    "completed",
-    "cursor",
-    "timeZone",
-    "now",
-  ]);
+  fields(args, ["view", "query", "listId", "priority", "completed", "timeZone", "now"]);
   const {
     view = "all",
     query = "",
-    list = "",
+    listId = "",
     priority = "",
     completed = false,
-    cursor = null,
     timeZone = "UTC",
   } = args;
-  if (!["inbox", "today", "future", "all", "done", "cancelled"].includes(view))
-    throw fail("任务视图无效");
-  const collection = view === "inbox" || (view === "all" && Boolean(list));
-  if (typeof completed !== "boolean" || (completed && !collection))
+  if (!["inbox", "today", "future", "all", "done"].includes(view))
     throw fail("任务视图无效");
   text(query, 256);
-  text(list, 100);
   if (priority && !["normal", "high", "urgent"].includes(priority))
     throw fail("优先级无效");
   zone(timeZone);
+
   const now = instant(args.now ?? new Date().toISOString());
   const clock = taskClock(timeZone, now);
-  const filter = hash({
-      identity: store.identity,
-      view,
-      query,
-      list,
-      priority,
-      completed,
-      timeZone,
-      day: dayAt(now, timeZone),
-    }),
-    anchor = cursorValue(cursor, filter);
-  const status = completed ? "done" : ["done", "cancelled"].includes(view) ? view : "open";
-  const where = `kind='task' AND json_extract(data,'$.status')=?
- AND (?=0 OR json_extract(data,'$.list')='')
- AND (?='' OR json_extract(data,'$.list')=?) AND (?='' OR json_extract(data,'$.priority')=?)
- AND (?='' OR instr(corilo_casefold(json_extract(data,'$.title') || char(10) || json_extract(data,'$.body')),corilo_casefold(?))>0)`;
-  const filters = [Number(view === "inbox"), list, list, priority, priority, query, query];
-  const params = [status, ...filters];
-  return snapshot(store.db, () => {
-    if (["inbox", "all", "done", "cancelled"].includes(view)) {
-      if (
-        anchor &&
-        (typeof anchor.at !== "string" ||
-          typeof anchor.id !== "string" ||
-          anchor.mode !== "keyset")
-      )
-        throw fail("分页游标无效");
-      const count = store.db.prepare(`SELECT count(*) n FROM records WHERE ${where}`);
-      const total = count.get(...params).n;
-      const sortField = completed ? "completedAt" : "createdAt";
-      const rows = store.db
-        .prepare(
-          `SELECT data FROM records WHERE ${where}
-       AND (? IS NULL OR json_extract(data,'$.${sortField}')<? OR (json_extract(data,'$.${sortField}')=? AND id>?))
-       ORDER BY json_extract(data,'$.${sortField}') DESC,id ASC LIMIT ?`,
-        )
-        .all(
-          ...params,
-          anchor?.at ?? null,
-          anchor?.at ?? null,
-          anchor?.at ?? null,
-          anchor?.id ?? null,
-          PAGE_SIZE + 1,
-        );
-      const page = rows.slice(0, PAGE_SIZE).map((r) => JSON.parse(r.data));
-      const groups = schedules(
-          store.db,
-          page.map((t) => t.id),
-          timeZone,
-          now,
-          clock,
-        ),
-        last = page.at(-1);
-      return {
-        items: page.map((t) => classify(t, groups, timeZone, now, clock)),
-        total,
-        counts: {},
-        ...(collection && !completed ? { completedTotal: count.get("done", ...filters).n } : {}),
-        nextCursor:
-          rows.length > PAGE_SIZE
-            ? encode({
-                filter,
-                mode: "keyset",
-                at: last[sortField],
-                id: last.id,
-              })
-            : null,
-      };
-    }
-    // Derived date views need per-task timezone semantics. Keep only projection
-    // fields in JS and fetch full JSON for the resulting page, at most 100 rows.
-    const candidates = store.db
-      .prepare(`${metadataSql} WHERE ${where}`)
-      .all(...params)
-      .map((t) => ({ ...t, due: t.due ? JSON.parse(t.due) : null }));
-    const groups = schedules(
-      store.db,
-      candidates.map((t) => t.id),
-      timeZone,
-      now,
-      clock,
-    );
-    const items = candidates
-      .map((t) => classify(t, groups, timeZone, now, clock))
-      .filter((t) =>
-        view === "today" ? t.classification.group : t.classification.future,
-      );
-    const rank = { 逾期截止: 0, 今日安排: 1, 此前计划未完成: 2 },
-      priorities = { urgent: 0, high: 1, normal: 2 };
+  const status = completed || view === "done" ? "done" : "open";
+  const collection = view === "inbox" || (view === "all" && Boolean(listId));
+
+  const where = `t.deleted_at IS NULL AND t.status = ?
+    AND (? = 0 OR t.list_id IS NULL)
+    AND (? = '' OR t.list_id = ?)
+    AND (? = '' OR t.priority = ?)
+    AND (? = '' OR instr(corilo_casefold(t.title || char(10) || t.body), corilo_casefold(?)) > 0)`;
+  const filters = [Number(view === "inbox"), listId, listId, priority, priority, query, query];
+
+  const rows = store.db
+    .prepare(`${SELECT_TASK} WHERE ${where} ORDER BY t.sort_order ASC, t.created_at DESC`)
+    .all(status, ...filters)
+    .map(hydrateTask);
+
+  const classified = rows.map((t) => ({
+    ...t,
+    classification: classifyTask(t, timeZone, now, clock),
+  }));
+
+  let items = classified;
+  if (view === "today") {
+    items = classified.filter((t) => Boolean(t.classification.group));
+    const rank = { 逾期截止: 0, 今日安排: 1 };
+    const prio = { urgent: 0, high: 1, normal: 2 };
     items.sort(
       (a, b) =>
-        (view === "today"
-          ? rank[a.classification.group] - rank[b.classification.group]
-          : a.classification.future.localeCompare(b.classification.future)) ||
-        (view === "today"
-          ? (a.due?.kind === "instant" ? a.due.at : "~").localeCompare(
-              b.due?.kind === "instant" ? b.due.at : "~",
-            ) || priorities[a.priority] - priorities[b.priority]
-          : 0) ||
-        b.createdAt.localeCompare(a.createdAt) ||
-        a.id.localeCompare(b.id),
+        rank[a.classification.group] - rank[b.classification.group] ||
+        (!a.allDay && a.startAt ? a.startAt : "~").localeCompare(
+          !b.allDay && b.startAt ? b.startAt : "~",
+        ) ||
+        prio[a.priority] - prio[b.priority] ||
+        b.createdAt.localeCompare(a.createdAt),
     );
-    // Include schedule-derived ordering so event edits cannot silently corrupt a
-    // cursor even when the corresponding task version did not change.
-    const revision = hash(
-      items.map((t) => [t.id, t.version, t.classification]),
-    );
-    let offset = 0;
-    if (anchor) {
-      if (
-        anchor.mode !== "derived" ||
-        anchor.revision !== revision ||
-        !Number.isSafeInteger(anchor.offset) ||
-        anchor.offset < 0
-      )
-        throw fail("列表已改变，请刷新");
-      offset = anchor.offset;
-    }
-    const counts = {};
-    for (const t of items)
-      if (t.classification.group)
-        counts[t.classification.group] =
-          (counts[t.classification.group] ?? 0) + 1;
-    const read = store.db.prepare(
-      "SELECT data FROM records WHERE kind='task' AND id=?",
-    );
-    return {
-      items: items.slice(offset, offset + PAGE_SIZE).map((t) => ({
-        ...JSON.parse(read.get(t.id).data),
-        classification: t.classification,
-      })),
-      total: items.length,
-      counts,
-      nextCursor:
-        offset + PAGE_SIZE < items.length
-          ? encode({
-              filter,
-              mode: "derived",
-              revision,
-              offset: offset + PAGE_SIZE,
-            })
-          : null,
-    };
-  });
+  } else if (view === "future") {
+    items = classified
+      .filter((t) => Boolean(t.classification.future))
+      .sort(
+        (a, b) =>
+          a.classification.future.localeCompare(b.classification.future) ||
+          b.createdAt.localeCompare(a.createdAt),
+      );
+  }
+
+  const counts = {};
+  for (const t of items) {
+    const g = view === "today" ? t.classification.group : view === "future" ? t.classification.future : null;
+    if (g) counts[g] = (counts[g] ?? 0) + 1;
+  }
+
+  let completedTotal = 0;
+  if (collection && !completed) {
+    completedTotal = store.db
+      .prepare(`SELECT count(*) AS n FROM tasks t WHERE ${where}`)
+      .get("done", ...filters).n;
+  }
+
+  return { items, total: items.length, counts, completedTotal };
 }
-// Sidebar counts: open tasks per smart view (same rules as the views) and per
-// named list. Read-only; computed from the same queries the views use.
+
 export function queryTaskSummary(store, args = {}) {
   fields(args, ["timeZone", "now"]);
   const timeZone = args.timeZone ?? "UTC";
   zone(timeZone);
-  const base = { timeZone, ...(args.now ? { now: args.now } : {}) };
-  const views = {};
-  for (const view of ["inbox", "today", "future", "all"])
-    views[view] = queryTasks(store, { ...base, view }).total;
-  return { views, lists: namedTaskLists(store.db) };
+  const now = instant(args.now ?? new Date().toISOString());
+  const clock = taskClock(timeZone, now);
+
+  const openRows = store.db
+    .prepare(`SELECT id, status, list_id, start_at, end_at, all_day FROM tasks WHERE deleted_at IS NULL AND status = 'open'`)
+    .all();
+
+  let inbox = 0;
+  let today = 0;
+  let future = 0;
+  const listCounts = new Map();
+
+  for (const r of openRows) {
+    if (!r.list_id) inbox++;
+    else listCounts.set(r.list_id, (listCounts.get(r.list_id) ?? 0) + 1);
+    const c = classifyTask(
+      { status: r.status, listId: r.list_id, startAt: r.start_at, endAt: r.end_at, allDay: Boolean(r.all_day) },
+      timeZone,
+      now,
+      clock,
+    );
+    if (c.group) today++;
+    if (c.future) future++;
+  }
+
+  const lists = store.db
+    .prepare(`SELECT id, name, color, sort_order FROM lists ORDER BY sort_order ASC, name ASC`)
+    .all()
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      color: l.color,
+      sortOrder: l.sort_order,
+      count: listCounts.get(l.id) ?? 0,
+    }));
+
+  return {
+    views: { inbox, today, future, all: openRows.length },
+    lists,
+  };
 }
 
-// A list may be explicitly empty, or implicit in records created by an older
-// client. Keep the name when its last task is completed.
-export function namedTaskLists(db) {
-  const registered = hasTaskLists(db) ? "UNION ALL SELECT name, 0 FROM task_lists" : "";
-  return db.prepare(`
-    SELECT name, sum(open) count FROM (
-      SELECT json_extract(data, '$.list') name, json_extract(data, '$.status')='open' AS open
-      FROM records WHERE kind='task' AND json_extract(data, '$.list')<>''
-      ${registered}
-    ) GROUP BY name ORDER BY name
-  `).all().map(({ name, count }) => ({ name, count }));
-}
 export function queryCalendar(store, args) {
   fields(args, ["start", "end", "timeZone"]);
   zone(args.timeZone);
-  const start = instant(args.start),
-    end = instant(args.end);
-  const startMs = Temporal.Instant.from(start).epochMilliseconds,
-    endMs = Temporal.Instant.from(end).epochMilliseconds;
+  const start = instant(args.start);
+  const end = instant(args.end);
+  const startMs = Temporal.Instant.from(start).epochMilliseconds;
+  const endMs = Temporal.Instant.from(end).epochMilliseconds;
   if (endMs <= startMs || endMs - startMs > 367 * 86400000)
     throw fail("日历查询范围需在一年以内");
-  return snapshot(store.db, () => {
-    const rows = store.db
-      .prepare(
-        `SELECT data FROM records WHERE kind='event' AND json_extract(data,'$.status')='active'
-    AND (CASE WHEN json_extract(data,'$.allDay') THEN corilo_day_start(json_extract(data,'$.end'),json_extract(data,'$.timeZone')) ELSE corilo_instant(json_extract(data,'$.end')) END)>?
-    AND (CASE WHEN json_extract(data,'$.allDay') THEN corilo_day_start(json_extract(data,'$.start'),json_extract(data,'$.timeZone')) ELSE corilo_instant(json_extract(data,'$.start')) END)<? LIMIT 2001`,
-      )
-      .all(startMs, endMs);
-    if (rows.length > 2000) throw fail("日程过多，请缩小查询范围", 413);
-    const tasks = store.db
-      .prepare(
-        `SELECT data FROM records WHERE kind='task' AND json_extract(data,'$.status')='open' AND json_extract(data,'$.due') IS NOT NULL
-    AND (CASE WHEN json_extract(data,'$.due.kind')='date' THEN corilo_day_start(json_extract(data,'$.due.date'),?) ELSE corilo_instant(json_extract(data,'$.due.at')) END)>=?
-    AND (CASE WHEN json_extract(data,'$.due.kind')='date' THEN corilo_day_start(json_extract(data,'$.due.date'),?) ELSE corilo_instant(json_extract(data,'$.due.at')) END)<? LIMIT ?`,
-      )
-      .all(args.timeZone, startMs, args.timeZone, endMs, 2001 - rows.length);
-    if (rows.length + tasks.length > 2000)
-      throw fail("日程及截止过多，请缩小查询范围", 413);
-    return {
-      items: rows.map((r) => JSON.parse(r.data)),
-      tasks: tasks.map((r) => JSON.parse(r.data)),
-    };
-  });
+
+  const rows = store.db
+    .prepare(`${SELECT_TASK} WHERE t.deleted_at IS NULL AND t.status = 'open' AND t.start_at IS NOT NULL`)
+    .all()
+    .map(hydrateTask);
+
+  const items = [];
+  for (const t of rows) {
+    const sMs = t.allDay
+      ? Temporal.Instant.from(dayStart(t.startAt, args.timeZone)).epochMilliseconds
+      : Temporal.Instant.from(t.startAt).epochMilliseconds;
+    const eMs = t.endAt
+      ? (t.allDay
+          ? Temporal.Instant.from(dayStart(t.endAt, args.timeZone)).epochMilliseconds
+          : Temporal.Instant.from(t.endAt).epochMilliseconds)
+      : sMs + (t.allDay ? 86400000 : 1800000);
+    if (eMs > startMs && sMs < endMs) items.push(t);
+  }
+  return { items };
 }
+
 export function installQueryFunctions(db) {
   db.function("corilo_casefold", { deterministic: true }, (value) =>
     String(value ?? "").toLowerCase(),
-  );
-  db.function(
-    "corilo_instant",
-    { deterministic: true },
-    (value) => Temporal.Instant.from(value).epochMilliseconds,
-  );
-  db.function(
-    "corilo_day_start",
-    { deterministic: true },
-    (value, timeZone) =>
-      Temporal.Instant.from(dayStart(value, timeZone)).epochMilliseconds,
   );
 }

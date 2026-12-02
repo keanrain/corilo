@@ -1,68 +1,79 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadPlannerTasks } from "../client/planner-queries.mjs";
-test("calendar offers subsequent task pages and polling retains loaded tasks", async () => {
-  const records = Array.from({ length: 205 }, (_, id) => ({ id: String(id) }));
-  let calls = [];
+
+test("loadPlannerTasks fetches full view in a single call and maps calendar to all", async () => {
+  const records = Array.from({ length: 120 }, (_, id) => ({ id: String(id) }));
+  const calls = [];
   const call = async (method, args) => {
     assert.equal(method, "tasks/list");
     calls.push(args);
-    const offset = Number(args.cursor ?? 0);
     return {
-      items: records.slice(offset, offset + 100),
-      nextCursor: offset + 100 < records.length ? String(offset + 100) : null,
+      items: records,
       total: records.length,
       counts: {},
+      completedTotal: 0,
     };
   };
-  let model = { view: "calendar", zone: "UTC", items: [], cursor: null };
-  model = { ...model, ...(await loadPlannerTasks(call, model)) };
-  assert.equal(model.items.length, 100);
-  model = { ...model, ...(await loadPlannerTasks(call, model, true)) };
-  assert.equal(model.items.length, 200);
-  model = { ...model, ...(await loadPlannerTasks(call, model, true)) };
-  assert.equal(model.items.length, 205);
-  const refreshed = await loadPlannerTasks(call, model);
-  assert.deepEqual(refreshed.items, records);
-  const switched = await loadPlannerTasks(call, {
-    ...model,
-    view: "all",
-    query: "",
-    list: "",
-    priority: "",
+
+  const cal = await loadPlannerTasks(call, {
+    view: "calendar",
+    zone: "UTC",
+    query: "ignored",
+    listId: "ignored",
+    priority: "high",
   });
-  assert.equal(switched.items.length, 100);
-  assert.equal(calls[1].cursor, "100");
-  assert.equal(calls[2].cursor, "200");
+  assert.equal(cal.items.length, 120);
+  assert.deepEqual(calls[0], { view: "all", timeZone: "UTC" });
+
+  const filtered = await loadPlannerTasks(call, {
+    view: "all",
+    zone: "Asia/Shanghai",
+    query: "report",
+    listId: "list-1",
+    priority: "urgent",
+  });
+  assert.equal(filtered.total, 120);
+  assert.deepEqual(calls[1], {
+    view: "all",
+    timeZone: "Asia/Shanghai",
+    query: "report",
+    listId: "list-1",
+    priority: "urgent",
+  });
 });
 
-test("completed rows in a collection are lazy and keep a separate page cursor", async () => {
+test("completed rows in a collection are loaded lazily only when expanded", async () => {
   const requests = [];
   const call = async (_method, args) => {
     requests.push(args);
     const completed = Boolean(args.completed);
-    const start = Number(args.cursor ?? 0);
-    const total = completed ? 103 : 101;
-    const length = Math.min(100, total - start);
     return {
-      items: Array.from({ length }, (_, i) => ({ id: start + i, completed })),
-      counts: {}, total, completedTotal: 103,
-      nextCursor: start + length < total ? String(start + length) : null,
+      items: completed
+        ? [{ id: "d1", status: "done" }, { id: "d2", status: "done" }]
+        : [{ id: "o1", status: "open" }],
+      counts: {},
+      total: completed ? 2 : 1,
+      completedTotal: 2,
     };
   };
-  let model = { view: "inbox", zone: "UTC", completedExpanded: false };
-  model = { ...model, ...(await loadPlannerTasks(call, model)) };
+
+  const collapsed = await loadPlannerTasks(call, {
+    view: "inbox",
+    zone: "UTC",
+    completedExpanded: false,
+  });
   assert.equal(requests.length, 1);
-  assert.equal(model.completedTotal, 103);
-  assert.deepEqual(model.completedItems, []);
-  model.completedExpanded = true;
-  model = { ...model, ...(await loadPlannerTasks(call, model)) };
-  assert.equal(model.completedItems.length, 100);
-  model = { ...model, ...(await loadPlannerTasks(call, model, "completed")) };
-  assert.equal(model.items.length, 100);
-  assert.equal(model.completedItems.length, 103);
-  assert.ok(model.completedItems.every(item => item.completed));
-  model = { ...model, ...(await loadPlannerTasks(call, model, true)) };
-  assert.equal(model.items.length, 101);
-  assert.equal(model.completedItems.length, 103);
+  assert.equal(collapsed.completedTotal, 2);
+  assert.deepEqual(collapsed.completedItems, []);
+
+  const expanded = await loadPlannerTasks(call, {
+    view: "inbox",
+    zone: "UTC",
+    completedExpanded: true,
+  });
+  assert.equal(requests.length, 3);
+  assert.equal(expanded.items.length, 1);
+  assert.equal(expanded.completedItems.length, 2);
+  assert.ok(expanded.completedItems.every((item) => item.status === "done"));
 });

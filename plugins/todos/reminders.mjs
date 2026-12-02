@@ -1,16 +1,11 @@
 import { instant, Temporal, fail } from "./date-values.mjs";
-// A pending reminder still counts only while its owner is unchanged and open.
-function reminderValid(store, job, snapshot) {
-  const owner = store.row(snapshot.kind, job.owner_id);
-  return (
-    owner.version === job.revision &&
-    ["open", "active"].includes(owner.status) &&
-    !(
-      snapshot.kind === "event" &&
-      owner.taskId &&
-      store.row("task", owner.taskId).status !== "open"
-    )
-  );
+function reminderValid(store, job) {
+  try {
+    const owner = store.getTaskRow(job.owner_id);
+    return owner.status === "open" && !owner.deletedAt;
+  } catch {
+    return false;
+  }
 }
 export async function scanReminders(store, now = new Date().toISOString()) {
   now = instant(now);

@@ -1,10 +1,24 @@
 // Display helpers never change the stored date, time zone, or edit snapshot.
 import { strip } from './planner-record.mjs';
 
+export const LIST_COLORS = [
+  '#4f7c58',
+  '#2f7d8c',
+  '#c76d3a',
+  '#b84a4a',
+  '#7c5ca8',
+  '#b58a2d',
+];
+
 export function plannerListColor(name) {
   let series = 0;
   for (const character of name) series = (series * 31 + character.codePointAt(0)) % 5;
   return `var(--forest-series-${series + 1})`;
+}
+
+export function resolveListColor(name, color = '') {
+  if (color && typeof color === 'string' && color.trim()) return color.trim();
+  return plannerListColor(name || '');
 }
 
 export function plannerDraftChanged(editor) {
