@@ -5,32 +5,22 @@ import {
   readNotification,
   claimNotifications,
 } from "./reminders.mjs";
+
 export function scheduleMethods(store) {
   return {
-    identity: [[], () => ({ id: store.identity, format: 2 })],
+    identity: [[], () => ({ id: store.identity, format: 3 })],
     "tasks/list": [
-      ["view", "query", "list", "priority", "completed", "cursor", "timeZone"],
+      ["view", "query", "listId", "priority", "completed", "timeZone"],
       (a) => store.tasks(a),
     ],
-    "lists/create": [["name"], (a) => store.createList(a)],
     "tasks/summary": [["timeZone"], (a) => store.taskSummary(a)],
-    "tasks/read": [["id"], (a) => store.read("task", a.id)],
-    "tasks/create": [["requestId", "value"], (a) => store.mutate("task", a)],
-    "tasks/update": [
-      ["requestId", "id", "expected", "patch"],
-      (a) => store.mutate("task", a),
-    ],
+    "tasks/read": [["id"], (a) => store.readTask(a.id)],
+    "tasks/create": [["value"], (a) => store.createTask(a.value)],
+    "tasks/update": [["id", "patch"], (a) => store.updateTask(a.id, a.patch)],
+    "lists/create": [["name", "color"], (a) => store.createList(a)],
+    "lists/update": [["id", "name", "color", "sortOrder"], (a) => store.updateList(a)],
+    "lists/delete": [["id"], (a) => store.deleteList(a)],
     "calendar/range": [["start", "end", "timeZone"], (a) => store.calendar(a)],
-    "calendar/read": [["id"], (a) => store.read("event", a.id)],
-    "calendar/create": [
-      ["requestId", "value"],
-      (a) => store.mutate("event", a),
-    ],
-    "calendar/update": [
-      ["requestId", "id", "expected", "patch"],
-      (a) => store.mutate("event", a),
-    ],
-    "requests/read": [["requestId"], (a) => store.request(a.requestId)],
     "reminders/list": [["offset", "unread"], (a) => notifications(store, a)],
     "reminders/upcoming": [[], () => upcomingReminders(store)],
     "reminders/read": [["id"], (a) => readNotification(store, a.id)],
@@ -38,6 +28,7 @@ export function scheduleMethods(store) {
     export: [[], () => store.export()],
   };
 }
+
 export function registerScheduleApi(ctx, store) {
   for (const [name, [allowed, run]] of Object.entries(scheduleMethods(store)))
     ctx.effect(() =>
@@ -56,7 +47,7 @@ export function registerScheduleApi(ctx, store) {
               ok: false,
               error: {
                 code: "schedule/library-changed",
-                message: "资料库已改变，请重新加载；输入已保留",
+                message: "资料库已改变，请重新加载",
               },
             });
           try {
@@ -86,10 +77,7 @@ export function registerScheduleApi(ctx, store) {
               ok: false,
               error: {
                 code: `schedule/${status}`,
-                message:
-                  status === 503
-                    ? "暂不可用，请保留输入并核对操作结果"
-                    : error.message,
+                message: status === 503 ? "服务暂不可用" : error.message,
               },
             });
           }

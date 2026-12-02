@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.11.0
+
+- **兼容性：Planner v3 需要新的空资料目录。** 已有 v2 资料库继续使用 0.10.1；本版没有 v2 迁移工具。v3 将独立日程和任务统一为带时间段的任务，更改了 API、Agent 工具和导出格式，移除了 v2 写入版本检查及请求回执。
+  **Planner v3 requires a new empty data directory.** Keep 0.10.1 for existing v2 libraries. There is no v2 migration tool. Calendar entries are scheduled tasks, with changed APIs, Agent tools and exports. The v2 write-version checks and request receipts have been removed.
+- 增加快速输入日期识别、时间段、任务排序与移动、删除与撤销、清单改名和颜色。
+  Adds date recognition in quick entry, time ranges, task sorting and moving, deletion and undo, and list names and colors.
+
 ## 0.10.1
 
 - 快速新建后可直接填写描述。任务详情支持勾选完成和恢复，遇到版本冲突会读取最新记录并保留正在输入的内容。

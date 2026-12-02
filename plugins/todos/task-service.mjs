@@ -1,13 +1,12 @@
 import {
   date,
-  dueValue,
-  dueInstant,
   dayAt,
   dayStart,
   Temporal,
   fail,
   instant,
 } from "./date-values.mjs";
+
 export function fields(value, allowed) {
   if (
     !value ||
@@ -17,6 +16,7 @@ export function fields(value, allowed) {
   )
     throw fail("请求含有不支持的字段");
 }
+
 export function text(value, max, required = false) {
   if (
     typeof value !== "string" ||
@@ -28,128 +28,123 @@ export function text(value, max, required = false) {
     throw fail("文字为空或超出长度限制");
   return required ? value.trim() : value;
 }
+
 export function taskValue(value) {
   fields(value, [
     "title",
     "body",
     "status",
-    "plannedDate",
-    "due",
     "priority",
-    "list",
+    "listId",
+    "startAt",
+    "endAt",
+    "allDay",
     "reminderAt",
+    "sortOrder",
+    "deletedAt",
   ]);
   const {
     title,
     body = "",
     status = "open",
-    plannedDate = null,
-    due = null,
     priority = "normal",
-    list = "",
+    listId = null,
+    startAt = null,
+    endAt = null,
+    allDay = true,
     reminderAt = null,
+    sortOrder = 0,
+    deletedAt = null,
   } = value;
   if (
-    !["open", "done", "cancelled"].includes(status) ||
+    !["open", "done"].includes(status) ||
     !["normal", "high", "urgent"].includes(priority)
   )
     throw fail("状态或优先级无效");
+  if (typeof allDay !== "boolean") throw fail("全天标记无效");
+  if (listId !== null && (typeof listId !== "string" || !listId.trim()))
+    throw fail("清单标识无效");
+  if (!Number.isSafeInteger(sortOrder)) throw fail("排序值无效");
+
+  let cleanStart = null;
+  let cleanEnd = null;
+  if (startAt !== null) {
+    cleanStart = allDay ? date(startAt) : instant(startAt);
+    if (endAt !== null) {
+      cleanEnd = allDay ? date(endAt) : instant(endAt);
+      const valid = allDay
+        ? cleanEnd > cleanStart
+        : Temporal.Instant.compare(cleanEnd, cleanStart) > 0;
+      if (!valid) throw fail("结束时间必须晚于开始时间");
+    }
+  } else if (endAt !== null) {
+    throw fail("缺少开始时间");
+  }
+
   return {
     title: text(title, 200, true),
     body: text(body, 20000),
     status,
-    plannedDate: plannedDate === null ? null : date(plannedDate),
-    due: dueValue(due),
     priority,
-    list: text(list, 100),
+    listId,
+    startAt: cleanStart,
+    endAt: cleanEnd,
+    allDay,
     reminderAt: reminderAt === null ? null : instant(reminderAt),
+    sortOrder,
+    deletedAt: deletedAt === null ? null : instant(deletedAt),
   };
 }
-// Compute once per task's blocks; callers can group a single event scan by task.
+
 export function taskClock(timeZone, now) {
   const today = dayAt(now, timeZone);
   const tomorrow = Temporal.PlainDate.from(today).add({ days: 1 }).toString();
-  const startOfToday = dayStart(today, timeZone),
-    startOfTomorrow = dayStart(tomorrow, timeZone);
+  const startOfToday = dayStart(today, timeZone);
+  const startOfTomorrow = dayStart(tomorrow, timeZone);
   return { today, tomorrow, startOfToday, startOfTomorrow };
 }
-export function summarizeBlocks(
-  blocks,
-  timeZone,
-  now,
-  clock = taskClock(timeZone, now),
-) {
+
+export function classifyTask(task, timeZone, now, clock = taskClock(timeZone, now)) {
   const { today, tomorrow, startOfToday, startOfTomorrow } = clock;
-  let scheduled = false,
-    upcoming = false,
-    future = null;
-  for (const event of blocks) {
-    if (event.status !== "active") continue;
-    let futureDay = null;
-    if (event.allDay) {
-      scheduled ||= event.start < tomorrow && event.end > today;
-      upcoming ||= event.end > today;
-      if (event.end > tomorrow)
-        futureDay = event.start > tomorrow ? event.start : tomorrow;
+  let overdue = false;
+  let isToday = false;
+  let future = null;
+
+  if (task.startAt) {
+    if (task.allDay) {
+      const startDay = task.startAt;
+      const endDay = task.endAt; // exclusive if set
+      if (endDay) {
+        overdue = task.status === "open" && endDay <= today;
+        isToday = startDay < tomorrow && endDay > today;
+        if (endDay > tomorrow) future = startDay > tomorrow ? startDay : tomorrow;
+      } else {
+        overdue = task.status === "open" && startDay < today;
+        isToday = startDay === today;
+        if (startDay > today) future = startDay;
+      }
     } else {
-      scheduled ||=
-        Temporal.Instant.compare(event.start, startOfTomorrow) < 0 &&
-        Temporal.Instant.compare(event.end, startOfToday) > 0;
-      upcoming ||= Temporal.Instant.compare(event.end, now) > 0;
-      if (Temporal.Instant.compare(event.end, startOfTomorrow) > 0)
-        futureDay =
-          Temporal.Instant.compare(event.start, startOfTomorrow) > 0
-            ? dayAt(event.start, timeZone)
-            : tomorrow;
+      const startCmpToday = Temporal.Instant.compare(task.startAt, startOfToday);
+      const startCmpTomorrow = Temporal.Instant.compare(task.startAt, startOfTomorrow);
+      if (task.endAt) {
+        const endCmpToday = Temporal.Instant.compare(task.endAt, startOfToday);
+        const endCmpTomorrow = Temporal.Instant.compare(task.endAt, startOfTomorrow);
+        overdue = task.status === "open" && Temporal.Instant.compare(task.endAt, now) <= 0 && endCmpToday <= 0;
+        isToday = startCmpTomorrow < 0 && endCmpToday > 0;
+        if (endCmpTomorrow > 0) future = startCmpTomorrow > 0 ? dayAt(task.startAt, timeZone) : tomorrow;
+      } else {
+        const startDay = dayAt(task.startAt, timeZone);
+        overdue = task.status === "open" && startDay < today;
+        isToday = startDay === today;
+        if (startDay > today) future = startDay;
+      }
     }
-    if (futureDay && (!future || futureDay < future)) future = futureDay;
   }
-  return { scheduled, upcoming, future };
-}
-export function classifyWithSchedule(
-  task,
-  schedule,
-  timeZone,
-  now,
-  clock = taskClock(timeZone, now),
-) {
-  const today = clock.today,
-    due = dueInstant(task.due);
-  const dueDay = task.due
-    ? task.due.kind === "date"
-      ? task.due.date
-      : dayAt(task.due.at, timeZone)
-    : null;
-  const overdue = Boolean(due && Temporal.Instant.compare(now, due) >= 0);
-  const earlier = task.plannedDate && task.plannedDate < today;
-  const scheduled =
-    task.plannedDate === today || dueDay === today || schedule.scheduled;
-  const future =
-    [task.plannedDate, dueDay, schedule.future]
-      .filter((d) => d && d > today)
-      .sort()[0] ?? null;
+
   return {
     overdue,
-    group: overdue
-      ? "逾期截止"
-      : scheduled
-        ? "今日安排"
-        : earlier
-          ? "此前计划未完成"
-          : null,
+    group: overdue ? "逾期截止" : isToday ? "今日安排" : null,
     future,
-    inbox: !task.list,
+    inbox: !task.listId,
   };
-}
-export function classify(task, events, timeZone, now) {
-  return classifyWithSchedule(
-    task,
-    summarizeBlocks(
-      events.filter((e) => e.taskId === task.id),
-      timeZone,
-      now,
-    ),
-    timeZone,
-    now,
-  );
 }

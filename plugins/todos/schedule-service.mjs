@@ -1,271 +1,233 @@
+import { randomUUID } from "node:crypto";
+import { TodoStore } from "./storage.mjs";
+import { scheduleSchema } from "./schedule-schema.mjs";
+import { fields, text, taskValue } from "./task-service.mjs";
 import {
   installQueryFunctions,
+  hydrateTask,
   queryTasks,
   queryTaskSummary,
-  namedTaskLists,
   queryCalendar,
 } from "./schedule-queries.mjs";
-import { randomUUID, createHash } from "node:crypto";
-import { TodoStore } from "./storage.mjs";
-import { scheduleSchema, taskListsSchema, hasTaskLists } from "./schedule-schema.mjs";
-import { fields, text, taskValue } from "./task-service.mjs";
-import { fail, range, instant, Temporal } from "./date-values.mjs";
-const uuid = (value) => {
-  if (
-    typeof value !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  )
-    throw fail("标识必须为 UUID v4");
-  return value.toLowerCase();
-};
-const canonical = (value) =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : value && typeof value === "object"
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((key) => [key, canonical(value[key])]),
-        )
-      : value;
-const digest = (value) =>
-  createHash("sha256")
-    .update(JSON.stringify(canonical(value)))
-    .digest("hex");
-const clean = (item) =>
-  Object.fromEntries(
-    Object.entries(item).filter(
-      ([k]) =>
-        ![
-          "id",
-          "version",
-          "createdAt",
-          "updatedAt",
-          "completedAt",
-          "cancelledAt",
-          "classification",
-        ].includes(k),
-    ),
-  );
-function eventValue(value) {
-  fields(value, [
-    "title",
-    "body",
-    "status",
-    "allDay",
-    "start",
-    "end",
-    "timeZone",
-    "taskId",
-    "location",
-    "reminderAt",
-  ]);
-  const status = value.status ?? "active";
-  if (!["active", "cancelled"].includes(status)) throw fail("日程状态无效");
-  return {
-    title: text(value.title, 200, true),
-    body: text(value.body ?? "", 20000),
-    status,
-    ...range(value),
-    taskId: value.taskId == null ? null : uuid(value.taskId),
-    location: text(value.location ?? "", 200),
-    reminderAt: value.reminderAt == null ? null : instant(value.reminderAt),
-  };
-}
+import { fail, Temporal } from "./date-values.mjs";
+
 export class ScheduleService extends TodoStore {
   static async open(root, options = {}) {
     const store = await TodoStore.open(root, {
       ...options,
-      schemaDefinition: [...scheduleSchema, taskListsSchema],
-      compatibleDefinitions: [scheduleSchema],
-      format: 2,
+      schemaDefinition: scheduleSchema,
+      compatibleDefinitions: [],
+      format: 3,
       StoreClass: ScheduleService,
     });
     installQueryFunctions(store.db);
     return store;
   }
-  row(kind, id) {
+
+  getTaskRow(id) {
     const row = this.db
-      .prepare("SELECT data FROM records WHERE id=? AND kind=?")
-      .get(uuid(id), kind);
+      .prepare(`SELECT t.*, COALESCE(l.name, '') AS list_name FROM tasks t LEFT JOIN lists l ON l.id = t.list_id WHERE t.id = ?`)
+      .get(id);
     if (!row) throw fail("记录不存在", 404);
-    return JSON.parse(row.data);
+    return hydrateTask(row);
   }
-  all(kind) {
-    return this.db
-      .prepare("SELECT data FROM records WHERE kind=? ORDER BY id")
-      .all(kind)
-      .map((r) => JSON.parse(r.data));
-  }
-  async read(kind, id) {
+
+  async readTask(id) {
     await this.check();
-    return this.row(kind, id);
+    return this.getTaskRow(id);
   }
-  async request(id) {
+
+  async createTask(value) {
+    const clean = taskValue(value);
     await this.check();
-    const row = this.db
-      .prepare("SELECT result FROM receipts WHERE request_id=?")
-      .get(uuid(id));
-    return row
-      ? { found: true, value: JSON.parse(row.result) }
-      : { found: false };
-  }
-  async mutate(kind, args) {
-    fields(args, ["requestId", "id", "expected", "patch", "value", "signal"]);
-    if (!["task", "event"].includes(kind)) throw fail("记录类型无效");
-    const updating = args.id !== undefined;
-    if (
-      updating
-        ? args.value !== undefined ||
-          !Number.isSafeInteger(args.expected) ||
-          args.expected < 1 ||
-          !args.patch ||
-          !Object.keys(args.patch).length
-        : args.patch !== undefined || args.expected !== undefined || !args.value
-    )
-      throw fail("写入格式无效");
-    const request = uuid(args.requestId),
-      hash = digest({
-        kind,
-        id: args.id ?? null,
-        expected: args.expected ?? null,
-        value: args.value ?? args.patch,
-      });
-    await this.check();
-    return this.transaction(
-      () =>
-        this.receipt(request, hash, () => {
-          const old = updating ? this.row(kind, args.id) : null;
-          if (old && old.version !== args.expected)
-            throw fail("记录已有更新，请核对最新版本；输入已保留", 409);
-          const value = (kind === "task" ? taskValue : eventValue)({
-            ...(old ? clean(old) : {}),
-            ...(args.value ?? args.patch),
-          });
-          if (kind === "event" && value.taskId) this.row("task", value.taskId);
-          const now = new Date().toISOString();
-          const next = {
-            ...value,
-            id: old?.id ?? randomUUID(),
-            version: (old?.version ?? 0) + 1,
-            createdAt: old?.createdAt ?? now,
-            updatedAt: now,
-          };
-          if (kind === "task") {
-            next.completedAt =
-              value.status === "done"
-                ? old?.status === "done"
-                  ? old.completedAt
-                  : now
-                : null;
-            next.cancelledAt =
-              value.status === "cancelled"
-                ? old?.status === "cancelled"
-                  ? old.cancelledAt
-                  : now
-                : null;
-          }
-          this.db
-            .prepare(
-              "INSERT INTO records VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,data=excluded.data",
-            )
-            .run(next.id, kind, next.version, JSON.stringify(next));
-          this.scheduleReminder(next, kind, now, old);
-          if (kind === "task" && old?.status !== next.status)
-            for (const { data } of this.db
-              .prepare(
-                "SELECT data FROM records WHERE kind='event' AND json_extract(data, '$.taskId')=?",
-              )
-              .all(next.id))
-              this.scheduleReminder(JSON.parse(data), "event", now);
-          return next;
-        }),
-      args.signal,
-    );
-  }
-  scheduleReminder(item, kind, now, old = null) {
-    const enabled =
-      item.reminderAt &&
-      ["open", "active"].includes(item.status) &&
-      !(
-        kind === "event" &&
-        item.taskId &&
-        this.row("task", item.taskId).status !== "open"
-      );
-    const pending = this.db
-      .prepare(
-        "SELECT id, due_at FROM reminders WHERE owner_id=? AND state='pending'",
-      )
-      .all(item.id);
-    // An ordinary edit must retain even an already-due job until the scanner
-    // delivers it. Refresh its version/snapshot in the same business transaction.
-    const retained = enabled
-      ? pending.find(
-          (job) => Temporal.Instant.compare(job.due_at, item.reminderAt) === 0,
+    return this.transaction(() => {
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const completedAt = clean.status === "done" ? now : null;
+      this.db
+        .prepare(
+          `INSERT INTO tasks (id, title, body, status, priority, list_id, start_at, end_at, all_day, reminder_at, sort_order, created_at, updated_at, completed_at, deleted_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         )
+        .run(
+          id,
+          clean.title,
+          clean.body,
+          clean.status,
+          clean.priority,
+          clean.listId,
+          clean.startAt,
+          clean.endAt,
+          clean.allDay ? 1 : 0,
+          clean.reminderAt,
+          clean.sortOrder,
+          now,
+          now,
+          completedAt,
+          clean.deletedAt,
+        );
+      const next = this.getTaskRow(id);
+      this.syncReminder(next, now, null);
+      return next;
+    });
+  }
+
+  async updateTask(id, patch) {
+    if (!id || typeof id !== "string") throw fail("标识无效");
+    if (!patch || typeof patch !== "object" || !Object.keys(patch).length)
+      throw fail("更新内容为空");
+    await this.check();
+    return this.transaction(() => {
+      const old = this.getTaskRow(id);
+      const clean = taskValue({
+        title: old.title,
+        body: old.body,
+        status: old.status,
+        priority: old.priority,
+        listId: old.listId,
+        startAt: old.startAt,
+        endAt: old.endAt,
+        allDay: old.allDay,
+        reminderAt: old.reminderAt,
+        sortOrder: old.sortOrder,
+        deletedAt: old.deletedAt,
+        ...patch,
+      });
+      const now = new Date().toISOString();
+      const completedAt =
+        clean.status === "done"
+          ? old.status === "done"
+            ? old.completedAt
+            : now
+          : null;
+      this.db
+        .prepare(
+          `UPDATE tasks SET title=?, body=?, status=?, priority=?, list_id=?, start_at=?, end_at=?, all_day=?, reminder_at=?, sort_order=?, updated_at=?, completed_at=?, deleted_at=? WHERE id=?`,
+        )
+        .run(
+          clean.title,
+          clean.body,
+          clean.status,
+          clean.priority,
+          clean.listId,
+          clean.startAt,
+          clean.endAt,
+          clean.allDay ? 1 : 0,
+          clean.reminderAt,
+          clean.sortOrder,
+          now,
+          completedAt,
+          clean.deletedAt,
+          id,
+        );
+      const next = this.getTaskRow(id);
+      this.syncReminder(next, now, old);
+      return next;
+    });
+  }
+
+  syncReminder(item, now, old = null) {
+    const enabled = Boolean(item.reminderAt && item.status === "open" && !item.deletedAt);
+    const pending = this.db
+      .prepare("SELECT id, due_at FROM reminders WHERE owner_id=? AND state='pending'")
+      .all(item.id);
+    const retained = enabled
+      ? pending.find((job) => Temporal.Instant.compare(job.due_at, item.reminderAt) === 0)
       : null;
     for (const job of pending) {
       if (job.id !== retained?.id)
-        this.db
-          .prepare("UPDATE reminders SET state='cancelled' WHERE id=?")
-          .run(job.id);
+        this.db.prepare("UPDATE reminders SET state='cancelled' WHERE id=?").run(job.id);
     }
     if (retained) {
       this.db
-        .prepare("UPDATE reminders SET revision=?, snapshot=? WHERE id=?")
-        .run(item.version, JSON.stringify({ kind, ...item }), retained.id);
+        .prepare("UPDATE reminders SET snapshot=? WHERE id=?")
+        .run(JSON.stringify(item), retained.id);
       return;
     }
     if (!enabled || Temporal.Instant.compare(item.reminderAt, now) <= 0) return;
-    // Do not replay a previously delivered reminder on unrelated edits,
-    // including when the machine clock moves backwards.
-    if (old?.reminderAt === item.reminderAt && old.status === item.status)
+    if (old?.reminderAt === item.reminderAt && old.status === item.status && !old.deletedAt)
       return;
     this.db
-      .prepare("INSERT INTO reminders VALUES (?,?,?,?,'pending',?)")
-      .run(
-        randomUUID(),
-        item.id,
-        item.version,
-        item.reminderAt,
-        JSON.stringify({ kind, ...item }),
-      );
+      .prepare("INSERT INTO reminders VALUES (?,?,?,'pending',?)")
+      .run(randomUUID(), item.id, item.reminderAt, JSON.stringify(item));
   }
+
   async tasks(args = {}) {
     await this.check();
     return queryTasks(this, args);
   }
-  async createList(args) {
-    fields(args, ["name"]);
-    const name = text(args.name, 100, true);
-    await this.check();
-    return this.transaction(() => {
-      if (!hasTaskLists(this.db)) this.db.exec(taskListsSchema);
-      this.db.prepare("INSERT INTO task_lists(name) VALUES (?) ON CONFLICT(name) DO NOTHING").run(name);
-      return { name };
-    });
-  }
-  async taskSummary(args) {
+
+  async taskSummary(args = {}) {
     await this.check();
     return queryTaskSummary(this, args);
   }
+
   async calendar(args) {
     await this.check();
     return queryCalendar(this, args);
   }
+
+  async createList(args) {
+    fields(args, ["name", "color"]);
+    const name = text(args.name, 100, true);
+    const color = text(args.color ?? "", 32);
+    await this.check();
+    return this.transaction(() => {
+      const existing = this.db.prepare("SELECT id, name, color, sort_order FROM lists WHERE name=?").get(name);
+      if (existing) return { id: existing.id, name: existing.name, color: existing.color, sortOrder: existing.sort_order };
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const maxOrder = this.db.prepare("SELECT COALESCE(MAX(sort_order), -1) AS m FROM lists").get().m;
+      this.db
+        .prepare("INSERT INTO lists (id, name, color, sort_order, created_at) VALUES (?,?,?,?,?)")
+        .run(id, name, color, maxOrder + 1, now);
+      return { id, name, color, sortOrder: maxOrder + 1 };
+    });
+  }
+
+  async updateList(args) {
+    fields(args, ["id", "name", "color", "sortOrder"]);
+    if (!args.id || typeof args.id !== "string") throw fail("清单标识无效");
+    await this.check();
+    return this.transaction(() => {
+      const cur = this.db.prepare("SELECT * FROM lists WHERE id=?").get(args.id);
+      if (!cur) throw fail("清单不存在", 404);
+      const name = args.name !== undefined ? text(args.name, 100, true) : cur.name;
+      const color = args.color !== undefined ? text(args.color, 32) : cur.color;
+      const sortOrder = args.sortOrder !== undefined ? args.sortOrder : cur.sort_order;
+      this.db.prepare("UPDATE lists SET name=?, color=?, sort_order=? WHERE id=?").run(name, color, sortOrder, args.id);
+      return { id: args.id, name, color, sortOrder };
+    });
+  }
+
+  async deleteList(args) {
+    fields(args, ["id"]);
+    if (!args.id || typeof args.id !== "string") throw fail("清单标识无效");
+    await this.check();
+    return this.transaction(() => {
+      const activeCount = this.db
+        .prepare("SELECT count(*) AS n FROM tasks WHERE list_id=? AND deleted_at IS NULL")
+        .get(args.id).n;
+      if (activeCount > 0) throw fail("清单内仍有任务，请先移出后再删除", 409);
+      const res = this.db.prepare("DELETE FROM lists WHERE id=?").run(args.id);
+      if (!res.changes) throw fail("清单不存在", 404);
+      return { id: args.id };
+    });
+  }
+
   async export() {
     await this.check();
-    const value = {
-      format: "corilo-schedule-v2",
+    const lists = this.db.prepare("SELECT id, name, color, sort_order FROM lists ORDER BY sort_order ASC, name ASC").all();
+    const tasks = this.db
+      .prepare("SELECT t.*, COALESCE(l.name, '') AS list_name FROM tasks t LEFT JOIN lists l ON l.id = t.list_id ORDER BY t.created_at DESC")
+      .all()
+      .map(hydrateTask);
+    return {
+      format: 3,
+      identity: this.identity,
       exportedAt: new Date().toISOString(),
-      lists: namedTaskLists(this.db).map(({ name }) => name),
-      tasks: this.all("task"),
-      events: this.all("event"),
+      lists,
+      tasks,
     };
-    if (Buffer.byteLength(JSON.stringify(value)) > 8 * 1024 * 1024)
-      throw fail("导出超过 8 MiB", 413);
-    return value;
   }
 }

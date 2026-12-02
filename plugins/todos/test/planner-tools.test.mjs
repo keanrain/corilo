@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
 import { Context } from "@deepseek-ai/cordis";
 import Tools from "@deepseek-ai/dsh-tools";
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
 import { ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline";
 import * as plugin from "../index.mjs";
-test("real Cordis planner tools create task, calendar block, cancel and recover receipts", async (t) => {
+
+test("real Cordis planner tools manage unified work items, calendar range, soft-delete and export", async (t) => {
   const root = await mkdtemp("/tmp/corilo-planner-tools-");
   const ctx = new Context();
   t.after(async () => {
@@ -33,37 +33,48 @@ test("real Cordis planner tools create task, calendar block, cancel and recover 
     assert.equal(r.isError, false, JSON.stringify(r));
     return r.value;
   }
+
   const task = await call("corilo_todos_create", {
-    requestId: randomUUID(),
-    title: "planner task",
-    plannedDate: "2026-11-20",
+    title: "planner focus block",
+    startAt: "2026-11-20T09:00:00Z",
+    endAt: "2026-11-20T10:30:00Z",
+    allDay: false,
     priority: "high",
   });
-  const requestId = randomUUID();
-  const event = await call("corilo_calendar_create", {
-    requestId,
-    title: "focus",
-    allDay: true,
-    start: "2026-11-20",
-    end: "2026-11-21",
+  assert.equal(task.title, "planner focus block");
+  assert.equal(task.allDay, false);
+
+  const cal = await call("corilo_calendar_list", {
+    start: "2026-11-20T00:00:00Z",
+    end: "2026-11-21T00:00:00Z",
     timeZone: "UTC",
-    taskId: task.id,
   });
-  assert.equal(event.taskId, task.id);
-  assert.deepEqual(
-    (await call("corilo_calendar_request", { requestId })).value,
-    event,
-  );
-  const cancelled = await call("corilo_todos_update", {
-    requestId: randomUUID(),
+  assert.equal(cal.items.length, 1);
+  assert.equal(cal.items[0].id, task.id);
+
+  const read = await call("corilo_todos_read", { id: task.id });
+  assert.equal(read.id, task.id);
+
+  const done = await call("corilo_todos_update", {
     id: task.id,
-    expected: task.version,
-    patch: { status: "cancelled" },
+    patch: { status: "done" },
   });
-  assert.equal(cancelled.status, "cancelled");
+  assert.equal(done.status, "done");
   assert.equal(
-    (await call("corilo_todos_list", { view: "cancelled", timeZone: "UTC" }))
-      .items.length,
+    (await call("corilo_todos_list", { view: "done", timeZone: "UTC" })).items.length,
     1,
   );
+
+  await call("corilo_todos_update", {
+    id: task.id,
+    patch: { deletedAt: "2026-11-20T12:00:00Z" },
+  });
+  assert.equal(
+    (await call("corilo_todos_list", { view: "done", timeZone: "UTC" })).items.length,
+    0,
+  );
+
+  const exported = await call("corilo_todos_export", {});
+  assert.equal(exported.format, 3);
+  assert.equal(exported.tasks.length, 1);
 });
