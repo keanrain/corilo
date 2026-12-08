@@ -287,3 +287,22 @@ test('migration recovery refuses arbitrary corrupt backend markers without alter
     assert.equal((await readdir(root)).filter((name) => name.startsWith('.backend.json.interrupted-')).length, 0)
   }
 })
+
+test('migrateStore and exportStore tolerate symlinked workspace/output ancestors while rejecting symlinked store files', async (t) => {
+  const { cwd } = await fixture(t)
+  const alias = cwd + '-alias'
+  const exportParent = await mkdtemp(join(tmpdir(), 'learn-export-real-'))
+  const exportAlias = exportParent + '-alias'
+  await symlink(cwd, alias, 'dir')
+  await symlink(exportParent, exportAlias, 'dir')
+  t.after(async () => {
+    await rm(alias, { force: true })
+    await rm(exportAlias, { force: true })
+    await rm(exportParent, { recursive: true, force: true })
+  })
+  const migrated = await migrateStore(alias, { apply: true })
+  assert.equal(migrated.preview, false)
+  const exported = await exportStore(alias, join(exportAlias, 'out'))
+  assert.equal(exported.action, 'export')
+  assert.equal(exported.digest, migrated.digest)
+})

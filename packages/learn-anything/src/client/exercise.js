@@ -64,13 +64,21 @@ function toggle(list = [], index, multi) {
 function QuizRoot({ props, renderNode }) {
   useUiLocale()
   const quiz = react.useContext(QuizContext)
-  return h('div', { className: 'la-quiz', 'data-quiz': quiz?.id, 'aria-busy': quiz?.isStreaming },
+  const isPractice = quiz?.purpose === 'practice'
+  const onKeyDown = (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && quiz?.actionable && !quiz.isStreaming && quiz.closed === null) {
+      event.preventDefault()
+      quiz.submit(props.title)
+    }
+  }
+  return h('div', { className: 'la-quiz', 'data-quiz': quiz?.id, 'data-purpose': quiz?.purpose ?? 'verify', 'aria-busy': quiz?.isStreaming, onKeyDown },
     h('div', { className: 'la-quiz-head' },
       h('span', { className: 'la-emblem' }, h(Icon, { name: 'target' })),
       h('div', { className: 'la-grow' },
-        h('p', { className: 'la-eyebrow' }, quiz?.purpose === 'practice' ? t('理解练习') : quiz?.retry ? t('错题重赛') : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
+        h('p', { className: 'la-eyebrow' }, isPractice ? t('理解练习') : quiz?.retry ? t('错题重赛') : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
         h('h3', { className: 'la-quiz-title' }, props.title)),
-      props.level ? h(Level, { level: props.level }) : null),
+      !isPractice && props.level ? h(Level, { level: props.level }) : null),
+    isPractice ? h('p', { className: 'la-practice-note' }, t('热身练习 · 随便试试，不计掌握度')) : null,
     quiz?.retry ? h('p', { className: 'la-retry-note' }, t('换个情境，再试一次。用这次的思路再做一遍。')) : null,
     h('div', { className: 'la-quiz-body' }, renderNode(props.body)),
     quiz ? h(QuizFooter, { quiz, title: props.title }) : null)
@@ -106,7 +114,8 @@ function QuizFooter({ quiz, title }) {
   if (quiz.closed !== null) return h('div', { className: 'la-quiz-foot', role: 'status' }, h('div', null,
     h('span', { className: 'la-done' }, h(Icon, { name: quiz.closed === 'break' ? 'pause' : 'check' }), CLOSED_TEXT[quiz.closed] ?? CLOSED_TEXT.answered),
     typeof quiz.answerText === 'string' && quiz.answerText ? h('p', { className: 'la-pre' }, quiz.answerText) : null,
-    quiz.closed === 'answered' ? h(Sources, { sources: quiz.sources, label: t('教材依据') }) : null))
+    quiz.closed === 'answered' ? h(Sources, { sources: quiz.sources, label: t('教材依据') }) : null,
+    quiz.hasStashedDraft ? h('button', { type: 'button', className: 'la-ctl', onClick: () => quiz.restoreDraft?.() }, t('恢复原草稿')) : null))
   const missing = quiz.fields.filter((field) => !fieldComplete(field, quiz.answers[field.key])).length
   const status = t(quiz.error)
     || (quiz.readOnly ? t('只读模式，不能作答')
@@ -115,41 +124,45 @@ function QuizFooter({ quiz, title }) {
           : quiz.pending ? t('提交尚未确认，可以重试')
             : !quiz.fields.length ? t('题目还没有可作答的内容')
               : missing ? t('还有 {count} 处没答', { count: missing }) : t('答完了，提交吧'))
+  const showConf = quiz.purpose !== 'practice' && !quiz.compact
   return h(react.Fragment, null,
     quiz.fields.length ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
       h('span', null, t('已完成 {done} / {total}', { done: quiz.fields.length - missing, total: quiz.fields.length })),
       h('span', { className: 'la-answer-track', 'aria-hidden': true }, quiz.fields.map((field) => h('i', { key: field.key, 'data-done': fieldComplete(field, quiz.answers[field.key]) })))) : null,
-    h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握') }, h('span', null, t('有几成把握？')),
+    showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握') }, h('span', null, t('有几成把握？')),
       h('div', { className: 'la-confidence-options' }, CONFIDENCE.map(([key, text], i) => h('button', {
         key, type: 'button', className: 'la-conf-chip', 'aria-pressed': quiz.confidence === key,
         disabled: !quiz.canSetConfidence,
         onClick: () => quiz.setConfidence(quiz.confidence === key ? null : key),
-      }, h('span', { className: 'la-signal', 'aria-hidden': true }, [0, 1, 2].map((bar) => h('i', { key: bar, 'data-on': bar < 3 - i, style: { height: `${5 + bar * 3}px` } }))), t(text))))),
+      }, h('span', { className: 'la-signal', 'aria-hidden': true }, [0, 1, 2].map((bar) => h('i', { key: bar, 'data-on': bar < 3 - i, style: { height: `${5 + bar * 3}px` } }))), t(text))))) : null,
     h('div', { className: 'la-quiz-foot' },
       h('span', { className: 'la-quiz-hint' }, status),
-      h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0, onClick: () => quiz.submit(title) }, quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' }))),
+      !quiz.canSend && quiz.canStashDraft ? h('button', { type: 'button', className: 'la-bin', onClick: () => quiz.stashDraft?.() }, t('暂存草稿')) : null,
+      quiz.hasStashedDraft ? h('button', { type: 'button', className: 'la-ctl', onClick: () => quiz.restoreDraft?.() }, t('恢复原草稿')) : null,
+      h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0, title: t('快捷键：Ctrl/⌘ + Enter'), onClick: () => quiz.submit(title) }, quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' }))),
     h('div', { className: 'la-controls' },
       h('button', { ref: helpButton, type: 'button', className: 'la-ctl', disabled: !quiz.actionable, 'aria-expanded': helpOpen,
-        onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'book' }), t('没看懂')),
-      h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.hint(title) }, h(Icon, { name: 'bulb' }), quiz.hints ? t('再给个提示（已用 {count}）', { count: quiz.hints }) : t('要个提示')),
-      h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('easier', title) }, h(Icon, { name: 'minus' }), t('太难了')),
-      h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('harder', title) }, h(Icon, { name: 'plus' }), t('太简单')),
+        onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'bulb' }), t('卡住了？'), quiz.hints ? ` (${quiz.hints})` : null),
       h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('break', title) }, h(Icon, { name: 'pause' }), t('歇一会儿'))),
     helpOpen ? h('div', { className: 'la-help', role: 'group', 'aria-label': t('学习补给') },
       demoOpen && quiz.demoReady && quiz.helpDemo ? h(TaskDemo, {
         config: quiz.helpDemo, disabled: quiz.locked,
         onAction: (event) => event.type === 'return' ? returnToQuestion() : quiz.demoAction(title, event),
       }) : h(react.Fragment, null,
-      h('p', { className: 'la-help-title' }, t('先补一小块，再回来继续')),
-      h('p', { className: 'la-help-note' }, t('选一下卡在哪里。导师会先补必要概念或小例子，原题和已填答案保留。')),
-      h('div', { className: 'la-help-actions' },
+      h('p', { className: 'la-help-title' }, t('先补一小块，或调整题目节奏')),
+      h('p', { className: 'la-help-note' }, t('选择需要帮助的方式，原题和已填答案会保留。')),
+      h('div', { className: 'la-help-group' },
+        h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.hint(title) }, quiz.hints ? t('再给个提示（已用 {count}）', { count: quiz.hints }) : t('要个提示')),
         h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('term', title) }, t('这个词不懂')),
         h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('approach', title) }, t('不知道从哪开始')),
         quiz.helpDemo ? h('button', { type: 'button', className: 'la-bin', disabled: quiz.locked || (!quiz.demoReady && !quiz.actionable), onClick: () => {
           if (quiz.locked || (!quiz.demoReady && !quiz.actionable)) return
           setDemoOpen(true)
           if (!quiz.demoReady) quiz.help('demo', title)
-        } }, demoOpen && !quiz.demoReady ? t('重试打开演示') : t('动手看一眼')) : null,
+        } }, demoOpen && !quiz.demoReady ? t('重试打开演示') : t('动手看一眼')) : null),
+      h('div', { className: 'la-help-actions' },
+        h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('easier', title) }, t('太难了')),
+        h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('harder', title) }, t('太简单')),
         h('button', { type: 'button', className: 'la-ctl', onClick: returnToQuestion }, t('回到题目'))),
       demoOpen && !quiz.demoReady ? h('p', { className: 'la-help-note', role: 'status' }, t('确认补给请求后会打开演示；未确认时可以重试。')) : null)) : null)
 }
@@ -179,9 +192,16 @@ function Pick({ props }) {
   const cards = (props.cards ?? []).map(nodeProps)
   const [value, set, locked] = useQuizField(props.prompt)
   useQuizLabel(props.prompt, (v) => v.map((i) => `「${cards[i]?.title}」`).join('、'))
+  const onKeyDown = (event) => {
+    const idx = Number(event.key) - 1
+    if (!locked && !event.metaKey && !event.ctrlKey && !event.altKey && Number.isInteger(idx) && idx >= 0 && idx < cards.length) {
+      event.preventDefault()
+      set(toggle(value, idx, props.multi))
+    }
+  }
   return h('div', null,
     h('p', { className: 'la-q' }, h(InlineText, { text: props.prompt }), props.multi ? h('span', { className: 'la-muted' }, t('（可多选）')) : null),
-    h('div', { className: 'la-cards' }, cards.map((card, i) => h('button', {
+    h('div', { className: 'la-cards', onKeyDown }, cards.map((card, i) => h('button', {
       key: i, type: 'button', className: 'la-pick', disabled: locked,
       'aria-pressed': (value ?? []).includes(i), onClick: () => set(toggle(value, i, props.multi)),
     }, h('span', { className: 'la-letter', 'aria-hidden': true }, LETTERS[i]), h('div', { className: 'la-pick-title' }, h(InlineText, { text: card.title })), card.detail ? h('div', { className: 'la-pick-detail' }, h(InlineText, { text: card.detail })) : null))))
@@ -192,9 +212,16 @@ function Choice({ props }) {
   const options = props.options ?? []
   const [value, set, locked] = useQuizField(props.prompt)
   useQuizLabel(props.prompt, (v) => v.map((i) => `${LETTERS[i]}. ${options[i]}`).join('；'))
+  const onKeyDown = (event) => {
+    const idx = Number(event.key) - 1
+    if (!locked && !event.metaKey && !event.ctrlKey && !event.altKey && Number.isInteger(idx) && idx >= 0 && idx < options.length) {
+      event.preventDefault()
+      set(toggle(value, idx, props.multi))
+    }
+  }
   return h('div', null,
     h('p', { className: 'la-q' }, h(InlineText, { text: props.prompt }), props.multi ? h('span', { className: 'la-muted' }, t('（可多选）')) : null),
-    h('div', { className: 'la-options' }, options.map((option, i) => h('button', {
+    h('div', { className: 'la-options', onKeyDown }, options.map((option, i) => h('button', {
       key: i, type: 'button', className: 'la-option', disabled: locked,
       'aria-pressed': (value ?? []).includes(i), onClick: () => set(toggle(value, i, props.multi)),
     }, h('span', { className: 'la-letter' }, LETTERS[i]), h(InlineText, { text: option })))))
@@ -426,6 +453,9 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     answerText,
     confidence,
     canSend,
+    canStashDraft: Boolean(status.canStashDraft),
+    hasStashedDraft: Boolean(status.hasStashedDraft),
+    compact: Boolean(status.compact),
     readOnly,
     helpDemo,
     demoReady: Boolean(status.demoReady),
@@ -469,7 +499,9 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
       if (!canAct()) return
       onAction({ type: how, title })
     },
-  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
+    stashDraft: () => { if (!locked && status.canStashDraft) onAction?.({ type: 'stash-draft' }) },
+    restoreDraft: () => { if (status.hasStashedDraft) onAction?.({ type: 'restore-draft' }) },
+  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
 
   const fallback = h('div', { className: 'la-card' }, h('p', { className: 'la-title' }, view?.purpose === 'practice' ? t('理解练习') : t('验证题')), h(QuestionText, { text: view?.question }))
   if (failed) return fallback

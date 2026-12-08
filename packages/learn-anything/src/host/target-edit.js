@@ -4,6 +4,9 @@ import { lstat } from 'node:fs/promises'
 import * as store from './store.js'
 import { saveKp } from './tools/shared.js'
 import { targetMapView, parseView } from './render.js'
+import { checkStatementHealth } from './decision.js'
+import { LEVEL_LABEL } from './mastery.js'
+import { ATTRIBUTION_LABEL } from './tools/shared.js'
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status })
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -22,10 +25,12 @@ export async function checkLearningPaths(cwd, kpId) {
   }
   // Both reading and saving return the evidence-backed map. Reject an unsafe
   // log before a save can write notes and then fail while preparing its receipt.
-  try {
-    const stat = await lstat(p.verifications)
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw fail('Linked learning data cannot be edited')
-  } catch (e) { if (e.code !== 'ENOENT') throw e }
+  for (const logPath of [p.verifications, p.diagnoses]) {
+    try {
+      const stat = await lstat(logPath)
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw fail('Linked learning data cannot be edited')
+    } catch (e) { if (e.code !== 'ENOENT') throw e }
+  }
 }
 export function readTargetMap(cwd, kpId) {
   return store.withWorkspaceRead(cwd, () => readTargetMapSnapshot(cwd, kpId))
@@ -34,6 +39,66 @@ async function readTargetMapSnapshot(cwd, kpId) {
   await checkLearningPaths(cwd, kpId)
   const kp = await store.requireKp(cwd, kpId)
   return { revision: hash(kp), view: parseView(targetMapView(kp, await store.readJsonl(store.paths(cwd).verifications))) }
+}
+export function exportTargetMarkdown(cwd, kpId) {
+  return store.withWorkspaceRead(cwd, () => exportTargetMarkdownSnapshot(cwd, kpId))
+}
+async function exportTargetMarkdownSnapshot(cwd, kpId) {
+  await checkLearningPaths(cwd, kpId)
+  const p = store.paths(cwd)
+  const kp = await store.requireKp(cwd, kpId)
+  const verifications = (await store.readJsonl(p.verifications)).filter((v) => v.kpId === kp.id)
+  const diagnoses = (await store.readJsonl(p.diagnoses)).filter((d) => d.kpId === kp.id)
+  const lines = [`# ${kp.title}`, '', `- 掌握度：${LEVEL_LABEL[kp.mastery ?? 'none'] ?? kp.mastery ?? 'none'} · 阶段：${kp.phase}`]
+  if (kp.sources?.length) lines.push(`- 参考资料：${kp.sources.join('、')}`)
+  if (kp.kind === 'information') {
+    lines.push('', '## 记忆卡要点')
+    for (const fact of kp.facts ?? []) lines.push(`- **${fact.prompt ?? fact.id}**：${fact.answer ?? ''}`)
+  }
+  for (const model of kp.models ?? []) {
+    const title = model.type === 'discriminative' ? `判别「${model.concept}」` : `联结「${model.input}」→「${model.output}」`
+    lines.push('', `## ${title}（${LEVEL_LABEL[model.mastery ?? 'none'] ?? model.mastery ?? 'none'}）`)
+    lines.push('', `**我的理解**：${model.targetMap.statement?.text ?? '（暂未填写）'}`)
+    if (model.targetMap.annotation) lines.push('', `**个人批注**：${model.targetMap.annotation}`)
+    const history = model.targetMap.statement?.history ?? []
+    if (history.length) {
+      lines.push('', '### 理解演进史')
+      history.forEach((h, i) => lines.push(`${i + 1}. ${h.at ? `\`${h.at.slice(0, 10)}\` ` : ''}${h.text}`))
+      if (model.targetMap.statement?.text) lines.push(`${history.length + 1}. 当前：${model.targetMap.statement.text}`)
+    }
+    const examples = model.targetMap.examples ?? []
+    if (examples.length) {
+      lines.push('', '### 正反例整理')
+      for (const e of examples) {
+        const kind = e.polarity === 'pos' ? '正例' : e.polarity === 'neg' ? '反例' : '例子'
+        lines.push(`- [${kind}${e.checked ? ' · 已校验' : ''}] ${e.input} → ${e.output}`)
+      }
+    }
+    const pitfalls = verifications.filter((v) => v.modelId === model.id && v.verdict !== 'correct')
+    const diags = diagnoses.filter((d) => !d.modelId || d.modelId === model.id)
+    if (pitfalls.length || diags.length) {
+      lines.push('', '### 避坑笔记')
+      for (const v of pitfalls.slice(-5)) {
+        const cause = v.attribution ? `（${ATTRIBUTION_LABEL[v.attribution] ?? v.attribution}）` : ''
+        lines.push(`- ${v.verdict}${cause}：${v.question}`)
+      }
+      for (const d of diags.slice(-3)) {
+        const findings = (d.findings ?? []).map((f) => ATTRIBUTION_LABEL[f.type] ?? f.type).join('、')
+        if (findings || d.prescription?.length) lines.push(`- 诊断：${findings || '待巩固'}${d.prescription?.length ? ` → 建议：${d.prescription.join('；')}` : ''}`)
+      }
+    }
+  }
+  return { kpId: kp.id, title: kp.title, filename: `${kp.id}.md`, markdown: lines.join('\n') }
+}
+export async function checkTargetStatement(cwd, args, signal) {
+  const statement = text(args?.statement)
+  if (!statement.trim()) throw fail('请先写下你的理解再检查')
+  const model = await store.withWorkspaceRead(cwd, async () => {
+    await checkLearningPaths(cwd, args.kpId)
+    const kp = await store.requireKp(cwd, args.kpId)
+    return store.findModel(kp, args.modelId)
+  })
+  return checkStatementHealth({ cwd, model, statement, signal })
 }
 function text(value, max = 10000) {
   if (typeof value !== 'string' || value.length > max) throw fail('Invalid note text')

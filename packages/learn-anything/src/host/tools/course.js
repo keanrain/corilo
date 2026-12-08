@@ -7,7 +7,7 @@ import { parseView } from '../render.js'
 import { PHASE_GUIDE } from '../phases.js'
 import { verified, LEVEL_LABEL } from '../mastery.js'
 import { flowState, DIFFICULTY } from '../flow.js'
-import { due, emptyReviews, activeReviews } from '../review.js'
+import { due, emptyReviews, activeReviews, kpFreshness } from '../review.js'
 import { outlineView } from '../render.js'
 import { validateSources } from '../ingest.js'
 import { str, strArray, gateOf, loadVerifications, saveKp, learningKps, currentKp, describeModel, progressText } from './shared.js'
@@ -184,7 +184,9 @@ export const courseGet = {
   readOnly: true,
   async execute(_args, env) {
     const course = await store.requireCourse(env.cwd)
-    return outlineView(course, await learningKps(env))
+    const kps = await learningKps(env)
+    const reviews = await store.readJson(store.paths(env.cwd).reviews, emptyReviews())
+    return outlineView(course, kps, kpFreshness(reviews, course, kps, env.now()))
   },
 }
 
@@ -217,7 +219,7 @@ async function checkOutlinePaths(cwd, ids = []) {
     const stat = await lstat(path)
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw outlineError('Linked learning data cannot be edited')
   }
-  const files = [p.course, p.verifications, ...(await readdir(p.kpDir)).filter((name) => name.endsWith('.json')).map((name) => join(p.kpDir, name))]
+  const files = [p.course, p.verifications, p.reviews, ...(await readdir(p.kpDir)).filter((name) => name.endsWith('.json')).map((name) => join(p.kpDir, name))]
   for (const id of ids) files.push(p.kp(id))
   for (const path of new Set(files)) {
     try {
@@ -234,7 +236,8 @@ async function readOutlineSnapshot(cwd) {
   const course = await store.requireCourse(cwd)
   const kps = (await store.listKps(cwd)).sort((a, b) => a.id.localeCompare(b.id))
   const revision = createHash('sha256').update(JSON.stringify({ course, kps })).digest('hex')
-  const view = parseView(outlineView(course, kps))
+  const reviews = await store.readJson(store.paths(cwd).reviews, emptyReviews())
+  const view = parseView(outlineView(course, kps, kpFreshness(reviews, course, kps, new Date())))
   const byId = new Map(kps.map((kp) => [kp.id, kp]))
   for (const ch of view.chapters) for (const kp of ch.kps) {
     const source = byId.get(kp.id)

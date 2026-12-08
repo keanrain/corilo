@@ -501,3 +501,23 @@ test('old unlabelled recalls only prove the original single fact, not a multi-fa
     assert.equal(JSON.parse(await readFile(file, 'utf8')).mastery, 'none', 'new content cannot inherit unlabelled old answers')
   } finally { await cleanup() }
 })
+
+test('target_map_update protects verified and user-owned examples from removal and handles missing statement history', async () => {
+  const { env, cleanup } = await workspace()
+  try {
+    await t.courseSave.execute(COURSE, env)
+    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
+    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', addExamples: [{ tag: 'e', input: 'u1', output: 'o1', origin: 'user' }] }, env)
+    await t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: 'q1', questionType: 'predict', answer: 'a1', verdict: 'correct', hintsUsed: 0, expected: { output: 'y' } }, env)
+    await assert.rejects(t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', removeExampleIds: ['map-e1'] }, env), /verified or learner-owned/)
+    await assert.rejects(t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', removeExampleIds: ['map-e2'] }, env), /verified or learner-owned/)
+    const kp = await store.requireKp(env.cwd, 'scope')
+    kp.models[0].targetMap.statement = { text: '旧表述', at: '2026-01-01T00:00:00Z' }
+    await store.writeJson(store.paths(env.cwd).kp('scope'), kp)
+    env.userTexts = () => ['这是更新后的完整规律表述']
+    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', statement: '这是更新后的完整规律表述' }, env)
+    const updated = await store.requireKp(env.cwd, 'scope')
+    assert.equal(updated.models[0].targetMap.statement.history.length, 1)
+    assert.equal(updated.models[0].targetMap.statement.history[0].text, '旧表述')
+  } finally { await cleanup() }
+})

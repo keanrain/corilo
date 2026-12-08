@@ -141,13 +141,14 @@ export async function apply(ctx, config) {
         const session = exec.agent?.session
         const env = {
           cwd: session?.header.cwd ?? process.cwd(),
+          sessionId: session?.id,
           now: () => new Date(),
           gate,
           userTexts: () => (session ? userTexts.stateOf(session)?.filter(isLearnerText) ?? null : null),
           signal: exec.signal,
           assessVerification: async (args, context) => {
             if (!examiner) throw new Error('考官不可用，不能记录掌握度')
-            return assessAnswer(session, args, context, (input) => examiner.execute(input, exec))
+            return assessAnswer(session, args, context, (input) => examiner.execute(input, exec), { cwd: session?.header.cwd ?? process.cwd(), signal: exec.signal })
           },
         }
         const run = async () => {

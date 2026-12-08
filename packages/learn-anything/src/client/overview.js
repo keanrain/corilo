@@ -42,15 +42,15 @@ function stepOf(current) {
 function ReviewPanel({ due, canStart, onStart }) {
   return h('div', { className: 'la-review-panel la-ov-review' },
     h('div', { className: 'la-grow' }, h('strong', null, due ? t('今日复习 {due} 项', { due }) : t('今天没有到期的复习'))),
-    due ? h('button', { type: 'button', className: 'la-action', disabled: !canStart, onClick: onStart }, t('开始复习'), h(Icon, { name: 'arrow' })) : null)
+    due ? h('button', { type: 'button', className: 'la-action', disabled: !canStart, title: !canStart ? t('先发送或清空输入框里的内容') : undefined, onClick: onStart }, t('开始复习'), h(Icon, { name: 'arrow' })) : null)
 }
 
 /**
  * @param stats the STATS projection value (null/undefined before any learn-anything tool has run on a course)
  * @param empty rendered when there is no course yet
  */
-export function Overview({ stats, empty, canStart, onStart, inStrip = false }) {
-  if (!stats || typeof stats !== 'object') return empty
+export function Overview({ stats, empty, canStart, onStart, inStrip = false, toolbar = null, panel = null }) {
+  if (!stats || typeof stats !== 'object') return toolbar ? h('div', { className: 'la-learning' }, toolbar, panel ?? empty) : empty
   const { current } = stats
   const total = Number(stats.total) || 0
   const mastered = Number(stats.mastered) || 0
@@ -58,22 +58,24 @@ export function Overview({ stats, empty, canStart, onStart, inStrip = false }) {
   const step = current ? stepOf(current) : null
   const need = current ? gateText(current.gate) : ''
   return h('div', { className: inStrip ? 'la-overview' : 'la-learning la-overview', 'aria-label': inStrip ? undefined : t('学习概览') },
-    inStrip ? null : h('p', { className: 'la-eyebrow' }, t('学习概览')),
-    h('h3', { className: 'la-title' }, stats.goal),
-    h('div', { className: 'la-ov-progress' },
-      h('div', { className: 'la-bar', role: 'img', 'aria-label': t('已掌握 {mastered}/{total} 个知识点', { mastered, total }) },
-        h('span', { style: { width: `${Math.min(100, Math.max(0, percent))}%`, background: 'var(--la-accent)' } })),
-      h('p', { className: 'la-sub' }, total ? t('已掌握 {mastered}/{total} 个知识点 · {percent}%', { mastered, total, percent }) : t('路线里还没有知识点'),
-        stats.streak ? h('span', { className: 'la-streak', 'data-today': Boolean(stats.today) }, t('🔥 {count} 天', { count: stats.streak })) : null)),
-    current
-      ? h('div', { className: 'la-ov-current' },
-        h('small', null, t('当前知识点')),
-        h('strong', null, current.title),
-        h('p', { className: 'la-ov-step' }, h('span', { className: 'la-ov-phase', 'data-phase': current.phase }, Object.hasOwn(STEP_LABEL, current.phase) ? STEP_LABEL[current.phase] : current.phase),
-          step ? h('span', { className: 'la-muted' }, t('第 {n}/{total} 步', step)) : null),
-        need ? h('p', { className: 'la-ov-need' }, need) : null)
-      : current === null && total ? h('p', { className: 'la-ov-done' }, t('路线里的知识点都已达标或跳过')) : null,
-    h(ReviewPanel, { due: Number(stats.due) || 0, canStart, onStart }))
+    toolbar,
+    panel ?? h(react.Fragment, null,
+      inStrip ? null : h('p', { className: 'la-eyebrow' }, t('学习概览')),
+      h('h3', { className: 'la-title' }, stats.goal),
+      h('div', { className: 'la-ov-progress' },
+        h('div', { className: 'la-bar', role: 'img', 'aria-label': t('已掌握 {mastered}/{total} 个知识点', { mastered, total }) },
+          h('span', { style: { width: `${Math.min(100, Math.max(0, percent))}%`, background: 'var(--la-accent)' } })),
+        h('p', { className: 'la-sub' }, total ? t('已掌握 {mastered}/{total} 个知识点 · {percent}%', { mastered, total, percent }) : t('路线里还没有知识点'),
+          stats.streak ? h('span', { className: 'la-streak', 'data-today': Boolean(stats.today) }, t('🔥 {count} 天', { count: stats.streak })) : null)),
+      current
+        ? h('div', { className: 'la-ov-current' },
+          h('small', null, t('当前知识点')),
+          h('strong', null, current.title),
+          h('p', { className: 'la-ov-step' }, h('span', { className: 'la-ov-phase', 'data-phase': current.phase }, Object.hasOwn(STEP_LABEL, current.phase) ? STEP_LABEL[current.phase] : current.phase),
+            step ? h('span', { className: 'la-muted' }, t('第 {n}/{total} 步', step)) : null),
+          need ? h('p', { className: 'la-ov-need' }, need) : null)
+        : current === null && total ? h('p', { className: 'la-ov-done' }, t('路线里的知识点都已达标或跳过')) : null,
+      h(ReviewPanel, { due: Number(stats.due) || 0, canStart, onStart })))
 }
 
 /**

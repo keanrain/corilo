@@ -55,7 +55,21 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
     : t(error) || (busy ? t('正在发送…') : draft.pending ? t('尚未确认发送，可以重试')
       : !revealed ? t('先回忆，再揭晓。') : !inputActions ? t('这里不能发送自评')
       : !available ? t('输入框里有内容，先处理后再发送自评') : t('核对后，告诉导师下一步怎么练。'))
-  return h('section', { className: 'la-flash', 'data-flashcard': view.id, 'aria-label': t('回忆闪卡') },
+  const onKeyDown = (event) => {
+    if (closed || revealed || event.metaKey || event.ctrlKey || event.altKey) return
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return
+    const keys = Object.keys(FLASHCARD_CONFIDENCE)
+    const idx = Number(event.key) - 1
+    if (Number.isInteger(idx) && idx >= 0 && idx < keys.length) {
+      event.preventDefault()
+      patch({ confidence: keys[idx] })
+    } else if (event.key === ' ' && draft.confidence && event.target?.tagName !== 'BUTTON') {
+      event.preventDefault()
+      setKeyboardReveal(true)
+      patch({ revealed: true })
+    }
+  }
+  return h('section', { className: 'la-flash', 'data-flashcard': view.id, 'aria-label': t('回忆闪卡'), onKeyDown },
     h('header', { className: 'la-flash-head' }, h(Icon, { name: 'book' }),
       h('div', { className: 'la-grow' }, h('p', { className: 'la-eyebrow' }, t('回忆 · 核对 · 再练')), h('h3', null, view.kp.title)),
       h('span', { className: 'la-flash-tag' }, t('自测练习'))),

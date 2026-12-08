@@ -12,12 +12,19 @@ import { withFeedbackCard } from './feedback-row.js'
 import { Icon } from './icons.js'
 import { CARD_CSS, PRESENTATION_CSS, NOTE_EDITOR_CSS, CONTROL_CSS } from './styles.js'
 import { Sources } from './sources.js'
-import { TargetEditor } from './target-editor.js'
-import { OutlineEditor } from './outline.js'
+import { TargetEditor, targetRequest } from './target-editor.js'
+import { OutlineEditor, outlineRequest } from './outline.js'
 import { ConceptCompareCard } from './concept-compare.js'
 import { Overview, OverviewStrip, startReview, STATS_KEY as OVERVIEW_STATS_KEY } from './overview.js'
-import { quizHistory } from '../quiz/answer.js'
+import { SettingsPanel, useUiPrefs, setUiPrefs, settingsRequest } from './settings.js'
+import { quizHistory, quizAnswerDisplay } from '../quiz/answer.js'
 import { flashcardHistory } from '../quiz/flashcard.js'
+
+function sendPrompt(inputActions, text) {
+  if (!inputActions) return
+  inputActions.setDraft(text)
+  inputActions.submit()
+}
 
 const h = react.createElement
 
@@ -87,13 +94,16 @@ function CardHeader({ icon, label, title, subtitle, status, isStreaming }) {
 }
 
 const mastered = (kp) => kp.mastery === 'proficient' || kp.mastery === 'expert'
+const FRESH_LABEL = labels({ fresh: '记忆稳定', fading: '快淡忘', due: '待保鲜' })
 
-function OutlineCard({ view: initialView, isStreaming = false, useSession }) {
+function OutlineCard({ view: initialView, isStreaming = false, useSession, useInput, inputActions }) {
   const sessionId = useSession?.((s) => s.sessionId)
   const [edited, setEdited] = react.useState(null)
   const view = edited?.sessionId === sessionId && edited?.source === initialView ? edited.view : initialView
   const saveEdited = (view) => setEdited({ sessionId, source: initialView, view })
   useUiLocale()
+  const draftEmpty = useInput?.((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
+  const canSendPrompt = Boolean(draftEmpty && inputActions)
   const points = view.chapters.flatMap((ch) => ch.kps)
   const minutes = points.reduce((n, kp) => n + (kp.estMinutes ?? 0), 0)
   const next = !isStreaming && view.status === 'active' ? points.find((kp) => !mastered(kp))?.id : undefined
@@ -101,7 +111,11 @@ function OutlineCard({ view: initialView, isStreaming = false, useSession }) {
   const status = isStreaming ? t('正在生成') : view.status === 'planning' ? t('待确认') : view.status === 'done' ? t('已完成') : t('进行中')
   return h('section', { className: 'la-card la-outline', 'aria-busy': isStreaming, 'aria-label': t('学习路线') },
     h(CardHeader, { icon: 'route', label: t('学习路线'), title: view.goal, status, isStreaming }),
-    !isStreaming && view.status === 'planning' ? h(OutlineEditor, { view, sessionId, onSaved: saveEdited }) : null,
+    !isStreaming && (view.status === 'planning' || edited?.view === view) ? h(OutlineEditor, {
+      view, sessionId, onSaved: saveEdited,
+      onStartLearning: inputActions && useInput ? () => sendPrompt(inputActions, '路线我确认好了，开始第一个知识点吧。') : undefined,
+      canSendPrompt,
+    }) : null,
     h('div', { className: 'la-route-meta' },
       h('span', null, h('strong', null, view.chapters.length), t('章节')),
       h('span', null, h('strong', null, points.length), t('知识点')),
@@ -123,6 +137,10 @@ function OutlineCard({ view: initialView, isStreaming = false, useSession }) {
             h('div', { className: 'la-stop-title' }, kp.title),
             h('div', { className: 'la-stop-meta' }, [kp.kind === 'information' ? t('记忆与复习') : t('理解与应用'), kp.estMinutes ? t('{count} 分钟', { count: kp.estMinutes }) : null].filter(Boolean).join(' · ')),
             kp.prerequisites?.length ? h('span', { className: 'la-stop-prereq' }, t('先学：{items}', { items: kp.prerequisites.map((id) => titles.get(id) ?? id).join('、') })) : null),
+          !isStreaming && kp.freshness && FRESH_LABEL[kp.freshness] ? h('span', { className: 'la-fresh', 'data-fresh': kp.freshness }, FRESH_LABEL[kp.freshness]) : null,
+          !isStreaming && (kp.freshness === 'fading' || kp.freshness === 'due') && inputActions && useInput
+            ? h('button', { type: 'button', className: 'la-ctl la-quick-review', disabled: !canSendPrompt, onClick: () => sendPrompt(inputActions, `请用一道 30 秒新情境快检题帮我保鲜复习「${kp.title}」。`) }, t('30秒快检'))
+            : null,
           isStreaming ? null : h(Badge, { level: kp.mastery })))))
     })),
     view.resources?.length ? h('details', { className: 'la-resources', open: isStreaming },
@@ -150,6 +168,11 @@ function ModelSection({ model }) {
       model.type !== 'discriminative' ? h(react.Fragment, null, h(Icon, { name: 'arrow', className: 'la-map-arrow' }), h('div', { className: 'la-map-node' }, h('small', null, t('会得到什么结果')), h('strong', null, model.output))) : null),
     h('blockquote', { className: 'la-statement', 'data-empty': !model.statement }, h('small', null, t('你的解释')),
       model.statement ?? (model.type === 'discriminative' ? t('等你用自己的话补上这个概念的内涵。') : t('等你用自己的话补上这条规律。'))),
+    model.history?.length ? h('details', { className: 'la-evo' },
+      h('summary', null, t('理解演进（{count} 版）', { count: model.history.length + (model.statement ? 1 : 0) })),
+      h('ul', null,
+        ...model.history.map((item, idx) => h('li', { key: idx }, item.at ? h('small', null, item.at.slice(0, 10), ' ') : null, item.text)),
+        model.statement ? h('li', { key: 'cur' }, h('strong', null, t('当前版本'), '：'), model.statement) : null)) : null,
     model.annotation ? h('p', { className: 'la-annotation' }, model.annotation) : null,
     examples.length ? h(react.Fragment, null,
       h('div', { className: 'la-example-head' }, h('strong', null, t('用例子检验规律')),
@@ -168,17 +191,42 @@ function ModelSection({ model }) {
         h(Sources, { sources: v.sources, label: t('判题依据') }))))) : null)
 }
 
-function TargetMapCard({ view: initialView, useSession }) {
+function TargetMapCard({ view: initialView, useSession, useInput, inputActions }) {
   useUiLocale()
   const sessionId = useSession?.((s) => s.sessionId)
   const [saved, setSaved] = react.useState(null)
+  const [exported, setExported] = react.useState(null)
   const view = saved?.sessionId === sessionId && saved?.source === initialView ? saved.view : initialView
   const saveEdited = (view) => setSaved({ sessionId, source: initialView, view })
+  const draftEmpty = useInput?.((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
+  const canSendPrompt = Boolean(draftEmpty && inputActions)
   const kp = view.kp
+  const exportState = exported?.sessionId === sessionId && exported?.kpId === kp.id ? exported : null
+  const onExport = async () => {
+    if (!sessionId) return
+    setExported({ sessionId, kpId: kp.id, busy: true })
+    try {
+      const res = await targetRequest('export', sessionId, { kpId: kp.id })
+      let copied = false
+      try { if (globalThis.navigator?.clipboard?.writeText) { await globalThis.navigator.clipboard.writeText(res.markdown); copied = true } } catch {}
+      setExported({ sessionId, kpId: kp.id, ok: true, copied, markdown: res.markdown })
+    } catch (e) {
+      setExported({ sessionId, kpId: kp.id, error: e.message })
+    }
+  }
   return h('section', { className: 'la-card la-target', 'aria-label': t('我的理解') },
     h(CardHeader, { icon: 'target', label: t('我的理解'), title: kp.title, subtitle: t('把你理解的规律，连接到具体的例子。'), status: PHASE_LABEL[kp.phase] ?? kp.phase }),
     h(Sources, { sources: view.sources, label: t('参考资料') }),
-    kp.kind !== 'information' && view.models.length ? h(TargetEditor, { view, sessionId, onSaved: saveEdited }) : null,
+    kp.kind !== 'information' && view.models.length ? h(TargetEditor, {
+      view, sessionId, onSaved: saveEdited,
+      onNotifySaved: inputActions && useInput ? () => sendPrompt(inputActions, '我把自己的理解写好并保存了，请帮我看看。') : undefined,
+      canSendPrompt,
+    }) : null,
+    sessionId ? h('div', { className: 'la-inline-cta' },
+      h('button', { type: 'button', className: 'la-ctl', disabled: exportState?.busy, onClick: onExport }, exportState?.busy ? t('导出中…') : t('复制 Markdown 知识卡')),
+      exportState?.ok ? h('span', { role: 'status', className: 'la-muted' }, exportState.copied ? t('已复制 Markdown 知识卡') : t('已生成 Markdown（请手动复制）')) : null,
+      exportState?.error ? h('span', { role: 'alert', className: 'la-sub' }, exportState.error) : null) : null,
+    exportState?.ok && !exportState.copied ? h('textarea', { readOnly: true, className: 'la-export-box', rows: 6, value: exportState.markdown, 'aria-label': t('复制 Markdown 知识卡') }) : null,
     kp.kind === 'information'
       ? h('p', { className: 'la-empty' }, t('信息类知识点：用记忆卡和间隔复习来记住。'))
       : view.models.length
@@ -287,8 +335,9 @@ function GoalProgress({ progress }) {
     h('span', null, needs.length ? t('还差：{items}', { items: needs.join(t('、')) }) : t('就差这一步')))
 }
 
-function FeedbackCard({ view }) {
+function FeedbackCard({ view, openUnderstanding }) {
   useUiLocale()
+  const { compactQuiz } = useUiPrefs()
   const up = LEVELS.indexOf(view.level?.to) > LEVELS.indexOf(view.level?.from)
   const kpDone = view.passed && LEVELS.indexOf(view.kpLevel?.to) > LEVELS.indexOf(view.kpLevel?.from) && view.kpLevel.to !== view.level?.to
   const [part, cause] = ATTRIBUTION_PART[view.attribution] ?? [undefined, null]
@@ -305,7 +354,7 @@ function FeedbackCard({ view }) {
       h('small', null, view.passed ? t('模型达标 · 新里程碑') : t('这次练习，理解更深一层')),
       h('strong', null, LEVEL_LABEL[view.level.from], h(Icon, { name: 'arrow', className: 'la-up-arrow' }), LEVEL_LABEL[view.level.to]))) : null,
     kpDone ? h('div', { className: 'la-levelup' }, h(Icon, { name: 'check' }), h('strong', null, t('「{title}」达到{level}', { title: view.kp.title, level: LEVEL_LABEL[view.kpLevel.to] }))) : null,
-    flow?.last && !view.passed ? h('div', { className: 'la-flow' },
+    !compactQuiz && flow?.last && !view.passed ? h('div', { className: 'la-flow' },
       h(FlowChannel, { asked: flow.last.difficulty, next: flow.next, zone: flow.last.zone }),
       h('div', { className: 'la-flow-info' },
         h('span', { className: 'la-flow-zone' }, ZONE_TEXT[flow.last.zone]),
@@ -318,6 +367,7 @@ function FeedbackCard({ view }) {
       part !== null ? h(LayerDiagram, { part }) : null) : null,
     h('p', { className: 'la-sub', style: { margin: 0 } }, [
       view.explainedRule ? t('能说清背后的规律 ✓') : view.verdict === 'correct' ? t('下次试着说出背后的规律') : null,
+      view.verdict === 'correct' && view.novel === false ? t('本题与已有情境相近，不计入熟练连对') : null,
       view.hintsUsed ? t('用了 {count} 次提示', { count: view.hintsUsed }) : null,
       t('当前掌握度：{level}', { level: LEVEL_LABEL[view.level?.to] ?? view.level?.to }),
     ].filter(Boolean).join(' · ')),
@@ -327,6 +377,8 @@ function FeedbackCard({ view }) {
       h('div', { className: 'la-retry-columns' },
         h('div', null, h('span', { className: 'la-eyebrow' }, t('上一次')), h('p', { className: 'la-sub' }, view.retry.question), h('blockquote', null, view.retry.answer)),
         h('div', null, h('span', { className: 'la-eyebrow' }, t('这一次')), h('p', { className: 'la-sub' }, view.retry.currentQuestion), h('blockquote', null, view.retry.currentAnswer)))) : null,
+    view.verdict !== 'correct' && openUnderstanding ? h('div', { className: 'la-inline-cta' },
+      h('button', { type: 'button', className: 'la-ctl', onClick: () => openUnderstanding(view.kpId ?? view.kp?.id) }, t('去微调我的理解'))) : null,
     h(Sources, { sources: view.sources, label: t('判题依据') }))
 }
 
@@ -487,6 +539,12 @@ function LearningCard(props) {
   })
   const sessionId = props.useSession((session) => session.sessionId)
   const closed = props.useConversation(({ views }) => view.view === 'quiz' ? quizHistory(views.get('chat'), view.id).closed : view.view === 'flashcard' ? flashcardHistory(views.get('chat'), view.id).closed : null)
+  const answerSummary = props.useConversation(({ views }) => {
+    if (view.view !== 'quiz' || closed !== 'answered') return null
+    const raw = quizHistory(views.get('chat'), view.id).answerText
+    const line = raw ? quizAnswerDisplay(raw).split('\n')[0].replace(/^·\s*/, '') : ''
+    return line.length > 42 ? `${line.slice(0, 41)}…` : line || null
+  })
   react.useEffect(() => {
     if (visible && isTask(view)) props.autoOpenLearning(sessionId, node.data.time)
   }, [visible, sessionId, view.id, node.data.time])
@@ -494,30 +552,132 @@ function LearningCard(props) {
   return h('button', { type: 'button', className: 'la-task-entry', onClick: () => props.openLearning(sessionId, isStreaming ? undefined : view.id) },
     h(Icon, { name: view.view === 'quiz' ? 'target' : 'book' }),
     h('span', { className: 'la-grow' }, h('strong', null, view.view === 'quiz' ? view.question?.split('\n')[0] || t('互动练习') : view.kp.title),
-      h('small', null, isStreaming ? t('正在生成…') : closed ? t('查看这次练习') : view.view === 'quiz' ? t('继续作答 · 学习侧栏') : t('继续回忆 · 学习侧栏'))),
+      h('small', null, isStreaming ? t('正在生成…') : answerSummary ? t('已答：{summary}', { summary: answerSummary }) : closed ? t('查看这次练习') : view.view === 'quiz' ? t('继续作答 · 学习侧栏') : t('继续回忆 · 学习侧栏'))),
     h(Icon, { name: 'arrow' }))
 }
 
 function LearningTab(props) {
   useUiLocale()
   const info = props.useTabInfo()
+  const sessionId = props.useSession?.((s) => s.sessionId)
+  const uiPrefs = useUiPrefs()
   const data = props.useConversation(({ views }) => JSON.stringify(tasksIn(views.get('chat'))))
   const tasks = react.useMemo(() => JSON.parse(data), [data])
+  const sideData = props.useConversation(({ views }) => {
+    const chat = views.get('chat')
+    let feedbackSeq = -1, turnEndSeq = -1, targetView = null, outlineView = null
+    for (const turn of chat?.timeline?.turns?.values() ?? []) {
+      if (turn?.end?.seq != null && turn.end.seq > turnEndSeq) turnEndSeq = turn.end.seq
+      for (const entry of turn?.data?.get?.(TURN_DATA_KEY)?.views ?? []) {
+        const v = entry?.view
+        if (!v) continue
+        if (v.view === 'feedback' && (entry.seq ?? 0) > feedbackSeq) feedbackSeq = entry.seq ?? 0
+        else if (v.view === 'target-map') targetView = v
+        else if (v.view === 'outline') outlineView = v
+      }
+    }
+    const cur = tasksIn(chat).at(-1)
+    const qh = cur?.view?.view === 'quiz' ? quizHistory(chat, cur.view.id) : null
+    const gradingWait = Boolean(qh?.closed === 'answered' && qh.lastSeq != null && qh.lastSeq > feedbackSeq && qh.lastSeq > turnEndSeq)
+    return JSON.stringify({ targetView, outlineView, gradingWait })
+  })
+  const side = react.useMemo(() => JSON.parse(sideData), [sideData])
+  const stats = props.useProjection?.(OVERVIEW_STATS_KEY)
   const current = tasks.at(-1)
   const requested = info.tab.navigation.params?.id
+  const requestedStage = info.tab.navigation.params?.stage
+  const requestedKpId = info.tab.navigation.params?.kpId
+  const activeKpId = requestedKpId ?? stats?.current?.id ?? side.targetView?.kp?.id ?? null
   const [selectedId, select] = react.useState(() => requested === current?.view.id ? null : requested ?? null)
-  react.useEffect(() => { select(requested === current?.view.id ? null : requested ?? null) }, [info.tab.navigation.revision])
+  const [stage, setStage] = react.useState(() => requestedStage ?? 'practice')
+  const [fetchedTarget, setFetchedTarget] = react.useState(null)
+  const [fetchedRoute, setFetchedRoute] = react.useState(null)
+  react.useEffect(() => {
+    select(requested === current?.view.id ? null : requested ?? null)
+    if (requestedStage) setStage(requestedStage)
+    else if (requested) setStage('practice')
+  }, [info.tab.navigation.revision])
+  react.useEffect(() => {
+    if (!sessionId) return
+    let alive = true
+    settingsRequest('read', sessionId).then((res) => {
+      const ui = res?.preferences?.ui ?? res?.ui
+      if (alive && ui) setUiPrefs(ui)
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [sessionId])
+  react.useEffect(() => {
+    if (!sessionId || stage !== 'understanding' || !activeKpId) return
+    let alive = true
+    targetRequest('read', sessionId, { kpId: activeKpId }).then((res) => {
+      const view = res?.kp ? res : res?.view ?? null
+      if (alive && view) setFetchedTarget({ sessionId, kpId: activeKpId, view })
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [sessionId, stage, activeKpId])
+  react.useEffect(() => {
+    if (!sessionId || stage !== 'route') return
+    let alive = true
+    outlineRequest(sessionId, 'read').then((res) => {
+      const view = res?.chapters ? res : res?.view ?? null
+      if (alive && view) setFetchedRoute({ sessionId, view })
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [sessionId, stage])
   const selected = tasks.findLast((task) => task.view.id === selectedId) ?? current
-  const stats = props.useProjection?.(OVERVIEW_STATS_KEY)
+  const selectedIndex = selected ? tasks.lastIndexOf(selected) : -1
   const draftEmpty = props.useInput?.((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
+  const canSendPrompt = Boolean(draftEmpty && props.inputActions)
+  const targetView = (fetchedTarget?.sessionId === sessionId && fetchedTarget?.kpId === activeKpId ? fetchedTarget.view : null) ?? side.targetView
+  const routeView = (fetchedRoute?.sessionId === sessionId ? fetchedRoute.view : null) ?? side.outlineView
+  const renderStageBar = (primaryLabel) => h('div', { className: 'la-stage-bar', role: 'tablist', 'aria-label': t('学习阶段') },
+    [['practice', primaryLabel], ['understanding', t('我的理解')], ['route', t('路线')], ['settings', t('设置')]].map(([id, label]) =>
+      h('button', { key: id, type: 'button', role: 'tab', 'aria-selected': stage === id, className: 'la-stage-tab', onClick: () => setStage(id) }, label)))
+  const stagePanel = stage === 'settings'
+    ? h(SettingsPanel, { sessionId, request: settingsRequest })
+    : stage === 'understanding'
+      ? (targetView
+          ? h(TargetMapCard, { view: targetView, useSession: props.useSession, useInput: props.useInput, inputActions: props.inputActions })
+          : h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'target' }), h('p', null, t('确定学习知识点后，我的理解会显示在这里。'))))
+      : stage === 'route'
+        ? (routeView
+            ? h(OutlineCard, { view: routeView, useSession: props.useSession, useInput: props.useInput, inputActions: props.inputActions })
+            : h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'route' }), h('p', null, t('规划学习路线后，章节进度会留在这里。'))))
+        : null
   if (!selected) {
     const empty = h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'book' }), h('p', null, t('开始练习后，题目会留在这里。')))
-    return h(Overview, { stats, empty, canStart: Boolean(draftEmpty && props.inputActions), onStart: () => startReview(props.inputActions) })
+    const showStageTools = Boolean(sessionId)
+    return h(Overview, {
+      stats, empty, canStart: canSendPrompt, onStart: () => startReview(props.inputActions),
+      toolbar: showStageTools ? renderStageBar(t('概览')) : undefined,
+      panel: showStageTools && stage !== 'practice' ? stagePanel : undefined,
+    })
   }
-  return h('div', { className: 'la-learning', 'aria-label': t('学习工作区') },
-    h(OverviewStrip, { stats, canStart: Boolean(draftEmpty && props.inputActions), onStart: () => startReview(props.inputActions) }),
-    selected !== current ? h('button', { type: 'button', className: 'la-action la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null,
-    h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view, isStreaming: selected.isStreaming }))
+  const jump = (index) => {
+    const target = tasks[index]
+    if (!target) return
+    select(target === current ? null : target.view.id)
+  }
+  return h('div', {
+    className: 'la-learning',
+    'aria-label': t('学习工作区'),
+    onKeyDown: (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || stage !== 'practice' || tasks.length < 2) return
+      if (e.key === 'ArrowLeft' && selectedIndex > 0) { e.preventDefault(); jump(selectedIndex - 1) }
+      if (e.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < tasks.length - 1) { e.preventDefault(); jump(selectedIndex + 1) }
+    },
+  },
+    h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }),
+    renderStageBar(t('练习')),
+    stage === 'practice' ? [
+      tasks.length > 1 ? h('div', { key: 'nav', className: 'la-task-nav', role: 'navigation', 'aria-label': t('练习切换') },
+        h('button', { type: 'button', className: 'la-ctl', disabled: selectedIndex <= 0, onClick: () => jump(selectedIndex - 1) }, t('上一题')),
+        h('span', { className: 'la-muted' }, t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length })),
+        h('button', { type: 'button', className: 'la-ctl', disabled: selectedIndex < 0 || selectedIndex >= tasks.length - 1, onClick: () => jump(selectedIndex + 1) }, t('下一题')),
+        selected !== current ? h('button', { type: 'button', className: 'la-action la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null) : null,
+      selected === current && side.gradingWait ? h('p', { key: 'wait', className: 'la-grading-wait', role: 'status' }, t('导师正在批改你的回答，结果马上显示…')) : null,
+      h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view, isStreaming: selected.isStreaming, compact: uiPrefs.compactQuiz }),
+    ] : stagePanel)
 }
 
 const STATS_KEY = 'learn-anything/stats'
@@ -551,10 +711,14 @@ function ReviewChip({ useProjection, useInput, inputActions }) {
 const inject = ['slots', 'uiConversation']
 
 function apply(ctx) {
+  let openStage = null
   ctx.inject(['locale'], (scope) => scope.effect(() => installLocale(scope.locale), 'learn-anything: UI locale'))
   ctx.effect(() => ctx.uiConversation.events.register(viewsDefinition), 'learn-anything: view turn data')
   ctx.effect(() => ctx.uiConversation.events.register(cardDefinition), 'learn-anything: ordered cards')
-  registerAnswerCards(ctx, (view, props) => h(CARDS[view.view], { ...props, view }))
+  registerAnswerCards(ctx, (view, props) => h(CARDS[view.view], {
+    ...props, view,
+    openUnderstanding: openStage ? (kpId) => openStage(props.useSession?.((s) => s.sessionId), 'understanding', kpId ? { kpId } : {}) : undefined,
+  }))
   ctx.inject(['sidebarRight', 'sidebarRightTabs'], (ctx) => {
     const loadedAt = Date.now()
     const offered = new Set()
@@ -563,6 +727,12 @@ function apply(ctx) {
       const tab = ctx.sidebarRight.openTabs.getSnapshot().find((tab) => tab.sessionId === sessionId && tab.kind === LEARNING_KIND)
       if (tab) ctx.sidebarRight.focus(tab.tabId)
       ctx.sidebarRight.openTab(LEARNING_KIND, { params: id ? { id } : {} })
+    }
+    openStage = (sessionId, stage, extra = {}) => {
+      if (!sessionId || ctx.sidebarRight?.mounted.getSnapshot() !== sessionId) return
+      const tab = ctx.sidebarRight.openTabs.getSnapshot().find((tab) => tab.sessionId === sessionId && tab.kind === LEARNING_KIND)
+      if (tab) ctx.sidebarRight.focus(tab.tabId)
+      ctx.sidebarRight.openTab(LEARNING_KIND, { params: { stage, ...extra } })
     }
     const autoOpenLearning = (sessionId, time) => {
       if (!(time >= loadedAt) || offered.has(sessionId) || ctx.sidebarRight.mounted.getSnapshot() !== sessionId) return

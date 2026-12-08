@@ -61,6 +61,23 @@ export function activeReviews(reviews, course, kps) {
   })) }
 }
 
+const DAY_MS = 86400_000
+const FRESHNESS_RANK = { due: 3, fading: 2, fresh: 1 }
+
+/** Aggregate FSRS review urgency per active KP (due > fading within 3d > fresh). */
+export function kpFreshness(reviews, course, kps, now = new Date()) {
+  const active = activeReviews(reviews, course, kps)
+  const fadingBefore = new Date(now.getTime() + 3 * DAY_MS)
+  const result = new Map()
+  for (const entry of Object.values(active.cards)) {
+    const dueAt = new Date(entry.card.due)
+    const state = dueAt <= now ? 'due' : dueAt <= fadingBefore ? 'fading' : 'fresh'
+    const prev = result.get(entry.kpId)
+    if (!prev || FRESHNESS_RANK[state] > FRESHNESS_RANK[prev]) result.set(entry.kpId, state)
+  }
+  return result
+}
+
 /** Reuse checked examples as relearning references, never rewrite their historical evidence. */
 export function forgottenExamples(model, records, excludeId, limit = 3) {
   const verified = new Set(records.filter((record) => record.id !== excludeId && record.verdict === 'correct' && trustedVerification(record) && record.modelId === model.id).map((record) => record.id))

@@ -1,7 +1,7 @@
 /** Explicit, offline learner-store migration. Never invoked by plugin startup. */
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, readFile, link, unlink } from 'node:fs/promises'
-import { resolve, join, relative, sep } from 'node:path'
+import { lstat, mkdir, open, readdir, readFile, link, unlink, realpath } from 'node:fs/promises'
+import { resolve, join, relative, sep, dirname, basename } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
 import { withRecoveryLease, canonicalRecoveryWorkspace } from './recovery-lock.js'
 import { createSqliteSnapshot, readSqliteSnapshot, inspectSqlite, snapshotDigest, snapshotCounts } from './sqlite-store.js'
@@ -125,6 +125,7 @@ async function noLock(root) {
 
 /** Read-only preview by default. --apply imports only after explicit offline invocation. */
 export async function migrateStore(cwd, { apply = false } = {}) {
+  cwd = await realpath(resolve(cwd))
   const root = rootOf(cwd)
   await noLock(root)
   if (!(await absent(join(root, 'learner.sqlite')))) fail('A learner database already exists; migration never overwrites it')
@@ -199,7 +200,10 @@ function snapshotFiles(snapshot) {
 /** Export current SQLite state to a NEW directory; never restore stale retained JSON in place. */
 export async function exportStore(cwd, output) {
   if (typeof output !== 'string' || !output.trim()) fail('Export needs --output pointing to a new directory')
-  const root = rootOf(cwd), destination = resolve(output)
+  cwd = await realpath(resolve(cwd))
+  const resolvedOutput = resolve(output)
+  const parent = await realpath(dirname(resolvedOutput))
+  const root = rootOf(cwd), destination = join(parent, basename(resolvedOutput))
   await directory(root)
   await noLock(root)
   const db = join(root, 'learner.sqlite')

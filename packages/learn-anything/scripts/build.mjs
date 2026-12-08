@@ -4,7 +4,7 @@
 // - src/client/index.js: the Web half (src/client/main.js plus @openuidev/react-lang),
 //   wrapped in the client module-loader format. React comes from the page's loader.
 // `node scripts/build.mjs [outDir]` writes under outDir (default: the package root).
-import { build } from 'esbuild'
+import { build, transform } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,7 +64,12 @@ export const util = { mergeDefs: unavailable('util.mergeDefs') }, globalRegistry
 
 // The quiz library's JSON Schema, for the client's Renderer (src/client/quiz.js).
 const { ROOT, quizLibrary } = await import(join(root, 'src/quiz/library.js'))
-const quizSchema = JSON.stringify({ root: ROOT, jsonSchema: quizLibrary().toJSONSchema() })
+const stripDesc = (v) => Array.isArray(v)
+  ? v.map(stripDesc)
+  : v && typeof v === 'object'
+    ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'description').map(([k, val]) => [k, stripDesc(val)]))
+    : v
+const quizSchema = JSON.stringify({ root: ROOT, jsonSchema: stripDesc(quizLibrary().toJSONSchema()) })
 
 const client = await bundle({
   entryPoints: [join(root, 'src/client/main.js')],
@@ -80,6 +85,10 @@ const client = await bundle({
   plugins: [{
     name: 'learn-anything',
     setup(b) {
+      b.onLoad({ filter: /\.css$/ }, async ({ path }) => {
+        const { code } = await transform(readFileSync(path, 'utf8'), { loader: 'css', minify: true })
+        return { contents: code.trim(), loader: 'text' }
+      })
       // react-lang's development-only devtools auto-mount, dropped by the NODE_ENV define.
       b.onResolve({ filter: /^@openuidev\/devtools$/ }, () => ({ path: 'devtools', external: true }))
       b.onResolve({ filter: /^virtual:quiz-schema$/ }, () => ({ path: 'quiz-schema', namespace: 'virtual' }))

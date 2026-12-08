@@ -42,4 +42,10 @@ test('all four plays render through the standalone interface without the DSH ada
     view: { ...PLAY_EXAMPLES[0].view, purpose: 'practice' }, onChange() {}, onAction() {},
   }))
   assert.match(practice, /class="la-eyebrow">理解练习</)
+  assert.match(practice, /class="la-practice-note"/)
+  assert.doesNotMatch(practice, /class="la-level"/)
+  assert.doesNotMatch(practice, /class="la-conf"/)
+  assert.match(practice, />卡住了？</)
+  assert.match(practice, />歇一会儿</)
+  assert.doesNotMatch(practice, /class="la-help"/)
 })

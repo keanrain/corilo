@@ -27,7 +27,7 @@ npm run pack:learn-anything
 Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.4.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.5.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -185,6 +185,14 @@ To measure examiner question latency independently, set `DEEPSEEK_API_KEY` and r
 
 Within one host process, learning-data writes for the same workspace are queued. Changing an already-answered model definition requires a new ID. Information knowledge points track mastery per memory card; every card must meet the threshold before the entire knowledge point is mastered.
 
-Run focused browser regressions with `python3 test/browser/target_editor_browser.py`, `outline_browser.py`, `demo_browser.py` and `locale_browser.py` (all under `test/browser/`). Native API coverage uses `python3 test/browser/target_api_browser.py` with the pinned DSH installed; `LEARN_ANYTHING_DSH` can specify its `lib/bin.js`. The native API test creates synthetic sessions without model calls.
+Run focused browser regressions with `python3 test/browser/target_editor_browser.py`, `outline_browser.py`, `demo_browser.py`, `locale_browser.py` and `stage123_browser.py` (all under `test/browser/`). Native API coverage uses `python3 test/browser/target_api_browser.py` with the pinned DSH installed; `LEARN_ANYTHING_DSH` can specify its `lib/bin.js`. The native API test creates synthetic sessions without model calls.
 
 Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the same runtime requirements as the native API test. A local deterministic mock model exercises the real UI, question/grading tools, evidence, default proficiency gate and due review. Review time advances only in a disposable fixture; this does not establish live-model teaching quality.
+
+## Workspace Enhancements & Optional Decision Layer (`gemini-decision-1`)
+
+- **Four-Stage Learning Workspace**: Switch between `Practice` (`Overview` at cold start), `Understanding`, `Route`, and `Settings` from the right Learning tab (Settings is accessible even before creating a course). Adds keyboard shortcuts (`1–9` choices, `Space` / `1–3` flashcards, `Alt + ←/→` exercise navigation), grading-wait status indicators, and explicit `Stash draft` / `Restore draft` controls that keep existing `canSend` composer guards intact.
+- **Practice Separation & Scaffolding**: `purpose="practice"` cards hide difficulty bars and confidence pickers; footer actions collapse into a `Stuck?` drawer plus `Take a break`. Locked routes and saved understanding maps expose one-click continuation prompts, while `TargetEditor` adds a rule starter template and statement health check (automatically falling back to local heuristics when no key is configured).
+- **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
+- **Optional Decision Model Acceleration (`gemini-decision-1`)**: Set `LEARN_DECISION_API_KEY` or `GEMINI_API_KEY` in the host process environment to enable real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. Keys are read strictly from environment variables and are never written to `.learn/preferences.json`, exported, or echoed to the browser; mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
+

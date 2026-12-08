@@ -4,6 +4,20 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.1.5
+
+- 四阶段学习工作区与交互减摩擦：学习侧栏分为「练习 / 我的理解 / 路线 / 设置」四阶段，冷启动未建课时也能进入设置与靶图/路线视图；输入框有草稿时支持题卡「暂存草稿 / 恢复原草稿」，确认锁定路线或保存笔记后可一键续接对话；热身练习隐藏把握度与难度条，验证题辅助按钮收束为「卡住了？」抽屉；靶图编辑器新增按模型类型的规律脚手架与即时陈述体检。
+  Four-stage workspace and friction reduction: splits the learning sidebar into Practice, My Understanding, Route, and Settings with cold-start access before a course exists; adds in-card composer draft stash/restore (`暂存草稿` / `恢复原草稿`), one-click continuation after locking a route or saving notes, visual separation for ungraded practice probes, a collapsed "Stuck?" help drawer, rule-writing scaffolds, and instant statement health checks.
+
+- 可选决策模型加速（`gemini-decision-1`）：仅通过宿主环境变量 `LEARN_DECISION_API_KEY` 或 `GEMINI_API_KEY` 启用，工作区 `.learn/preferences.json` 只保存非敏感偏好，永不存储或回传密钥；支持规律体检、教材 BM25 检后重排、高置信「全对且讲清规律」快速判题通道（错题、部分正确或未讲清规律一律升级 Examiner 深入批改）以及会话预出题池复用；未配置或超时时静默回退现有流程。
+  Optional Decision API acceleration (`gemini-decision-1`): configured exclusively via host env vars (`LEARN_DECISION_API_KEY` or `GEMINI_API_KEY`) while `.learn/preferences.json` stores non-secret preferences only; powers statement health checks, BM25 material reranking, high-confidence correct-and-explained fast grading (escalating wrong, partial, or unexplained answers to the Examiner), and session pre-generation pools, falling back silently when unconfigured or timed out.
+
+- 记忆保鲜图与知识沉淀：基于 FSRS 到期天数在学习路线显示保鲜徽章（「记忆稳定 / 快淡忘 / 待保鲜」）及一键「30秒快检」；「我的理解」展示规则演进历史时间轴（`理解演进`），并支持一键生成/复制 Markdown 知识卡（通过鉴权路由 `POST /api/learn-anything/target/export` 生成，不包含参考答案 `model.reference`）。
+  Memory freshness and knowledge export: surfaces FSRS freshness badges (`记忆稳定` / `快淡忘` / `待保鲜`) and a 1-click 30s quick-review trigger on the route card, displays the statement evolution timeline in My Understanding, and exports a Markdown knowledge card via `POST /api/learn-anything/target/export` without exposing `model.reference`.
+
+- 兼容性：继续固定兼容 DSH `0.2.2-rc.5` 与 Node.js ≥24.9.0；SQLite / 旧版 JSON 数据格式与正式判题防伪边界保持不变，现有实例无需迁移。
+  Compatibility: stays pinned to DSH `0.2.2-rc.5` and Node.js ≥24.9.0; SQLite and legacy JSON formats and formal grading anti-forgery guards are unchanged, with no migration required.
+
 ## 0.1.4
 
 - 采用 Forest 视觉语言，统一学习概览、路线、互动题、闪卡和判题反馈的样式，跟随 DSH 明暗设置。独立演示加载英文文案后即时刷新。学习数据格式和正式判题规则保持兼容。

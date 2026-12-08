@@ -26,8 +26,24 @@ function loadMeta(id) {
   }
 }
 
+const MAX_STORED_DRAFTS = 40
 function saveMeta(id, meta) {
-  try { localStorage.setItem(`${STORE_PREFIX}${id}:meta`, JSON.stringify({ ...loadMeta(id), ...meta })) } catch {}
+  try {
+    const key = `${STORE_PREFIX}${id}:meta`
+    localStorage.setItem(key, JSON.stringify({ ...loadMeta(id), ...meta, _at: Date.now() }))
+    const keys = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(STORE_PREFIX) && k.endsWith(':meta') && k !== key) keys.push(k)
+    }
+    if (keys.length >= MAX_STORED_DRAFTS) {
+      keys.sort((a, b) => {
+        try { return (JSON.parse(localStorage.getItem(a) ?? '{}')._at ?? 0) - (JSON.parse(localStorage.getItem(b) ?? '{}')._at ?? 0) }
+        catch { return 0 }
+      })
+      for (const old of keys.slice(0, keys.length - MAX_STORED_DRAFTS + 1)) localStorage.removeItem(old)
+    }
+  } catch {}
 }
 
 function loadSubmitted(id) {
@@ -44,13 +60,14 @@ function loadSubmitted(id) {
  * supplied by the learning sidebar; without them (no composer) the card is
  * read-only.
  */
-export function QuizCard({ view, useInput, useConversation, inputActions, isStreaming = false }) {
+export function QuizCard({ view, useInput, useConversation, inputActions, isStreaming = false, compact = false }) {
   useUiLocale()
   let helpDemo = null
   try { helpDemo = view.helpDemo === 'execution-waiting' ? TASK_DEMO_SCENE : validateDemo(view.helpDemo) ?? null } catch {}
   const submitted = react.useMemo(() => loadSubmitted(view.id), [view.id])
   const saved = react.useMemo(() => loadMeta(view.id), [view.id])
   const [answers, setAnswers] = react.useState(() => submitted ?? saved.answers ?? {})
+  const [stashedDraft, setStashedDraft] = react.useState(null)
   // Local storage is a draft cache, never proof that a message reached the Session.
   const historyJson = useConversation ? useConversation(({ views }) => JSON.stringify(quizHistory(views.get('chat'), view.id))) : '{}'
   const history = react.useMemo(() => JSON.parse(historyJson), [historyJson])
@@ -67,6 +84,7 @@ export function QuizCard({ view, useInput, useConversation, inputActions, isStre
   const queued = input?.queue?.some((item) => parseQuizAction(item.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))?.id === view.id)
   const canSend = !isStreaming && !closed && !queued && Boolean(inputActions) &&
     Boolean(input && !busy && input.attachmentIds.length === 0 && (input.draft.trim() === '' || input.draft === pending?.text))
+  const canStashDraft = !isStreaming && !closed && !queued && Boolean(inputActions && input && !busy && !input.attachmentIds.length && input.draft.trim() && input.draft !== pending?.text)
   const blocked = !inputActions ? t('这里不能作答') : queued ? t('已接收，正在等待处理') : busy ? t('正在提交，请稍候') : t('输入框里有内容，先清空再提交')
 
   const send = (text, action) => {
@@ -87,6 +105,14 @@ export function QuizCard({ view, useInput, useConversation, inputActions, isStre
 
   const onAction = (event) => {
     if (!event) return
+    if (event.type === 'stash-draft') {
+      if (canStashDraft) { setStashedDraft(input.draft); inputActions.setDraft('') }
+      return
+    }
+    if (event.type === 'restore-draft') {
+      if (stashedDraft && inputActions && (!input || !input.draft.trim())) { inputActions.setDraft(stashedDraft); setStashedDraft(null) }
+      return
+    }
     if (event.type === 'submit') {
       send(formatQuizAnswer({
         id: view.id,
@@ -145,6 +171,9 @@ export function QuizCard({ view, useInput, useConversation, inputActions, isStre
       sending: Boolean(pending && busy),
       error,
       canSend,
+      canStashDraft,
+      hasStashedDraft: Boolean(stashedDraft),
+      compact: Boolean(compact),
       readOnly: !inputActions || !useInput,
       demoReady: helpRequests > 0,
       blocked,

@@ -37,7 +37,8 @@ for backend in ['legacy', 'sqlite']:
         patch = base/'patch.json'
         patch.write_text(json.dumps([{'insert':[{'id':'tutor-ui','name':str(ROOT/'src/host/ui.js')},{'id':'fixture','name':str(observer)}]}]))
         with (base/'host.log').open('w') as log:
-            server = subprocess.Popen(['node',DSH,'web','--patch',str(patch),'--no-open','--port','0'],cwd=base,stdout=log,stderr=log,env=dict(os.environ,DSH_HOME=str(base/'harness'),DSH_AGENTS_HOME=str(base/'agents'),XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_CACHE_HOME=str(base/'cache')))
+            clean_env = {k: v for k, v in os.environ.items() if k not in ('GEMINI_API_KEY', 'LEARN_DECISION_API_KEY')}
+            server = subprocess.Popen(['node',DSH,'web','--patch',str(patch),'--no-open','--port','0'],cwd=base,stdout=log,stderr=log,env=dict(clean_env,DSH_HOME=str(base/'harness'),DSH_AGENTS_HOME=str(base/'agents'),XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_CACHE_HOME=str(base/'cache')))
             try:
                 url = None
                 for _ in range(400):
@@ -52,6 +53,8 @@ for backend in ['legacy', 'sqlite']:
                     context=browser.new_context()
                     endpoint=origin+'/api/learn-anything/target/'
                     assert context.request.post(endpoint+'read',data={'sessionId':'tutor','kpId':'demo'}).status == 401
+                    assert context.request.post(endpoint+'export',data={'sessionId':'tutor','kpId':'demo'}).status == 401
+                    assert context.request.post(origin+'/api/learn-anything/settings/read',data={'sessionId':'tutor'}).status == 401
                     page=context.new_page(); page.goto(url)
                     page.wait_for_timeout(600)
                     def api(action,args):
@@ -79,8 +82,43 @@ for backend in ['legacy', 'sqlite']:
                     assert read_document('course')['status']=='active'
                     assert read_document('kp/demo')['title']=='Edited through native API'
                     assert route('save',{'sessionId':'examiner'}).status==403
+                    exported = api('export', {'sessionId': 'tutor', 'kpId': 'demo'})
+                    assert exported.status == 200, exported.text()
+                    export_val = exported.json()['value']
+                    assert '# Edited through native API' in export_val['markdown']
+                    assert '我的原话：满足 X 就是 Y。' in export_val['markdown']
+                    assert api('export', {'sessionId': 'examiner', 'kpId': 'demo'}).status == 403
+                    checked = api('check', {'sessionId': 'tutor', 'kpId': 'demo', 'modelId': 'map', 'statement': '只要满足条件 X 就属于 A，否则不算。'})
+                    assert checked.status == 200, checked.text()
+                    check_val = checked.json()['value']
+                    assert check_val['mode'] == 'heuristic' and len(check_val['checks']) == 4, check_val
+                    assert api('check', {'sessionId': 'examiner', 'kpId': 'demo', 'modelId': 'map', 'statement': 'x'}).status == 403
+                    settings_url = origin + '/api/learn-anything/settings/'
+                    def settings_api(action, args, headers=None):
+                        return context.request.post(settings_url + action, headers={'content-type': 'application/json', **(headers or {})}, data=args)
+                    prefs_res = settings_api('read', {'sessionId': 'tutor'})
+                    assert prefs_res.status == 200, prefs_res.text()
+                    prefs_val = prefs_res.json()['value']
+                    assert prefs_val['preferences']['ui']['compactQuiz'] is False
+                    assert prefs_val['decisionStatus']['keyConfigured'] is False
+                    saved_prefs = settings_api('save', {'sessionId': 'tutor', 'preferences': {'ui': {'compactQuiz': True}, 'decision': {'enabled': False, 'threshold': 0.9}}})
+                    assert saved_prefs.status == 200, saved_prefs.text()
+                    saved_val = saved_prefs.json()['value']
+                    assert saved_val['preferences']['ui']['compactQuiz'] is True
+                    assert saved_val['preferences']['decision']['threshold'] == 0.9
+                    prefs_file = base / 'workspace' / '.learn' / 'preferences.json'
+                    assert prefs_file.is_file()
+                    prefs_disk = json.loads(prefs_file.read_text())
+                    assert prefs_disk['ui']['compactQuiz'] is True and prefs_disk['decision']['threshold'] == 0.9
+                    assert 'apiKey' not in json.dumps(prefs_disk)
+                    reread_prefs = settings_api('read', {'sessionId': 'tutor'})
+                    assert reread_prefs.status == 200
+                    assert reread_prefs.json()['value']['preferences']['ui']['compactQuiz'] is True
+                    assert reread_prefs.json()['value']['preferences']['decision']['threshold'] == 0.9
+                    assert settings_api('save', {'sessionId': 'examiner', 'preferences': {'ui': {'compactQuiz': False}}}).status == 403
+                    assert settings_api('read', {'sessionId': 'tutor'}, {'origin': 'https://example.invalid'}).status == 403
                     browser.close()
-                print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save and outline lock disk persistence, stale409, examiner/child403, hostile Origin403; no model calls')
+                print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')
             finally:
                 server.terminate()
                 try: server.wait(timeout=10)
