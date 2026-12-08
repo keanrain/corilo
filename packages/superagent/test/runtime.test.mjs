@@ -1,0 +1,345 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Context } from '@deepseek-ai/cordis';
+import Tools from '@deepseek-ai/dsh-tools';
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
+import * as superagent from '../src/host/index.js';
+
+function createMockSessionController(rootCtx) {
+  let seq = 0;
+  const sessions = new Map();
+  const prompts = [];
+  const cancelled = [];
+
+  const controller = {
+    prompts,
+    cancelled,
+    async modelCatalog() {
+      return {
+        default: { provider: 'deepseek', model: 'deepseek-reasoner' },
+        routableProviders: ['deepseek'],
+        groups: [
+          {
+            id: 'deepseek',
+            name: 'DeepSeek',
+            models: [
+              { id: 'deepseek-chat', name: 'DeepSeek Chat' },
+              { id: 'deepseek-reasoner', name: 'DeepSeek Reasoner' },
+            ],
+          },
+        ],
+        failures: [],
+      };
+    },
+    async create(req = {}) {
+      const sessionId = req.sessionId || `sess-${++seq}`;
+      const agentCtx = new Context();
+      await agentCtx.plugin(SystemPrompt);
+      await agentCtx.plugin(Tools);
+      const agent = {
+        id: sessionId,
+        ctx: agentCtx,
+        cwd: req.cwd || '',
+        meta: { agentPreset: req.agentPreset || '' },
+      };
+      sessions.set(sessionId, { agent, title: '', model: null, agentPreset: req.agentPreset || '' });
+      rootCtx.emit('agent/created', { agent });
+      return { sessionId };
+    },
+    async resolveAgent(sessionId) {
+      const entry = sessions.get(sessionId);
+      if (!entry) return { error: { code: 'session/not-found', message: 'not found' } };
+      return { agent: entry.agent };
+    },
+    async rename({ sessionId, title }) {
+      const entry = sessions.get(sessionId);
+      if (entry) entry.title = title;
+      return { sessionId, title };
+    },
+    async selectModel({ sessionId, provider, model }) {
+      const entry = sessions.get(sessionId);
+      if (entry) entry.model = { provider, model };
+      return { selected: { provider, model } };
+    },
+    async prompt(req) {
+      prompts.push(req);
+      return { accepted: true };
+    },
+    cancel({ sessionId }) {
+      cancelled.push(sessionId);
+      return { cancelled: true };
+    },
+    get(sessionId) {
+      return sessions.get(sessionId);
+    },
+  };
+  return controller;
+}
+
+test('real Cordis orchestration: dispatch, report, decide, memory tools, schedules, and safe master bind', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'corilo-sa-rt-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+
+  const sessionController = createMockSessionController(ctx);
+  ctx.provide('sessionController');
+  ctx.set('sessionController', sessionController);
+
+  ctx.provide('workspaceRegistry');
+  ctx.set('workspaceRegistry', {
+    list() { return [{ id: 'ws-1', path: '/tmp', title: 'temp-ws', status: { kind: 'ok' } }]; },
+  });
+
+  const schedules = [
+    {
+      id: 'sched-morning',
+      kind: 'daily',
+      title: '每日早报',
+      prompt: '汇总今日待办和项目状态',
+      status: 'active',
+      scheduledAt: '2026-12-09T01:00:00Z',
+      time: '09:00:00',
+      timeZone: 'Asia/Shanghai',
+      target: { kind: 'session', sessionId: 'sess-1' },
+    },
+  ];
+  ctx.provide('schedule');
+  ctx.set('schedule', {
+    async catalog() { return schedules; },
+    async create(req) {
+      const rec = { id: `sched-${schedules.length + 1}`, ...req, status: 'active', scheduledAt: '2026-12-09T01:00:00Z' };
+      schedules.push(rec);
+      return rec;
+    },
+    async edit(req) {
+      const item = schedules.find((s) => s.id === req.id);
+      if (!item) return { id: req.id, code: 'schedule_not_found' };
+      if (req.action === 'delete') {
+        schedules.splice(schedules.indexOf(item), 1);
+        return { id: req.id, deleted: true };
+      }
+      if (req.patch?.active === false) item.status = 'paused';
+      if (req.patch?.active === true) item.status = 'active';
+      return item;
+    },
+    async run(req) {
+      const item = schedules.find((s) => s.id === req.id);
+      if (!item) return { id: req.id, code: 'schedule_not_found' };
+      item.lastDelivery = { deliveredAt: new Date().toISOString() };
+      return item;
+    },
+  });
+
+  const routes = new Map();
+  ctx.provide('connection');
+  ctx.set('connection', {
+    fetch: {
+      register(def) {
+        routes.set(def.path, def);
+        return () => routes.delete(def.path);
+      },
+    },
+  });
+
+  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2 });
+
+  const callApi = async (name, body = {}) => {
+    const route = routes.get(`/api/corilo-superagent/${name}`);
+    const req = new Request(`http://localhost/api/corilo-superagent/${name}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const res = await route.fetch(req);
+    return res.json();
+  };
+
+  // Capabilities returns DSH models & workspaces
+  const caps = await callApi('capabilities');
+  assert.equal(caps.ok, true);
+  assert.equal(caps.value.models[0].models.length, 2);
+  assert.equal(caps.value.workspaces[0].title, 'temp-ws');
+
+  // 1. Ensure Main Session
+  const masterRes = await callApi('master/ensure', { cwd: '/tmp' });
+  assert.equal(masterRes.ok, true);
+  const masterId = masterRes.value.sessionId;
+  assert.equal(masterId, 'sess-1');
+
+  // Opening a second superagent-coordinator session does NOT hijack bound masterId
+  await sessionController.create({ agentPreset: 'superagent-coordinator', cwd: '/tmp' });
+  assert.equal((await callApi('overview')).value.masterSessionId, 'sess-1');
+
+  // Master tools include memory tools
+  const masterEntry = sessionController.get(masterId);
+  const masterTools = masterEntry.agent.ctx.tools.definitions();
+  const memUpdateTool = masterTools.find((tool) => tool.name === 'superagent_memory_update');
+  assert.ok(memUpdateTool);
+  await memUpdateTool.execute(
+    { mode: 'append', section: 'Preferences', content: 'Always verify builds cleanly' },
+    { signal: new AbortController().signal },
+  );
+  const memReadRes = await callApi('memory/read');
+  assert.match(memReadRes.value.content, /Always verify builds cleanly/);
+
+  // 2. Dispatch a task -> worker reports blocked with 1-click options -> user decides via tasks/decide
+  const dispatchTool = masterTools.find((tool) => tool.name === 'superagent_dispatch');
+  const dispatched = await dispatchTool.execute(
+    { title: '调研缓存方案', brief: '对比 Redis 与 SQLite', cwd: '/tmp' },
+    { signal: new AbortController().signal },
+  );
+  await new Promise((r) => setTimeout(r, 40));
+
+  const overview = await callApi('overview', { status: 'all' });
+  assert.equal(overview.value.schedules[0].nextRunAt, '2026-12-09T01:00:00Z');
+  const workerTask = overview.value.tasks.find((task) => task.id === dispatched.id);
+  const workerEntry = sessionController.get(workerTask.workerSessionId);
+  const reportTool = workerEntry.agent.ctx.tools.definitions().find((tool) => tool.name === 'superagent_report');
+
+  await reportTool.execute(
+    {
+      status: 'blocked',
+      summary: '已对比完成',
+      human_action: '是否需要多进程共享？',
+      options: ['单进程 SQLite 即可', '必须多进程 Redis'],
+    },
+    { signal: new AbortController().signal },
+  );
+  await new Promise((r) => setTimeout(r, 40));
+
+  const decideRes = await callApi('tasks/decide', { id: workerTask.id, choice: '单进程 SQLite 即可', note: '先轻量方案' });
+  assert.equal(decideRes.ok, true);
+  assert.equal(decideRes.value.status, 'running');
+  await new Promise((r) => setTimeout(r, 40));
+
+  const workerPrompts = sessionController.prompts.filter((p) => p.sessionId === workerTask.workerSessionId);
+  assert.ok(workerPrompts.some((p) => p.content[0].text.includes('单进程 SQLite 即可')));
+
+  // 3. Playbook creation, run, toggle, and delete
+  const pbRes = await callApi('schedules/playbook', { playbookId: 'daily-briefing', timeZone: 'Asia/Shanghai', time: '08:30' });
+  assert.equal(pbRes.ok, true);
+  const createdSchedId = pbRes.value.id;
+
+  const toggled = await callApi('schedules/toggle', { id: createdSchedId, active: false });
+  assert.equal(toggled.value.status, 'paused');
+
+  const ran = await callApi('schedules/run', { id: createdSchedId });
+  assert.equal(ran.ok, true);
+
+  const deleted = await callApi('schedules/delete', { id: createdSchedId });
+  assert.equal(deleted.value.deleted, true);
+});
+
+test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usage tracking, and budget circuit-breaker', async (t) => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-v3-'));
+  const repoDir = join(tempDir, 'repo');
+  const wtDir = join(tempDir, 'worktrees');
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  execFileSync('git', ['init', '-b', 'main', repoDir], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']);
+  writeFileSync(join(repoDir, 'README.md'), '# demo\n');
+  execFileSync('git', ['-C', repoDir, 'add', '.']);
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { stdio: 'ignore' });
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+
+  const sessionController = createMockSessionController(ctx);
+  ctx.provide('sessionController');
+  ctx.set('sessionController', sessionController);
+
+  const store = new superagent.SuperagentStore(':memory:', { maxConcurrent: 4, defaultCwd: repoDir });
+  store.updateSettings({
+    defaultProvider: 'deepseek',
+    defaultModel: 'deepseek-reasoner',
+    researcherProvider: 'deepseek',
+    researcherModel: 'deepseek-chat',
+    autoReview: true,
+    maxTaskTokens: 5000,
+  });
+
+  const runtime = new superagent.SuperagentRuntime(ctx, store, {
+    defaultCwd: repoDir,
+    worktreeBaseDir: wtDir,
+    pollIntervalMs: 60_000,
+    transientRetryDelayBaseMs: 5,
+  });
+  t.after(() => { runtime.stop(); store.close(); });
+  ctx.on('agent/created', ({ agent }) => runtime.decorateAgent(agent));
+  ctx.on('session/event', (session, event) => runtime.handleSessionEvent(session, event));
+  runtime.start();
+
+  await runtime.ensureMasterSession({ cwd: repoDir });
+
+  // 1. Researcher role routes to superagent-researcher preset & researcher model
+  const resTask = await runtime.dispatchTask({
+    title: '代码调研',
+    brief: '只读分析架构',
+    role: 'researcher',
+    cwd: repoDir,
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  const resRunning = store.getTask(resTask.id);
+  assert.equal(sessionController.get(resRunning.workerSessionId).agentPreset, 'superagent-researcher');
+  assert.deepEqual(sessionController.get(resRunning.workerSessionId).model, { provider: 'deepseek', model: 'deepseek-chat' });
+
+  // DSH real assistant/message token event triggers budget circuit-breaker at >= 5000 tokens
+  ctx.emit('session/event', { id: resRunning.workerSessionId }, {
+    type: 'assistant/message',
+    data: { turn: 1, step: 1, usage: { inputTokens: 4200, outputTokens: 900, totalTokens: 5100 } },
+  });
+  const afterBreaker = store.getTask(resTask.id);
+  assert.equal(afterBreaker.totalTokens, 5100);
+  assert.equal(afterBreaker.status, 'waiting_human');
+  assert.match(afterBreaker.lastSummary, /预算|熔断|Token/);
+  assert.ok(sessionController.cancelled.includes(resRunning.workerSessionId));
+
+  // 2. Worker with isolateWorktree + autoReview triggers Maker-Checker Reviewer child task
+  const codingTask = await runtime.dispatchTask({
+    title: '实现特性',
+    brief: '编写并提交改动',
+    cwd: repoDir,
+    isolateWorktree: true,
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const codingRunning = store.getTask(codingTask.id);
+  assert.equal(sessionController.get(codingRunning.workerSessionId).agentPreset, 'superagent-worker');
+  assert.ok(existsSync(codingRunning.worktreePath));
+
+  // Real DSH transient turn/end error shape (event.data.reason.kind === 'error') triggers auto-retry
+  ctx.emit('session/event', { id: codingRunning.workerSessionId }, {
+    type: 'turn/end',
+    data: { turn: 1, reason: { kind: 'error', error: { message: 'HTTP 503 temporarily unavailable' } } },
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(codingTask.id).transientRetries, 1);
+
+  // Worker completes -> automatically creates Reviewer child task
+  const reportRes = await runtime.handleWorkerReport(codingTask.id, { kind: 'ready', summary: '功能已完成' });
+  assert.ok(reportRes.reviewTaskId);
+  await new Promise((r) => setTimeout(r, 50));
+
+  const reviewTask = store.getTask(reportRes.reviewTaskId);
+  assert.equal(reviewTask.role, 'reviewer');
+  assert.equal(reviewTask.parentTaskId, codingTask.id);
+  assert.equal(reviewTask.status, 'running');
+  assert.equal(sessionController.get(reviewTask.workerSessionId).agentPreset, 'superagent-reviewer');
+  assert.equal(store.getTask(codingTask.id).reviewStatus, 'pending');
+
+  // Reviewer approves -> parent reviewStatus becomes 'approved'
+  await runtime.handleWorkerReport(reviewTask.id, { kind: 'ready', summary: 'diff 与测试均无问题' });
+  assert.equal(store.getTask(codingTask.id).reviewStatus, 'approved');
+});

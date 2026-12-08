@@ -1,0 +1,139 @@
+/* Shared client API wrapper, event bus, and pure formatting helpers for @corilo/superagent. */
+
+const NS_LISTENERS = new Set();
+
+export function onMutated(listener) {
+  NS_LISTENERS.add(listener);
+  return () => NS_LISTENERS.delete(listener);
+}
+
+export function emitMutated(detail = {}) {
+  for (const fn of NS_LISTENERS) {
+    try { fn(detail); } catch {}
+  }
+}
+
+export async function apiCall(method, body = {}) {
+  const res = await fetch(`api/corilo-superagent/${method}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401 || res.status === 403) {
+    const lang = (typeof document !== 'undefined' && document.documentElement?.lang)
+      || (typeof navigator !== 'undefined' && navigator.language)
+      || '';
+    const isZh = /^zh/i.test(lang);
+    throw new Error(
+      isZh
+        ? `权限校验未通过（HTTP ${res.status}），请确认从宿主当前启动地址访问并刷新页面。`
+        : `Authentication failed (HTTP ${res.status}). Open from the active host URL and reload.`,
+    );
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data?.ok) throw new Error(data?.error?.message || '请求失败');
+  return data.value;
+}
+
+export function formatTokens(n) {
+  const num = Number(n) || 0;
+  if (num < 1000) return String(num);
+  if (num < 1_000_000) return `${(num / 1000).toFixed(num >= 10_000 ? 0 : 1)}k`;
+  return `${(num / 1_000_000).toFixed(2)}M`;
+}
+
+export function formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  return `${(b / 1024).toFixed(1)} KB`;
+}
+
+export function formatDateTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+export function formatRelativeTime(iso, t) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return iso;
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return t('timeJustNow');
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return t('timeMinsAgo').replace('{n}', String(mins));
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return t('timeHoursAgo').replace('{n}', String(hours));
+  const days = Math.floor(hours / 24);
+  if (days < 7) return t('timeDaysAgo').replace('{n}', String(days));
+  return formatDateTime(iso);
+}
+
+export function shortenPath(dir, workspaces = {}) {
+  if (!dir) return '';
+  for (const [alias, target] of Object.entries(workspaces || {})) {
+    if (dir === target) return alias;
+    if (dir.startsWith(`${target}/`)) return `${alias}/${dir.slice(target.length + 1)}`;
+  }
+  const parts = dir.split('/').filter(Boolean);
+  if (parts.length <= 2) return dir;
+  return `…/${parts.slice(-2).join('/')}`;
+}
+
+export function statusMeta(status, t) {
+  switch (status) {
+    case 'queued': return { label: t('statusQueued'), tone: 'neutral' };
+    case 'running': return { label: t('statusRunning'), tone: 'accent' };
+    case 'waiting_human': return { label: t('statusWaiting'), tone: 'warn' };
+    case 'done': return { label: t('statusDone'), tone: 'accent' };
+    case 'failed': return { label: t('statusFailed'), tone: 'danger' };
+    case 'cancelled': return { label: t('statusCancelled'), tone: 'muted' };
+    default: return { label: status, tone: 'neutral' };
+  }
+}
+
+export function roleMeta(role, t) {
+  switch (role) {
+    case 'researcher': return { label: t('roleResearcher'), short: t('roleResearcherShort'), tone: 'neutral' };
+    case 'reviewer': return { label: t('roleReviewer'), short: t('roleReviewerShort'), tone: 'neutral' };
+    default: return { label: t('roleWorker'), short: t('roleWorkerShort'), tone: 'neutral' };
+  }
+}
+
+export function reviewMeta(reviewStatus, t) {
+  switch (reviewStatus) {
+    case 'pending': return { label: t('reviewPending'), tone: 'warn' };
+    case 'approved': return { label: t('reviewApproved'), tone: 'accent' };
+    case 'changes_requested': return { label: t('reviewChangesRequested'), tone: 'danger' };
+    default: return null;
+  }
+}
+
+const WEEKDAY_NAMES_ZH = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' };
+const WEEKDAY_NAMES_EN = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+
+export function formatScheduleCadence(sc, t, isZh = true) {
+  const hhmm = sc.time ? sc.time.slice(0, 5) : '';
+  const tz = sc.timeZone ? ` · ${sc.timeZone}` : '';
+  if (sc.kind === 'daily' && hhmm) {
+    return `${t('cadenceDaily')} ${hhmm}${tz}`;
+  }
+  if (sc.kind === 'weekly' && hhmm) {
+    const map = isZh ? WEEKDAY_NAMES_ZH : WEEKDAY_NAMES_EN;
+    const days = (sc.weekdays || []).map((d) => map[d] || String(d)).join('、');
+    return `${days || t('cadenceWeekly')} ${hhmm}${tz}`;
+  }
+  if (sc.kind === 'every' && sc.everySeconds) {
+    const mins = Math.round(sc.everySeconds / 60);
+    return mins >= 60 ? `${t('cadenceEveryHours').replace('{n}', String(Math.round(mins / 60)))}` : `${t('cadenceEveryMins').replace('{n}', String(mins))}`;
+  }
+  if (sc.kind === 'cron' && sc.expression) {
+    return `cron: ${sc.expression}${tz}`;
+  }
+  return sc.kind || '';
+}

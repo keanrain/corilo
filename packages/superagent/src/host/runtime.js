@@ -1,0 +1,912 @@
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createGitWorktree, getWorktreeDiff, mergeWorktree, removeWorktree } from './git-ops.js';
+import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
+import { buildPlaybookScheduleRequest, PLAYBOOKS } from './playbooks.js';
+import {
+  buildMasterPrompt,
+  buildReviewerBrief,
+  buildWorkerPrompt,
+  formatMasterRelayMessage,
+  formatWorkerFollowupMessage,
+  formatWorkerInitialMessage,
+} from './prompts.js';
+import { fail } from './store.js';
+import { createMasterTools, createWorkerTools } from './tools.js';
+
+export { createGitWorktree } from './git-ops.js';
+
+const TRANSIENT_ERROR_RE = /\b(408|429|500|502|503|504)\b|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|rate.?limit|overloaded|temporarily unavailable|fetch failed|socket hang up|timed?\s*out/i;
+
+export function isTransientError(message) {
+  return typeof message === 'string' && TRANSIENT_ERROR_RE.test(message);
+}
+
+function extractSessionError(event) {
+  if (event.error) return event.error;
+  const reason = event.data?.reason;
+  if (reason && typeof reason === 'object' && reason.kind === 'error') {
+    return reason.error ?? reason.message ?? 'Worker 执行异常中止';
+  }
+  return null;
+}
+
+function extractTokenUsage(event) {
+  const usage = event.data?.usage ?? event.usage;
+  if (!usage || typeof usage !== 'object') return null;
+  const inputTokens = Math.max(0, Math.trunc(Number(usage.inputTokens ?? usage.input_tokens) || 0));
+  const outputTokens = Math.max(0, Math.trunc(Number(usage.outputTokens ?? usage.output_tokens) || 0));
+  const rawTotal = Math.max(0, Math.trunc(Number(usage.totalTokens ?? usage.total_tokens) || 0));
+  const totalTokens = rawTotal > 0 ? rawTotal : inputTokens + outputTokens;
+  if (inputTokens === 0 && outputTokens === 0 && totalTokens === 0) return null;
+  return { inputTokens, outputTokens, totalTokens };
+}
+
+export class SuperagentRuntime {
+  constructor(ctx, store, options = {}) {
+    this.ctx = ctx;
+    this.store = store;
+    this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
+    this.dataRoot = options.dataRoot
+      || (store.dbPath && store.dbPath !== ':memory:' ? dirname(store.dbPath) : ':memory:');
+    this.worktreeBaseDir = options.worktreeBaseDir
+      || (store.dbPath && store.dbPath !== ':memory:' ? join(dirname(store.dbPath), 'worktrees') : join(tmpdir(), 'corilo-superagent-worktrees'));
+    this.workerPreset = options.workerPreset || 'superagent-worker';
+    this.researcherPreset = options.researcherPreset || 'superagent-researcher';
+    this.reviewerPreset = options.reviewerPreset || 'superagent-reviewer';
+    this.masterPreset = options.masterPreset || 'superagent-coordinator';
+    this.pollIntervalMs = options.pollIntervalMs ?? 2000;
+    this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
+    this.bindings = new Map(); // Agent -> (() => void)[]
+    this.reportedInTurn = new Set(); // taskId -> reported during current turn
+    this.inMemoryContent = '';
+    this.pumping = false;
+    this.pumpAgain = false;
+    this.stopped = false;
+    this.timer = null;
+    this.abort = new AbortController();
+    this.logger = typeof ctx.logger === 'function' ? ctx.logger('corilo-superagent') : console;
+  }
+
+  start() {
+    const recovered = this.store.recoverInterrupted();
+    if (recovered > 0) {
+      this.logger.info?.(`Recovered ${recovered} interrupted superagent task(s) after restart`);
+    }
+
+    const existing = this.ctx.get?.('agents');
+    if (existing && typeof existing.values === 'function') {
+      for (const agent of existing.values()) {
+        this.decorateAgent(agent);
+      }
+    }
+
+    this.timer = setInterval(() => {
+      void this.pumpEffects();
+    }, this.pollIntervalMs);
+    this.timer.unref?.();
+    void this.pumpEffects();
+  }
+
+  stop() {
+    this.stopped = true;
+    this.abort.abort();
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    for (const agent of [...this.bindings.keys()]) {
+      this.releaseAgent(agent);
+    }
+  }
+
+  get sessionController() {
+    return this.ctx.get?.('sessionController') ?? this.ctx.sessionController ?? null;
+  }
+
+  get scheduleService() {
+    return this.ctx.get?.('schedule') ?? this.ctx.schedule ?? null;
+  }
+
+  get workspaceRegistry() {
+    return this.ctx.get?.('workspaceRegistry') ?? this.ctx.workspaceRegistry ?? null;
+  }
+
+  resolveMemoryTarget() {
+    return resolveMemoryPath(this.dataRoot, this.store.getMemoryPath());
+  }
+
+  readMemory() {
+    const target = this.resolveMemoryTarget();
+    return readMemoryFile(target, this.inMemoryContent);
+  }
+
+  readMemoryMeta() {
+    try {
+      const mem = this.readMemory();
+      return { path: mem.path, exists: mem.exists, bytes: mem.bytes, updatedAt: mem.updatedAt };
+    } catch (err) {
+      return {
+        path: this.store.getMemoryPath() || (this.dataRoot === ':memory:' ? ':memory:' : join(this.dataRoot, 'memory.md')),
+        exists: false,
+        bytes: 0,
+        updatedAt: null,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  writeMemory(content) {
+    const target = this.resolveMemoryTarget();
+    const res = writeMemoryFile(target, content);
+    if (target === ':memory:') this.inMemoryContent = res.content;
+    return res;
+  }
+
+  appendMemory({ section = 'Notes', entry } = {}) {
+    const current = this.readMemory();
+    const next = appendMemorySection(current.content, { section, entry });
+    return this.writeMemory(next);
+  }
+
+  resolveAgentPreset(agent) {
+    if (!agent) return '';
+    const presetsSvc = this.ctx.get?.('agentPresets');
+    return (typeof presetsSvc?.composedPreset === 'function' && agent.ctx ? presetsSvc.composedPreset(agent.ctx) : '')
+      || (typeof presetsSvc?.presetForSession === 'function' && agent.session ? presetsSvc.presetForSession(agent.session) : '')
+      || agent.session?.header?.agentPreset
+      || agent.session?.meta?.agentPreset
+      || agent.meta?.agentPreset
+      || '';
+  }
+
+  decorateAgent(agent) {
+    if (!agent || !agent.id || this.bindings.has(agent)) return false;
+    let masterId = this.store.getMasterSessionId();
+    const agentPreset = this.resolveAgentPreset(agent);
+    const isCoordinatorPreset = Boolean(this.masterPreset && agentPreset === this.masterPreset);
+
+    // Only auto-bind on first coordinator creation to avoid silently hijacking an existing bound Master Session.
+    if (isCoordinatorPreset && !masterId) {
+      masterId = this.store.setMasterSessionId(agent.id);
+    }
+
+    const isMaster = Boolean((masterId && agent.id === masterId) || isCoordinatorPreset);
+    const task = isMaster ? null : this.store.getTaskBySessionId(agent.id);
+    if (!isMaster && !task) return false;
+
+    const scope = agent.ctx;
+    if (!scope?.tools || !scope?.systemPrompt) return false;
+
+    const disposers = [];
+    if (isMaster) {
+      for (const def of createMasterTools(this)) {
+        disposers.push(scope.tools.register(def));
+      }
+      disposers.push(scope.systemPrompt.section({
+        name: 'corilo-superagent-master',
+        order: 900,
+        interpolate: false,
+        text: () => {
+          const settings = this.store.getSettings();
+          let memoryExcerpt = '';
+          try {
+            memoryExcerpt = memoryPromptExcerpt(this.readMemory().content);
+          } catch {}
+          return buildMasterPrompt({
+            masterSessionId: this.store.getMasterSessionId() || agent.id,
+            maxConcurrent: settings.maxConcurrent,
+            defaultCwd: settings.defaultCwd || this.defaultCwd,
+            workspaces: settings.workspaces,
+            customPrompt: settings.customPrompt,
+            memoryExcerpt,
+            autoReview: settings.autoReview,
+          });
+        },
+      }));
+    } else if (task) {
+      for (const def of createWorkerTools(this, task.id)) {
+        disposers.push(scope.tools.register(def));
+      }
+      disposers.push(scope.systemPrompt.section({
+        name: 'corilo-superagent-worker',
+        order: 900,
+        interpolate: false,
+        text: () => buildWorkerPrompt(this.store.getTask(task.id) ?? task),
+      }));
+    }
+
+    this.bindings.set(agent, disposers);
+    return true;
+  }
+
+  releaseAgent(agent) {
+    const disposers = this.bindings.get(agent);
+    if (!disposers) return;
+    this.bindings.delete(agent);
+    for (const dispose of disposers) {
+      try { dispose?.(); } catch {}
+    }
+  }
+
+  tripBudgetBreaker(task, reason) {
+    const latest = this.store.getTask(task.id);
+    if (!latest || latest.status !== 'running') return false;
+    try {
+      this.store.recordReport(latest.id, {
+        kind: 'blocked',
+        summary: reason,
+        humanAction: '任务已触发成本/轮次预算熔断器自动暂停。请在面板或下方选择处理方式：',
+        options: ['在配置中调高预算并重试', '取消任务'],
+      });
+      if (latest.workerSessionId && this.sessionController) {
+        try { this.sessionController.cancel({ sessionId: latest.workerSessionId }); } catch {}
+      }
+      void this.pumpEffects();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  checkBudgetAndTrip(task, today) {
+    const maxTaskTokens = this.store.getMaxTaskTokens();
+    const maxDailyTokens = this.store.getMaxDailyTokens();
+    const maxTaskTurns = this.store.getMaxTaskTurns();
+
+    if (maxTaskTokens > 0 && task.totalTokens >= maxTaskTokens) {
+      return this.tripBudgetBreaker(
+        task,
+        `单任务 Token 用量已达 ${task.totalTokens}（上限 ${maxTaskTokens}），已自动熔断。`,
+      );
+    }
+    if (maxDailyTokens > 0 && today && today.totalTokens >= maxDailyTokens) {
+      return this.tripBudgetBreaker(
+        task,
+        `今日累计 Token 用量已达 ${today.totalTokens}（上限 ${maxDailyTokens}），已自动熔断。`,
+      );
+    }
+    if (maxTaskTurns > 0 && task.turns >= maxTaskTurns) {
+      return this.tripBudgetBreaker(
+        task,
+        `单任务执行轮次已达 ${task.turns} 轮（上限 ${maxTaskTurns} 轮），已自动熔断。`,
+      );
+    }
+    return false;
+  }
+
+  handleSessionEvent(session, event) {
+    if (this.stopped || !session?.id || !event?.type) return;
+    if (event.type === 'agent-preset/selected' && event.data?.agentPreset === this.masterPreset) {
+      const liveAgent = this.ctx.get?.('agents')?.get?.(session.id);
+      if (liveAgent) this.decorateAgent(liveAgent);
+      return;
+    }
+    const task = this.store.getTaskBySessionId(session.id);
+    if (!task || task.status !== 'running') return;
+
+    if (event.type === 'turn/start') {
+      this.reportedInTurn.delete(task.id);
+      return;
+    }
+
+    if (event.type === 'assistant/message') {
+      const usage = extractTokenUsage(event);
+      if (usage) {
+        const res = this.store.recordUsage(task.id, { ...usage, steps: 1 });
+        if (res) this.checkBudgetAndTrip(res.task, res.today);
+      } else {
+        this.store.recordUsage(task.id, { steps: 1 });
+      }
+      return;
+    }
+
+    if (event.type === 'turn/end') {
+      const rawError = extractSessionError(event);
+      if (rawError) {
+        const msg = typeof rawError === 'string'
+          ? rawError
+          : (rawError.message || rawError.code || 'Worker 执行异常中止');
+        if (isTransientError(msg) && task.transientRetries < 3) {
+          const updated = this.store.incrementTransientRetries(task.id);
+          const delayMs = this.transientRetryDelayBaseMs * (2 ** Math.max(0, updated.transientRetries - 1));
+          try {
+            this.store.queueMessageToWorker(
+              task.id,
+              `上一轮遇到瞬时错误（${msg}），这是第 ${updated.transientRetries}/3 次自动续跑，请检查当前进度后继续执行。`,
+              { delayMs },
+            );
+            void this.pumpEffects();
+          } catch {}
+          return;
+        }
+        try {
+          this.store.recordReport(task.id, { kind: 'failed', summary: msg });
+          void this.pumpEffects();
+        } catch {}
+        return;
+      }
+
+      const usageRes = this.store.recordUsage(task.id, { turns: 1 });
+      if (usageRes && this.checkBudgetAndTrip(usageRes.task, usageRes.today)) {
+        this.reportedInTurn.delete(task.id);
+        return;
+      }
+
+      // Clean turn end without calling superagent_report: nudge once, then escalate to waiting_human.
+      if (this.reportedInTurn.has(task.id)) {
+        this.reportedInTurn.delete(task.id);
+        return;
+      }
+      const latest = this.store.getTask(task.id) ?? task;
+      if (latest.idleNudges < 1) {
+        this.store.incrementIdleNudges(latest.id);
+        try {
+          this.store.queueMessageToWorker(
+            latest.id,
+            '你结束了当前轮次但尚未调用 `superagent_report`。请立即调用 `superagent_report` 汇报结果（`ready`）、进度（`progress`）或需要确认的问题（`blocked`）。',
+          );
+          void this.pumpEffects();
+        } catch {}
+      } else {
+        try {
+          this.store.recordReport(latest.id, {
+            kind: 'blocked',
+            summary: 'Worker 连续结束轮次但未调用 superagent_report，已暂停以释放并发槽位。',
+            humanAction: '请决定下一步操作：要求 Worker 立即收尾汇报，或中止该任务。',
+            options: ['请立即总结当前结果并调用 superagent_report', '继续执行原任务', '取消任务'],
+          });
+          void this.pumpEffects();
+        } catch {}
+      }
+    }
+  }
+
+  checkTimeouts(nowMs = Date.now()) {
+    const timedOut = this.store.findTimedOutRunning(nowMs);
+    const maxMins = this.store.getMaxRuntimeMinutes();
+    for (const task of timedOut) {
+      try {
+        this.store.recordReport(task.id, {
+          kind: 'blocked',
+          summary: `任务连续无进展或运行已超过 ${maxMins} 分钟，看门狗已暂停该任务并释放并发槽位。`,
+          humanAction: '请检查 Worker Session 是否卡住，并决定继续、重试或取消。',
+          options: ['继续并要求汇报进展', '取消任务'],
+        });
+        if (task.workerSessionId && this.sessionController) {
+          try { this.sessionController.cancel({ sessionId: task.workerSessionId }); } catch {}
+        }
+      } catch {}
+    }
+    return timedOut.length;
+  }
+
+  async ensureMasterSession({ cwd } = {}) {
+    const sc = this.sessionController;
+    if (!sc) throw new Error('DSH sessionController 不可用');
+
+    let masterId = this.store.getMasterSessionId();
+    if (masterId) {
+      const resolved = await sc.resolveAgent(masterId);
+      if (!resolved?.error) {
+        if (resolved?.agent) this.decorateAgent(resolved.agent);
+        return { sessionId: masterId, created: false };
+      }
+      if (resolved.error.code !== 'session/not-found') {
+        throw new Error(resolved.error.message || '无法恢复主 Session');
+      }
+    }
+
+    const targetCwd = cwd || this.store.getDefaultCwd() || this.defaultCwd;
+    const createReq = {
+      ...(targetCwd ? { cwd: targetCwd } : {}),
+      ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
+    };
+    const created = await sc.create(createReq);
+    masterId = created.sessionId;
+    this.store.setMasterSessionId(masterId);
+
+    const resolved = await sc.resolveAgent(masterId);
+    if (resolved?.agent) this.decorateAgent(resolved.agent);
+    try {
+      await sc.rename({ sessionId: masterId, title: 'Superagent' });
+    } catch {}
+
+    return { sessionId: masterId, created: true };
+  }
+
+  async bindMasterSession(sessionId) {
+    if (!sessionId || typeof sessionId !== 'string') throw fail('Session ID 无效');
+    const sc = this.sessionController;
+    if (sc) {
+      const resolved = await sc.resolveAgent(sessionId);
+      if (resolved?.error) throw fail(resolved.error.message || '目标 Session 不存在', 404);
+      if (resolved?.agent) this.decorateAgent(resolved.agent);
+    }
+    this.store.setMasterSessionId(sessionId);
+    return { sessionId };
+  }
+
+  async dispatchTask(args) {
+    const task = this.store.createTask(args);
+    if (!task.deduplicated) void this.pumpEffects();
+    return task;
+  }
+
+  async handleWorkerReport(taskId, report) {
+    this.reportedInTurn.add(taskId);
+    const result = this.store.recordReport(taskId, report);
+    let reviewTaskId = null;
+
+    // Maker-Checker: when a worker task with reviewEnabled finishes cleanly for the first time, dispatch a read-only Reviewer.
+    if (result.task.role === 'worker' && report.kind === 'ready' && result.task.reviewEnabled && !result.task.reviewStatus) {
+      this.store.setReviewStatus(result.task.id, 'pending');
+      const reviewTask = this.store.createTask({
+        title: `审查: ${result.task.title}`.slice(0, 160),
+        brief: buildReviewerBrief(result.task, report),
+        cwd: result.task.worktreePath || result.task.cwd || this.store.getDefaultCwd() || this.defaultCwd,
+        role: 'reviewer',
+        parentTaskId: result.task.id,
+        isolateWorktree: false,
+        reviewEnabled: false,
+      });
+      reviewTaskId = reviewTask.id;
+      result.task = this.store.getTask(result.task.id);
+    } else if (result.task.role === 'reviewer' && result.task.parentTaskId) {
+      if (report.kind === 'ready') {
+        this.store.setReviewStatus(result.task.parentTaskId, 'approved');
+      } else if (report.kind === 'blocked' || report.kind === 'failed') {
+        this.store.setReviewStatus(result.task.parentTaskId, 'changes_requested');
+      }
+    }
+
+    void this.pumpEffects();
+    return reviewTaskId ? { ...result, reviewTaskId } : result;
+  }
+
+  async messageWorker(taskId, message) {
+    const task = this.store.queueMessageToWorker(taskId, message);
+    void this.pumpEffects();
+    return task;
+  }
+
+  async decideTask(taskId, choice, note = '') {
+    const cleanChoice = typeof choice === 'string' ? choice.trim() : '';
+    if (!cleanChoice) throw fail('决策选项不能为空');
+    const task = this.store.getTask(taskId);
+    if (!task) throw fail('任务不存在', 404);
+
+    if (cleanChoice === '取消任务') {
+      return this.cancelTask(taskId, note ? `用户选择取消：${note}` : '用户选择取消任务');
+    }
+
+    const lines = [`[用户拍板决策] 我选择：「${cleanChoice}」`];
+    if (typeof note === 'string' && note.trim()) {
+      lines.push(`补充说明：${note.trim()}`);
+    }
+    lines.push('请按此决定继续执行并汇报结果。');
+    return this.messageWorker(taskId, lines.join('\n'));
+  }
+
+  async retryTask(taskId, note = '') {
+    const task = this.store.retryTask(taskId, note);
+    void this.pumpEffects();
+    return task;
+  }
+
+  async cancelTask(taskId, reason = '') {
+    const task = this.store.cancelTask(taskId, reason);
+    if (task.workerSessionId && this.sessionController) {
+      try {
+        this.sessionController.cancel({ sessionId: task.workerSessionId });
+      } catch {}
+    }
+    void this.pumpEffects();
+    return task;
+  }
+
+  setPaused(paused) {
+    const next = this.store.setPaused(paused);
+    if (!next) void this.pumpEffects();
+    return { paused: next };
+  }
+
+  updateSettings(patch) {
+    const settings = this.store.updateSettings(patch);
+    if (!settings.paused) void this.pumpEffects();
+    return settings;
+  }
+
+  clearFinishedTasks() {
+    return this.store.clearFinishedTasks();
+  }
+
+  async getWorktreeDiff(taskId) {
+    const task = this.store.getTask(taskId);
+    if (!task) throw fail('任务不存在', 404);
+    return getWorktreeDiff(task);
+  }
+
+  async mergeWorktree(taskId) {
+    const task = this.store.getTask(taskId);
+    if (!task) throw fail('任务不存在', 404);
+    const res = await mergeWorktree(task);
+    const updated = this.store.markWorktreeMerged(taskId);
+    return { ...res, task: updated };
+  }
+
+  async cleanupWorktree(taskId, { deleteBranch = false } = {}) {
+    const task = this.store.getTask(taskId);
+    if (!task) throw fail('任务不存在', 404);
+    const res = await removeWorktree(task, { deleteBranch });
+    const updated = this.store.markWorktreeCleaned(taskId);
+    return { ...res, task: updated };
+  }
+
+  async getCapabilities() {
+    const sc = this.sessionController;
+    const wr = this.workspaceRegistry;
+    let models = [];
+    let defaultModel = null;
+    let workspaces = [];
+
+    if (sc && typeof sc.modelCatalog === 'function') {
+      try {
+        const catalog = await sc.modelCatalog();
+        models = Array.isArray(catalog?.groups) ? catalog.groups : [];
+        defaultModel = catalog?.default || null;
+      } catch {}
+    }
+
+    if (wr && typeof wr.list === 'function') {
+      try {
+        const list = wr.list();
+        workspaces = (Array.isArray(list) ? list : [])
+          .filter((ws) => ws && ws.path)
+          .map((ws) => ({
+            id: ws.id,
+            path: ws.path,
+            title: ws.title || ws.path,
+            status: ws.status?.kind || 'ok',
+          }));
+      } catch {}
+    }
+
+    return {
+      models,
+      defaultModel,
+      workspaces,
+      scheduleAvailable: Boolean(this.scheduleService),
+    };
+  }
+
+  async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic } = {}) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.create !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+
+    let masterId = this.store.getMasterSessionId();
+    if (!masterId && this.sessionController) {
+      const ensured = await this.ensureMasterSession({ cwd });
+      masterId = ensured.sessionId;
+    }
+
+    const req = buildPlaybookScheduleRequest(playbookId, {
+      timeZone,
+      time,
+      weekdays,
+      cwd: cwd || this.store.getDefaultCwd() || this.defaultCwd,
+      topic,
+      masterSessionId: masterId,
+      masterPreset: this.masterPreset,
+    });
+
+    try {
+      const created = await svc.create(req, masterId || undefined);
+      return created;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw fail(`创建定时剧本失败：${msg}`, 400);
+    }
+  }
+
+  async toggleSchedule(id, active) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.edit !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+    if (!id || typeof id !== 'string') throw fail('定时任务 ID 无效');
+    if (typeof active !== 'boolean') throw fail('active 必须是布尔值');
+    const result = await svc.edit({ id, action: 'update', patch: { active } });
+    if (result?.code === 'schedule_not_found') throw fail('定时任务不存在', 404);
+    if (result?.code === 'schedule_conflict') throw fail('定时任务状态已变化，请刷新后重试', 409);
+    return result;
+  }
+
+  async runScheduleNow(id) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.run !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+    if (!id || typeof id !== 'string') throw fail('定时任务 ID 无效');
+    const result = await svc.run({ id });
+    if (result?.code === 'schedule_not_found') throw fail('定时任务不存在', 404);
+    if (result?.code === 'schedule_execution_pending') throw fail('该定时任务当前正在运行中', 409);
+    return result;
+  }
+
+  async deleteSchedule(id) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.edit !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+    if (!id || typeof id !== 'string') throw fail('定时任务 ID 无效');
+    const result = await svc.edit({ id, action: 'delete' });
+    if (result?.code === 'schedule_not_found') throw fail('定时任务不存在', 404);
+    if (result?.code === 'schedule_conflict') throw fail('定时任务状态已变化，请刷新后重试', 409);
+    return result;
+  }
+
+  async listSchedules() {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.catalog !== 'function') return [];
+    try {
+      const entries = await svc.catalog();
+      const masterId = this.store.getMasterSessionId();
+      return (Array.isArray(entries) ? entries : []).map((entry) => ({
+        id: entry.id,
+        kind: entry.kind || '',
+        title: entry.title || entry.prompt?.slice(0, 60) || entry.id,
+        prompt: entry.prompt || '',
+        active: entry.status ? entry.status === 'active' : Boolean(entry.active),
+        status: entry.status || (entry.active ? 'active' : 'paused'),
+        nextRunAt: entry.scheduledAt || entry.nextRunAt || entry.nextOccurrenceAt || null,
+        time: entry.time || null,
+        timeZone: entry.timeZone || null,
+        weekdays: entry.weekdays || null,
+        expression: entry.expression || null,
+        everySeconds: entry.everySeconds || null,
+        executionActive: Boolean(entry.executionActive),
+        lastDeliveryAt: entry.lastDelivery?.deliveredAt || null,
+        targetSessionId: entry.target?.sessionId || null,
+        targetsMaster: Boolean(masterId && entry.target?.sessionId === masterId),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  async getOverview({ status = 'all', limit = 50 } = {}) {
+    const [schedules] = await Promise.all([this.listSchedules()]);
+    const settings = this.store.getSettings();
+    return {
+      masterSessionId: this.store.getMasterSessionId(),
+      masterPreset: this.masterPreset,
+      workerPreset: this.workerPreset,
+      researcherPreset: this.researcherPreset,
+      reviewerPreset: this.reviewerPreset,
+      paused: settings.paused,
+      maxConcurrent: settings.maxConcurrent,
+      settings,
+      stats: this.store.getStats(),
+      usage: this.store.getUsageSummary(),
+      inbox: this.store.getDecisionInbox(),
+      tasks: this.store.listTasks({ status, limit }),
+      schedules,
+      playbooks: PLAYBOOKS.map((p) => ({
+        id: p.id,
+        title: p.title,
+        titleEn: p.titleEn,
+        description: p.description,
+        descriptionEn: p.descriptionEn,
+        defaultKind: p.defaultKind,
+        defaultTime: p.defaultTime,
+        defaultWeekdays: p.defaultWeekdays,
+        needsTopic: p.needsTopic,
+        needsCwd: p.needsCwd,
+      })),
+      memory: this.readMemoryMeta(),
+      scheduleAvailable: Boolean(this.scheduleService),
+    };
+  }
+
+  async pumpEffects() {
+    if (this.stopped) return;
+    if (this.pumping) {
+      this.pumpAgain = true;
+      return;
+    }
+    this.pumping = true;
+    try {
+      this.checkTimeouts();
+      const effects = this.store.dueEffects();
+      for (const effect of effects) {
+        if (this.stopped) break;
+        try {
+          const handled = await this.executeEffect(effect);
+          if (handled) this.store.completeEffect(effect.id);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          this.logger.warn?.(`Effect ${effect.id} (${effect.kind}) failed: ${msg}`);
+          this.store.failEffect(effect.id, msg);
+        }
+      }
+    } finally {
+      this.pumping = false;
+      if (this.pumpAgain && !this.stopped) {
+        this.pumpAgain = false;
+        void this.pumpEffects();
+      }
+    }
+  }
+
+  resolveModelForTask(task, settings) {
+    if (task.provider && task.model) {
+      return { provider: task.provider, model: task.model };
+    }
+    if ((task.role === 'researcher' || task.role === 'reviewer') && settings.researcherProvider && settings.researcherModel) {
+      return { provider: settings.researcherProvider, model: settings.researcherModel };
+    }
+    if (settings.defaultProvider && settings.defaultModel) {
+      return { provider: settings.defaultProvider, model: settings.defaultModel };
+    }
+    return { provider: '', model: '' };
+  }
+
+  resolvePresetForTask(task) {
+    if (task.role === 'researcher') return this.researcherPreset;
+    if (task.role === 'reviewer') return this.reviewerPreset;
+    return this.workerPreset;
+  }
+
+  async executeEffect(effect) {
+    const sc = this.sessionController;
+    if (!sc) return false;
+
+    if (effect.kind === 'launch_worker') {
+      if (this.store.isPaused()) return false;
+      const task = this.store.getTask(effect.payload.taskId);
+      if (!task || task.status !== 'queued') return true;
+
+      // Dependency gate: wait until all upstream tasks are done; fail cleanly if any upstream failed/cancelled.
+      const upstreamTasks = [];
+      for (const depId of task.dependsOn || []) {
+        const dep = this.store.getTask(depId);
+        if (!dep) {
+          this.store.recordReport(task.id, { kind: 'failed', summary: `依赖任务 ${depId} 已不存在，无法继续执行。` });
+          return true;
+        }
+        if (dep.status === 'failed' || dep.status === 'cancelled') {
+          this.store.recordReport(task.id, {
+            kind: 'failed',
+            summary: `上游依赖任务「${dep.title}」（${dep.id}）状态为 ${dep.status}，已自动中止当前任务。`,
+          });
+          return true;
+        }
+        if (dep.status !== 'done') {
+          return false; // Still waiting for upstream completion
+        }
+        upstreamTasks.push(dep);
+      }
+
+      if (this.store.countRunning() >= this.store.getMaxConcurrent()) return false;
+
+      let sessionId = task.workerSessionId;
+      let worktreePath = task.worktreePath;
+      let worktreeBranch = task.worktreeBranch;
+
+      if (sessionId) {
+        const resolved = await sc.resolveAgent(sessionId);
+        if (resolved?.error?.code === 'session/not-found') {
+          sessionId = null;
+        } else if (resolved?.error) {
+          throw new Error(resolved.error.message || '无法恢复 Worker Session');
+        }
+      }
+
+      if (!sessionId) {
+        let targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
+        if (task.isolateWorktree && !worktreePath && targetCwd) {
+          try {
+            const wt = await createGitWorktree(targetCwd, task.id, this.worktreeBaseDir);
+            worktreePath = wt.worktreePath;
+            worktreeBranch = wt.worktreeBranch;
+            targetCwd = worktreePath;
+          } catch (err) {
+            this.store.recordReport(task.id, {
+              kind: 'failed',
+              summary: `创建隔离 git worktree 失败：${err instanceof Error ? err.message : String(err)}`,
+            });
+            return true;
+          }
+        }
+        const preset = this.resolvePresetForTask(task);
+        const created = await sc.create({
+          ...(targetCwd ? { cwd: targetCwd } : {}),
+          ...(preset ? { agentPreset: preset } : {}),
+        });
+        sessionId = created.sessionId;
+      }
+
+      this.store.markTaskLaunching(task.id, sessionId, { worktreePath, worktreeBranch });
+
+      const resolved = await sc.resolveAgent(sessionId);
+      if (resolved?.agent) this.decorateAgent(resolved.agent);
+
+      const settings = this.store.getSettings();
+      const { provider, model } = this.resolveModelForTask(task, settings);
+      if (provider && model && typeof sc.selectModel === 'function') {
+        try {
+          await sc.selectModel({ sessionId, provider, model });
+        } catch {}
+      }
+
+      const roleTag = task.role === 'researcher' ? '[Research]' : task.role === 'reviewer' ? '[Review]' : '[Task]';
+      try {
+        await sc.rename({ sessionId, title: `${roleTag} ${task.title}` });
+      } catch {}
+
+      const text = formatWorkerInitialMessage(this.store.getTask(task.id), {
+        retry: Boolean(effect.payload.retry),
+        note: effect.payload.note || '',
+        upstreamTasks,
+      });
+      await sc.prompt(
+        {
+          requestId: `sa-launch-${effect.id}-${randomUUID().slice(0, 6)}`,
+          sessionId,
+          mode: 'steer',
+          content: [{ type: 'text', text }],
+        },
+        this.abort.signal,
+      );
+      return true;
+    }
+
+    if (effect.kind === 'deliver_worker') {
+      if (this.store.isPaused()) return false;
+      const task = this.store.getTask(effect.payload.taskId);
+      if (!task || task.status === 'cancelled' || !task.workerSessionId) return true;
+
+      const resolved = await sc.resolveAgent(task.workerSessionId);
+      if (resolved?.error) throw new Error(resolved.error.message || 'Worker Session 不可达');
+      if (resolved?.agent) this.decorateAgent(resolved.agent);
+
+      await sc.prompt(
+        {
+          requestId: `sa-msg-${effect.id}`,
+          sessionId: task.workerSessionId,
+          mode: 'steer',
+          content: [{ type: 'text', text: formatWorkerFollowupMessage(effect.payload.text) }],
+        },
+        this.abort.signal,
+      );
+      return true;
+    }
+
+    if (effect.kind === 'relay_main') {
+      const masterId = this.store.getMasterSessionId();
+      if (!masterId) return true;
+
+      const resolved = await sc.resolveAgent(masterId);
+      if (resolved?.error?.code === 'session/not-found') return true;
+      if (resolved?.error) throw new Error(resolved.error.message || '主 Session 不可达');
+      if (resolved?.agent) this.decorateAgent(resolved.agent);
+
+      await sc.prompt(
+        {
+          requestId: `sa-relay-${effect.id}`,
+          sessionId: masterId,
+          mode: 'steer',
+          content: [{ type: 'text', text: formatMasterRelayMessage(effect.payload) }],
+        },
+        this.abort.signal,
+      );
+      return true;
+    }
+
+    return true;
+  }
+}

@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { registerSuperagentApi } from '../src/host/api.js';
+import { SuperagentStore } from '../src/host/store.js';
+import { SuperagentRuntime } from '../src/host/runtime.js';
+
+test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.3 routes', async (t) => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-api-'));
+  const repoDir = join(tempDir, 'repo');
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  execFileSync('git', ['init', '-b', 'main', repoDir], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']);
+  writeFileSync(join(repoDir, 'index.txt'), 'init\n');
+  execFileSync('git', ['-C', repoDir, 'add', '.']);
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { stdio: 'ignore' });
+
+  const store = new SuperagentStore(join(tempDir, 'sa.db'));
+  const fakeCtx = {
+    get: () => null,
+    effect: (fn) => fn(),
+    connection: {
+      fetch: {
+        routes: new Map(),
+        register(def) {
+          this.routes.set(def.path, def);
+          return () => this.routes.delete(def.path);
+        },
+      },
+    },
+  };
+  const runtime = new SuperagentRuntime(fakeCtx, store, { dataRoot: tempDir, pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  registerSuperagentApi(fakeCtx, runtime);
+  const callRoute = async (name, body = {}) => {
+    const route = fakeCtx.connection.fetch.routes.get(`/api/corilo-superagent/${name}`);
+    assert.ok(route, `route ${name} must exist`);
+    const res = await route.fetch(new Request(`http://localhost/api/corilo-superagent/${name}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+    return res.json();
+  };
+
+  const overviewRoute = fakeCtx.connection.fetch.routes.get('/api/corilo-superagent/overview');
+  // 415 on non-JSON content-type
+  const r415 = await overviewRoute.fetch(new Request('http://localhost/api/corilo-superagent/overview', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: '{}',
+  }));
+  assert.equal(r415.status, 415);
+
+  // 400 on invalid JSON
+  const r400 = await overviewRoute.fetch(new Request('http://localhost/api/corilo-superagent/overview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{bad',
+  }));
+  assert.equal(r400.status, 400);
+
+  // Unknown field rejected cleanly
+  const badField = await callRoute('overview', { nope: 1 });
+  assert.equal(badField.ok, false);
+  assert.match(badField.error.message, /未知参数/);
+
+  // pause requires boolean
+  const badPause = await callRoute('pause', { paused: 'yes' });
+  assert.equal(badPause.ok, false);
+
+  // Memory round-trip via API
+  const memWrite = await callRoute('memory/write', { content: '# Memory\n- item 1\n' });
+  assert.equal(memWrite.ok, true);
+  assert.equal((await callRoute('memory/read')).value.content, '# Memory\n- item 1\n');
+
+  // Dispatch researcher via API
+  const created = await callRoute('tasks/dispatch', {
+    title: 'API 任务',
+    brief: '从面板派发',
+    role: 'researcher',
+    cwd: repoDir,
+    autoReview: false,
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.value.role, 'researcher');
+
+  // Worktree diff/merge/cleanup routes exist and reject non-worktree tasks cleanly
+  const noDiff = await callRoute('worktree/diff', { id: created.value.id });
+  assert.equal(noDiff.ok, false);
+
+  // capabilities endpoint works safely even without sessionController
+  const caps = await callRoute('capabilities', {});
+  assert.equal(caps.ok, true);
+  assert.deepEqual(caps.value.models, []);
+});
