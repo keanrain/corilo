@@ -221,6 +221,13 @@
   gap: 8px;
   font-size: 12px;
   color: var(--sa-muted);
+  min-width: 0;
+}
+
+.corilo-sa-card-meta code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .corilo-sa-card-summary {
@@ -282,13 +289,20 @@
 .corilo-sa-modal {
   width: min(560px, 100%);
   max-height: calc(100dvh - 32px);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
   border-radius: 12px;
   border: 1px solid var(--sa-border);
   background: var(--sa-surface);
   padding: 18px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+
+.corilo-sa-modal > * {
+  min-width: 0;
 }
 
 .corilo-sa-modal-head {

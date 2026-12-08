@@ -1,12 +1,5 @@
-version: 1
-patches:
-  - target: host
-    plugins:
-      - id: corilo-superagent
-        name: '@corilo/superagent'
-        config:
-          maxConcurrent: 3
-  - target: client
-    plugins:
-      - id: corilo-superagent-client
-        name: '@corilo/superagent/client'
+- insert:
+    - id: corilo-superagent
+      name: '@corilo/superagent'
+      config:
+        maxConcurrent: 3

@@ -73,6 +73,15 @@ function DispatchDialog({ open, t, onClose, onCreated }) {
     setError('');
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); onClose(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onClose]);
+
   if (!open) return null;
 
   async function submit(e) {
@@ -173,6 +182,15 @@ function TaskDetailDialog({ taskId, t, openSession, onClose, onMutated }) {
     setError('');
     if (taskId) void load();
   }, [taskId, load]);
+
+  useEffect(() => {
+    if (!taskId) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); onClose(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [taskId, busy, onClose]);
 
   if (!taskId) return null;
 
