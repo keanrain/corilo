@@ -668,8 +668,14 @@
 .corilo-sa-dag-node {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: inherit;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-radius: 8px;
   background: var(--forest-surface);
   border: 1px solid var(--forest-border);

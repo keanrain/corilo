@@ -1,7 +1,7 @@
 /* Corilo Forest visual tokens scoped to Superagent surfaces (synced from design/forest.css).
  * Uses light-dark() so Superagent inherits DSH's active light/dark color scheme cleanly. */
 :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
-  color-scheme: light dark;
+  color-scheme: inherit;
   --forest-shell: light-dark(#f2f4f2, #1c1e1d);
   --forest-card: light-dark(#ffffff, #222523);
   --forest-surface: light-dark(#f8f9f8, #282c29);

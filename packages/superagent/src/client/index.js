@@ -11,7 +11,7 @@ var Ba=Object.create;var Xe=Object.defineProperty;var Fa=Object.getOwnPropertyDe
 Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memory file is empty. Switch to Edit to add notes.",memoryEdit:"Edit",memoryPreview:"Preview",insertTemplate:"Insert Starter Template",saveMemory:"Save Memory",memorySaved:"Memory saved",unsavedChanges:"Unsaved",settingsModelsTitle:"Model Routing & Review",settingsWorkerModelLabel:"Default Worker Model",settingsResearcherModelLabel:"Read-only Researcher / Reviewer Model",inheritHostDefault:"Follow DSH Host Default",inheritWorkerModel:"Follow Worker Model",customModelOption:"Custom provider / model…",manualModelHint:"Host model catalog unavailable; specify manually below",settingsDefaultProvider:"Worker Provider",settingsDefaultModel:"Worker Model ID",settingsResearcherProvider:"Researcher Provider",settingsResearcherModel:"Researcher Model ID",settingsAutoReview:"Enable Maker-Checker auto-review by default for Git worktree tasks",settingsWorkspacesTitle:"Workspaces & Aliases",settingsDefaultCwd:"Default Working Directory (absolute path, optional)",settingsWorkspaceAliases:"Workspace Aliases",addAliasRow:"Add Alias",removeAliasRow:"Remove alias",dshWorkspacesDetected:"Import from DSH workspaces",settingsBudgetsTitle:"Concurrency, Watchdog & Budgets",settingsMaxConcurrent:"Max Concurrent Workers (1 - 20)",settingsMaxRuntime:"Watchdog Idle Timeout (minutes, 0 = off)",settingsMaxTaskTokens:"Per-Task Token Cap (0 = unlimited)",settingsMaxDailyTokens:"Daily Token Cap (0 = unlimited)",settingsMaxTaskTurns:"Per-Task Max Turns (0 = unlimited)",settingsMemoryPath:"Custom Memory File Path (optional .md path)",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"Custom Coordinator Instructions (injected into Main Session)",settingsCustomPromptPlaceholder:"e.g. Reply concisely; always include test results.",settingsPresets:"Presets & Main Session",settingsCoordinatorPreset:"Coordinator Preset",settingsWorkerPreset:"Internal Presets",settingsMasterSession:"Bound Main Session",settingsUnbound:"Not bound yet (click Open Main Session or start a Coordinator session)",clearFinished:"Clear Done / Cancelled Tasks",clearedFinished:"Cleared {count} finished task(s)",confirmClearTitle:"Clear Finished Tasks",confirmClearDesc:"Remove all {count} completed and cancelled task records?",dispatchingTask:"Dispatching task…",toolLabelList:"List Superagent Tasks",toolLabelMessage:"Message Worker",toolLabelMemoryUpdate:"Update Memory",chipActive:"{n} running",chipInbox:"{n} attention"};var na=`/* Corilo Forest visual tokens scoped to Superagent surfaces (synced from design/forest.css).
  * Uses light-dark() so Superagent inherits DSH's active light/dark color scheme cleanly. */
 :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
-  color-scheme: light dark;
+  color-scheme: inherit;
   --forest-shell: light-dark(#f2f4f2, #1c1e1d);
   --forest-card: light-dark(#ffffff, #222523);
   --forest-surface: light-dark(#f8f9f8, #282c29);
@@ -745,8 +745,14 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa-dag-node {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: inherit;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-radius: 8px;
   background: var(--forest-surface);
   border: 1px solid var(--forest-border);
