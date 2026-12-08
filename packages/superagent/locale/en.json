@@ -62,5 +62,13 @@
   "settingsUnbound": "Not created yet (auto-bound when you open Main Session or start a Coordinator session)",
   "settingsMaintenance": "Maintenance",
   "clearFinished": "Clear Completed / Cancelled Tasks",
-  "clearedFinished": "Cleared {count} finished task(s)"
+  "clearedFinished": "Cleared {count} finished task(s)",
+  "settingsMaxRuntime": "Task Watchdog Timeout (minutes, 0 = disabled)",
+  "settingsWorkspaces": "Workspace Aliases (one per line: alias=/absolute/path)",
+  "settingsWorkspacesPlaceholder": "corilo=/home/user/corilo\nnotes=/home/user/notes",
+  "settingsCustomPrompt": "Custom Coordinator Instructions (injected into Main Session)",
+  "settingsCustomPromptPlaceholder": "e.g. Reply concisely; always include test results for coding tasks.",
+  "isolateWorktree": "Isolate in a dedicated Git worktree & branch",
+  "dependsOnLabel": "Depends on",
+  "artifactsLabel": "Artifacts"
 }

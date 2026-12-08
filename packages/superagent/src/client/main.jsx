@@ -64,6 +64,7 @@ function DispatchDialog({ open, t, onClose, onCreated }) {
   const [title, setTitle] = useState('');
   const [brief, setBrief] = useState('');
   const [cwd, setCwd] = useState('');
+  const [isolateWorktree, setIsolateWorktree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -72,6 +73,7 @@ function DispatchDialog({ open, t, onClose, onCreated }) {
     setTitle('');
     setBrief('');
     setCwd('');
+    setIsolateWorktree(false);
     setBusy(false);
     setError('');
   }, [open]);
@@ -97,6 +99,7 @@ function DispatchDialog({ open, t, onClose, onCreated }) {
         title: title.trim(),
         brief: brief.trim(),
         ...(cwd.trim() ? { cwd: cwd.trim() } : {}),
+        ...(isolateWorktree ? { isolateWorktree: true } : {}),
       });
       onCreated();
       onClose();
@@ -148,6 +151,15 @@ function DispatchDialog({ open, t, onClose, onCreated }) {
               disabled={busy}
               onChange={(e) => setCwd(e.target.value)}
             />
+          </label>
+          <label className="corilo-sa-checkbox">
+            <input
+              type="checkbox"
+              checked={isolateWorktree}
+              disabled={busy}
+              onChange={(e) => setIsolateWorktree(e.target.checked)}
+            />
+            <span>{t('isolateWorktree')}</span>
           </label>
           {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
           <div className="corilo-sa-modal-footer">
@@ -229,7 +241,11 @@ function TaskDetailDialog({ taskId, t, openSession, onClose, onMutated }) {
             <div className="corilo-sa-card-meta">
               <span className="corilo-sa-pill" data-tone={badge.tone}>{badge.label}</span>
               <span>{task.id}</span>
-              {task.cwd && <code>{task.cwd}</code>}
+              {task.worktreeBranch && <span className="corilo-sa-pill">{task.worktreeBranch}</span>}
+              {task.dependsOn?.length > 0 && (
+                <span className="corilo-sa-pill">{t('dependsOnLabel')}: {task.dependsOn.join(', ')}</span>
+              )}
+              {(task.worktreePath || task.cwd) && <code>{task.worktreePath || task.cwd}</code>}
               {task.workerSessionId && (
                 <button type="button" onClick={() => openSession(task.workerSessionId)}>
                   <ExternalLink size={13} />{t('openWorker')}
@@ -237,6 +253,19 @@ function TaskDetailDialog({ taskId, t, openSession, onClose, onMutated }) {
               )}
             </div>
             <p className="corilo-sa-card-summary">{task.brief}</p>
+            {task.artifacts?.length > 0 && (
+              <div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 13 }}>{t('artifactsLabel')}</h3>
+                <div className="corilo-sa-artifacts">
+                  {task.artifacts.map((art, i) => (
+                    <span key={`${art.label}-${i}`} className="corilo-sa-artifact">
+                      <strong>{art.label}</strong>
+                      <code>{art.path}</code>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {task.humanAction && (
               <div className="corilo-sa-card-action">
                 <strong>{t('needsDecision')}:</strong> {task.humanAction}
@@ -284,11 +313,30 @@ function TaskDetailDialog({ taskId, t, openSession, onClose, onMutated }) {
   );
 }
 
+function formatWorkspacesText(map) {
+  return Object.entries(map || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+}
+
+function parseWorkspacesText(raw) {
+  const out = {};
+  for (const line of String(raw || '').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) throw new Error(`工作区格式无效（应为 别名=/绝对路径）：${trimmed}`);
+    out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+  }
+  return out;
+}
+
 function SettingsView({ data, t, onOpenMaster, onSaved }) {
   const [defaultCwd, setDefaultCwd] = useState(data?.settings?.defaultCwd || '');
   const [maxConcurrent, setMaxConcurrent] = useState(String(data?.settings?.maxConcurrent ?? 3));
+  const [maxRuntimeMinutes, setMaxRuntimeMinutes] = useState(String(data?.settings?.maxRuntimeMinutes ?? 60));
   const [defaultProvider, setDefaultProvider] = useState(data?.settings?.defaultProvider || '');
   const [defaultModel, setDefaultModel] = useState(data?.settings?.defaultModel || '');
+  const [workspacesText, setWorkspacesText] = useState(() => formatWorkspacesText(data?.settings?.workspaces));
+  const [customPrompt, setCustomPrompt] = useState(data?.settings?.customPrompt || '');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -296,9 +344,20 @@ function SettingsView({ data, t, onOpenMaster, onSaved }) {
   useEffect(() => {
     setDefaultCwd(data?.settings?.defaultCwd || '');
     setMaxConcurrent(String(data?.settings?.maxConcurrent ?? 3));
+    setMaxRuntimeMinutes(String(data?.settings?.maxRuntimeMinutes ?? 60));
     setDefaultProvider(data?.settings?.defaultProvider || '');
     setDefaultModel(data?.settings?.defaultModel || '');
-  }, [data?.settings?.defaultCwd, data?.settings?.maxConcurrent, data?.settings?.defaultProvider, data?.settings?.defaultModel]);
+    setWorkspacesText(formatWorkspacesText(data?.settings?.workspaces));
+    setCustomPrompt(data?.settings?.customPrompt || '');
+  }, [
+    data?.settings?.defaultCwd,
+    data?.settings?.maxConcurrent,
+    data?.settings?.maxRuntimeMinutes,
+    data?.settings?.defaultProvider,
+    data?.settings?.defaultModel,
+    data?.settings?.customPrompt,
+    JSON.stringify(data?.settings?.workspaces || {}),
+  ]);
 
   async function save(e) {
     e.preventDefault();
@@ -306,11 +365,15 @@ function SettingsView({ data, t, onOpenMaster, onSaved }) {
     setError('');
     setNotice('');
     try {
+      const workspaces = parseWorkspacesText(workspacesText);
       await apiCall('settings/update', {
         defaultCwd: defaultCwd.trim(),
         maxConcurrent: Number(maxConcurrent),
+        maxRuntimeMinutes: Number(maxRuntimeMinutes),
         defaultProvider: defaultProvider.trim(),
         defaultModel: defaultModel.trim(),
+        workspaces,
+        customPrompt: customPrompt.trim(),
       });
       setNotice(t('saved'));
       onSaved();
@@ -391,6 +454,18 @@ function SettingsView({ data, t, onOpenMaster, onSaved }) {
             />
           </label>
           <label>
+            {t('settingsMaxRuntime')}
+            <input
+              type="number"
+              min={0}
+              max={1440}
+              required
+              value={maxRuntimeMinutes}
+              disabled={busy}
+              onChange={(e) => setMaxRuntimeMinutes(e.target.value)}
+            />
+          </label>
+          <label>
             {t('settingsDefaultProvider')}
             <input
               value={defaultProvider}
@@ -406,6 +481,26 @@ function SettingsView({ data, t, onOpenMaster, onSaved }) {
               placeholder="deepseek-chat"
               disabled={busy}
               onChange={(e) => setDefaultModel(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('settingsWorkspaces')}
+            <textarea
+              rows={3}
+              value={workspacesText}
+              placeholder={t('settingsWorkspacesPlaceholder')}
+              disabled={busy}
+              onChange={(e) => setWorkspacesText(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('settingsCustomPrompt')}
+            <textarea
+              rows={3}
+              value={customPrompt}
+              placeholder={t('settingsCustomPromptPlaceholder')}
+              disabled={busy}
+              onChange={(e) => setCustomPrompt(e.target.value)}
             />
           </label>
           <div className="corilo-sa-modal-footer">
@@ -620,6 +715,16 @@ function SuperagentPanel({ ctx, t }) {
                       {(task.lastSummary || task.brief) && (
                         <p className="corilo-sa-card-summary">{task.lastSummary || task.brief}</p>
                       )}
+                      {task.artifacts?.length > 0 && (
+                        <div className="corilo-sa-artifacts">
+                          {task.artifacts.map((art, i) => (
+                            <span key={`${art.label}-${i}`} className="corilo-sa-artifact">
+                              <strong>{art.label}</strong>
+                              <code>{art.path}</code>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {task.humanAction && (
                         <div className="corilo-sa-card-action">
                           <strong>{t('needsDecision')}:</strong> {task.humanAction}
@@ -628,7 +733,8 @@ function SuperagentPanel({ ctx, t }) {
                       <div className="corilo-sa-card-footer">
                         <div className="corilo-sa-card-meta">
                           <span>{task.id}</span>
-                          {task.cwd && <code>{task.cwd}</code>}
+                          {task.worktreeBranch && <span className="corilo-sa-pill">{task.worktreeBranch}</span>}
+                          {(task.worktreePath || task.cwd) && <code>{task.worktreePath || task.cwd}</code>}
                           <span>{formatTime(task.updatedAt)}</span>
                         </div>
                         <div className="corilo-sa-actions">

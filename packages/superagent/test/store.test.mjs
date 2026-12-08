@@ -118,25 +118,47 @@ test('store persists runtime settings and clears finished tasks', (t) => {
 
   const updated = store.updateSettings({
     maxConcurrent: 5,
+    maxRuntimeMinutes: 45,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
     defaultModel: 'deepseek-chat',
+    workspaces: { corilo: '/tmp' },
+    customPrompt: '默认用中文简洁回复。',
     paused: true,
   });
   assert.deepEqual(updated, {
     paused: true,
     maxConcurrent: 5,
+    maxRuntimeMinutes: 45,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
     defaultModel: 'deepseek-chat',
+    workspaces: { corilo: '/tmp' },
+    customPrompt: '默认用中文简洁回复。',
   });
 
-  const t1 = store.createTask({ title: '已完成', brief: 'done' });
-  store.markTaskLaunching(t1.id, 'w-1');
-  store.recordReport(t1.id, { kind: 'ready', summary: 'ok' });
+  const t1 = store.createTask({ title: '已完成', brief: 'done', cwd: 'corilo', dedupeKey: 'daily-brief' });
+  assert.equal(t1.cwd, '/tmp');
+  const dup = store.createTask({ title: '重复', brief: 'dup', dedupeKey: 'daily-brief' });
+  assert.equal(dup.deduplicated, true);
+  assert.equal(dup.id, t1.id);
 
-  const t2 = store.createTask({ title: '排队中', brief: 'queued' });
-  assert.equal(t2.cwd, '/tmp');
+  store.markTaskLaunching(t1.id, 'w-1');
+  store.recordReport(t1.id, {
+    kind: 'ready',
+    summary: 'ok',
+    artifacts: [{ label: '周报', path: '/tmp/weekly.md', kind: 'file' }],
+  });
+  assert.equal(store.getTask(t1.id).artifacts.length, 1);
+  assert.equal(store.getTask(t1.id).artifacts[0].label, '周报');
+
+  // Once t1 is done, same dedupeKey can create a fresh task
+  const t2 = store.createTask({ title: '排队中', brief: 'queued', dedupeKey: 'daily-brief', dependsOn: [t1.id] });
+  assert.notEqual(t2.id, t1.id);
+  assert.deepEqual(t2.dependsOn, [t1.id]);
+
+  // Unknown upstream dependency rejected with 404
+  assert.throws(() => store.createTask({ title: 'bad dep', brief: 'x', dependsOn: ['sa-missing'] }), { status: 404 });
 
   const cleared = store.clearFinishedTasks();
   assert.equal(cleared.count, 1);

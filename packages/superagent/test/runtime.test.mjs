@@ -16,7 +16,9 @@ function createMockSessionController(rootCtx) {
     cancelled,
     async create(req = {}) {
       const sessionId = req.sessionId || `sess-${++seq}`;
-      const agentCtx = rootCtx.extend();
+      const agentCtx = new Context();
+      await agentCtx.plugin(SystemPrompt);
+      await agentCtx.plugin(Tools);
       const agent = { id: sessionId, ctx: agentCtx, cwd: req.cwd || '' };
       sessions.set(sessionId, { agent, title: '', model: null });
       rootCtx.emit('agent/created', { agent });
@@ -201,3 +203,115 @@ test('real Cordis + dsh-tools + dsh-system-prompt orchestration: dispatch, worke
   await callApi('tasks/cancel', { id: t2.value.id, reason: '手动中止' });
   assert.ok(sessionController.cancelled.includes(t2Running.workerSessionId));
 });
+
+test('v0.2 orchestration: depends_on chaining, silent-idle nudge/escalation, transient error retry, and git worktree isolation', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, rmSync, writeFileSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-v2-'));
+  const repoDir = join(tempDir, 'repo');
+  const wtDir = join(tempDir, 'worktrees');
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  execFileSync('git', ['init', repoDir], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']);
+  writeFileSync(join(repoDir, 'README.md'), '# demo\n');
+  execFileSync('git', ['-C', repoDir, 'add', '.']);
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { stdio: 'ignore' });
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+
+  const sessionController = createMockSessionController(ctx);
+  ctx.provide('sessionController');
+  ctx.set('sessionController', sessionController);
+
+  const store = new superagent.SuperagentStore(':memory:', { maxConcurrent: 4, defaultCwd: repoDir });
+  const runtime = new superagent.SuperagentRuntime(ctx, store, {
+    defaultCwd: repoDir,
+    worktreeBaseDir: wtDir,
+    pollIntervalMs: 60_000,
+    transientRetryDelayBaseMs: 5,
+  });
+  t.after(() => { runtime.stop(); store.close(); });
+  ctx.on('agent/created', ({ agent }) => runtime.decorateAgent(agent));
+  ctx.on('session/event', (session, event) => runtime.handleSessionEvent(session, event));
+  runtime.start();
+
+  const { sessionId: masterId } = await runtime.ensureMasterSession({ cwd: repoDir });
+
+  // 1. Dependency chain: A (with isolateWorktree) -> B (dependsOn: [A])
+  const taskA = await runtime.dispatchTask({
+    title: '阶段 A：调研与原型',
+    brief: '在隔离分支完成原型',
+    cwd: repoDir,
+    isolateWorktree: true,
+  });
+  const taskB = await runtime.dispatchTask({
+    title: '阶段 B：补齐测试',
+    brief: '基于阶段 A 产物补齐测试',
+    cwd: repoDir,
+    dependsOn: [taskA.id],
+  });
+  await new Promise((r) => setTimeout(r, 80));
+
+  const aRunning = store.getTask(taskA.id);
+  assert.equal(aRunning.status, 'running');
+  assert.ok(aRunning.worktreePath && existsSync(aRunning.worktreePath));
+  assert.equal(aRunning.worktreeBranch, `superagent/${taskA.id}`);
+  // Task B must still be queued waiting for A
+  assert.equal(store.getTask(taskB.id).status, 'queued');
+
+  // Complete A with an artifact -> B should automatically launch with A's summary & artifact!
+  await runtime.handleWorkerReport(taskA.id, {
+    kind: 'ready',
+    summary: '原型已完成',
+    artifacts: [{ label: '原型文档', path: '/tmp/proto.md', kind: 'file' }],
+  });
+  await new Promise((r) => setTimeout(r, 60));
+
+  const bRunning = store.getTask(taskB.id);
+  assert.equal(bRunning.status, 'running');
+  const bPrompt = sessionController.prompts.find((p) => p.sessionId === bRunning.workerSessionId);
+  assert.ok(bPrompt);
+  assert.match(bPrompt.content[0].text, /原型已完成/);
+  assert.match(bPrompt.content[0].text, /\/tmp\/proto\.md/);
+
+  // 2. Transient error auto-retry on B (HTTP 429)
+  ctx.emit('session/event', { id: bRunning.workerSessionId }, { type: 'turn/end', error: 'HTTP 429 rate limit exceeded' });
+  await new Promise((r) => setTimeout(r, 40));
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(taskB.id).status, 'running');
+  assert.equal(store.getTask(taskB.id).transientRetries, 1);
+
+  // 3. Silent-idle nudge once, then auto-escalate to waiting_human
+  ctx.emit('session/event', { id: bRunning.workerSessionId }, { type: 'turn/start' });
+  ctx.emit('session/event', { id: bRunning.workerSessionId }, { type: 'turn/end' });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(store.getTask(taskB.id).status, 'running');
+  assert.equal(store.getTask(taskB.id).idleNudges, 1);
+
+  ctx.emit('session/event', { id: bRunning.workerSessionId }, { type: 'turn/start' });
+  ctx.emit('session/event', { id: bRunning.workerSessionId }, { type: 'turn/end' });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(store.getTask(taskB.id).status, 'waiting_human');
+
+  // 4. Timeout watchdog escalates running task and cancels worker
+  const taskC = await runtime.dispatchTask({ title: '超时任务', brief: '模拟卡住', cwd: repoDir });
+  await new Promise((r) => setTimeout(r, 50));
+  const cRunning = store.getTask(taskC.id);
+  assert.equal(cRunning.status, 'running');
+  const timedOutCount = runtime.checkTimeouts(Date.now() + 120 * 60_000);
+  assert.equal(timedOutCount, 1);
+  assert.equal(store.getTask(taskC.id).status, 'waiting_human');
+  assert.ok(sessionController.cancelled.includes(cRunning.workerSessionId));
+
+  // Verify relays reached master session
+  assert.ok(sessionController.prompts.some((p) => p.sessionId === masterId && p.content[0].text.includes('原型文档')));
+});
+

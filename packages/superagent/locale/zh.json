@@ -62,5 +62,13 @@
   "settingsUnbound": "尚未创建（打开主 Session 或新建「Superagent 总管」会话后自动绑定）",
   "settingsMaintenance": "维护操作",
   "clearFinished": "清理已完成/已取消任务",
-  "clearedFinished": "已清理 {count} 条历史任务"
+  "clearedFinished": "已清理 {count} 条历史任务",
+  "settingsMaxRuntime": "单任务超时看门狗（分钟，0 表示不限）",
+  "settingsWorkspaces": "常用工作区别名（每行一条：别名=/绝对路径）",
+  "settingsWorkspacesPlaceholder": "corilo=/home/user/corilo\nnotes=/home/user/notes",
+  "settingsCustomPrompt": "自定义总管补充指令（自动注入主 Session）",
+  "settingsCustomPromptPlaceholder": "例如：默认使用中文回复；代码修改任务必须附带测试结果。",
+  "isolateWorktree": "使用独立 Git Worktree 分支隔离执行",
+  "dependsOnLabel": "等待上游",
+  "artifactsLabel": "交付产物"
 }

@@ -15,14 +15,26 @@ export function createMasterTools(runtime) {
       parameters: {
         title: { type: 'string', required: true, description: 'Concise task title (<= 160 chars).' },
         brief: { type: 'string', required: true, description: 'Clear goal, context, constraints, and acceptance criteria for the worker.' },
-        cwd: { type: 'string', description: 'Optional absolute working directory path for this task.' },
+        cwd: { type: 'string', description: 'Optional absolute working directory path or configured workspace alias.' },
         provider: { type: 'string', description: 'Optional model provider id (must be paired with model).' },
         model: { type: 'string', description: 'Optional model id (must be paired with provider).' },
+        dedupe_key: { type: 'string', description: 'Optional idempotency key; if an active task already shares this key, returns it instead of spawning a duplicate.' },
+        depends_on: { type: 'array', items: { type: 'string' }, description: 'Optional list of upstream task IDs that must finish (done) before this worker launches.' },
+        isolate_worktree: { type: 'boolean', description: 'If true and cwd is a git repository, creates an isolated git worktree and branch for this worker.' },
       },
       output,
       async execute(args, exec) {
         check(exec?.signal);
-        return runtime.dispatchTask(args);
+        return runtime.dispatchTask({
+          title: args.title,
+          brief: args.brief,
+          cwd: args.cwd,
+          provider: args.provider,
+          model: args.model,
+          dedupeKey: args.dedupe_key,
+          dependsOn: args.depends_on,
+          isolateWorktree: args.isolate_worktree,
+        });
       },
     }),
     defineTool({
@@ -44,7 +56,7 @@ export function createMasterTools(runtime) {
     }),
     defineTool({
       name: 'superagent_read',
-      description: 'Read a task\'s full brief, current status, worker session id, and complete report timeline.',
+      description: 'Read a task\'s full brief, current status, artifacts, worker session id, and complete report timeline.',
       parameters: {
         task_id: { type: 'string', required: true, description: 'Task id, e.g. sa-1234abcd.' },
       },
@@ -129,6 +141,19 @@ export function createWorkerTools(runtime, taskId) {
           type: 'string',
           description: 'Required when status is blocked: the exact question or decision needed from the user.',
         },
+        artifacts: {
+          type: 'array',
+          description: 'Optional list of concrete deliverables (files, branches, URLs, test reports).',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              label: { type: 'string', description: 'Short display name (required).' },
+              path: { type: 'string', description: 'Absolute file path, branch name, or URL (required).' },
+              kind: { type: 'string', description: 'Optional category: file, branch, url, report.' },
+            },
+          },
+        },
       },
       output,
       async execute(args, exec) {
@@ -137,6 +162,7 @@ export function createWorkerTools(runtime, taskId) {
           kind: args.status,
           summary: args.summary,
           humanAction: args.human_action || '',
+          artifacts: args.artifacts || [],
         });
       },
     }),

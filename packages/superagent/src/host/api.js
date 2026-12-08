@@ -24,7 +24,7 @@ export function superagentMethods(runtime) {
       (args) => runtime.ensureMasterSession(args),
     ],
     'tasks/dispatch': [
-      ['title', 'brief', 'cwd', 'provider', 'model'],
+      ['title', 'brief', 'cwd', 'provider', 'model', 'dedupeKey', 'dependsOn', 'isolateWorktree'],
       (args) => runtime.dispatchTask(args),
     ],
     'tasks/read': [
@@ -51,7 +51,7 @@ export function superagentMethods(runtime) {
       },
     ],
     'settings/update': [
-      ['paused', 'maxConcurrent', 'defaultCwd', 'defaultProvider', 'defaultModel'],
+      ['paused', 'maxConcurrent', 'maxRuntimeMinutes', 'defaultCwd', 'defaultProvider', 'defaultModel', 'workspaces', 'customPrompt'],
       (args) => runtime.updateSettings(args),
     ],
     'tasks/clear-finished': [

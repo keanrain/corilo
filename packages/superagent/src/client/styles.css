@@ -336,6 +336,39 @@
   word-break: break-all;
 }
 
+.corilo-sa-artifacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.corilo-sa-artifact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--sa-border);
+  background: var(--sa-subtle);
+  font-size: 12px;
+  color: var(--sa-text);
+  overflow-wrap: anywhere;
+}
+
+.corilo-sa-checkbox {
+  display: flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--sa-text) !important;
+  cursor: pointer;
+}
+
+.corilo-sa-checkbox input {
+  width: auto !important;
+}
+
 .corilo-sa-card-summary {
   margin: 0;
   font-size: 13px;

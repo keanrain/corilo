@@ -1,4 +1,9 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import {
   buildMasterPrompt,
   buildWorkerPrompt,
@@ -8,15 +13,38 @@ import {
 } from './prompts.js';
 import { createMasterTools, createWorkerTools } from './tools.js';
 
+const execFileAsync = promisify(execFile);
+
+const TRANSIENT_ERROR_RE = /\b(408|429|500|502|503|504)\b|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|rate.?limit|overloaded|temporarily unavailable|fetch failed|socket hang up|timed?\s*out/i;
+
+export function isTransientError(message) {
+  return typeof message === 'string' && TRANSIENT_ERROR_RE.test(message);
+}
+
+export async function createGitWorktree(cwd, taskId, worktreeBaseDir) {
+  const { stdout: topOut } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd });
+  const repoRoot = topOut.trim();
+  if (!repoRoot) throw new Error('工作目录不是有效的 git 仓库');
+  const branch = `superagent/${taskId}`;
+  const worktreePath = join(worktreeBaseDir, taskId);
+  mkdirSync(dirname(worktreePath), { recursive: true });
+  await execFileAsync('git', ['worktree', 'add', '-b', branch, worktreePath], { cwd: repoRoot });
+  return { worktreePath, worktreeBranch: branch };
+}
+
 export class SuperagentRuntime {
   constructor(ctx, store, options = {}) {
     this.ctx = ctx;
     this.store = store;
     this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
+    this.worktreeBaseDir = options.worktreeBaseDir
+      || (store.dbPath && store.dbPath !== ':memory:' ? join(dirname(store.dbPath), 'worktrees') : join(tmpdir(), 'corilo-superagent-worktrees'));
     this.workerPreset = options.workerPreset || 'superagent-worker';
     this.masterPreset = options.masterPreset || 'superagent-coordinator';
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
+    this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
     this.bindings = new Map(); // Agent -> (() => void)[]
+    this.reportedInTurn = new Set(); // taskId -> reported during current turn
     this.pumping = false;
     this.pumpAgain = false;
     this.stopped = false;
@@ -31,7 +59,6 @@ export class SuperagentRuntime {
       this.logger.info?.(`Recovered ${recovered} interrupted superagent task(s) after restart`);
     }
 
-    // Decorate existing agents if any are already alive.
     const existing = this.ctx.get?.('agents');
     if (existing && typeof existing.values === 'function') {
       for (const agent of existing.values()) {
@@ -94,11 +121,16 @@ export class SuperagentRuntime {
         name: 'corilo-superagent-master',
         order: 900,
         interpolate: false,
-        text: () => buildMasterPrompt({
-          masterSessionId: this.store.getMasterSessionId() || agent.id,
-          maxConcurrent: this.store.getMaxConcurrent(),
-          defaultCwd: this.store.getDefaultCwd() || this.defaultCwd,
-        }),
+        text: () => {
+          const settings = this.store.getSettings();
+          return buildMasterPrompt({
+            masterSessionId: this.store.getMasterSessionId() || agent.id,
+            maxConcurrent: settings.maxConcurrent,
+            defaultCwd: settings.defaultCwd || this.defaultCwd,
+            workspaces: settings.workspaces,
+            customPrompt: settings.customPrompt,
+          });
+        },
       }));
     } else if (task) {
       for (const def of createWorkerTools(this, task.id)) {
@@ -130,14 +162,77 @@ export class SuperagentRuntime {
     const task = this.store.getTaskBySessionId(session.id);
     if (!task || task.status !== 'running') return;
 
-    // If a worker turn ends with an error while task is still running, mark failed so it never hangs silently.
-    if (event.type === 'turn/end' && event.error) {
-      const msg = typeof event.error === 'string' ? event.error : (event.error.message || 'Worker 执行异常中止');
+    if (event.type === 'turn/start') {
+      this.reportedInTurn.delete(task.id);
+      return;
+    }
+
+    if (event.type === 'turn/end') {
+      if (event.error) {
+        const msg = typeof event.error === 'string' ? event.error : (event.error.message || 'Worker 执行异常中止');
+        if (isTransientError(msg) && task.transientRetries < 3) {
+          const updated = this.store.incrementTransientRetries(task.id);
+          const delayMs = this.transientRetryDelayBaseMs * (2 ** Math.max(0, updated.transientRetries - 1));
+          try {
+            this.store.queueMessageToWorker(
+              task.id,
+              `上一轮遇到瞬时错误（${msg}），这是第 ${updated.transientRetries}/3 次自动续跑，请检查当前进度后继续执行。`,
+              { delayMs },
+            );
+            void this.pumpEffects();
+          } catch {}
+          return;
+        }
+        try {
+          this.store.recordReport(task.id, { kind: 'failed', summary: msg });
+          void this.pumpEffects();
+        } catch {}
+        return;
+      }
+
+      // Clean turn end without calling superagent_report: nudge once, then escalate to waiting_human.
+      if (this.reportedInTurn.has(task.id)) {
+        this.reportedInTurn.delete(task.id);
+        return;
+      }
+      if (task.idleNudges < 1) {
+        this.store.incrementIdleNudges(task.id);
+        try {
+          this.store.queueMessageToWorker(
+            task.id,
+            '你结束了当前轮次但尚未调用 `superagent_report`。请立即调用 `superagent_report` 汇报结果（`ready`）、进度（`progress`）或需要确认的问题（`blocked`）。',
+          );
+          void this.pumpEffects();
+        } catch {}
+      } else {
+        try {
+          this.store.recordReport(task.id, {
+            kind: 'blocked',
+            summary: 'Worker 连续结束轮次但未调用 superagent_report，已暂停以释放并发槽位。',
+            humanAction: '请打开 Worker Session 检查当前进展，决定补充指令、重试或取消任务。',
+          });
+          void this.pumpEffects();
+        } catch {}
+      }
+    }
+  }
+
+  checkTimeouts(nowMs = Date.now()) {
+    const timedOut = this.store.findTimedOutRunning(nowMs);
+    const maxMins = this.store.getMaxRuntimeMinutes();
+    for (const task of timedOut) {
       try {
-        this.store.recordReport(task.id, { kind: 'failed', summary: msg });
-        void this.pumpEffects();
+        this.store.recordReport(task.id, {
+          kind: 'blocked',
+          summary: `任务连续无进展或运行已超过 ${maxMins} 分钟，看门狗已暂停该任务并释放并发槽位。`,
+          humanAction: '请检查 Worker Session 是否卡住，并决定继续、重试或取消。',
+        });
+        if (task.workerSessionId && this.sessionController) {
+          try { this.sessionController.cancel({ sessionId: task.workerSessionId }); } catch {}
+        }
       } catch {}
     }
+    return timedOut.length;
   }
 
   async ensureMasterSession({ cwd } = {}) {
@@ -156,7 +251,7 @@ export class SuperagentRuntime {
       }
     }
 
-    const targetCwd = cwd || this.defaultCwd;
+    const targetCwd = cwd || this.store.getDefaultCwd() || this.defaultCwd;
     const createReq = {
       ...(targetCwd ? { cwd: targetCwd } : {}),
       ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
@@ -176,11 +271,12 @@ export class SuperagentRuntime {
 
   async dispatchTask(args) {
     const task = this.store.createTask(args);
-    void this.pumpEffects();
+    if (!task.deduplicated) void this.pumpEffects();
     return task;
   }
 
   async handleWorkerReport(taskId, report) {
+    this.reportedInTurn.add(taskId);
     const result = this.store.recordReport(taskId, report);
     void this.pumpEffects();
     return result;
@@ -271,6 +367,7 @@ export class SuperagentRuntime {
     }
     this.pumping = true;
     try {
+      this.checkTimeouts();
       const effects = this.store.dueEffects();
       for (const effect of effects) {
         if (this.stopped) break;
@@ -300,9 +397,34 @@ export class SuperagentRuntime {
       if (this.store.isPaused()) return false;
       const task = this.store.getTask(effect.payload.taskId);
       if (!task || task.status !== 'queued') return true;
+
+      // Dependency gate: wait until all upstream tasks are done; fail cleanly if any upstream failed/cancelled.
+      const upstreamTasks = [];
+      for (const depId of task.dependsOn || []) {
+        const dep = this.store.getTask(depId);
+        if (!dep) {
+          this.store.recordReport(task.id, { kind: 'failed', summary: `依赖任务 ${depId} 已不存在，无法继续执行。` });
+          return true;
+        }
+        if (dep.status === 'failed' || dep.status === 'cancelled') {
+          this.store.recordReport(task.id, {
+            kind: 'failed',
+            summary: `上游依赖任务「${dep.title}」（${dep.id}）状态为 ${dep.status}，已自动中止当前任务。`,
+          });
+          return true;
+        }
+        if (dep.status !== 'done') {
+          return false; // Still waiting for upstream completion
+        }
+        upstreamTasks.push(dep);
+      }
+
       if (this.store.countRunning() >= this.store.getMaxConcurrent()) return false;
 
       let sessionId = task.workerSessionId;
+      let worktreePath = task.worktreePath;
+      let worktreeBranch = task.worktreeBranch;
+
       if (sessionId) {
         const resolved = await sc.resolveAgent(sessionId);
         if (resolved?.error?.code === 'session/not-found') {
@@ -313,7 +435,21 @@ export class SuperagentRuntime {
       }
 
       if (!sessionId) {
-        const targetCwd = task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
+        let targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
+        if (task.isolateWorktree && !worktreePath && targetCwd) {
+          try {
+            const wt = await createGitWorktree(targetCwd, task.id, this.worktreeBaseDir);
+            worktreePath = wt.worktreePath;
+            worktreeBranch = wt.worktreeBranch;
+            targetCwd = worktreePath;
+          } catch (err) {
+            this.store.recordReport(task.id, {
+              kind: 'failed',
+              summary: `创建隔离 git worktree 失败：${err instanceof Error ? err.message : String(err)}`,
+            });
+            return true;
+          }
+        }
         const created = await sc.create({
           ...(targetCwd ? { cwd: targetCwd } : {}),
           ...(this.workerPreset ? { agentPreset: this.workerPreset } : {}),
@@ -321,7 +457,7 @@ export class SuperagentRuntime {
         sessionId = created.sessionId;
       }
 
-      this.store.markTaskLaunching(task.id, sessionId);
+      this.store.markTaskLaunching(task.id, sessionId, { worktreePath, worktreeBranch });
 
       const resolved = await sc.resolveAgent(sessionId);
       if (resolved?.agent) this.decorateAgent(resolved.agent);
@@ -342,6 +478,7 @@ export class SuperagentRuntime {
       const text = formatWorkerInitialMessage(this.store.getTask(task.id), {
         retry: Boolean(effect.payload.retry),
         note: effect.payload.note || '',
+        upstreamTasks,
       });
       await sc.prompt(
         {
@@ -378,7 +515,7 @@ export class SuperagentRuntime {
 
     if (effect.kind === 'relay_main') {
       const masterId = this.store.getMasterSessionId();
-      if (!masterId) return true; // No main session yet (e.g. task created from panel before main session exists).
+      if (!masterId) return true;
 
       const resolved = await sc.resolveAgent(masterId);
       if (resolved?.error?.code === 'session/not-found') return true;
