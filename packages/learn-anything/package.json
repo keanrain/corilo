@@ -1,6 +1,6 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Personal learning tutor for DeepSeek Harness, built on the 渐构 (incremental construction) learning method",
   "type": "module",
   "icon": "./icon.svg",
@@ -54,6 +54,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-renderer",

@@ -85,6 +85,7 @@ test('settings validate bounds, reject apiKey persistence/links, and never echo 
   const view = await readSettingsView(cwd)
   assert.deepEqual(view.decisionStatus, {
     keyConfigured: true,
+    keyWritable: false,
     keySource: 'LEARN_DECISION_API_KEY',
     active: true,
   })
@@ -107,7 +108,7 @@ test('decision wire format, statement health check + fallback, material rerank, 
 
   delete process.env.LEARN_DECISION_API_KEY
   delete process.env.GEMINI_API_KEY
-  await assert.rejects(testDecisionConnection(cwd), /未检测到环境变量/)
+  await assert.rejects(testDecisionConnection(cwd), /请先在学习设置中配置 API Key/)
 
   process.env.LEARN_DECISION_API_KEY = 'synthetic-decision-key'
   await savePreferences(cwd, {
@@ -522,4 +523,26 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
   await rm(join(legacyCwd, '.learn', 'diagnoses.jsonl'))
   await symlink(join(legacyCwd, 'outside.txt'), join(legacyCwd, '.learn', 'reviews.json'))
   await assert.rejects(readOutline(legacyCwd), /Linked learning data|ordinary unlinked/)
+})
+
+test('host-managed key updates are resolved per operation and settings never echo the value', async () => {
+  const { useCredentialProvider, saveDecisionApiKey, resolveStoredDecisionApiKey } = await import('../src/host/settings.js')
+  const values = new Map()
+  const cleanup = useCredentialProvider({
+    resolve: async ref => values.has(ref) ? { value: values.get(ref), source: 'file' } : undefined,
+    describe: async () => ({ writable: true }),
+    set: async (ref, value) => values.set(ref, value),
+  })
+  const cwd = await mkdtemp(join(tmpdir(), 'learn-key-'))
+  try {
+    await saveDecisionApiKey('synthetic-first')
+    assert.equal((await resolveStoredDecisionApiKey()).apiKey, 'synthetic-first')
+    await saveDecisionApiKey('synthetic-second')
+    assert.equal((await resolveStoredDecisionApiKey()).apiKey, 'synthetic-second')
+    const view = await readSettingsView(cwd)
+    assert.equal(view.decisionStatus.keyWritable, true)
+    assert.equal(view.decisionStatus.keyConfigured, true)
+    assert.ok(!JSON.stringify(view).includes('synthetic-'))
+    await assert.rejects(saveDecisionApiKey('  '))
+  } finally { cleanup(); await rm(cwd, { recursive: true, force: true }) }
 })

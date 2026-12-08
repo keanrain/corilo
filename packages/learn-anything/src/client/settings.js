@@ -55,6 +55,7 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
   const live = react.useRef(false)
   react.useEffect(() => { live.current = true; return () => { live.current = false } }, [])
   const [form, setForm] = react.useState(DEFAULT_FORM)
+  const [apiKey, setApiKey] = react.useState('')
   const [status, setStatus] = react.useState(EMPTY_STATUS)
   const [busy, setBusy] = react.useState(false)
   const [notice, setNotice] = react.useState('')
@@ -97,6 +98,16 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
     }
   }
 
+  const saveKey = async () => {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const value = await request('key', sessionId, { apiKey })
+      if (!live.current) return
+      setApiKey(''); setStatus(value.decisionStatus); setNotice(t('密钥已保存'))
+    } catch (err) { if (live.current) setError(err.message) }
+    finally { if (live.current) setBusy(false) }
+  }
+
   const test = async () => {
     if (!sessionId) return
     setBusy(true); setNotice(''); setError('')
@@ -120,9 +131,10 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
     h('h3', { className: 'la-title' }, t('学习设置')),
     h('div', { className: 'la-settings-group' },
       h('p', { className: 'la-eyebrow' }, t('决策模型加速（Gemini Decision 1）')),
-      h('p', { className: 'la-settings-key', 'data-ready': status.keyConfigured }, status.keyConfigured
-        ? t('已检测到环境变量 {name}', { name: status.keySource })
-        : t('未配置 API Key（在宿主设置环境变量 GEMINI_API_KEY 或 LEARN_DECISION_API_KEY 即可启用；不配置不影响学习）')),
+      h('p', { className: 'la-settings-key', 'data-ready': status.keyConfigured }, t(status.keyConfigured ? '已配置 API Key' : '未配置 API Key')),
+      h('p', { className: 'la-sub' }, t('密钥由 DSH 保存，同一安装中的导师会话共用。')),
+      h('label', { className: 'la-settings-field' }, 'API Key', h('input', { type: 'password', autoComplete: 'new-password', value: apiKey, disabled: busy || !status.keyWritable, onChange: (e) => setApiKey(e.target.value) })),
+      h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.keyWritable || !apiKey.trim(), onClick: saveKey }, t('保存密钥')),
       check(d.enabled, busy, (v) => patchDecision({ enabled: v }), '启用决策模型加速'),
       h('div', { className: 'la-settings-sub' },
         check(d.statementCheck, busy || !d.enabled, (v) => patchDecision({ statementCheck: v }), '理解实时体检（靶图）'),

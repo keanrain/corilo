@@ -1,19 +1,30 @@
 {
   "format": 1,
-  "title": { "en": "learn-anything", "zh": "learn-anything" },
+  "title": {
+    "en": "learn-anything",
+    "zh": "learn-anything"
+  },
   "description": {
     "en": "Plugin market index for the learn-anything learning tutor.",
     "zh": "learn-anything 学习导师的插件市场索引。"
   },
   "metadata": {
     "categories": {
-      "learning": { "title": { "en": "Learning", "zh": "学习" } }
+      "learning": {
+        "title": {
+          "en": "Learning",
+          "zh": "学习"
+        }
+      }
     }
   },
   "plugins": [
     {
       "name": "@corilo/learn-anything",
-      "title": { "en": "Learning Tutor", "zh": "学习导师" },
+      "title": {
+        "en": "Learning Tutor",
+        "zh": "学习导师"
+      },
       "description": {
         "en": "Personal learning tutor built on the 渐构 (incremental construction) method: plans a route, diagnoses, prepares material, verifies understanding on new cases, and schedules spaced review.",
         "zh": "按渐构方法带你把一个目标真正学会：规划路线、诊断、出材料、新情况验证、间隔复习。"
@@ -21,9 +32,28 @@
       "icon": "../icon.svg",
       "metadata": {
         "category": "learning",
-        "keywords": ["learning", "tutor", "spaced-repetition", "学习", "复习"]
+        "keywords": [
+          "learning",
+          "tutor",
+          "spaced-repetition",
+          "学习",
+          "复习"
+        ]
       },
       "versions": [
+        {
+          "version": "0.1.6",
+          "publishTimestamp": 1796745421,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "07b76e5e8d3f346074c2b461a7c3bdea73712981",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
         {
           "version": "0.1.5",
           "publishTimestamp": 1796737797,
@@ -33,7 +63,9 @@
             "commit": "304228acd6467911b32ffe00ffd9e9bab3aa9c6e",
             "path": "packages/learn-anything"
           },
-          "engines": { "dsh": "0.2.2-rc.5" }
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
         },
         {
           "version": "0.1.4",
@@ -44,7 +76,9 @@
             "commit": "24b2e5ec5a8ba45910d40112dee0824e9b15aed9",
             "path": "packages/learn-anything"
           },
-          "engines": { "dsh": "0.2.2-rc.5" }
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
         },
         {
           "version": "0.1.3",
@@ -68,7 +102,9 @@
             "commit": "dc24f6dc173fc89cad46e552d4dae0bf44644d47",
             "path": "packages/learn-anything"
           },
-          "engines": { "dsh": "0.2.2-rc.5" }
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
         },
         {
           "version": "0.1.1",
@@ -79,13 +115,19 @@
             "commit": "3280367ea3c9874619c6b756342d8f1dc4b39ad8",
             "path": "packages/learn-anything"
           },
-          "engines": { "dsh": "0.2.2-rc.3" }
+          "engines": {
+            "dsh": "0.2.2-rc.3"
+          }
         },
         {
           "version": "0.1.0",
           "publishTimestamp": 1792638036,
-          "source": { "type": "npm" },
-          "engines": { "dsh": "0.2.2-rc.3" }
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.3"
+          }
         }
       ]
     }

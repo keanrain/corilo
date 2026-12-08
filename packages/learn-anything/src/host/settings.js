@@ -1,6 +1,6 @@
 /**
- * Non-sensitive tutor preferences and environment-only Decision API key resolution.
- * API keys are read exclusively from process environment variables and are never
+ * Non-sensitive tutor preferences and host credential resolution.
+ * API keys use the host credential provider with environment fallbacks and are never
  * written to `.learn/` or returned to browser clients.
  */
 import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
@@ -43,6 +43,27 @@ export function resolveDecisionApiKey() {
   const gemini = process.env.GEMINI_API_KEY?.trim()
   if (gemini) return { apiKey: gemini, source: 'GEMINI_API_KEY' }
   return { apiKey: '', source: null }
+}
+
+let credentialProvider
+export function useCredentialProvider(provider) {
+  credentialProvider = provider
+  return () => { if (credentialProvider === provider) credentialProvider = undefined }
+}
+export async function resolveStoredDecisionApiKey() {
+  if (credentialProvider) {
+    for (const ref of ['LEARN_DECISION_API_KEY', 'GEMINI_API_KEY']) {
+      const resolved = await credentialProvider.resolve(ref)
+      if (resolved?.value) return { apiKey: resolved.value, source: ref }
+    }
+  }
+  return resolveDecisionApiKey()
+}
+export async function saveDecisionApiKey(apiKey) {
+  if (!credentialProvider) throw fail('Host credential storage unavailable')
+  if (typeof apiKey !== 'string' || apiKey.length > 4096 || !apiKey.trim()) throw fail('Invalid API Key')
+  try { await credentialProvider.set('LEARN_DECISION_API_KEY', apiKey.trim()) }
+  catch { throw fail('Unable to save API Key to host credential storage') }
 }
 
 export function validateDecisionEndpoint(value, { allowLocalEndpoint = false } = {}) {
@@ -177,11 +198,12 @@ export async function savePreferences(cwd, patch, options = {}) {
 
 export async function readSettingsView(cwd, options = {}) {
   const preferences = await readPreferences(cwd, options)
-  const { apiKey, source } = resolveDecisionApiKey()
+  const { apiKey, source } = await resolveStoredDecisionApiKey()
   return {
     preferences,
     decisionStatus: {
       keyConfigured: Boolean(apiKey),
+      keyWritable: Boolean(credentialProvider && (await credentialProvider.describe('LEARN_DECISION_API_KEY')).writable),
       keySource: source,
       active: Boolean(preferences.decision.enabled && apiKey),
     },

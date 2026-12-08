@@ -708,9 +708,26 @@ function ReviewChip({ useProjection, useInput, inputActions }) {
   }, ...label)
 }
 
+function TutorSettingsPage({ sessions }) {
+  useUiLocale()
+  const catalog = react.useSyncExternalStore(sessions.list.subscribe, sessions.list.getSnapshot)
+  const [sessionId, select] = react.useState('')
+  const choices = catalog.ids.map((id) => catalog.byId[id]).filter((s) => s.cwd && !s.origin)
+  return h('div', { className: 'la-settings-page' },
+    h('h2', null, t('学习设置')),
+    h('label', null, t('导师会话'), h('select', { value: sessionId, onChange: (e) => select(e.target.value) },
+      h('option', { value: '' }, t('选择导师会话')),
+      ...choices.map((s) => h('option', { key: s.id, value: s.id }, s.displayTitle + ' · ' + s.cwd)))),
+    sessionId ? h(SettingsPanel, { key: sessionId, sessionId }) : h('p', null, t('选择导师会话，设置应用到该会话的工作区。')))
+}
+
 const inject = ['slots', 'uiConversation']
 
 function apply(ctx) {
+  ctx.inject(['sessions'], (scope) => {
+    scope.slots.inject('main', () => scope.slots.register({ name: 'main', key: 'learn-anything-settings', inject: () => ({ sessions: scope.sessions }) }, TutorSettingsPage))
+    scope.slots.inject('sidebar.panellist', () => scope.slots.register({ name: 'sidebar.panellist', id: 'learn-anything-settings', order: 7, label: () => t('学习设置') }, () => h(Icon, { name: 'book' })))
+  })
   let openStage = null
   ctx.inject(['locale'], (scope) => scope.effect(() => installLocale(scope.locale), 'learn-anything: UI locale'))
   ctx.effect(() => ctx.uiConversation.events.register(viewsDefinition), 'learn-anything: view turn data')

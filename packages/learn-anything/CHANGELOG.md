@@ -4,6 +4,12 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.1.6
+
+- Learning settings accepts a password-style API key input and stores it through DSH credentials. Subsequent decisions resolve the current credential on every operation; only presence and writability return to the browser.
+
+- Adds a global Learning settings sidebar entry with a session selector. Settings continue to use the selected tutor session’s workspace.
+
 ## 0.1.5
 
 - 四阶段学习工作区与交互减摩擦：学习侧栏分为「练习 / 我的理解 / 路线 / 设置」四阶段，冷启动未建课时也能进入设置与靶图/路线视图；输入框有草稿时支持题卡「暂存草稿 / 恢复原草稿」，确认锁定路线或保存笔记后可一键续接对话；热身练习隐藏把握度与难度条，验证题辅助按钮收束为「卡住了？」抽屉；靶图编辑器新增按模型类型的规律脚手架与即时陈述体检。

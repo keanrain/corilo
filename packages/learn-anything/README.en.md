@@ -27,7 +27,7 @@ npm run pack:learn-anything
 Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.5.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.6.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -194,5 +194,9 @@ Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the sam
 - **Four-Stage Learning Workspace**: Switch between `Practice` (`Overview` at cold start), `Understanding`, `Route`, and `Settings` from the right Learning tab (Settings is accessible even before creating a course). Adds keyboard shortcuts (`1–9` choices, `Space` / `1–3` flashcards, `Alt + ←/→` exercise navigation), grading-wait status indicators, and explicit `Stash draft` / `Restore draft` controls that keep existing `canSend` composer guards intact.
 - **Practice Separation & Scaffolding**: `purpose="practice"` cards hide difficulty bars and confidence pickers; footer actions collapse into a `Stuck?` drawer plus `Take a break`. Locked routes and saved understanding maps expose one-click continuation prompts, while `TargetEditor` adds a rule starter template and statement health check (automatically falling back to local heuristics when no key is configured).
 - **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
-- **Optional Decision Model Acceleration (`gemini-decision-1`)**: Set `LEARN_DECISION_API_KEY` or `GEMINI_API_KEY` in the host process environment to enable real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. Keys are read strictly from environment variables and are never written to `.learn/preferences.json`, exported, or echoed to the browser; mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
+- **Optional Decision Model Acceleration (`gemini-decision-1`)**: Set `LEARN_DECISION_API_KEY` or `GEMINI_API_KEY` in the host process environment to enable real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. Keys can be saved through Learning settings into DSH credential storage, with environment fallbacks. They are never written to `.learn/preferences.json`, exported, or echoed to the browser; mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
 
+
+### Sidebar settings
+
+Open Learning settings beside Notes and Tasks in the DSH sidebar and select a tutor session to configure its workspace. Preferences are saved to that workspace’s `.learn/preferences.json`. API keys can be saved through Learning settings into the host credential store.
