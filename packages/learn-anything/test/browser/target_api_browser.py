@@ -1,6 +1,6 @@
 """Actual pinned DSH Web authentication and notes API; synthetic sessions, no model calls."""
 import json, os, pathlib, re, shutil, socket, sqlite3, subprocess, tempfile, time, urllib.request
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 candidates = [ROOT/'node_modules/@deepseek-ai/dsh/lib/bin.js', ROOT.parents[1]/'plugins/notes/node_modules/@deepseek-ai/dsh/lib/bin.js']
 for cache in [pathlib.Path(os.environ.get('npm_config_cache', pathlib.Path.home()/'.npm'))]:
@@ -117,6 +117,21 @@ for backend in ['legacy', 'sqlite']:
                     assert reread_prefs.json()['value']['preferences']['decision']['threshold'] == 0.9
                     assert settings_api('save', {'sessionId': 'examiner', 'preferences': {'ui': {'compactQuiz': False}}}).status == 403
                     assert settings_api('read', {'sessionId': 'tutor'}, {'origin': 'https://example.invalid'}).status == 403
+                    page.reload()
+                    intro=page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'))
+                    close=page.get_by_role('button',name=re.compile(r'^(Close|关闭)$'))
+                    intro.or_(close).first.wait_for()
+                    if intro.is_visible(): intro.click()
+                    close.click()
+                    page.get_by_role('button',name=re.compile(r'^(学习设置|Learning settings)$'),exact=True).click()
+                    selector=page.locator('.la-settings-page select')
+                    selector.select_option('tutor')
+                    compact=page.locator('.la-settings').get_by_role('checkbox').last
+                    expect(compact).to_be_checked()
+                    compact.uncheck()
+                    page.get_by_role('button',name=re.compile(r'^(保存设置|Save settings)$')).click()
+                    expect(page.locator('.la-settings [role=status]')).to_be_visible()
+                    assert settings_api('read', {'sessionId':'tutor'}).json()['value']['preferences']['ui']['compactQuiz'] is False
                     browser.close()
                 print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')
             finally:

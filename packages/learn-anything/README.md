@@ -215,3 +215,7 @@ npm run store -- recover --workspace /absolute/learning-workspace --apply
 - **记忆保鲜度、演进史与导出**：路线卡片按 FSRS 到期区间显示「记忆稳定 / 快淡忘 / 待保鲜」徽章，淡忘与到期知识点提供「30秒快检」入口；我的理解卡片折叠展示表述演进历史，并通过只读路线 `POST /api/learn-anything/target/export` 提供「复制 Markdown 知识卡」（汇总个人表述、正反例与错因避坑，不泄露考官 `reference`）。
 - **可选决策模型加速（`gemini-decision-1`）**：在宿主环境变量设置 `LEARN_DECISION_API_KEY` 或 `GEMINI_API_KEY` 即可于「设置」页启用，并支持一键「测试连接」。密钥**仅从环境变量读取，绝不写入 `.learn/preferences.json`、不导出、不回传前端**。启用后用于靶图实时体检（`target/check`）、`material_search` 语义重排以及「答对且说清规律且高于门槛」的高置信快速判题；答错、未说清规律、高阶开放题（`transfer` / `own-examples` 提高门槛至 `0.92`）或任何异常均无感升级交回考官精讲。
 
+
+### 侧边栏配置入口
+
+在 DSH 左侧与笔记、待办并列的「学习设置」中选择导师会话，即可修改其工作区设置。设置写入该会话工作区的 `.learn/preferences.json`。API 密钥仍通过宿主环境变量配置。

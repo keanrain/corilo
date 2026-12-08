@@ -196,3 +196,7 @@ Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the sam
 - **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
 - **Optional Decision Model Acceleration (`gemini-decision-1`)**: Set `LEARN_DECISION_API_KEY` or `GEMINI_API_KEY` in the host process environment to enable real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. Keys are read strictly from environment variables and are never written to `.learn/preferences.json`, exported, or echoed to the browser; mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
 
+
+### Sidebar settings
+
+Open Learning settings beside Notes and Tasks in the DSH sidebar and select a tutor session to configure its workspace. Preferences are saved to that workspace’s `.learn/preferences.json`. API keys are configured through host environment variables.

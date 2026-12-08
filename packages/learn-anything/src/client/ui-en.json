@@ -353,5 +353,8 @@
   "复制 Markdown 知识卡": "Copy Markdown card",
   "导出中…": "Exporting…",
   "已复制 Markdown 知识卡": "Markdown card copied",
-  "已生成 Markdown（请手动复制）": "Markdown ready (copy manually)"
+  "已生成 Markdown（请手动复制）": "Markdown ready (copy manually)",
+  "导师会话": "Tutor session",
+  "选择导师会话": "Select a tutor session",
+  "选择导师会话，设置应用到该会话的工作区。": "Select a tutor session to configure its workspace."
 }
