@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { QUESTION_TYPES } from './mastery.js'
 import { ATTRIBUTION_LABEL } from './tools/shared.js'
-import { readPreferences, resolveStoredDecisionApiKey, validateDecisionEndpoint, validatePreferences } from './settings.js'
+import { readPreferences, readGlobalPreferences, resolveStoredDecisionApiKey, validateDecisionEndpoint, validatePreferences } from './settings.js'
 
 const fail = (message, status = 502) => Object.assign(new Error(message), { status })
 
@@ -36,7 +36,7 @@ export async function callDecisions({ input, questions, config, signal, fetchImp
 }
 
 export async function testDecisionConnection(cwd, overrides = {}, { signal, fetchImpl, allowLocalEndpoint } = {}) {
-  const saved = await readPreferences(cwd, { allowLocalEndpoint })
+  const saved = cwd ? await readPreferences(cwd, { allowLocalEndpoint }) : await readGlobalPreferences({ allowLocalEndpoint })
   const merged = validatePreferences({
     ...saved,
     decision: { ...saved.decision, ...(overrides ?? {}) },

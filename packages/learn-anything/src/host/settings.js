@@ -6,6 +6,7 @@
 import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import * as store from './store.js'
 
 export const DEFAULT_PREFERENCES = Object.freeze({
@@ -148,43 +149,39 @@ async function checkFile(path) {
   return info
 }
 
-export async function readPreferences(cwd, options = {}) {
-  const root = store.paths(cwd).root
-  if (!(await checkDir(root))) return cloneDefaults()
-  const file = preferencesPath(cwd)
-  if (!(await checkFile(file))) return cloneDefaults()
-  let parsed
-  try { parsed = JSON.parse(await readFile(file, 'utf8')) } catch { throw fail('Invalid preferences JSON') }
-  return validatePreferences(parsed, options)
+export function globalPreferencesDir() {
+  return process.env.LEARN_ANYTHING_HOME?.trim() || join(homedir(), '.dsh', 'corilo-learn-anything')
+}
+export function globalPreferencesPath() {
+  return join(globalPreferencesDir(), 'preferences.json')
 }
 
-export async function savePreferences(cwd, patch, options = {}) {
-  const root = store.paths(cwd).root
-  const dirInfo = await checkDir(root)
-  if (!dirInfo) {
-    await mkdir(root, { recursive: true, mode: 0o700 })
-    await checkDir(root)
+/** Parsed (still sparse) preferences file, or null when absent. Validated eagerly. */
+async function readRaw(dir, file, options) {
+  if (!(await checkDir(dir))) return null
+  if (!(await checkFile(file))) return null
+  let parsed
+  try { parsed = JSON.parse(await readFile(file, 'utf8')) } catch { throw fail('Invalid preferences JSON') }
+  validatePreferences(parsed, options)
+  return parsed
+}
+
+const mergeRaw = (base, raw, options) => validatePreferences({
+  version: 1,
+  decision: { ...base.decision, ...(raw?.decision ?? {}) },
+  ui: { ...base.ui, ...(raw?.ui ?? {}) },
+}, options)
+
+async function writeRaw(dir, file, value) {
+  if (!(await checkDir(dir))) {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await checkDir(dir)
   }
-  const file = preferencesPath(cwd)
-  let existing = cloneDefaults()
-  if (await checkFile(file)) {
-    let parsed
-    try { parsed = JSON.parse(await readFile(file, 'utf8')) } catch { throw fail('Invalid preferences JSON') }
-    existing = validatePreferences(parsed, options)
-  }
-  assertKeys(patch, TOP_KEYS, 'preferences')
-  if (patch.decision !== undefined) assertKeys(patch.decision, DECISION_KEYS, 'decision preferences')
-  if (patch.ui !== undefined) assertKeys(patch.ui, UI_KEYS, 'ui preferences')
-  const merged = validatePreferences({
-    version: 1,
-    decision: { ...existing.decision, ...(patch.decision ?? {}) },
-    ui: { ...existing.ui, ...(patch.ui ?? {}) },
-  }, options)
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   let handle
   try {
     handle = await open(tmp, 'wx', 0o600)
-    await handle.writeFile(JSON.stringify(merged, null, 2) + '\n', 'utf8')
+    await handle.writeFile(JSON.stringify(value, null, 2) + '\n', 'utf8')
     await handle.sync()
     await handle.close()
     handle = null
@@ -193,19 +190,81 @@ export async function savePreferences(cwd, patch, options = {}) {
     if (handle) await handle.close().catch(() => {})
     await rm(tmp, { force: true }).catch(() => {})
   }
+}
+
+function checkPatch(patch) {
+  assertKeys(patch, TOP_KEYS, 'preferences')
+  if (patch.decision !== undefined) assertKeys(patch.decision, DECISION_KEYS, 'decision preferences')
+  if (patch.ui !== undefined) assertKeys(patch.ui, UI_KEYS, 'ui preferences')
+}
+
+/** Global (installation-wide) preferences: defaults plus ~/.dsh/corilo-learn-anything/preferences.json. */
+export async function readGlobalPreferences(options = {}) {
+  const raw = await readRaw(globalPreferencesDir(), globalPreferencesPath(), options)
+  return mergeRaw(cloneDefaults(), raw, options)
+}
+
+export async function saveGlobalPreferences(patch, options = {}) {
+  checkPatch(patch)
+  const current = await readGlobalPreferences(options)
+  const merged = validatePreferences({
+    version: 1,
+    decision: { ...current.decision, ...(patch.decision ?? {}) },
+    ui: { ...current.ui, ...(patch.ui ?? {}) },
+  }, options)
+  await writeRaw(globalPreferencesDir(), globalPreferencesPath(), merged)
   return merged
 }
 
-export async function readSettingsView(cwd, options = {}) {
-  const preferences = await readPreferences(cwd, options)
+/** Effective preferences for one workspace: global values overlaid with the workspace override. */
+export async function readPreferences(cwd, options = {}) {
+  const global = await readGlobalPreferences(options)
+  const raw = await readRaw(store.paths(cwd).root, preferencesPath(cwd), options)
+  return mergeRaw(global, raw, options)
+}
+
+/** Saves a per-workspace override; only values differing from the global ones are stored. */
+export async function savePreferences(cwd, patch, options = {}) {
+  checkPatch(patch)
+  const root = store.paths(cwd).root
+  const file = preferencesPath(cwd)
+  const global = await readGlobalPreferences(options)
+  const existing = await readRaw(root, file, options)
+  const next = mergeRaw(mergeRaw(global, existing, options), patch, options)
+  const override = { version: 1 }
+  for (const section of ['decision', 'ui']) {
+    const diff = Object.fromEntries(Object.entries(next[section]).filter(([k, v]) => v !== global[section][k]))
+    if (Object.keys(diff).length) override[section] = diff
+  }
+  if (override.decision || override.ui) await writeRaw(root, file, override)
+  else await rm(file, { force: true })
+  return next
+}
+
+/** Drops the per-workspace override so the workspace follows the global preferences again. */
+export async function resetPreferences(cwd, options = {}) {
+  const root = store.paths(cwd).root
+  if (await checkDir(root) && await checkFile(preferencesPath(cwd))) await rm(preferencesPath(cwd), { force: true })
+  return readPreferences(cwd, options)
+}
+
+async function keyStatus(preferences) {
   const { apiKey, source } = await resolveStoredDecisionApiKey()
   return {
-    preferences,
-    decisionStatus: {
-      keyConfigured: Boolean(apiKey),
-      keyWritable: Boolean(credentialProvider && (await credentialProvider.describe('LEARN_DECISION_API_KEY')).writable),
-      keySource: source,
-      active: Boolean(preferences.decision.enabled && apiKey),
-    },
+    keyConfigured: Boolean(apiKey),
+    keyWritable: Boolean(credentialProvider && (await credentialProvider.describe('LEARN_DECISION_API_KEY')).writable),
+    keySource: source,
+    active: Boolean(preferences.decision.enabled && apiKey),
   }
+}
+
+/** cwd === null → global scope; otherwise effective view for that workspace. */
+export async function readSettingsView(cwd, options = {}) {
+  if (cwd === null || cwd === undefined) {
+    const preferences = await readGlobalPreferences(options)
+    return { scope: 'global', preferences, decisionStatus: await keyStatus(preferences) }
+  }
+  const preferences = await readPreferences(cwd, options)
+  const override = Boolean(await readRaw(store.paths(cwd).root, preferencesPath(cwd), options))
+  return { scope: 'session', preferences, override, global: await readGlobalPreferences(options), decisionStatus: await keyStatus(preferences) }
 }

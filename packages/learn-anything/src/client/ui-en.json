@@ -354,12 +354,14 @@
   "导出中…": "Exporting…",
   "已复制 Markdown 知识卡": "Markdown card copied",
   "已生成 Markdown（请手动复制）": "Markdown ready (copy manually)",
-  "导师会话": "Tutor session",
-  "选择导师会话": "Select a tutor session",
-  "选择导师会话，设置应用到该会话的工作区。": "Select a tutor session to configure its workspace.",
   "保存密钥": "Save API key",
   "密钥已保存": "API key saved",
   "已配置 API Key": "API key configured",
   "未配置 API Key": "API key not configured",
+  "全局设置，对所有学习对话生效。单个对话的覆盖请在学习面板的“设置”中配置。": "Global settings for every learning conversation. Per-conversation overrides live under Settings in the learning panel.",
+  "当前对话使用独立设置。全局设置请在侧边栏 Learn Agent 中配置。": "This conversation uses its own settings. Global settings live in the Learn Agent sidebar.",
+  "当前跟随全局设置；保存后仅对当前对话生效。全局设置请在侧边栏 Learn Agent 中配置。": "Following global settings; saving applies to this conversation only. Global settings live in the Learn Agent sidebar.",
+  "已恢复为全局设置": "Restored to global settings",
+  "恢复为全局设置": "Restore global settings",
   "密钥由 DSH 保存，同一安装中的导师会话共用。": "DSH stores this key for tutor sessions in this installation."
 }

@@ -6,6 +6,8 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## 0.1.6
 
+- 侧边栏入口改名为 Learn Agent，设置改为全局（`~/.dsh/corilo-learn-anything/preferences.json`，可用 `LEARN_ANYTHING_HOME` 覆盖），不再选择对话；按对话的设置在学习面板“设置”中配置，可恢复为全局。已有 `.learn/preferences.json` 作为对话级覆盖继续生效。
+
 - Learning settings accepts a password-style API key input and stores it through DSH credentials. Subsequent decisions resolve the current credential on every operation; only presence and writability return to the browser.
 
 - Adds a global Learning settings sidebar entry with a session selector. Settings continue to use the selected tutor session’s workspace.

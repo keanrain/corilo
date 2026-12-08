@@ -38,7 +38,7 @@ for backend in ['legacy', 'sqlite']:
         patch.write_text(json.dumps([{'insert':[{'id':'tutor-ui','name':str(ROOT/'src/host/ui.js')},{'id':'fixture','name':str(observer)}]}]))
         with (base/'host.log').open('w') as log:
             clean_env = {k: v for k, v in os.environ.items() if k not in ('GEMINI_API_KEY', 'LEARN_DECISION_API_KEY')}
-            server = subprocess.Popen(['node',DSH,'web','--patch',str(patch),'--no-open','--port','0'],cwd=base,stdout=log,stderr=log,env=dict(clean_env,DSH_HOME=str(base/'harness'),DSH_AGENTS_HOME=str(base/'agents'),XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_CACHE_HOME=str(base/'cache')))
+            server = subprocess.Popen(['node',DSH,'web','--patch',str(patch),'--no-open','--port','0'],cwd=base,stdout=log,stderr=log,env=dict(clean_env,DSH_HOME=str(base/'harness'),DSH_AGENTS_HOME=str(base/'agents'),XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_CACHE_HOME=str(base/'cache'),LEARN_ANYTHING_HOME=str(base/'global-learn')))
             try:
                 url = None
                 for _ in range(400):
@@ -120,18 +120,29 @@ for backend in ['legacy', 'sqlite']:
                     page.reload()
                     intro=page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'))
                     close=page.get_by_role('button',name=re.compile(r'^(Close|关闭)$'))
-                    intro.or_(close).first.wait_for()
+                    page.get_by_role('button',name='Learn Agent',exact=True).wait_for()
+                    page.wait_for_timeout(2000)
                     if intro.is_visible(): intro.click()
-                    close.click()
-                    page.get_by_role('button',name=re.compile(r'^(学习设置|Learning settings)$'),exact=True).click()
-                    selector=page.locator('.la-settings-page select')
-                    selector.select_option('tutor')
+                    page.wait_for_timeout(500)
+                    if close.is_visible(): close.click()
+                    # per-conversation override can be reset; the global scope needs no session
+                    reset = settings_api('reset', {'sessionId': 'tutor'})
+                    assert reset.status == 200 and reset.json()['value']['override'] is False, reset.text()
+                    assert not prefs_file.exists()
+                    assert settings_api('reset', {'sessionId': 'examiner'}).status == 403
+                    assert settings_api('global/read', {}, {'origin': 'https://example.invalid'}).status == 403
+                    assert context.request.post(settings_url + 'global/read', data={}).status == 200
+                    page.get_by_role('button',name='Learn Agent',exact=True).click()
+                    assert page.locator('.la-settings-page select').count() == 0
                     compact=page.locator('.la-settings').get_by_role('checkbox').last
-                    expect(compact).to_be_checked()
-                    compact.uncheck()
+                    expect(compact).not_to_be_checked()
+                    compact.check()
                     page.get_by_role('button',name=re.compile(r'^(保存设置|Save settings)$')).click()
                     expect(page.locator('.la-settings [role=status]')).to_be_visible()
-                    assert settings_api('read', {'sessionId':'tutor'}).json()['value']['preferences']['ui']['compactQuiz'] is False
+                    assert settings_api('global/read', {}).json()['value']['preferences']['ui']['compactQuiz'] is True
+                    assert settings_api('read', {'sessionId':'tutor'}).json()['value']['preferences']['ui']['compactQuiz'] is True
+                    global_file = base / 'global-learn' / 'preferences.json'
+                    assert global_file.is_file() and json.loads(global_file.read_text())['ui']['compactQuiz'] is True
                     secret = 'synthetic-tutor-key-for-browser-only'
                     password=page.locator('.la-settings input[type=password]')
                     expect(password).to_be_enabled()
@@ -142,7 +153,8 @@ for backend in ['legacy', 'sqlite']:
                     reread=settings_api('read',{'sessionId':'tutor'})
                     assert reread.json()['value']['decisionStatus']['keyConfigured']
                     assert secret not in reread.text()
-                    assert secret not in prefs_file.read_text()
+                    assert secret not in global_file.read_text()
+                    assert not prefs_file.exists() or secret not in prefs_file.read_text()
                     browser.close()
                 print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')
             finally:

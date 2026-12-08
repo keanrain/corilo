@@ -60,16 +60,20 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
   const [busy, setBusy] = react.useState(false)
   const [notice, setNotice] = react.useState('')
   const [error, setError] = react.useState('')
+  const [override, setOverride] = react.useState(false)
+  const global = !sessionId
+  const act = (name) => request(global ? `global/${name}` : name, sessionId)
+  const call = (name, data) => request(global ? `global/${name}` : name, sessionId, data)
 
   react.useEffect(() => {
-    if (!sessionId) return
     let cancelled = false
     setBusy(true); setError('')
-    request('read', sessionId).then((value) => {
+    act('read').then((value) => {
       if (cancelled || !live.current || !value?.preferences) return
       setForm(value.preferences)
       setStatus(value.decisionStatus ?? EMPTY_STATUS)
-      setUiPrefs(value.preferences.ui)
+      setOverride(Boolean(value.override))
+      if (!global) setUiPrefs(value.preferences.ui)
     }).catch((err) => {
       if (!cancelled && live.current) setError(err.message)
     }).finally(() => {
@@ -82,14 +86,14 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
   const patchUi = (patch) => setForm((prev) => ({ ...prev, ui: { ...prev.ui, ...patch } }))
 
   const save = async () => {
-    if (!sessionId) return
     setBusy(true); setNotice(''); setError('')
     try {
-      const value = await request('save', sessionId, { preferences: form })
+      const value = await call('save', { preferences: form })
       if (!live.current) return
       setForm(value.preferences)
       setStatus(value.decisionStatus ?? status)
-      setUiPrefs(value.preferences.ui)
+      setOverride(Boolean(value.override))
+      if (!global) setUiPrefs(value.preferences.ui)
       setNotice(t('设置已保存'))
     } catch (err) {
       if (live.current) setError(err.message)
@@ -98,10 +102,21 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
     }
   }
 
+  const reset = async () => {
+    setBusy(true); setNotice(''); setError('')
+    try {
+      const value = await request('reset', sessionId)
+      if (!live.current) return
+      setForm(value.preferences); setOverride(false); setUiPrefs(value.preferences.ui)
+      setNotice(t('已恢复为全局设置'))
+    } catch (err) { if (live.current) setError(err.message) }
+    finally { if (live.current) setBusy(false) }
+  }
+
   const saveKey = async () => {
     setBusy(true); setError(''); setNotice('')
     try {
-      const value = await request('key', sessionId, { apiKey })
+      const value = await call('key', { apiKey })
       if (!live.current) return
       setApiKey(''); setStatus(value.decisionStatus); setNotice(t('密钥已保存'))
     } catch (err) { if (live.current) setError(err.message) }
@@ -109,10 +124,9 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
   }
 
   const test = async () => {
-    if (!sessionId) return
     setBusy(true); setNotice(''); setError('')
     try {
-      const result = await request('test', sessionId, { decision: form.decision })
+      const result = await call('test', { decision: form.decision })
       if (live.current) setNotice(t('连接成功 · {ms} ms', { ms: result.latencyMs }))
     } catch (err) {
       if (live.current) setError(err.message)
@@ -121,20 +135,22 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
     }
   }
 
-  if (!sessionId) return null
   const d = form.decision
   const check = (checked, disabled, onChange, label) => h('label', { className: 'la-check' },
     h('input', { type: 'checkbox', checked, disabled, onChange: (e) => onChange(e.target.checked) }), t(label))
   const field = (label, type, value, onChange) => h('label', { className: 'la-settings-field' },
     h('span', null, t(label)), h('input', { type, value, disabled: busy, onChange: (e) => onChange(e.target.value) }))
-  return h('section', { className: 'la-card la-settings', 'aria-label': t('学习设置') },
-    h('h3', { className: 'la-title' }, t('学习设置')),
+  return h('section', { className: 'la-card la-settings', 'aria-label': global ? 'Learn Agent' : t('学习设置') },
+    h('h3', { className: 'la-title' }, global ? 'Learn Agent' : t('学习设置')),
+    h('p', { className: 'la-sub' }, global ? t('全局设置，对所有学习对话生效。单个对话的覆盖请在学习面板的“设置”中配置。')
+      : t(override ? '当前对话使用独立设置。全局设置请在侧边栏 Learn Agent 中配置。' : '当前跟随全局设置；保存后仅对当前对话生效。全局设置请在侧边栏 Learn Agent 中配置。')),
     h('div', { className: 'la-settings-group' },
       h('p', { className: 'la-eyebrow' }, t('决策模型加速（Gemini Decision 1）')),
       h('p', { className: 'la-settings-key', 'data-ready': status.keyConfigured }, t(status.keyConfigured ? '已配置 API Key' : '未配置 API Key')),
       h('p', { className: 'la-sub' }, t('密钥由 DSH 保存，同一安装中的导师会话共用。')),
-      h('label', { className: 'la-settings-field' }, 'API Key', h('input', { type: 'password', autoComplete: 'new-password', value: apiKey, disabled: busy || !status.keyWritable, onChange: (e) => setApiKey(e.target.value) })),
-      h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.keyWritable || !apiKey.trim(), onClick: saveKey }, t('保存密钥')),
+      ...(global ? [
+        h('label', { key: 'k', className: 'la-settings-field' }, 'API Key', h('input', { type: 'password', autoComplete: 'new-password', value: apiKey, disabled: busy || !status.keyWritable, onChange: (e) => setApiKey(e.target.value) })),
+        h('button', { key: 'b', type: 'button', className: 'la-btn', disabled: busy || !status.keyWritable || !apiKey.trim(), onClick: saveKey }, t('保存密钥'))] : []),
       check(d.enabled, busy, (v) => patchDecision({ enabled: v }), '启用决策模型加速'),
       h('div', { className: 'la-settings-sub' },
         check(d.statementCheck, busy || !d.enabled, (v) => patchDecision({ statementCheck: v }), '理解实时体检（靶图）'),
@@ -152,7 +168,8 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
       check(form.ui.compactQuiz, busy, (v) => patchUi({ compactQuiz: v }), '精简练习卡（隐藏把握度与心流图）')),
     h('div', { className: 'la-settings-actions' },
       h('button', { type: 'button', className: 'la-action', disabled: busy, onClick: save }, t('保存设置')),
-      h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.keyConfigured, onClick: test }, t('测试连接'))),
+      h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.keyConfigured, onClick: test }, t('测试连接')),
+      !global && override ? h('button', { type: 'button', className: 'la-btn', disabled: busy, onClick: reset }, t('恢复为全局设置')) : null),
     notice ? h('p', { className: 'la-sub', role: 'status' }, notice) : null,
     error ? h('p', { role: 'alert', className: 'la-error' }, error) : null)
 }

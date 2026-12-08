@@ -2,7 +2,7 @@
 import { readTargetMap, saveTargetMap, checkTargetStatement, exportTargetMarkdown } from './target-edit.js'
 import { readOutline, saveOutline } from './tools/course.js'
 import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
-import { readSettingsView, savePreferences, saveDecisionApiKey, useCredentialProvider } from './settings.js'
+import { readSettingsView, savePreferences, saveGlobalPreferences, resetPreferences, readGlobalPreferences, saveDecisionApiKey, useCredentialProvider } from './settings.js'
 import { testDecisionConnection } from './decision.js'
 import { readFileSync } from 'node:fs'
 
@@ -17,6 +17,7 @@ export function registerLearningApi(ctx, outline) {
     'target/check': (cwd, args, signal) => checkTargetStatement(cwd, args, signal),
     'target/export': (cwd, args) => exportTargetMarkdown(cwd, args.kpId),
     'settings/key': async (cwd, args) => { await saveDecisionApiKey(args.apiKey); return readSettingsView(cwd) },
+    'settings/reset': async (cwd) => { await resetPreferences(cwd); return readSettingsView(cwd) },
     'settings/read': (cwd) => readSettingsView(cwd),
     'settings/save': async (cwd, args) => {
       await savePreferences(cwd, args.preferences)
@@ -25,11 +26,18 @@ export function registerLearningApi(ctx, outline) {
     'settings/test': (cwd, args, signal) => testDecisionConnection(cwd, args.decision, { signal }),
     ...(outline ? { 'outline/read': (cwd) => outline.readOutline(cwd), 'outline/save': (cwd, args) => outline.saveOutline(cwd, args) } : {}),
   }
+  // Installation-wide settings need no tutor session; the host still authenticates the request.
+  const globalActions = {
+    'settings/global/read': () => readSettingsView(null),
+    'settings/global/save': async (args) => { await saveGlobalPreferences(args.preferences); return readSettingsView(null) },
+    'settings/global/key': async (args) => { await saveDecisionApiKey(args.apiKey); return readSettingsView(null) },
+    'settings/global/test': async (args, signal) => testDecisionConnection(null, args.decision ?? (await readGlobalPreferences()).decision, { signal }),
+  }
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/learn-anything/locale/en', methods: ['GET', 'HEAD'], requestBody: 'buffered',
     fetch: () => new Response(ENGLISH_UI, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } }),
   }))
-  for (const [action, run] of Object.entries(actions)) ctx.effect(() => ctx.connection.fetch.register({
+  for (const [action, run] of [...Object.entries(actions), ...Object.entries(globalActions)]) ctx.effect(() => ctx.connection.fetch.register({
     path: `/api/learn-anything/${action}`, methods: ['POST'], requestBody: 'streaming',
     async fetch(request) {
       const headers = { 'cache-control': 'no-store' }
@@ -49,7 +57,19 @@ export function registerLearningApi(ctx, outline) {
         }
         args = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       } catch { return errorResponse('Invalid JSON', 400) }
-      if (!args || typeof args.sessionId !== 'string') return errorResponse('Session required', 400)
+      if (!args || typeof args !== 'object') return errorResponse('Invalid JSON', 400)
+      if (action in globalActions) {
+        try {
+          if (action.endsWith('/test')) request.signal.throwIfAborted()
+          const value = await run(args, request.signal)
+          request.signal.throwIfAborted()
+          return Response.json({ ok: true, value }, { headers })
+        } catch (error) {
+          const status = [400, 409, 502].includes(error.status) ? error.status : 503
+          return errorResponse(status === 503 ? 'Settings unavailable' : error.message, status)
+        }
+      }
+      if (typeof args.sessionId !== 'string') return errorResponse('Session required', 400)
       const session = ctx.sessions.get(args.sessionId)
       if (!session?.header.cwd) return errorResponse('Session unavailable', 404)
       if (session.header.agentPreset !== 'learn-tutor' || session.header.origin === 'subagent') return errorResponse('Tutor session required', 403)
