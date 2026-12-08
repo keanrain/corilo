@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   DEFAULT_PREFERENCES,
   preferencesPath,
+  readGlobalPreferences,
   readPreferences,
+  resetPreferences,
+  saveGlobalPreferences,
   readSettingsView,
   resolveDecisionApiKey,
   savePreferences,
@@ -545,4 +548,54 @@ test('host-managed key updates are resolved per operation and settings never ech
     assert.ok(!JSON.stringify(view).includes('synthetic-'))
     await assert.rejects(saveDecisionApiKey('  '))
   } finally { cleanup(); await rm(cwd, { recursive: true, force: true }) }
+})
+
+test('global preferences apply to workspaces; per-workspace overrides store only differences and can be reset', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'learn-global-'))
+  const cwd = await mkdtemp(join(tmpdir(), 'learn-ws-'))
+  const previous = process.env.LEARN_ANYTHING_HOME
+  process.env.LEARN_ANYTHING_HOME = home
+  try {
+    await saveGlobalPreferences({ decision: { enabled: true, threshold: 0.9 }, ui: { compactQuiz: true } })
+    assert.equal((await readGlobalPreferences()).decision.threshold, 0.9)
+    let effective = await readPreferences(cwd)
+    assert.equal(effective.decision.enabled, true)
+    assert.equal(effective.ui.compactQuiz, true)
+    let view = await readSettingsView(cwd)
+    assert.equal(view.override, false)
+
+    await savePreferences(cwd, { ui: { compactQuiz: false } })
+    assert.deepEqual(JSON.parse(await readFile(preferencesPath(cwd), 'utf8')), { version: 1, ui: { compactQuiz: false } })
+    await saveGlobalPreferences({ decision: { threshold: 0.8 } })
+    effective = await readPreferences(cwd)
+    assert.equal(effective.decision.threshold, 0.8, 'non-overridden values follow global')
+    assert.equal(effective.ui.compactQuiz, false)
+    view = await readSettingsView(cwd)
+    assert.equal(view.override, true)
+    assert.equal(view.global.ui.compactQuiz, true)
+    assert.equal((await readSettingsView(null)).scope, 'global')
+
+    await resetPreferences(cwd)
+    assert.equal((await readPreferences(cwd)).ui.compactQuiz, true)
+    assert.equal((await readSettingsView(cwd)).override, false)
+    assert.ok(!JSON.stringify(await readFile(join(home, 'preferences.json'), 'utf8')).includes('apiKey'))
+  } finally {
+    if (previous === undefined) delete process.env.LEARN_ANYTHING_HOME; else process.env.LEARN_ANYTHING_HOME = previous
+    await rm(home, { recursive: true, force: true }); await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+test('global settings follow DSH_HOME unless LEARN_ANYTHING_HOME overrides it', async () => {
+  const { globalPreferencesDir } = await import('../src/host/settings.js')
+  const oldHome = process.env.DSH_HOME, oldLearn = process.env.LEARN_ANYTHING_HOME
+  try {
+    delete process.env.LEARN_ANYTHING_HOME
+    process.env.DSH_HOME = '/tmp/synthetic-dsh-home'
+    assert.equal(globalPreferencesDir(), '/tmp/synthetic-dsh-home/corilo-learn-anything')
+    process.env.LEARN_ANYTHING_HOME = '/tmp/synthetic-tutor-home'
+    assert.equal(globalPreferencesDir(), '/tmp/synthetic-tutor-home')
+  } finally {
+    if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
+    if (oldLearn === undefined) delete process.env.LEARN_ANYTHING_HOME; else process.env.LEARN_ANYTHING_HOME = oldLearn
+  }
 })

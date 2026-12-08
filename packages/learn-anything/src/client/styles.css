@@ -206,3 +206,5 @@ details[open]>summary>.la-chevron{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.la-card *,.la-quiz *,.la-flash *{animation:none!important;transition:none!important}}
 
 .la-settings-page{box-sizing:border-box;max-width:860px;margin:0 auto;padding:24px;overflow:auto;height:100%}.la-settings-page select{display:block;max-width:100%;margin:12px 0;padding:8px;font:inherit;color:inherit;background:var(--forest-card);border:1px solid var(--forest-border);border-radius:6px}
+.la-settings-page .la-settings{flex-shrink:0;height:auto;max-height:none}.la-settings-page .la-settings>*{flex-shrink:0}
+.la-settings-page{width:100%;min-width:0}

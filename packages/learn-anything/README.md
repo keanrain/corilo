@@ -27,7 +27,7 @@ npm run pack:learn-anything
 将生成的 `.tgz` 安装到已有 Web profile（把 `web` 换成你实际使用的 profile 名称）：
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.6.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.7.tgz
 ```
 
 重启该 DSH 实例，在已有工作区中新建会话并选择「学习导师」预设。学习记录保存在会话工作区的 `.learn/` 中。
@@ -216,6 +216,6 @@ npm run store -- recover --workspace /absolute/learning-workspace --apply
 - **可选决策模型加速（`gemini-decision-1`）**：在宿主环境变量设置 `LEARN_DECISION_API_KEY` 或 `GEMINI_API_KEY` 即可于「设置」页启用，并支持一键「测试连接」。密钥可在「学习设置」填写，由 DSH 凭据库保存，也支持环境变量；**不写入 `.learn/preferences.json`、不导出、不回传前端**。启用后用于靶图实时体检（`target/check`）、`material_search` 语义重排以及「答对且说清规律且高于门槛」的高置信快速判题；答错、未说清规律、高阶开放题（`transfer` / `own-examples` 提高门槛至 `0.92`）或任何异常均无感升级交回考官精讲。
 
 
-### 侧边栏配置入口
+### Learn Agent 全局设置
 
-在 DSH 左侧与笔记、待办并列的「学习设置」中选择导师会话，即可修改其工作区设置。设置写入该会话工作区的 `.learn/preferences.json`。API 密钥可在学习设置中填写，保存到 DSH 凭据库，同一安装内共用。
+侧边栏「Learn Agent」可直接配置全局偏好和 API Key。默认配置保存在当前 DSH 安装的 `corilo-learn-anything/preferences.json`，遵循 `DSH_HOME`；`LEARN_ANYTHING_HOME` 可单独覆盖目录。学习面板的「设置」修改当前会话工作区的覆盖值，点击恢复全局设置即可继续继承。现有 `.learn/preferences.json` 继续作为工作区覆盖。API Key 由 DSH 凭据库保存，同一安装内共用。
