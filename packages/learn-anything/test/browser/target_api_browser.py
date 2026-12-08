@@ -132,6 +132,17 @@ for backend in ['legacy', 'sqlite']:
                     page.get_by_role('button',name=re.compile(r'^(保存设置|Save settings)$')).click()
                     expect(page.locator('.la-settings [role=status]')).to_be_visible()
                     assert settings_api('read', {'sessionId':'tutor'}).json()['value']['preferences']['ui']['compactQuiz'] is False
+                    secret = 'synthetic-tutor-key-for-browser-only'
+                    password=page.locator('.la-settings input[type=password]')
+                    expect(password).to_be_enabled()
+                    password.fill(secret)
+                    page.get_by_role('button',name=re.compile(r'^(保存密钥|Save API key)$'),exact=True).click()
+                    expect(password).to_have_value('')
+                    expect(page.locator('.la-settings-key')).to_contain_text(re.compile(r'已配置 API Key|API key configured'))
+                    reread=settings_api('read',{'sessionId':'tutor'})
+                    assert reread.json()['value']['decisionStatus']['keyConfigured']
+                    assert secret not in reread.text()
+                    assert secret not in prefs_file.read_text()
                     browser.close()
                 print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')
             finally:

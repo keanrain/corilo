@@ -6,6 +6,8 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## Unreleased
 
+- Learning settings accepts a password-style API key input and stores it through DSH credentials. Subsequent decisions resolve the current credential on every operation; only presence and writability return to the browser.
+
 - Adds a global Learning settings sidebar entry with a session selector. Settings continue to use the selected tutor session’s workspace.
 
 ## 0.1.5

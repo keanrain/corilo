@@ -2,7 +2,7 @@
 import { readTargetMap, saveTargetMap, checkTargetStatement, exportTargetMarkdown } from './target-edit.js'
 import { readOutline, saveOutline } from './tools/course.js'
 import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
-import { readSettingsView, savePreferences } from './settings.js'
+import { readSettingsView, savePreferences, saveDecisionApiKey, useCredentialProvider } from './settings.js'
 import { testDecisionConnection } from './decision.js'
 import { readFileSync } from 'node:fs'
 
@@ -16,6 +16,7 @@ export function registerLearningApi(ctx, outline) {
     'target/save': (cwd, args) => saveTargetMap(cwd, args),
     'target/check': (cwd, args, signal) => checkTargetStatement(cwd, args, signal),
     'target/export': (cwd, args) => exportTargetMarkdown(cwd, args.kpId),
+    'settings/key': async (cwd, args) => { await saveDecisionApiKey(args.apiKey); return readSettingsView(cwd) },
     'settings/read': (cwd) => readSettingsView(cwd),
     'settings/save': async (cwd, args) => {
       await savePreferences(cwd, args.preferences)
@@ -75,5 +76,6 @@ export function registerLearningApi(ctx, outline) {
   }))
 }
 export function apply(ctx) {
+  ctx.inject(['credentials'], (scope) => scope.effect(() => useCredentialProvider(scope.credentials)))
   ctx.inject(['connection', 'sessions'], (scope) => registerLearningApi(scope, { readOutline, saveOutline }))
 }

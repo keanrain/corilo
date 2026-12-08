@@ -6,12 +6,12 @@
 import { createHash } from 'node:crypto'
 import { QUESTION_TYPES } from './mastery.js'
 import { ATTRIBUTION_LABEL } from './tools/shared.js'
-import { readPreferences, resolveDecisionApiKey, validateDecisionEndpoint, validatePreferences } from './settings.js'
+import { readPreferences, resolveStoredDecisionApiKey, validateDecisionEndpoint, validatePreferences } from './settings.js'
 
 const fail = (message, status = 502) => Object.assign(new Error(message), { status })
 
 export async function callDecisions({ input, questions, config, signal, fetchImpl = globalThis.fetch }) {
-  const apiKey = config?.apiKey ?? resolveDecisionApiKey().apiKey
+  const apiKey = config?.apiKey ?? (await resolveStoredDecisionApiKey()).apiKey
   if (!apiKey) return null
   if (typeof fetchImpl !== 'function') return null
   const endpoint = validateDecisionEndpoint(config.endpoint, { allowLocalEndpoint: Boolean(config.allowLocalEndpoint) })
@@ -41,8 +41,8 @@ export async function testDecisionConnection(cwd, overrides = {}, { signal, fetc
     ...saved,
     decision: { ...saved.decision, ...(overrides ?? {}) },
   }, { allowLocalEndpoint })
-  const { apiKey } = resolveDecisionApiKey()
-  if (!apiKey) throw Object.assign(new Error('未检测到环境变量 GEMINI_API_KEY 或 LEARN_DECISION_API_KEY'), { status: 400 })
+  const { apiKey } = await resolveStoredDecisionApiKey()
+  if (!apiKey) throw Object.assign(new Error('请先在学习设置中配置 API Key'), { status: 400 })
   const result = await callDecisions({
     input: '2 + 2 = 4',
     questions: {
@@ -85,7 +85,7 @@ export function heuristicStatementHealth(model, statement) {
 
 export async function checkStatementHealth({ cwd, model, statement, signal, fetchImpl, allowLocalEndpoint = false }) {
   const text = String(statement ?? '').trim()
-  const { apiKey } = resolveDecisionApiKey()
+  const { apiKey } = await resolveStoredDecisionApiKey()
   if (!apiKey) return heuristicStatementHealth(model, text)
   let prefs
   try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return heuristicStatementHealth(model, text) }
@@ -153,7 +153,7 @@ export async function checkStatementHealth({ cwd, model, statement, signal, fetc
 
 export async function rerankMaterialBlocks({ cwd, query, hits, signal, fetchImpl, allowLocalEndpoint = false }) {
   if (!Array.isArray(hits) || hits.length <= 1) return hits
-  const { apiKey } = resolveDecisionApiKey()
+  const { apiKey } = await resolveStoredDecisionApiKey()
   if (!apiKey) return hits
   let prefs
   try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return hits }
@@ -196,7 +196,7 @@ export async function rerankMaterialBlocks({ cwd, query, hits, signal, fetchImpl
 }
 
 export async function fastAssessWithDecision({ cwd, input, context, args, repeated, historyComplete, signal, fetchImpl, allowLocalEndpoint = false }) {
-  const { apiKey } = resolveDecisionApiKey()
+  const { apiKey } = await resolveStoredDecisionApiKey()
   if (!apiKey) return null
   let prefs
   try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return null }
