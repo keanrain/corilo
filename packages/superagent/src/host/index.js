@@ -12,8 +12,8 @@ export const Config = z.object({
   root: z.string().description('Absolute directory for the Superagent SQLite database. Defaults to ~/.dsh/corilo-superagent.'),
   defaultCwd: z.string().description('Optional default absolute working directory for Main and Worker Sessions.'),
   maxConcurrent: z.natural().min(1).max(20).default(3).description('Maximum concurrent running Worker Sessions.'),
-  workerPreset: z.string().description('Optional DSH agent preset id for Worker Sessions.'),
-  masterPreset: z.string().description('Optional DSH agent preset id for the Main Session.'),
+  workerPreset: z.string().default('superagent-worker').description('DSH agent preset id for Worker Sessions.'),
+  masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
 });
 
 export async function apply(ctx, config = {}) {
@@ -27,8 +27,8 @@ export async function apply(ctx, config = {}) {
 
   const runtime = new SuperagentRuntime(ctx, store, {
     defaultCwd: config.defaultCwd || '',
-    workerPreset: config.workerPreset || '',
-    masterPreset: config.masterPreset || '',
+    workerPreset: config.workerPreset || 'superagent-worker',
+    masterPreset: config.masterPreset || 'superagent-coordinator',
   });
 
   ctx.effect(() => {

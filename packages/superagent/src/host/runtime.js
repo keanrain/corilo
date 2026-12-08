@@ -13,8 +13,8 @@ export class SuperagentRuntime {
     this.ctx = ctx;
     this.store = store;
     this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
-    this.workerPreset = options.workerPreset || '';
-    this.masterPreset = options.masterPreset || '';
+    this.workerPreset = options.workerPreset || 'superagent-worker';
+    this.masterPreset = options.masterPreset || 'superagent-coordinator';
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.bindings = new Map(); // Agent -> (() => void)[]
     this.pumping = false;
@@ -72,8 +72,13 @@ export class SuperagentRuntime {
 
   decorateAgent(agent) {
     if (!agent || !agent.id || this.bindings.has(agent)) return false;
-    const masterId = this.store.getMasterSessionId();
-    const isMaster = Boolean(masterId && agent.id === masterId);
+    let masterId = this.store.getMasterSessionId();
+    const agentPreset = agent.session?.meta?.agentPreset || agent.meta?.agentPreset || '';
+    const isCoordinatorPreset = Boolean(this.masterPreset && agentPreset === this.masterPreset);
+    const isMaster = Boolean((masterId && agent.id === masterId) || isCoordinatorPreset);
+    if (isCoordinatorPreset && masterId !== agent.id) {
+      masterId = this.store.setMasterSessionId(agent.id);
+    }
     const task = isMaster ? null : this.store.getTaskBySessionId(agent.id);
     if (!isMaster && !task) return false;
 
@@ -90,9 +95,9 @@ export class SuperagentRuntime {
         order: 900,
         interpolate: false,
         text: () => buildMasterPrompt({
-          masterSessionId: masterId,
+          masterSessionId: this.store.getMasterSessionId() || agent.id,
           maxConcurrent: this.store.getMaxConcurrent(),
-          defaultCwd: this.defaultCwd,
+          defaultCwd: this.store.getDefaultCwd() || this.defaultCwd,
         }),
       }));
     } else if (task) {
@@ -210,6 +215,16 @@ export class SuperagentRuntime {
     return { paused: next };
   }
 
+  updateSettings(patch) {
+    const settings = this.store.updateSettings(patch);
+    if (!settings.paused) void this.pumpEffects();
+    return settings;
+  }
+
+  clearFinishedTasks() {
+    return this.store.clearFinishedTasks();
+  }
+
   async listSchedules() {
     const svc = this.scheduleService;
     if (!svc || typeof svc.catalog !== 'function') return [];
@@ -233,10 +248,14 @@ export class SuperagentRuntime {
 
   async getOverview({ status = 'all', limit = 50 } = {}) {
     const [schedules] = await Promise.all([this.listSchedules()]);
+    const settings = this.store.getSettings();
     return {
       masterSessionId: this.store.getMasterSessionId(),
-      paused: this.store.isPaused(),
-      maxConcurrent: this.store.getMaxConcurrent(),
+      masterPreset: this.masterPreset,
+      workerPreset: this.workerPreset,
+      paused: settings.paused,
+      maxConcurrent: settings.maxConcurrent,
+      settings,
       stats: this.store.getStats(),
       tasks: this.store.listTasks({ status, limit }),
       schedules,
@@ -294,7 +313,7 @@ export class SuperagentRuntime {
       }
 
       if (!sessionId) {
-        const targetCwd = task.cwd || this.defaultCwd;
+        const targetCwd = task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
         const created = await sc.create({
           ...(targetCwd ? { cwd: targetCwd } : {}),
           ...(this.workerPreset ? { agentPreset: this.workerPreset } : {}),
@@ -307,9 +326,12 @@ export class SuperagentRuntime {
       const resolved = await sc.resolveAgent(sessionId);
       if (resolved?.agent) this.decorateAgent(resolved.agent);
 
-      if (task.provider && task.model && typeof sc.selectModel === 'function') {
+      const settings = this.store.getSettings();
+      const provider = task.provider || settings.defaultProvider;
+      const model = task.model || settings.defaultModel;
+      if (provider && model && typeof sc.selectModel === 'function') {
         try {
-          await sc.selectModel({ sessionId, provider: task.provider, model: task.model });
+          await sc.selectModel({ sessionId, provider, model });
         } catch {}
       }
 

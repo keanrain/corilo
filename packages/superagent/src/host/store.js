@@ -158,6 +158,9 @@ export class SuperagentStore {
     const initMeta = this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
     initMeta.run('paused', '0');
     initMeta.run('max_concurrent', String(Math.max(1, Math.min(20, Number(defaultMaxConcurrent) || 3))));
+    initMeta.run('default_cwd', this.defaultCwd);
+    initMeta.run('default_provider', '');
+    initMeta.run('default_model', '');
     initMeta.run('identity', randomUUID());
   }
 
@@ -220,6 +223,63 @@ export class SuperagentStore {
     return n;
   }
 
+  getDefaultCwd() {
+    return this.getMeta('default_cwd', this.defaultCwd) || this.defaultCwd;
+  }
+
+  getSettings() {
+    return {
+      paused: this.isPaused(),
+      maxConcurrent: this.getMaxConcurrent(),
+      defaultCwd: this.getDefaultCwd(),
+      defaultProvider: this.getMeta('default_provider', ''),
+      defaultModel: this.getMeta('default_model', ''),
+    };
+  }
+
+  updateSettings(patch = {}) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw fail('配置格式无效');
+    }
+    return this.transaction(() => {
+      if (patch.maxConcurrent !== undefined) {
+        const n = Number(patch.maxConcurrent);
+        if (!Number.isInteger(n) || n < 1 || n > 20) throw fail('并发上限必须在 1 到 20 之间');
+        this.setMeta('max_concurrent', String(n));
+      }
+      if (patch.paused !== undefined) {
+        if (typeof patch.paused !== 'boolean') throw fail('paused 必须是布尔值');
+        this.setMeta('paused', patch.paused ? '1' : '0');
+      }
+      if (patch.defaultCwd !== undefined) {
+        const raw = typeof patch.defaultCwd === 'string' ? patch.defaultCwd.trim() : '';
+        if (raw && !isAbsolute(raw)) throw fail('默认工作目录必须是绝对路径');
+        this.setMeta('default_cwd', raw ? resolve(raw) : '');
+      }
+      if (patch.defaultProvider !== undefined || patch.defaultModel !== undefined) {
+        const nextProvider = patch.defaultProvider !== undefined
+          ? cleanText(patch.defaultProvider, { max: 100, label: '默认模型提供方' })
+          : this.getMeta('default_provider', '');
+        const nextModel = patch.defaultModel !== undefined
+          ? cleanText(patch.defaultModel, { max: 120, label: '默认模型名称' })
+          : this.getMeta('default_model', '');
+        if ((nextProvider && !nextModel) || (!nextProvider && nextModel)) {
+          throw fail('默认模型需同时填写 provider 和 model（或同时留空）');
+        }
+        this.setMeta('default_provider', nextProvider);
+        this.setMeta('default_model', nextModel);
+      }
+      return this.getSettings();
+    });
+  }
+
+  clearFinishedTasks() {
+    return this.transaction(() => {
+      const res = this.db.prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')").run();
+      return { count: res.changes };
+    });
+  }
+
   countRunning() {
     return this.db.prepare("SELECT count(*) AS n FROM tasks WHERE status = 'running'").get().n;
   }
@@ -227,7 +287,7 @@ export class SuperagentStore {
   createTask({ title, brief, cwd, provider, model } = {}) {
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
-    const resolvedCwd = cleanCwd(cwd, this.defaultCwd);
+    const resolvedCwd = cleanCwd(cwd, this.getDefaultCwd());
     const cleanProvider = cleanText(provider, { max: 100, required: false, label: '模型提供方' }) || null;
     const cleanModel = cleanText(model, { max: 120, required: false, label: '模型名称' }) || null;
     if ((cleanProvider && !cleanModel) || (!cleanProvider && cleanModel)) {

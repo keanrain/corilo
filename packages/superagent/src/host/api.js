@@ -50,6 +50,14 @@ export function superagentMethods(runtime) {
         return runtime.setPaused(args.paused);
       },
     ],
+    'settings/update': [
+      ['paused', 'maxConcurrent', 'defaultCwd', 'defaultProvider', 'defaultModel'],
+      (args) => runtime.updateSettings(args),
+    ],
+    'tasks/clear-finished': [
+      [],
+      () => runtime.clearFinishedTasks(),
+    ],
   };
 }
 

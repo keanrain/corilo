@@ -108,3 +108,38 @@ test('effect queue retries with backoff and dead-letters after maxAttempts', (t)
   store.failEffect(effId, 'still failing', { maxAttempts: 2 });
   assert.equal(store.dueEffects(Date.now() + 1_000_000).length, 0);
 });
+
+test('store persists runtime settings and clears finished tasks', (t) => {
+  const { store } = withTempStore(t, { maxConcurrent: 3 });
+
+  assert.throws(() => store.updateSettings({ maxConcurrent: 0 }), { status: 400 });
+  assert.throws(() => store.updateSettings({ defaultCwd: 'relative/dir' }), { status: 400 });
+  assert.throws(() => store.updateSettings({ defaultProvider: 'deepseek' }), { status: 400 });
+
+  const updated = store.updateSettings({
+    maxConcurrent: 5,
+    defaultCwd: '/tmp',
+    defaultProvider: 'deepseek',
+    defaultModel: 'deepseek-chat',
+    paused: true,
+  });
+  assert.deepEqual(updated, {
+    paused: true,
+    maxConcurrent: 5,
+    defaultCwd: '/tmp',
+    defaultProvider: 'deepseek',
+    defaultModel: 'deepseek-chat',
+  });
+
+  const t1 = store.createTask({ title: '已完成', brief: 'done' });
+  store.markTaskLaunching(t1.id, 'w-1');
+  store.recordReport(t1.id, { kind: 'ready', summary: 'ok' });
+
+  const t2 = store.createTask({ title: '排队中', brief: 'queued' });
+  assert.equal(t2.cwd, '/tmp');
+
+  const cleared = store.clearFinishedTasks();
+  assert.equal(cleared.count, 1);
+  assert.equal(store.listTasks({ status: 'all' }).length, 1);
+});
+

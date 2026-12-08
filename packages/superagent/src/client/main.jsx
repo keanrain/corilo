@@ -8,7 +8,10 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Send,
+  Settings,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -281,8 +284,158 @@ function TaskDetailDialog({ taskId, t, openSession, onClose, onMutated }) {
   );
 }
 
+function SettingsView({ data, t, onOpenMaster, onSaved }) {
+  const [defaultCwd, setDefaultCwd] = useState(data?.settings?.defaultCwd || '');
+  const [maxConcurrent, setMaxConcurrent] = useState(String(data?.settings?.maxConcurrent ?? 3));
+  const [defaultProvider, setDefaultProvider] = useState(data?.settings?.defaultProvider || '');
+  const [defaultModel, setDefaultModel] = useState(data?.settings?.defaultModel || '');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setDefaultCwd(data?.settings?.defaultCwd || '');
+    setMaxConcurrent(String(data?.settings?.maxConcurrent ?? 3));
+    setDefaultProvider(data?.settings?.defaultProvider || '');
+    setDefaultModel(data?.settings?.defaultModel || '');
+  }, [data?.settings?.defaultCwd, data?.settings?.maxConcurrent, data?.settings?.defaultProvider, data?.settings?.defaultModel]);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await apiCall('settings/update', {
+        defaultCwd: defaultCwd.trim(),
+        maxConcurrent: Number(maxConcurrent),
+        defaultProvider: defaultProvider.trim(),
+        defaultModel: defaultModel.trim(),
+      });
+      setNotice(t('saved'));
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearFinished() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiCall('tasks/clear-finished', {});
+      setNotice(t('clearedFinished').replace('{count}', String(res.count)));
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const finishedCount = (data?.stats?.done || 0) + (data?.stats?.cancelled || 0);
+
+  return (
+    <div className="corilo-sa-settings">
+      {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
+      {notice && <p className="corilo-sa-ok" role="status">{notice}</p>}
+
+      <section className="corilo-sa-settings-card">
+        <h2>{t('settingsPresets')}</h2>
+        <dl className="corilo-sa-kv">
+          <dt>{t('settingsCoordinatorPreset')}</dt>
+          <dd><code>{data?.masterPreset || 'superagent-coordinator'}</code></dd>
+          <dt>{t('settingsWorkerPreset')}</dt>
+          <dd><code>{data?.workerPreset || 'superagent-worker'}</code></dd>
+          <dt>{t('settingsMasterSession')}</dt>
+          <dd>
+            {data?.masterSessionId ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <code>{data.masterSessionId}</code>
+                <button type="button" onClick={onOpenMaster}>
+                  <ExternalLink size={13} />{t('openMaster')}
+                </button>
+              </span>
+            ) : (
+              <span>{t('settingsUnbound')}</span>
+            )}
+          </dd>
+        </dl>
+      </section>
+
+      <section className="corilo-sa-settings-card">
+        <h2>{t('settingsRuntime')}</h2>
+        <form className="corilo-sa-form" onSubmit={save}>
+          <label>
+            {t('settingsDefaultCwd')}
+            <input
+              value={defaultCwd}
+              placeholder={t('taskCwdPlaceholder')}
+              disabled={busy}
+              onChange={(e) => setDefaultCwd(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('settingsMaxConcurrent')}
+            <input
+              type="number"
+              min={1}
+              max={20}
+              required
+              value={maxConcurrent}
+              disabled={busy}
+              onChange={(e) => setMaxConcurrent(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('settingsDefaultProvider')}
+            <input
+              value={defaultProvider}
+              placeholder="deepseek"
+              disabled={busy}
+              onChange={(e) => setDefaultProvider(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('settingsDefaultModel')}
+            <input
+              value={defaultModel}
+              placeholder="deepseek-chat"
+              disabled={busy}
+              onChange={(e) => setDefaultModel(e.target.value)}
+            />
+          </label>
+          <div className="corilo-sa-modal-footer">
+            <button type="submit" className="sa-primary" disabled={busy}>
+              <Save size={14} />{t('save')}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="corilo-sa-settings-card">
+        <h2>{t('settingsMaintenance')}</h2>
+        <div className="corilo-sa-actions">
+          <button
+            type="button"
+            className="sa-danger"
+            disabled={busy || finishedCount === 0}
+            onClick={() => void clearFinished()}
+          >
+            <Trash2 size={14} />{t('clearFinished')} ({finishedCount})
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function SuperagentPanel({ ctx, t }) {
-  const [tab, setTab] = useState('all');
+  const [tab, setTab] = useState('overview');
+  const [filter, setFilter] = useState('all');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -292,8 +445,7 @@ function SuperagentPanel({ ctx, t }) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const status = tab === 'schedules' ? 'all' : tab;
-      const next = await apiCall('overview', { status, limit: 100 });
+      const next = await apiCall('overview', { status: filter, limit: 100 });
       setData(next);
       setError('');
     } catch (err) {
@@ -301,7 +453,7 @@ function SuperagentPanel({ ctx, t }) {
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [filter]);
 
   useEffect(() => {
     void refresh();
@@ -389,30 +541,123 @@ function SuperagentPanel({ ctx, t }) {
       </header>
 
       <nav className="corilo-sa-tabs" role="tablist">
-        {[
-          ['all', t('tabAll'), stats.total],
-          ['attention', t('tabAttention'), stats.attention],
-          ['active', t('tabActive'), stats.active],
-          ['finished', t('tabFinished'), stats.done + stats.cancelled],
-          ['schedules', t('tabSchedules'), schedules.length],
-        ].map(([key, label, count]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-          >
-            <span>{label}</span>
-            <small>{count}</small>
-          </button>
-        ))}
+        <button type="button" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>
+          <span>{t('tabOverview')}</span>
+          <small>{stats.total}</small>
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'schedules'} onClick={() => setTab('schedules')}>
+          <span>{t('tabSchedules')}</span>
+          <small>{schedules.length}</small>
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
+          <Settings size={13} aria-hidden="true" />
+          <span>{t('tabSettings')}</span>
+        </button>
       </nav>
 
       <div className="corilo-sa-body">
         {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
 
-        {tab === 'schedules' ? (
+        {tab === 'overview' && (
+          <>
+            <div className="corilo-sa-kpis">
+              <div className="corilo-sa-kpi" data-tone={stats.active > 0 ? 'ok' : undefined}>
+                <span className="corilo-sa-kpi-label">{t('kpiActive')}</span>
+                <span className="corilo-sa-kpi-value">{stats.active}</span>
+              </div>
+              <div className="corilo-sa-kpi" data-tone={stats.attention > 0 ? 'warn' : undefined}>
+                <span className="corilo-sa-kpi-label">{t('kpiAttention')}</span>
+                <span className="corilo-sa-kpi-value">{stats.attention}</span>
+              </div>
+              <div className="corilo-sa-kpi">
+                <span className="corilo-sa-kpi-label">{t('kpiDone')}</span>
+                <span className="corilo-sa-kpi-value">{stats.done}</span>
+              </div>
+              <div className="corilo-sa-kpi">
+                <span className="corilo-sa-kpi-label">{t('kpiSchedules')}</span>
+                <span className="corilo-sa-kpi-value">{schedules.length}</span>
+              </div>
+            </div>
+
+            <div className="corilo-sa-filters" role="group">
+              {[
+                ['all', t('filterAll'), stats.total],
+                ['attention', t('filterAttention'), stats.attention],
+                ['active', t('filterActive'), stats.active],
+                ['finished', t('filterFinished'), stats.done + stats.cancelled],
+              ].map(([key, label, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+            </div>
+
+            {!data?.tasks?.length ? (
+              <div className="corilo-sa-empty">
+                <Bot size={28} />
+                <h2>{t('emptyTasks')}</h2>
+                <p>{t('emptyTasksHint')}</p>
+              </div>
+            ) : (
+              <ul className="corilo-sa-list">
+                {data.tasks.map((task) => {
+                  const badge = statusMeta(task.status, t);
+                  const canRetry = ['failed', 'waiting_human', 'cancelled', 'done'].includes(task.status);
+                  const canCancel = ['queued', 'running', 'waiting_human'].includes(task.status);
+                  return (
+                    <li key={task.id} className="corilo-sa-card">
+                      <div className="corilo-sa-card-top">
+                        <h3 className="corilo-sa-card-title" onClick={() => setSelectedTaskId(task.id)}>
+                          {task.title}
+                        </h3>
+                        <span className="corilo-sa-pill" data-tone={badge.tone}>{badge.label}</span>
+                      </div>
+                      {(task.lastSummary || task.brief) && (
+                        <p className="corilo-sa-card-summary">{task.lastSummary || task.brief}</p>
+                      )}
+                      {task.humanAction && (
+                        <div className="corilo-sa-card-action">
+                          <strong>{t('needsDecision')}:</strong> {task.humanAction}
+                        </div>
+                      )}
+                      <div className="corilo-sa-card-footer">
+                        <div className="corilo-sa-card-meta">
+                          <span>{task.id}</span>
+                          {task.cwd && <code>{task.cwd}</code>}
+                          <span>{formatTime(task.updatedAt)}</span>
+                        </div>
+                        <div className="corilo-sa-actions">
+                          {task.workerSessionId && (
+                            <button type="button" onClick={() => openSession(task.workerSessionId)}>
+                              <ExternalLink size={13} />{t('openWorker')}
+                            </button>
+                          )}
+                          {canRetry && (
+                            <button type="button" onClick={() => void retryTask(task.id)}>
+                              <RotateCcw size={13} />{t('retry')}
+                            </button>
+                          )}
+                          {canCancel && (
+                            <button type="button" className="sa-danger" onClick={() => void cancelTask(task.id)}>
+                              <XCircle size={13} />{t('cancel')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+
+        {tab === 'schedules' && (
           !data?.scheduleAvailable ? (
             <div className="corilo-sa-empty">
               <CalendarClock size={28} />
@@ -446,62 +691,15 @@ function SuperagentPanel({ ctx, t }) {
               ))}
             </ul>
           )
-        ) : !data?.tasks?.length ? (
-          <div className="corilo-sa-empty">
-            <Bot size={28} />
-            <h2>{t('emptyTasks')}</h2>
-            <p>{t('emptyTasksHint')}</p>
-          </div>
-        ) : (
-          <ul className="corilo-sa-list">
-            {data.tasks.map((task) => {
-              const badge = statusMeta(task.status, t);
-              const canRetry = ['failed', 'waiting_human', 'cancelled', 'done'].includes(task.status);
-              const canCancel = ['queued', 'running', 'waiting_human'].includes(task.status);
-              return (
-                <li key={task.id} className="corilo-sa-card">
-                  <div className="corilo-sa-card-top">
-                    <h3 className="corilo-sa-card-title" onClick={() => setSelectedTaskId(task.id)}>
-                      {task.title}
-                    </h3>
-                    <span className="corilo-sa-pill" data-tone={badge.tone}>{badge.label}</span>
-                  </div>
-                  {(task.lastSummary || task.brief) && (
-                    <p className="corilo-sa-card-summary">{task.lastSummary || task.brief}</p>
-                  )}
-                  {task.humanAction && (
-                    <div className="corilo-sa-card-action">
-                      <strong>{t('needsDecision')}:</strong> {task.humanAction}
-                    </div>
-                  )}
-                  <div className="corilo-sa-card-footer">
-                    <div className="corilo-sa-card-meta">
-                      <span>{task.id}</span>
-                      {task.cwd && <code>{task.cwd}</code>}
-                      <span>{formatTime(task.updatedAt)}</span>
-                    </div>
-                    <div className="corilo-sa-actions">
-                      {task.workerSessionId && (
-                        <button type="button" onClick={() => openSession(task.workerSessionId)}>
-                          <ExternalLink size={13} />{t('openWorker')}
-                        </button>
-                      )}
-                      {canRetry && (
-                        <button type="button" onClick={() => void retryTask(task.id)}>
-                          <RotateCcw size={13} />{t('retry')}
-                        </button>
-                      )}
-                      {canCancel && (
-                        <button type="button" className="sa-danger" onClick={() => void cancelTask(task.id)}>
-                          <XCircle size={13} />{t('cancel')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+        )}
+
+        {tab === 'settings' && (
+          <SettingsView
+            data={data}
+            t={t}
+            onOpenMaster={() => void openMaster()}
+            onSaved={() => void refresh()}
+          />
         )}
       </div>
 
