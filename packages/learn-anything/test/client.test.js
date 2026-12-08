@@ -76,8 +76,8 @@ function client(reactRuntime = react) {
     const node = viewNodes.get(`learn-anything-card:${callId}`)
     return node && node.visibility !== 'hidden' ? slots.get('conversation.chat.node:learn-anything-card')({ ...props, ...injected, node }) : null
   }
-  const workspace = (id, extra = {}) => slots.get('sidebar.right.pane.tab:@corilo/learn-anything/learning')({ ...props, ...extra,
-    useTabInfo: () => ({ tab: { navigation: { revision: 1, params: id ? { id } : {} } } }) })
+  const workspace = (id, extra = {}) => slots.get('sidebar.right.pane.tab:@corilo/learn-anything/learning')({ ...props,
+    useTabInfo: () => ({ tab: { navigation: { revision: 1, params: id ? { id } : {} } } }), ...extra })
   const answer = (text, overrides = {}) => slots.get('conversation.chat.node:assistant-step')({ ...props,
     node: { kind: 'assistant-step', location: { kind: 'turn', turn }, data: { step: 3, status: 'settled', blocks: [{ kind: 'text', text }] } },
     useTurnData: (key) => turn.data.get(key), turnProcess: { spec: { answerStep: 3 } }, ...overrides })
@@ -795,3 +795,208 @@ test('the learning tab shows the overview until an exercise exists, then a colla
   assert.match(withTask, /^<div class="la-learning"[^>]*><details class="la-ov-strip">/, 'a collapsed overview strip sits above the exercise')
   assert.doesNotMatch(withTask, /<details class="la-ov-strip" open/, 'the strip starts collapsed')
 })
+
+test('QuizCard allows stashing and restoring an unrelated composer draft while keeping canSend false', () => {
+  let stashed = null
+  const hookState = {
+    ...react,
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useRef: (current) => ({ current }),
+    useState: (initial) => [typeof initial === 'function' ? initial() : initial, (v) => { stashed = typeof v === 'function' ? v(stashed) : v }],
+  }
+  const app = client(hookState)
+  const row = app.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
+  app.setInput({ draft: '我要先查个问题' })
+  const drafts = []
+  app.inputActions.setDraft = (text) => drafts.push(text)
+
+  const first = cards(row())[0]
+  const ex1 = first.type(first.props)
+  assert.equal(ex1.props.status.canSend, false)
+  assert.equal(ex1.props.status.canStashDraft, true)
+  ex1.props.onAction({ type: 'stash-draft' })
+  assert.deepEqual(drafts, [''])
+  assert.equal(stashed, '我要先查个问题')
+
+  // Simulate cleared composer with stashedDraft already in QuizCard state, plus compact mode.
+  const restoreHook = {
+    ...react,
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useRef: (current) => ({ current }),
+    useState: (initial) => [initial === null ? '我要先查个问题' : (typeof initial === 'function' ? initial() : initial), () => {}],
+  }
+  const app2 = client(restoreHook)
+  const row2 = app2.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
+  const restoredDrafts = []
+  app2.inputActions.setDraft = (text) => restoredDrafts.push(text)
+  const second = cards(row2())[0]
+  const ex2 = second.type({ ...second.props, compact: true })
+  assert.equal(ex2.props.status.compact, true)
+  assert.equal(ex2.props.status.hasStashedDraft, true)
+  ex2.props.onAction({ type: 'restore-draft' })
+  assert.deepEqual(restoredDrafts, ['我要先查个问题'])
+})
+
+test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard CTA, TargetEditor check, OutlineEditor start CTA', async () => {
+  const { TargetEditor } = await import('../src/client/target-editor.js')
+  const { OutlineEditor } = await import('../src/client/outline.js')
+  const { SettingsPanel } = await import('../src/client/settings.js')
+
+  // 1. LearningTab stage bar renders 4 stage tabs when an exercise exists.
+  const app = client()
+  const stats = { goal: 'Java', due: 0, total: 2, mastered: 1, percent: 50, current: { id: 'kp-1', title: '多态', phase: 'build' } }
+  app.result('quiz_show', { view: 'quiz', id: 'q-stage', kp: { id: 'kp-1', title: '多态' }, question: '题目？', options: [] })()
+  const workspaceMarkup = renderToStaticMarkup(app.workspace('q-stage', { useProjection: () => stats }))
+  for (const label of ['练习', '我的理解', '路线', '设置']) assert.ok(workspaceMarkup.includes(label), label)
+
+  // 2. FeedbackCard exposes 去微调我的理解 CTA on non-correct grades and opens understanding stage.
+  const fbRow = app.result('verification_record', {
+    view: 'feedback', id: 'v-cta', verdict: 'partial', kp: { id: 'kp-1', title: '多态' }, kpId: 'kp-1',
+    sources: [], flow: { last: { difficulty: 2, zone: 'ok' }, next: 2 },
+  })
+  const fbCard = cards(fbRow())[0]
+  const fbBtns = elements(fbCard.type(fbCard.props)).filter((n) => n.type === 'button')
+  const refineBtn = fbBtns.find((n) => n.props.children === '去微调我的理解')
+  assert.ok(refineBtn, 'FeedbackCard should render refine understanding CTA')
+  refineBtn.props.onClick()
+  assert.deepEqual(JSON.parse(JSON.stringify(app.opened.at(-1))), ['learn-anything', { params: { stage: 'understanding', kpId: 'kp-1' } }])
+
+  // 3. SettingsPanel, TargetEditor, and OutlineEditor render non-empty markup and actions cleanly.
+  const settingsHtml = renderToStaticMarkup(react.createElement(SettingsPanel, {
+    sessionId: 's-ui',
+    request: async () => ({ preferences: { decision: {}, ui: { compactQuiz: false } }, decisionStatus: { keyConfigured: false, keySource: null, active: false } }),
+  }))
+  assert.match(settingsHtml, /决策模型加速（Gemini Decision 1）/)
+  assert.match(settingsHtml, /精简练习卡（隐藏把握度与心流图）/)
+
+  const targetHtml = renderToStaticMarkup(react.createElement(TargetEditor, {
+    sessionId: 's-ui',
+    view: { kp: { id: 'kp-1', title: '多态', phase: 'build', kind: 'knowledge' }, models: [{ id: 'm1', type: 'discriminative', concept: '多态', statement: '原理解' }], sources: [] },
+    onSaved() {},
+    onNotifySaved() {},
+  }))
+  assert.match(targetHtml, /编辑我的理解/)
+
+  const outlineHtml = renderToStaticMarkup(react.createElement(OutlineEditor, {
+    sessionId: 's-ui',
+    view: { goal: 'Java', status: 'planning', chapters: [{ title: 'C1', kps: [{ id: 'k1', title: 'K1', kind: 'knowledge' }] }] },
+    onSaved() {},
+    onStartLearning() {},
+  }))
+  assert.match(outlineHtml, /编辑路线/)
+})
+
+test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick review, TargetMapCard history + Markdown export', () => {
+  const app = client()
+  const coldHtml = renderToStaticMarkup(app.workspace(undefined, { useProjection: () => null }))
+  assert.match(coldHtml, /开始练习后/)
+  assert.match(coldHtml, />设置</, 'cold start exposes Settings before a course exists')
+  assert.equal(typeof app.workspace(undefined, { useProjection: () => null }).props.onStart, 'function')
+
+  const outlineRow = app.result('course_get', {
+    view: 'outline',
+    goal: '并发编程',
+    status: 'active',
+    chapters: [{
+      id: 'ch1',
+      title: '基础',
+      kps: [
+        { id: 'kp-due', title: '线程池队列', kind: 'knowledge', phase: 'mastered', mastery: 'proficient', freshness: 'due' },
+        { id: 'kp-fad', title: '内存可见性', kind: 'knowledge', phase: 'mastered', mastery: 'proficient', freshness: 'fading' },
+        { id: 'kp-ok', title: '原子操作', kind: 'knowledge', phase: 'mastered', mastery: 'expert', freshness: 'fresh' },
+      ],
+    }],
+    resources: [],
+  })
+  const sent = []
+  app.inputActions.setDraft = (text) => sent.push(text)
+  app.inputActions.submit = () => sent.push('submit')
+  const outlineEl = cards(outlineRow())[0]
+  const outlineHtml = renderToStaticMarkup(outlineEl)
+  assert.match(outlineHtml, /待保鲜/)
+  assert.match(outlineHtml, /快淡忘/)
+  assert.match(outlineHtml, /记忆稳定/)
+  const quickBtns = elements(outlineEl.type(outlineEl.props)).filter((n) => n.type === 'button' && n.props.className?.includes('la-quick-review'))
+  assert.equal(quickBtns.length, 2)
+  quickBtns[0].props.onClick()
+  assert.deepEqual(sent, ['请用一道 30 秒新情境快检题帮我保鲜复习「线程池队列」。', 'submit'])
+
+  const targetRow = app.result('target_map_update', {
+    view: 'target-map',
+    kp: { id: 'kp-due', title: '线程池队列', kind: 'knowledge', phase: 'verify', mastery: 'novice' },
+    sources: [],
+    models: [{
+      id: 'm1',
+      type: 'associative',
+      phase: 'verify',
+      mastery: 'novice',
+      input: '核心线程全忙',
+      output: '先进入有界队列',
+      statement: '当核心线程全忙且队列未满时，任务先进入队列等待。',
+      history: [{ text: '只要核心线程忙就扩容', at: '2026-12-01T10:00:00.000Z' }],
+      examples: [],
+      verifications: [],
+    }],
+  })
+  const targetHtml = renderToStaticMarkup(cards(targetRow())[0])
+  assert.match(targetHtml, /class="la-evo"/)
+  assert.match(targetHtml, /理解演进（2 版）/)
+  assert.match(targetHtml, /只要核心线程忙就扩容/)
+  assert.match(targetHtml, /复制 Markdown 知识卡/)
+  const stageUnderstanding = renderToStaticMarkup(app.workspace(undefined, {
+    useProjection: () => null,
+    useTabInfo: () => ({ tab: { navigation: { revision: 2, params: { stage: 'understanding' } } } }),
+  }))
+  assert.match(stageUnderstanding, /理解演进（2 版）/)
+  assert.match(stageUnderstanding, /复制 Markdown 知识卡/)
+})
+
+test('Exercise and QuizCard forward canStashDraft, hasStashedDraft, compact, stashDraft, and restoreDraft', () => {
+  const ui = 'root = Quiz("验证", "scenario", [Reason("理由")], 2)'
+  const state = []
+  let cursor = 0
+  let track = false
+  const hooks = {
+    ...quizHooks,
+    useState(initial) {
+      if (!track) return quizHooks.useState(initial)
+      const i = cursor++
+      if (i >= 5) return quizHooks.useState(initial)
+      if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial
+      return [state[i], (next) => { state[i] = typeof next === 'function' ? next(state[i]) : next }]
+    },
+  }
+  const app = client(hooks)
+  let currentDraft = '未写完的提问'
+  app.inputActions.setDraft = (text) => { currentDraft = text; app.setInput({ draft: text }) }
+  app.setInput({ draft: currentDraft })
+  const row = app.result('quiz_show', { ...quizFixture, id: 'q-bundle-stash', ui })
+  const el = cards(row())[0]
+  const withCard = (fn) => { cursor = 0; track = true; try { return fn() } finally { track = false } }
+  const mount = (overrides = {}) => withCard(() => quizControls(react.cloneElement(el, overrides)))
+  const render = (overrides = {}) => withCard(() => renderToStaticMarkup(react.cloneElement(el, overrides)))
+
+  const initialHtml = render()
+  assert.match(initialHtml, /暂存草稿/)
+  assert.match(initialHtml, /有几成把握？/)
+
+  assert.equal(mount({ compact: true }).compact, true)
+  assert.doesNotMatch(render({ compact: true }), /有几成把握？/)
+
+  const controls = mount()
+  assert.equal(controls.canStashDraft, true)
+  controls.stashDraft()
+  assert.equal(currentDraft, '')
+  assert.equal(mount().hasStashedDraft, true)
+  assert.match(render(), /恢复原草稿/)
+
+  app.emit('user/message', { content: [{ type: 'text', text: '【作答】验证\n（互动题 q-bundle-stash）' }] })
+  assert.equal(mount().closed, 'answered')
+  assert.match(render(), /恢复原草稿/)
+  mount().restoreDraft()
+  assert.equal(currentDraft, '未写完的提问')
+  assert.equal(mount().hasStashedDraft, false)
+})
+

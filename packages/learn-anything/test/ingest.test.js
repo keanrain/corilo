@@ -220,3 +220,23 @@ test('ingest refuses paths outside the workspace and unknown types', async () =>
     await assert.rejects(ingestMaterial.execute({ path: 'a.docx' }, env), /unsupported file type/)
   } finally { await cleanup() }
 })
+
+test('parseEpub skips non-text media entries and enforces the uncompressed text limit', async () => {
+  const { zipSync, strToU8 } = await import('fflate')
+  const { parseEpub } = await import('../src/host/ingest.js')
+  const withImage = zipSync({
+    'META-INF/container.xml': strToU8('<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'),
+    'OEBPS/content.opf': strToU8('<package><metadata><dc:title>Book</dc:title></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>'),
+    'OEBPS/ch1.xhtml': strToU8('<html><body><h1>Ch1</h1><p>Hello world</p></body></html>'),
+    'OEBPS/cover.png': new Uint8Array(1024 * 1024),
+  })
+  const parsed = parseEpub(withImage)
+  assert.equal(parsed.sections.length, 1)
+  assert.match(parsed.sections[0].text, /Hello world/)
+  const huge = zipSync({
+    'META-INF/container.xml': strToU8('<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'),
+    'OEBPS/content.opf': strToU8('<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>'),
+    'OEBPS/ch1.xhtml': strToU8('<p>' + 'a'.repeat(65 * 1024 * 1024) + '</p>'),
+  }, { level: 9 })
+  assert.throws(() => parseEpub(huge), /uncompressed limit/)
+})

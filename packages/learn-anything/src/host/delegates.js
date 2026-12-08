@@ -8,6 +8,7 @@
  * @module learn-anything/delegates
  */
 import { validateSources } from './ingest.js'
+import { rememberGeneratedQuestion } from './question-pool.js'
 
 // Keep reasoning enabled for the examiner without inheriting the tutor's high/max budget.
 export const EXAMINER_EFFORT = 'low'
@@ -74,7 +75,10 @@ export function delegateTool(subagents, provider, { name, preset, description, r
       try {
         const result = await activation.result
         const text = textOf(result.output)
-        if (result.stopReason === 'completed') return text || `（${name} 没有给出回复）`
+        if (result.stopReason === 'completed') {
+          if (name === 'examiner' && text) rememberGeneratedQuestion(exec.agent.session?.id, text)
+          return text || `（${name} 没有给出回复）`
+        }
         return `${name} 未完成（${result.stopReason}${result.diagnostic ? `：${result.diagnostic}` : ''}）${text ? `\n部分输出：\n${text}` : ''}`
       } finally {
         exec.signal.removeEventListener('abort', onAbort)

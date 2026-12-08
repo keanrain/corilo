@@ -44,6 +44,7 @@ export function targetMapView(kp, verifications) {
       phase: model.phase,
       mastery: model.mastery ?? 'none',
       statement: model.targetMap.statement?.text ?? null,
+      ...(model.targetMap.statement?.history?.length ? { history: model.targetMap.statement.history.slice(-6) } : {}),
       annotation: model.targetMap.annotation ?? '',
       examples: model.targetMap.examples.map((e) => ({
         id: e.id, tag: e.tag, polarity: e.polarity, input: e.input, output: e.output, origin: e.origin, checked: e.checked,
@@ -74,7 +75,7 @@ export function targetMapView(kp, verifications) {
   return lines.join('\n') + marker(data)
 }
 
-export function outlineView(course, kps) {
+export function outlineView(course, kps, freshness = null) {
   const byId = new Map(kps.map((kp) => [kp.id, kp]))
   const chapters = course.chapters.map((ch) => ({
     id: ch.id,
@@ -82,6 +83,7 @@ export function outlineView(course, kps) {
     kps: ch.kpIds.map((id) => byId.get(id)).filter(Boolean).map((kp) => ({
       id: kp.id, title: kp.title, kind: kp.kind, phase: kp.phase, mastery: kp.mastery ?? 'none',
       estMinutes: kp.estMinutes, prerequisites: kp.prerequisites,
+      ...(freshness?.get(kp.id) ? { freshness: freshness.get(kp.id) } : {}),
     })),
   }))
   const lines = [`## 学习路线：${course.goal}`, `状态：${course.status === 'planning' ? '规划中（待确认）' : course.status === 'done' ? '已完成' : '学习中'}`]
@@ -143,6 +145,7 @@ export function feedbackView({ kp, model, record, level, kpLevel, passed, flow, 
     confidence: record.confidence,
     sources: record.sources ?? [],
     ...(retry ? { retry: { id: retry.id, question: retry.question, answer: retry.answer, currentQuestion: record.question, currentAnswer: record.answer } } : {}),
+    ...(record.novel === false ? { novel: false } : {}),
     calibration: calibration ?? undefined,
     flow: flow ? { next: flow.next, last: flow.last, reason: flow.reason, progress: flow.progress } : undefined,
   }
@@ -150,8 +153,14 @@ export function feedbackView({ kp, model, record, level, kpLevel, passed, flow, 
 
 /** Extract the view payload from a tool result text, for the client and tests. */
 export function parseView(text) {
+  if (typeof text !== 'string') return null
   const start = text.lastIndexOf(`<!-- ${VIEW_MARKER} `)
   if (start < 0) return null
   const end = text.indexOf(' -->', start)
-  return JSON.parse(text.slice(start + VIEW_MARKER.length + 6, end))
+  if (end < 0) return null
+  try {
+    return JSON.parse(text.slice(start + VIEW_MARKER.length + 6, end))
+  } catch {
+    return null
+  }
 }

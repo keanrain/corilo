@@ -1,0 +1,89 @@
+"""Chromium Stage 1+2+3 component suite: cold-start settings, health check, help drawer, draft stash, freshness, timeline, export."""
+import os, pathlib, shutil, socket, subprocess, time, urllib.request
+from playwright.sync_api import sync_playwright, expect
+
+root = pathlib.Path(__file__).resolve().parents[2]
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+
+server = subprocess.Popen(['node', 'test/browser/smoke.mjs'], cwd=root, env=dict(os.environ, PORT=str(port)), stdout=subprocess.DEVNULL)
+try:
+    url = f'http://127.0.0.1:{port}/stage123'
+    for _ in range(150):
+        try:
+            urllib.request.urlopen(url, timeout=1).close()
+            break
+        except OSError:
+            time.sleep(.1)
+    with sync_playwright() as p:
+        options = {'headless': True}
+        if shutil.which('chromium'):
+            options['executable_path'] = shutil.which('chromium')
+        browser = p.chromium.launch(**options)
+        page = browser.new_page(viewport={'width': 960, 'height': 900})
+        errors = []
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.goto(url)
+
+        panel = page.locator('#learning-panel')
+        # 1. Cold-start settings access before any course/stats exist
+        panel.get_by_role('tab', name='设置').click()
+        expect(panel.locator('.la-settings-key')).to_contain_text('LEARN_DECISION_API_KEY')
+        panel.get_by_label('启用决策模型加速').check()
+        panel.get_by_label('精简练习卡（隐藏把握度与心流图）').check()
+        panel.get_by_role('button', name='保存设置').click()
+        expect(panel.get_by_role('status')).to_contain_text('设置已保存')
+        panel.get_by_role('button', name='测试连接').click()
+        expect(panel.get_by_role('status')).to_contain_text('连接成功 · 120 ms')
+
+        # 2. Route stage: memory freshness pill + 30s quick review prompt
+        panel.get_by_role('tab', name='路线').click()
+        expect(panel.locator('.la-fresh[data-fresh="due"]')).to_have_text('待保鲜')
+        expect(panel.locator('.la-fresh[data-fresh="fresh"]')).to_have_text('记忆稳定')
+        stash = page.locator('#stash-exercise')
+        expect(stash.get_by_role('button', name='提交作答')).to_be_disabled()
+        expect(panel.get_by_role('button', name='30秒快检')).to_be_disabled()
+        stash.get_by_role('button', name='暂存草稿').click()
+        expect(page.locator('#composer-draft')).to_have_text('')
+        panel.get_by_role('button', name='30秒快检').click()
+        expect(page.locator('#sent-prompts')).to_contain_text('30 秒新情境快检题')
+
+        # 3. Understanding stage: evolution timeline + Markdown export + template + Decision health check + post-save CTA
+        panel.get_by_role('tab', name='我的理解').click()
+        evo = panel.locator('.la-evo')
+        expect(evo).to_contain_text('理解演进（2 版）')
+        evo.locator('summary').click()
+        expect(evo).to_contain_text('初版：任务直接进线程执行。')
+        panel.get_by_role('button', name='复制 Markdown 知识卡').click()
+        expect(panel.locator('.la-target .la-inline-cta [role="status"]')).to_contain_text('Markdown')
+        assert '# 线程池任务调度' in page.evaluate('window.__lastExport?.markdown || ""') or '# 线程池任务调度' in panel.locator('.la-export-box').inner_text()
+        panel.get_by_role('button', name='编辑我的理解').click()
+        panel.get_by_role('button', name='套用参考句式').click()
+        panel.get_by_role('button', name='快速体检').click()
+        expect(panel.locator('.la-health-pill[data-ok="true"]')).to_have_count(4)
+        panel.get_by_role('button', name='保存笔记').click()
+        panel.get_by_role('button', name='发给导师检验').click()
+        expect(page.locator('#sent-prompts')).to_contain_text('我把自己的理解写好并保存了，请帮我看看。')
+
+        # 4. Practice card separation & help drawer toggle
+        prac = page.locator('#practice-exercise')
+        expect(prac.locator('.la-practice-note')).to_be_visible()
+        expect(prac.locator('.la-level')).to_have_count(0)
+        expect(prac.locator('.la-conf')).to_have_count(0)
+        prac.get_by_role('button', name='卡住了？').click()
+        expect(prac.locator('.la-help-group')).to_be_visible()
+        expect(prac.locator('.la-help-actions')).to_be_visible()
+        prac.get_by_role('button', name='回到题目').click()
+        expect(prac.locator('.la-help')).to_have_count(0)
+
+        # 5. Restore stashed composer draft
+        stash.get_by_role('button', name='恢复原草稿').click()
+        expect(page.locator('#composer-draft')).to_have_text('暂存测试草稿')
+
+        assert not errors, f'Unexpected page errors: {errors}'
+        browser.close()
+    print('Stage 1+2+3 Chromium suite passed: cold-start settings, freshness, quick review, timeline, export, health check, help drawer, and draft stash.')
+finally:
+    server.terminate()
+    server.wait(timeout=5)

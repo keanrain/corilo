@@ -236,3 +236,22 @@ test('forged material markers, missing producers and failed or mismatched card t
   // An unrelated source cannot replace an actual formal quiz with a fake card.
   assert.equal(answerEvidence(session(valid), question).visible.question, question)
 })
+
+test('malformed or quoted markers in unrelated tool results do not crash grading or fake duplicates', async () => {
+  const { parseView, feedbackView } = await import('../src/host/render.js')
+  assert.equal(parseView('<!-- learn-anything:view {broken'), null)
+  assert.equal(parseView('<!-- learn-anything:view {not-json} -->'), null)
+  const quoted = marker({ view: 'quiz', id: 'q-quoted', question, ui: 'root = Quiz("引用", "scenario", [Reason("r")])' })
+  const events = [
+    { type: 'tool/call', data: { name: 'material_read', callId: 'doc-1', arguments: '{}' } },
+    { type: 'tool/result', data: { message: { source: { callId: 'doc-1' }, content: [{ type: 'text', text: '<!-- learn-anything:view {unclosed' }] } } },
+    { type: 'tool/call', data: { name: 'read', callId: 'doc-2', arguments: '{}' } },
+    { type: 'tool/result', data: { message: { source: { callId: 'doc-2' }, content: [{ type: 'text', text: quoted }] } } },
+    shown(), user(answer),
+  ]
+  const evidence = answerEvidence(session(events), question)
+  assert.equal(evidence.repeated, false)
+  assert.deepEqual(evidence.priorQuestions, [])
+  const fb = feedbackView({ kp: { id: 'k', title: 'K' }, model: null, record: { id: 'v1', questionType: 'scenario', verdict: 'correct', novel: false, hintsUsed: 0 }, level: { from: 'none', to: 'none' }, kpLevel: { from: 'none', to: 'none' }, passed: false })
+  assert.equal(fb.novel, false)
+})

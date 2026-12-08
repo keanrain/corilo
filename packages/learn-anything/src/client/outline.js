@@ -11,6 +11,7 @@ const copy = {
   prerequisites: ['前置 ID（逗号分隔）', 'Prerequisite IDs (comma separated)'], minutes: ['预计分钟', 'Estimated minutes'],
   busy: ['正在保存…', 'Saving…'], saved: ['已保存', 'Saved'], failed: ['保存失败，草稿已保留', 'Save failed; draft retained'],
   loadFailed: ['读取失败，请重试', 'Could not load; try again'],
+  startLearning: ['开始第一个知识点', 'Start first knowledge point'],
 }
 
 export function moveOutlineItem(items, from, to) {
@@ -26,15 +27,16 @@ export async function outlineRequest(sessionId, operation, data = {}) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ sessionId, ...data }),
   })
-  const result = await response.json()
-  if (!response.ok || result.ok === false) throw new Error(result.error?.message ?? result.error ?? `HTTP ${response.status}`)
-  return result.value ?? result
+  let result = null
+  try { result = await response.json() } catch {}
+  if (!response.ok || result?.ok === false) throw new Error(result?.error?.message ?? result?.error ?? `HTTP ${response.status}`)
+  return result?.value ?? result
 }
 
 export function OutlineEditor(props) {
   return h(OutlineEditorState, { ...props, key: props.sessionId ?? '' })
 }
-function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved }) {
+function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved, onStartLearning, canSendPrompt = true }) {
   const language = useUiLocale()
   const live = react.useRef(false)
   react.useEffect(() => { live.current = true; return () => { live.current = false } }, [])
@@ -43,12 +45,13 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
   const [busy, setBusy] = react.useState(false)
   const [message, setMessage] = react.useState('')
   const [lockedView, setLockedView] = react.useState(null)
+  const [justLocked, setJustLocked] = react.useState(false)
   const drag = react.useRef(null)
   const update = (fn) => setDraft((prev) => ({ ...prev, view: { ...prev.view, chapters: fn(prev.view.chapters) } }))
   const chapter = (ci, fn) => update((chapters) => chapters.map((ch, i) => i === ci ? fn(ch) : ch))
   const point = (ci, pi, patch) => chapter(ci, (ch) => ({ ...ch, kps: ch.kps.map((kp, i) => i === pi ? { ...kp, ...patch } : kp) }))
   async function open() {
-    setBusy(true); setMessage('')
+    setBusy(true); setMessage(''); setJustLocked(false)
     try { setDraft(await request(sessionId, 'read')) } catch (e) { setMessage(`${label('loadFailed')}: ${e.message}`) }
     finally { setBusy(false) }
   }
@@ -58,22 +61,29 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
       const next = await request(sessionId, 'save', { expected: draft.revision, chapters: draft.view.chapters, status })
       if (!live.current) return
       onSaved?.(next.view)
-      setDraft(status === 'active' ? null : next); setLockedView(status === 'active' ? view : null); setMessage(label('saved'))
+      setDraft(status === 'active' ? null : next); setLockedView(status === 'active' ? view : null); setJustLocked(status === 'active'); setMessage(label('saved'))
     } catch (e) { setMessage(`${label('failed')}: ${e.message}`) }
     finally { setBusy(false) }
   }
-  const button = (key, onClick, disabled = false) => h('button', { type: 'button', className: 'la-action', disabled: busy || disabled, onClick }, label(key))
-  const reorder = (items, index, replace) => h('span', null,
-    button('up', () => replace(moveOutlineItem(items, index, index - 1)), index === 0),
-    button('down', () => replace(moveOutlineItem(items, index, index + 1)), index === items.length - 1))
-  if (view.status !== 'planning' || lockedView === view || !sessionId) return message ? h('p', { role: 'status' }, message) : null
+  const button = (key, onClick, disabled = false, cls = 'la-btn') => h('button', { type: 'button', className: cls, disabled: busy || disabled, onClick }, label(key))
+  const reorder = (items, index, replace) => [
+    button('up', () => replace(moveOutlineItem(items, index, index - 1)), index === 0, 'la-ctl'),
+    button('down', () => replace(moveOutlineItem(items, index, index + 1)), index === items.length - 1, 'la-ctl'),
+  ]
+  if (view.status !== 'planning' || lockedView === view || !sessionId) {
+    if (!message && !(justLocked && onStartLearning)) return null
+    return h('div', { className: 'la-inline-cta' },
+      message ? h('p', { role: 'status' }, message) : null,
+      justLocked && lockedView === view && onStartLearning ? h('button', { type: 'button', className: 'la-action', disabled: !canSendPrompt, onClick: onStartLearning }, label('startLearning')) : null)
+  }
   return h('div', { className: 'la-outline-editor' },
-    !draft ? button('edit', open) : h('fieldset', { disabled: busy },
-      draft.view.chapters.map((ch, ci) => h('section', { key: ci, 'aria-label': `${label('chapter')} ${ci + 1}` },
+    !draft ? button('edit', open, false, 'la-action') : h('fieldset', { disabled: busy },
+      draft.view.chapters.map((ch, ci) => h('section', { key: ci, className: 'la-outline-ch', 'aria-label': `${label('chapter')} ${ci + 1}` },
         h('label', null, label('chapter'), h('input', { value: ch.title, onChange: (e) => chapter(ci, (c) => ({ ...c, title: e.target.value })) })),
-        reorder(draft.view.chapters, ci, (value) => update(() => value)),
-        button('remove', () => update((chapters) => chapters.filter((_, i) => i !== ci))),
-        ch.kps.map((kp, pi) => h('div', { key: kp.id, draggable: !busy,
+        h('div', { className: 'la-outline-row' },
+          ...reorder(draft.view.chapters, ci, (value) => update(() => value)),
+          button('remove', () => update((chapters) => chapters.filter((_, i) => i !== ci)), false, 'la-ctl la-ctl-danger')),
+        ch.kps.map((kp, pi) => h('div', { key: kp.id, className: 'la-outline-kp', draggable: !busy,
           onDragStart: (e) => { drag.current = { ci, pi }; e.dataTransfer?.setData('text/plain', kp.id) },
           onDragOver: (e) => e.preventDefault(),
           onDrop: (e) => { e.preventDefault(); const source = drag.current; if (source?.ci === ci) chapter(ci, (c) => ({ ...c, kps: moveOutlineItem(c.kps, source.pi, pi) })); drag.current = null },
@@ -84,11 +94,15 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
         h('label', null, h('input', { type: 'checkbox', checked: Boolean(kp.skipped), onChange: (e) => point(ci, pi, { skipped: e.target.checked }) }), label('skip')),
         h('label', null, label('prerequisites'), h('input', { value: (kp.prerequisites ?? []).join(', '), onChange: (e) => point(ci, pi, { prerequisites: e.target.value.split(/[,，]/u).map((s) => s.trim()).filter(Boolean) }) })),
         h('label', null, label('minutes'), h('input', { type: 'number', min: 1, max: 10000, value: kp.estMinutes ?? '', onChange: (e) => point(ci, pi, { estMinutes: e.target.value ? Number(e.target.value) : undefined }) })),
-        reorder(ch.kps, pi, (value) => chapter(ci, (c) => ({ ...c, kps: value }))),
-        button('remove', () => chapter(ci, (c) => ({ ...c, kps: c.kps.filter((_, i) => i !== pi) }))))),
-        button('addPoint', () => chapter(ci, (c) => ({ ...c, kps: [...c.kps, { id: `kp-${globalThis.crypto.randomUUID()}`, title: '', kind: 'knowledge', prerequisites: [], sources: [], skipped: false }] }))))),
-      button('addChapter', () => update((chapters) => [...chapters, { title: '', kps: [] }])),
-      button('save', () => save('planning')), button('lock', () => save('active')),
-      button('cancel', () => { setDraft(null); setMessage('') })),
+        h('div', { className: 'la-outline-row' },
+          ...reorder(ch.kps, pi, (value) => chapter(ci, (c) => ({ ...c, kps: value }))),
+          button('remove', () => chapter(ci, (c) => ({ ...c, kps: c.kps.filter((_, i) => i !== pi) })), false, 'la-ctl la-ctl-danger')))),
+        h('div', { className: 'la-outline-row' },
+          button('addPoint', () => chapter(ci, (c) => ({ ...c, kps: [...c.kps, { id: `kp-${globalThis.crypto.randomUUID()}`, title: '', kind: 'knowledge', prerequisites: [], sources: [], skipped: false }] })))))),
+      h('div', { className: 'la-outline-foot' },
+        button('addChapter', () => update((chapters) => [...chapters, { title: '', kps: [{ id: `kp-${globalThis.crypto.randomUUID()}`, title: '', kind: 'knowledge', prerequisites: [], sources: [], skipped: false }] }])),
+        button('save', () => save('planning')),
+        button('lock', () => save('active'), false, 'la-action'),
+        button('cancel', () => { setDraft(null); setMessage('') }))),
     h('p', { role: 'status', 'aria-live': 'polite' }, busy ? label('busy') : message))
 }

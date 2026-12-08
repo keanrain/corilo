@@ -136,3 +136,18 @@ test('unsafe or corrupt evidence rejects saves before any note changes', async (
   await assert.rejects(saveTargetMap(cwd, { kpId: 'kp', expected: current.revision, models }))
   assert.deepEqual(await store.requireKp(cwd, 'kp'), before)
 })
+
+test('targetRequest handles non-JSON error responses cleanly and ui.js returns structured JSON errors', async (t) => {
+  const { targetRequest } = await import('../src/client/target-editor.js')
+  const { registerLearningApi } = await import('../src/host/ui.js')
+  const original = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('bad json') } })
+  try {
+    await assert.rejects(targetRequest('save', 's', {}), /保存失败，草稿已保留/)
+  } finally { globalThis.fetch = original }
+  const routes = new Map()
+  registerLearningApi({ effect: (fn) => fn(), connection: { fetch: { register: (route) => routes.set(route.path, route) } }, sessions: { get: () => null } })
+  const res = await routes.get('/api/learn-anything/target/read').fetch(new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'Application/JSON; charset=utf-8' }, body: JSON.stringify({ sessionId: 'missing' }) }))
+  assert.equal(res.status, 404)
+  assert.deepEqual(await res.json(), { ok: false, error: { message: 'Session unavailable' } })
+})

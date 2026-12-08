@@ -1,7 +1,9 @@
 /** Authenticated UI actions resolve paths exclusively through an existing host session. */
-import { readTargetMap, saveTargetMap } from './target-edit.js'
+import { readTargetMap, saveTargetMap, checkTargetStatement, exportTargetMarkdown } from './target-edit.js'
 import { readOutline, saveOutline } from './tools/course.js'
 import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
+import { readSettingsView, savePreferences } from './settings.js'
+import { testDecisionConnection } from './decision.js'
 import { readFileSync } from 'node:fs'
 
 // The client's English UI table, served on demand instead of shipping in the client bundle.
@@ -11,8 +13,16 @@ export const name = 'learn-anything-ui'
 export function registerLearningApi(ctx, outline) {
   const actions = {
     'target/read': (cwd, args) => readTargetMap(cwd, args.kpId),
-    'target/save': saveTargetMap,
-    ...(outline ? { 'outline/read': outline.readOutline, 'outline/save': outline.saveOutline } : {}),
+    'target/save': (cwd, args) => saveTargetMap(cwd, args),
+    'target/check': (cwd, args, signal) => checkTargetStatement(cwd, args, signal),
+    'target/export': (cwd, args) => exportTargetMarkdown(cwd, args.kpId),
+    'settings/read': (cwd) => readSettingsView(cwd),
+    'settings/save': async (cwd, args) => {
+      await savePreferences(cwd, args.preferences)
+      return readSettingsView(cwd)
+    },
+    'settings/test': (cwd, args, signal) => testDecisionConnection(cwd, args.decision, { signal }),
+    ...(outline ? { 'outline/read': (cwd) => outline.readOutline(cwd), 'outline/save': (cwd, args) => outline.saveOutline(cwd, args) } : {}),
   }
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/learn-anything/locale/en', methods: ['GET', 'HEAD'], requestBody: 'buffered',
@@ -22,36 +32,43 @@ export function registerLearningApi(ctx, outline) {
     path: `/api/learn-anything/${action}`, methods: ['POST'], requestBody: 'streaming',
     async fetch(request) {
       const headers = { 'cache-control': 'no-store' }
-      if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response('JSON required', { status: 415 })
+      const errorResponse = (message, status) => Response.json({ ok: false, error: { message } }, { status, headers })
+      if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return errorResponse('JSON required', 415)
       let args
       try {
         const reader = request.body?.getReader()
-        if (!reader) return new Response('JSON required', { status: 400 })
+        if (!reader) return errorResponse('JSON required', 400)
         const chunks = []; let size = 0
         while (true) {
           const chunk = await reader.read()
           if (chunk.done) break
           size += chunk.value.byteLength
-          if (size > 256000) { await reader.cancel(); return new Response('Request too large', { status: 413 }) }
+          if (size > 256000) { await reader.cancel(); return errorResponse('Request too large', 413) }
           chunks.push(Buffer.from(chunk.value))
         }
         args = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      } catch { return new Response('Invalid JSON', { status: 400 }) }
-      if (!args || typeof args.sessionId !== 'string') return new Response('Session required', { status: 400 })
+      } catch { return errorResponse('Invalid JSON', 400) }
+      if (!args || typeof args.sessionId !== 'string') return errorResponse('Session required', 400)
       const session = ctx.sessions.get(args.sessionId)
-      if (!session?.header.cwd) return new Response('Session unavailable', { status: 404 })
-      if (session.header.agentPreset !== 'learn-tutor' || session.header.origin === 'subagent') return new Response('Tutor session required', { status: 403 })
+      if (!session?.header.cwd) return errorResponse('Session unavailable', 404)
+      if (session.header.agentPreset !== 'learn-tutor' || session.header.origin === 'subagent') return errorResponse('Tutor session required', 403)
       try {
-        const transaction = action.endsWith('/read') ? withWorkspaceRead : withWorkspaceWrite
+        if (action === 'settings/test' || action === 'target/check') {
+          request.signal.throwIfAborted()
+          const value = await run(session.header.cwd, args, request.signal)
+          request.signal.throwIfAborted()
+          return Response.json({ ok: true, value }, { headers })
+        }
+        const transaction = action.endsWith('/read') || action.endsWith('/export') ? withWorkspaceRead : withWorkspaceWrite
         const value = await transaction(session.header.cwd, async () => {
           request.signal.throwIfAborted()
-          const value = await run(session.header.cwd, args)
+          const value = await run(session.header.cwd, args, request.signal)
           request.signal.throwIfAborted()
           return value
         })
         return Response.json({ ok: true, value }, { headers })
       } catch (error) {
-        const status = [400, 409].includes(error.status) ? error.status : 503
+        const status = [400, 409, 502].includes(error.status) ? error.status : 503
         return Response.json({ ok: false, error: { message: status === 503 ? 'Learning notes unavailable. Your draft is retained; reopen to check the saved version.' : error.message } }, { status, headers })
       }
     },

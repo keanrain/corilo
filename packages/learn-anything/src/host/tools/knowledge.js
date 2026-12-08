@@ -190,12 +190,16 @@ export const targetMapUpdate = {
         text: args.statement,
         source: 'user',
         verified: status === 'verified',
-        history: prev ? [...prev.history, { text: prev.text, at: prev.at }] : [],
+        history: prev ? [...(prev.history ?? []), { text: prev.text, at: prev.at }] : [],
         at: env.now().toISOString(),
       }
       notes.push(prev ? '已更新用户表述' : '已记录用户表述')
     }
     if (args.removeExampleIds?.length) {
+      const protectedIds = model.targetMap.examples
+        .filter((e) => args.removeExampleIds.includes(e.id) && (e.tag === 'v' || e.origin === 'user'))
+        .map((e) => e.id)
+      if (protectedIds.length) throw new Error(`cannot remove verified or learner-owned examples: ${protectedIds.join(', ')}`)
       const before = model.targetMap.examples.length
       model.targetMap.examples = model.targetMap.examples.filter((e) => !args.removeExampleIds.includes(e.id))
       notes.push(`删除例子 ${before - model.targetMap.examples.length} 个`)

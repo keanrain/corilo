@@ -1,6 +1,16 @@
 # Corilo 可里当前交接
 
-更新于 2026-11-28。当前产品规则见 [业务规格](PRODUCT-SPEC.md)，启动和验证命令见 [开发指南](DEVELOPMENT.md)。版本与分发渠道见 [分发指南](RELEASING.md)。
+更新于 2026-12-08。当前产品规则见 [业务规格](PRODUCT-SPEC.md)，启动和验证命令见 [开发指南](DEVELOPMENT.md)。版本与分发渠道见 [分发指南](RELEASING.md)。
+
+## 学习导师 0.1.5（2026-12-08）
+
+分支 `feat/tutor-decision-ux`。围绕学习体验减摩擦、可选 `gemini-decision-1` 决策加速与长期记忆沉淀，将 `@corilo/learn-anything` 由 `0.1.4` 升级为 `0.1.5`（继续固定 DSH `0.2.2-rc.5`）：
+
+- 阶段一/二体验：工作区按「练习 / 我的理解 / 路线 / 设置」四阶段组织，支持无课程冷启动进设置；`QuizCard`/`Exercise` 增加「暂存草稿 / 恢复原草稿」（`canStashDraft`、`hasStashedDraft`）与精简模式状态转发；锁定路线与保存笔记后提供一键续接；区分热身练习与正式验证，收束「卡住了？」求助抽屉；靶图编辑器增加分模型句式脚手架与即时体检。
+- 可选决策加速：`src/host/decision.js` 与 `src/host/settings.js` 仅通过宿主环境变量 `LEARN_DECISION_API_KEY` 或 `GEMINI_API_KEY` 激活；工作区 `.learn/preferences.json` 只保存非敏感偏好，永不写盘或回传密钥；判题快速通道严格限定 `verdict === 'correct' && explainedRule === true` 才走快速放行，错答/部分正确/未讲清一律退回 Examiner；支持 BM25 教材重排、陈述语义体检与会话预出题池；未配置或超时静默降级。
+- 阶段三保鲜与沉淀：`kpFreshness` 根据 FSRS 间隔计算「记忆稳定 / 快淡忘 / 待保鲜」并在路线卡提供「30秒快检」触发；「我的理解」卡片显示规则「理解演进」时间轴，并通过鉴权只读事务路由 `POST /api/learn-anything/target/export` 一键导出 Markdown 知识卡（绝不输出 `model.reference`）。`prompts/examiner.md` 明确非 JSON 延迟追问场景禁止输出 `【判定】` / `【判定】deferred`。
+- 体积与验证：客户端产物 `src/client/index.js` 压至 `219,446` 字符（低于 `220,000` 上限）。已通过 `@corilo/learn-anything` 347 项 Node 测试、`eval:mock -- --quality` 8/8、固定 DSH `0.2.2-rc.5` `test:boot`（`7 LLM requests; tutor tools 34, examiner tools 16`）、5 套模拟宿主 Chromium 回归（含新增 `stage123_browser.py`）、2 套真实 DSH Chromium 回归（`target_api_browser.py` legacy/sqlite 含 `target/export`、`target/check`、`settings/read`、`settings/save`，以及使用合成模型的 `tutor_flow_browser.py`），以及 `check:dsh`、`test:tooling` 和 `prepare:release`。真实模型抽检（客户端末轮微调前运行）：`gemini-decision-1` `correct` 样本放行、`right-choice-wrong-reason` 回退（141 ms）；`deepseek-flash`（`thinking: disabled`）8 例质量测试 6/8 通过（`unsupported-deadline` 不再输出 `【判定】deferred`，仅缺口措辞差；`right-choice-wrong-reason` 在无思考模式下偶发判为 `correct`）。
+- 兼容与索引：数据格式与防伪边界不变，旧实例无需迁移；`packages/learn-anything/market/index.json` 新增 `0.1.5` 并固定到本分支发布前提交，若合入 `main` 时采用 squash/rebase 需重新指向合入提交。
 
 ## 笔记首屏加载
 

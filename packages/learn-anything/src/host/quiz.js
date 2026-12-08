@@ -15,6 +15,7 @@ import { marker } from './render.js'
 import { validateSources } from './ingest.js'
 import { loadRetry, sameQuestion } from './retry.js'
 import { HELP_PREFIX } from '../quiz/answer.js'
+import { consumeShownQuestion } from './question-pool.js'
 export { HELP_PREFIX }
 
 export const ANSWER_PREFIX = '【作答】'
@@ -86,6 +87,7 @@ export const quizShowTool = {
     const sources = await validateSources(cwd, args.sources)
     const id = `q-${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
     const helpDemo = validateDemo(args.helpDemo)
+    consumeShownQuestion(exec?.agent?.session?.id, question)
     const followup = purpose === 'practice'
       ? '本题是理解练习：收到作答后围绕观察依据反馈或追问，继续原来的讲解或归纳；不调用 verification_record，不自动转入正式验证。'
       : '收到作答后按 examine 直接调用 verification_record，由宿主核验并独立判题记录，无需另调 examiner 判题。'

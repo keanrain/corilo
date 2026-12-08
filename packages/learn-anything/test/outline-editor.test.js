@@ -68,14 +68,17 @@ test('keyboard reorder helper is immutable and bounded', () => {
   assert.equal(moveOutlineItem(items, -1, 2), items)
 })
 
-test('outline transport reports host conflict instead of claiming a save', async () => {
+test('outline transport reports host conflict and non-JSON errors instead of claiming a save', async () => {
   const original = globalThis.fetch
   globalThis.fetch = async (_url, request) => {
     assert.equal(JSON.parse(request.body).sessionId, 'session')
     return { ok: false, status: 409, json: async () => ({ ok: false, error: { message: 'conflict' } }) }
   }
-  try { await assert.rejects(outlineRequest('session', 'save', { expected: 'old' }), /conflict/) }
-  finally { globalThis.fetch = original }
+  try {
+    await assert.rejects(outlineRequest('session', 'save', { expected: 'old' }), /conflict/)
+    globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token') } })
+    await assert.rejects(outlineRequest('session', 'save', { expected: 'old' }), /HTTP 502/)
+  } finally { globalThis.fetch = original }
 })
 
 

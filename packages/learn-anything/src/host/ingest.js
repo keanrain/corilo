@@ -12,6 +12,7 @@ import * as store from './store.js'
 import { rankBlocks, searchTerms } from './material-search.js'
 import { extractSymbols } from './repo-symbols.js'
 import { withGitRepository } from './repo-git.js'
+import { rerankMaterialBlocks } from './decision.js'
 
 export const BLOCK_CHARS = 4000
 const MAX_FILE_BYTES = 200 * 1024 * 1024
@@ -155,9 +156,22 @@ function stripFragment(href) {
   return decodeURIComponent(href.split('#')[0])
 }
 
+const MAX_EPUB_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+const EPUB_TEXT_ENTRY = /(?:^|\/)container\.xml$|\.(?:opf|ncx|xml|xhtml|html|htm)$/i
+
 /** EPUB → sections in spine order, titled from the nav document or NCX. */
 export function parseEpub(bytes) {
-  const files = unzipSync(bytes)
+  let uncompressed = 0
+  const files = unzipSync(bytes, {
+    filter(file) {
+      if (!EPUB_TEXT_ENTRY.test(file.name)) return false
+      uncompressed += file.originalSize
+      if (uncompressed > MAX_EPUB_UNCOMPRESSED_BYTES) {
+        throw new Error(`EPUB text content exceeds the ${MAX_EPUB_UNCOMPRESSED_BYTES / 1048576} MiB uncompressed limit`)
+      }
+      return true
+    },
+  })
   const read = (path) => {
     const entry = files[path]
     if (!entry) throw new Error(`EPUB is missing ${path}`)
@@ -520,7 +534,8 @@ export const materialSearch = {
     const hits = rankBlocks(documents, args.query)
     if (!hits.length) return `没有匹配「${terms.join(' ')}」的块。`
     const limit = Number.isInteger(args.limit) ? Math.max(1, Math.min(100, args.limit)) : 10
-    return hits.slice(0, limit).map((h) => `- ${h.ref} ${h.block.title}：…${h.snippet}…`).join('\n')
+    const ranked = await rerankMaterialBlocks({ cwd: env.cwd, query: args.query, hits, signal: env.signal })
+    return ranked.slice(0, limit).map((h) => `- ${h.ref} ${h.block.title}：…${h.snippet}…`).join('\n')
   },
 }
 
