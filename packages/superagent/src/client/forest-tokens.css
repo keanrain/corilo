@@ -1,0 +1,67 @@
+/* Corilo Forest visual tokens scoped to Superagent surfaces (synced from design/forest.css).
+ * Uses light-dark() so Superagent inherits DSH's active light/dark color scheme cleanly. */
+:where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
+  color-scheme: light dark;
+  --forest-shell: light-dark(#f2f4f2, #1c1e1d);
+  --forest-card: light-dark(#ffffff, #222523);
+  --forest-surface: light-dark(#f8f9f8, #282c29);
+  --forest-surface-hover: light-dark(#f2f5f2, #303631);
+  --forest-surface-pressed: light-dark(#e9ede9, #39403a);
+  --forest-border: light-dark(#e3e6e3, #363c37);
+  --forest-border-strong: light-dark(#cfd5cf, #464e48);
+  --forest-grain-ink: light-dark(rgb(0 0 0 / .045), rgb(0 0 0 / .14));
+  --forest-shadow-card: 0 1px 2px light-dark(rgb(0 0 0 / .04), rgb(0 0 0 / .24));
+  --forest-shadow-pop: 0 12px 32px -8px light-dark(rgb(0 0 0 / .18), rgb(0 0 0 / .56)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#141414, #e1e5e1);
+  --forest-muted: light-dark(#5f6360, #99a39b);
+  --forest-faint: light-dark(#838884, #6e7770);
+  --forest-hover: light-dark(rgba(0, 0, 0, .04), rgba(220, 240, 225, .05));
+  --forest-active: light-dark(rgba(75, 111, 90, .11), rgba(77, 156, 97, .2));
+  --forest-focus: light-dark(rgba(75, 111, 90, .48), rgba(142, 229, 161, .5));
+  --forest-accent: light-dark(#4b6f5a, #8ee5a1);
+  --forest-accent-tint: light-dark(rgba(75, 111, 90, .1), rgba(142, 229, 161, .12));
+  --forest-fill: light-dark(#4b6f5a, #4d9c61);
+  --forest-fill-hover: light-dark(#426450, #5fad74);
+  --forest-fill-pressed: light-dark(#385545, #418753);
+  --forest-fill-text: light-dark(#fdfdfd, #080807);
+  --forest-danger: light-dark(#c9363e, #ff6b70);
+  --forest-danger-fill: light-dark(#c9363e, #e55357);
+  --forest-danger-text: light-dark(#ffffff, #080807);
+  --forest-danger-tint: color-mix(in srgb, var(--forest-danger) 10%, var(--forest-card));
+  --forest-warning: light-dark(#9a6200, #f5b433);
+  --forest-warning-tint: color-mix(in srgb, var(--forest-warning) 11%, var(--forest-card));
+  --forest-scrim: rgb(0 0 0 / .28);
+  --forest-added: light-dark(#2e7d4b, #73cd94);
+  --forest-added-bg: light-dark(rgba(46, 125, 75, .1), rgba(115, 205, 148, .12));
+  --forest-changed: light-dark(#3b78d8, #6aa6f0);
+  --forest-r-card: 10px;
+  --forest-r-control: 6px;
+  --forest-r-tag: 4px;
+  --forest-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --forest-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --forest-motion-duration: 150ms;
+  --forest-motion: var(--forest-motion-duration) cubic-bezier(.2, 0, 0, 1);
+}
+
+.corilo-sa-grain {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--forest-shell);
+}
+
+.corilo-sa-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--forest-grain-ink);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-size: 128px 128px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
+    --forest-motion-duration: 0s;
+  }
+}

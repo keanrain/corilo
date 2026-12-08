@@ -5,13 +5,15 @@
         maxConcurrent: 3
         masterPreset: superagent-coordinator
         workerPreset: superagent-worker
+        researcherPreset: superagent-researcher
+        reviewerPreset: superagent-reviewer
 
     - id: preset-superagent-coordinator
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: superagent-coordinator
         name: Superagent 总管
-        description: 个人 Superagent 主 Session：负责理解目标、拆解并派发任务给独立 Worker，并管理原生定时任务。
+        description: 个人 Superagent 主 Session：负责理解目标、按角色拆解派发任务（执行/只读调研/交叉审查）、管理个人记忆与原生定时剧本。
         order: 5
         plugins:
           - id: agent-instructions
@@ -64,8 +66,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: superagent-worker
-        name: Superagent 执行器
-        description: Superagent Worker Session 专用预设（通用个人助手 + 编程能力，长命令 5 秒自动转后台）。
+        name: Superagent 执行器（内部）
+        description: '[内部自动调度，无需手动选择] 通用执行与编程 Worker（完整文件/终端/子代理能力，长命令 5 秒自动转后台）。'
         order: 90
         plugins:
           - id: persona
@@ -141,7 +143,129 @@
                   toolName: subagent
                   modelSelection: true
                   modelDiscovery: true
-                  agentPreset: standard
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-superagent-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: superagent-researcher
+        name: Superagent 调研员（内部）
+        description: '[内部自动调度，无需手动选择] 只读调研与分析 Worker（文件读取/搜索/网页检索，无写文件与终端权限）。'
+        order: 91
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are a read-only personal research and analysis worker powered by the {{model}} model.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-superagent-reviewer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: superagent-reviewer
+        name: Superagent 审查员（内部）
+        description: '[内部自动调度，无需手动选择] Maker-Checker 交叉审查 Worker（只读代码审查与测试验证，无写文件权限）。'
+        order: 92
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are an independent Maker-Checker code reviewer powered by the {{model}} model. Inspect diffs and run tests without mutating source files.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: shell
+            name: cordis:group
+            group: true
+            isolate:
+              shell: true
+            config:
+              - id: bash-sandbox
+                name: '@deepseek-ai/dsh-bash-sandbox'
+                disabled: !!js process.platform === 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: pwsh-sandbox
+                name: '@deepseek-ai/dsh-pwsh-sandbox'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: tool-bash
+                name: '@deepseek-ai/dsh-tool-bash'
+                disabled: !!js process.platform === 'win32'
+              - id: tool-pwsh
+                name: '@deepseek-ai/dsh-tool-pwsh'
+                disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
           - id: compaction
             name: cordis:group
             group: true

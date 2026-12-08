@@ -4,8 +4,10 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const TASK_STATUSES = ['queued', 'running', 'waiting_human', 'done', 'failed', 'cancelled'];
+export const TASK_ROLES = ['worker', 'researcher', 'reviewer'];
 export const REPORT_KINDS = ['progress', 'ready', 'blocked', 'failed', 'dropped', 'system'];
 export const EFFECT_KINDS = ['launch_worker', 'deliver_worker', 'relay_main'];
+export const REVIEW_STATUSES = ['', 'pending', 'approved', 'changes_requested'];
 
 export class SuperagentError extends Error {
   constructor(message, status = 400, code = 'superagent/error') {
@@ -55,6 +57,22 @@ function cleanArtifacts(list) {
   });
 }
 
+function cleanDecisionOptions(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) throw fail('options 必须是字符串数组');
+  if (list.length > 8) throw fail('决策选项最多 8 项');
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const label = cleanText(item, { max: 120, required: true, label: '决策选项' });
+    if (!seen.has(label)) {
+      seen.add(label);
+      out.push(label);
+    }
+  }
+  return out;
+}
+
 function cleanWorkspaces(map) {
   if (map === undefined || map === null) return {};
   if (typeof map !== 'object' || Array.isArray(map)) throw fail('工作区映射必须是键值对象');
@@ -71,6 +89,17 @@ function cleanWorkspaces(map) {
   return out;
 }
 
+function cleanMemoryPath(value) {
+  if (value === undefined || value === null) return '';
+  const trimmed = cleanText(value, { max: 1000, label: '记忆文件路径' });
+  if (!trimmed) return '';
+  if (!isAbsolute(trimmed)) throw fail('记忆文件路径必须是绝对路径');
+  if (trimmed.split(/[/\\]/).includes('..')) throw fail('记忆文件路径不允许包含父目录跳转（..）');
+  const resolved = resolve(trimmed);
+  if (!/\.(md|markdown)$/i.test(resolved)) throw fail('记忆文件必须是 Markdown（.md 或 .markdown）文件');
+  return resolved;
+}
+
 function parseJson(raw, fallback) {
   if (!raw) return fallback;
   try { return JSON.parse(raw); } catch { return fallback; }
@@ -84,6 +113,10 @@ function hydrateTask(row) {
     brief: row.brief,
     cwd: row.cwd,
     status: row.status,
+    role: row.role || 'worker',
+    parentTaskId: row.parent_task_id || null,
+    reviewEnabled: Boolean(row.review_enabled),
+    reviewStatus: row.review_status || '',
     workerSessionId: row.worker_session_id || null,
     provider: row.provider || null,
     model: row.model || null,
@@ -92,9 +125,17 @@ function hydrateTask(row) {
     isolateWorktree: Boolean(row.isolate_worktree),
     worktreePath: row.worktree_path || null,
     worktreeBranch: row.worktree_branch || null,
+    worktreeMerged: Boolean(row.worktree_merged),
+    worktreeCleaned: Boolean(row.worktree_cleaned),
     artifacts: parseJson(row.artifacts_json, []),
+    decisionOptions: parseJson(row.decision_options_json, []),
     idleNudges: row.idle_nudges || 0,
     transientRetries: row.transient_retries || 0,
+    inputTokens: row.input_tokens || 0,
+    outputTokens: row.output_tokens || 0,
+    totalTokens: row.total_tokens || 0,
+    turns: row.turns || 0,
+    steps: row.steps || 0,
     lastSummary: row.last_summary || '',
     humanAction: row.human_action || '',
     error: row.error || '',
@@ -114,6 +155,7 @@ function hydrateReport(row) {
     summary: row.summary,
     humanAction: row.human_action || '',
     artifacts: parseJson(row.artifacts_json, []),
+    options: parseJson(row.decision_options_json, []),
     createdAt: row.created_at,
   };
 }
@@ -132,6 +174,13 @@ function hydrateEffect(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export class SuperagentStore {
@@ -168,6 +217,10 @@ export class SuperagentStore {
         brief TEXT NOT NULL,
         cwd TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'worker',
+        parent_task_id TEXT,
+        review_enabled INTEGER NOT NULL DEFAULT 0,
+        review_status TEXT NOT NULL DEFAULT '',
         worker_session_id TEXT,
         provider TEXT,
         model TEXT,
@@ -176,9 +229,17 @@ export class SuperagentStore {
         isolate_worktree INTEGER NOT NULL DEFAULT 0,
         worktree_path TEXT,
         worktree_branch TEXT,
+        worktree_merged INTEGER NOT NULL DEFAULT 0,
+        worktree_cleaned INTEGER NOT NULL DEFAULT 0,
         artifacts_json TEXT NOT NULL DEFAULT '[]',
+        decision_options_json TEXT NOT NULL DEFAULT '[]',
         idle_nudges INTEGER NOT NULL DEFAULT 0,
         transient_retries INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        turns INTEGER NOT NULL DEFAULT 0,
+        steps INTEGER NOT NULL DEFAULT 0,
         last_summary TEXT NOT NULL DEFAULT '',
         human_action TEXT NOT NULL DEFAULT '',
         error TEXT NOT NULL DEFAULT '',
@@ -198,6 +259,7 @@ export class SuperagentStore {
         summary TEXT NOT NULL,
         human_action TEXT NOT NULL DEFAULT '',
         artifacts_json TEXT NOT NULL DEFAULT '[]',
+        decision_options_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL
       );
 
@@ -217,21 +279,43 @@ export class SuperagentStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_effects_pending ON effects(status, next_at ASC, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS usage_daily (
+        day TEXT PRIMARY KEY,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        turns INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
     `);
 
-    // Additive columns for existing v0.1 databases
+    // Additive columns for existing v0.1 / v0.2 databases
     this.ensureColumns('tasks', [
+      ['role', "TEXT NOT NULL DEFAULT 'worker'"],
+      ['parent_task_id', 'TEXT'],
+      ['review_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+      ['review_status', "TEXT NOT NULL DEFAULT ''"],
       ['dedupe_key', 'TEXT'],
       ['depends_on_json', "TEXT NOT NULL DEFAULT '[]'"],
       ['isolate_worktree', 'INTEGER NOT NULL DEFAULT 0'],
       ['worktree_path', 'TEXT'],
       ['worktree_branch', 'TEXT'],
+      ['worktree_merged', 'INTEGER NOT NULL DEFAULT 0'],
+      ['worktree_cleaned', 'INTEGER NOT NULL DEFAULT 0'],
       ['artifacts_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['decision_options_json', "TEXT NOT NULL DEFAULT '[]'"],
       ['idle_nudges', 'INTEGER NOT NULL DEFAULT 0'],
       ['transient_retries', 'INTEGER NOT NULL DEFAULT 0'],
+      ['input_tokens', 'INTEGER NOT NULL DEFAULT 0'],
+      ['output_tokens', 'INTEGER NOT NULL DEFAULT 0'],
+      ['total_tokens', 'INTEGER NOT NULL DEFAULT 0'],
+      ['turns', 'INTEGER NOT NULL DEFAULT 0'],
+      ['steps', 'INTEGER NOT NULL DEFAULT 0'],
     ]);
     this.ensureColumns('reports', [
       ['artifacts_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['decision_options_json', "TEXT NOT NULL DEFAULT '[]'"],
     ]);
 
     const initMeta = this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
@@ -241,6 +325,13 @@ export class SuperagentStore {
     initMeta.run('default_cwd', this.defaultCwd);
     initMeta.run('default_provider', '');
     initMeta.run('default_model', '');
+    initMeta.run('researcher_provider', '');
+    initMeta.run('researcher_model', '');
+    initMeta.run('auto_review', '0');
+    initMeta.run('max_task_tokens', '0');
+    initMeta.run('max_daily_tokens', '0');
+    initMeta.run('max_task_turns', '0');
+    initMeta.run('memory_path', '');
     initMeta.run('workspaces_json', '{}');
     initMeta.run('custom_prompt', '');
     initMeta.run('identity', randomUUID());
@@ -314,6 +405,29 @@ export class SuperagentStore {
     return Number.isInteger(n) && n >= 0 ? n : 60;
   }
 
+  isAutoReviewEnabled() {
+    return this.getMeta('auto_review', '0') === '1';
+  }
+
+  getMaxTaskTokens() {
+    const n = Number(this.getMeta('max_task_tokens', '0'));
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  }
+
+  getMaxDailyTokens() {
+    const n = Number(this.getMeta('max_daily_tokens', '0'));
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  }
+
+  getMaxTaskTurns() {
+    const n = Number(this.getMeta('max_task_turns', '0'));
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  }
+
+  getMemoryPath() {
+    return this.getMeta('memory_path', '');
+  }
+
   getWorkspaces() {
     return parseJson(this.getMeta('workspaces_json', '{}'), {});
   }
@@ -330,6 +444,13 @@ export class SuperagentStore {
       defaultCwd: this.getDefaultCwd(),
       defaultProvider: this.getMeta('default_provider', ''),
       defaultModel: this.getMeta('default_model', ''),
+      researcherProvider: this.getMeta('researcher_provider', ''),
+      researcherModel: this.getMeta('researcher_model', ''),
+      autoReview: this.isAutoReviewEnabled(),
+      maxTaskTokens: this.getMaxTaskTokens(),
+      maxDailyTokens: this.getMaxDailyTokens(),
+      maxTaskTurns: this.getMaxTaskTurns(),
+      memoryPath: this.getMemoryPath(),
       workspaces: this.getWorkspaces(),
       customPrompt: this.getCustomPrompt(),
     };
@@ -349,6 +470,25 @@ export class SuperagentStore {
         const n = Number(patch.maxRuntimeMinutes);
         if (!Number.isInteger(n) || n < 0 || n > 1440) throw fail('超时时间必须在 0 到 1440 分钟之间（0 表示不限）');
         this.setMeta('max_runtime_minutes', String(n));
+      }
+      if (patch.maxTaskTokens !== undefined) {
+        const n = Number(patch.maxTaskTokens);
+        if (!Number.isInteger(n) || n < 0 || n > 50_000_000) throw fail('单任务 Token 预算必须在 0 到 50,000,000 之间（0 表示不限）');
+        this.setMeta('max_task_tokens', String(n));
+      }
+      if (patch.maxDailyTokens !== undefined) {
+        const n = Number(patch.maxDailyTokens);
+        if (!Number.isInteger(n) || n < 0 || n > 200_000_000) throw fail('每日 Token 预算必须在 0 到 200,000,000 之间（0 表示不限）');
+        this.setMeta('max_daily_tokens', String(n));
+      }
+      if (patch.maxTaskTurns !== undefined) {
+        const n = Number(patch.maxTaskTurns);
+        if (!Number.isInteger(n) || n < 0 || n > 500) throw fail('单任务最大轮次必须在 0 到 500 之间（0 表示不限）');
+        this.setMeta('max_task_turns', String(n));
+      }
+      if (patch.autoReview !== undefined) {
+        if (typeof patch.autoReview !== 'boolean') throw fail('autoReview 必须是布尔值');
+        this.setMeta('auto_review', patch.autoReview ? '1' : '0');
       }
       if (patch.paused !== undefined) {
         if (typeof patch.paused !== 'boolean') throw fail('paused 必须是布尔值');
@@ -371,6 +511,23 @@ export class SuperagentStore {
         }
         this.setMeta('default_provider', nextProvider);
         this.setMeta('default_model', nextModel);
+      }
+      if (patch.researcherProvider !== undefined || patch.researcherModel !== undefined) {
+        const nextProvider = patch.researcherProvider !== undefined
+          ? cleanText(patch.researcherProvider, { max: 100, label: '调研模型提供方' })
+          : this.getMeta('researcher_provider', '');
+        const nextModel = patch.researcherModel !== undefined
+          ? cleanText(patch.researcherModel, { max: 120, label: '调研模型名称' })
+          : this.getMeta('researcher_model', '');
+        if ((nextProvider && !nextModel) || (!nextProvider && nextModel)) {
+          throw fail('调研/审查模型需同时填写 provider 和 model（或同时留空）');
+        }
+        this.setMeta('researcher_provider', nextProvider);
+        this.setMeta('researcher_model', nextModel);
+      }
+      if (patch.memoryPath !== undefined) {
+        const cleanedPath = cleanMemoryPath(patch.memoryPath);
+        this.setMeta('memory_path', cleanedPath);
       }
       if (patch.workspaces !== undefined) {
         const cleaned = cleanWorkspaces(patch.workspaces);
@@ -403,9 +560,25 @@ export class SuperagentStore {
     return hydrateTask(row);
   }
 
-  createTask({ title, brief, cwd, provider, model, dedupeKey, dependsOn, isolateWorktree } = {}) {
+  createTask({
+    title,
+    brief,
+    cwd,
+    provider,
+    model,
+    dedupeKey,
+    dependsOn,
+    isolateWorktree,
+    role = 'worker',
+    parentTaskId = null,
+    reviewEnabled,
+    autoReview,
+  } = {}) {
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
+    const cleanRole = typeof role === 'string' && role.trim() ? role.trim() : 'worker';
+    if (!TASK_ROLES.includes(cleanRole)) throw fail(`无效的任务角色：${cleanRole}`);
+
     const resolvedCwd = cleanCwd(cwd, this.getDefaultCwd(), this.getWorkspaces());
     const cleanProvider = cleanText(provider, { max: 100, required: false, label: '模型提供方' }) || null;
     const cleanModel = cleanText(model, { max: 120, required: false, label: '模型名称' }) || null;
@@ -418,7 +591,12 @@ export class SuperagentStore {
       throw fail('dependsOn 必须是非空任务 ID 字符串数组（最多 20 项）');
     }
     const uniqueDeps = [...new Set(deps.map((d) => d.trim()))];
-    const useWorktree = Boolean(isolateWorktree);
+    const useWorktree = cleanRole === 'worker' ? Boolean(isolateWorktree) : false;
+    const explicitReview = reviewEnabled !== undefined ? reviewEnabled : autoReview;
+    const enableReview = cleanRole === 'worker'
+      ? (explicitReview !== undefined ? Boolean(explicitReview) : Boolean(useWorktree && this.isAutoReviewEnabled()))
+      : false;
+    const cleanParentId = cleanText(parentTaskId, { max: 64, required: false, label: '父任务 ID' }) || null;
 
     const now = new Date().toISOString();
     const id = `sa-${randomUUID().slice(0, 8)}`;
@@ -429,22 +607,29 @@ export class SuperagentStore {
         if (existing) return { ...existing, deduplicated: true };
       }
 
+      if (cleanParentId && !this.getTask(cleanParentId)) {
+        throw fail(`关联父任务不存在：${cleanParentId}`, 404);
+      }
+
       for (const depId of uniqueDeps) {
         if (!this.getTask(depId)) throw fail(`依赖任务不存在：${depId}`, 404);
       }
 
       this.db.prepare(`
         INSERT INTO tasks (
-          id, title, brief, cwd, status, provider, model,
-          dedupe_key, depends_on_json, isolate_worktree,
+          id, title, brief, cwd, status, role, parent_task_id, review_enabled,
+          provider, model, dedupe_key, depends_on_json, isolate_worktree,
           created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         cleanTitle,
         cleanBrief,
         resolvedCwd,
+        cleanRole,
+        cleanParentId,
+        enableReview ? 1 : 0,
         cleanProvider,
         cleanModel,
         cleanDedupe,
@@ -469,6 +654,13 @@ export class SuperagentStore {
     return hydrateTask(this.db.prepare('SELECT * FROM tasks WHERE worker_session_id = ?').get(sessionId));
   }
 
+  getChildReviews(taskId) {
+    return this.db
+      .prepare("SELECT * FROM tasks WHERE parent_task_id = ? AND role = 'reviewer' ORDER BY created_at DESC")
+      .all(taskId)
+      .map(hydrateTask);
+  }
+
   getTaskWithReports(id) {
     const task = this.getTask(id);
     if (!task) throw fail('任务不存在', 404);
@@ -476,7 +668,46 @@ export class SuperagentStore {
       .prepare('SELECT * FROM reports WHERE task_id = ? ORDER BY created_at ASC')
       .all(id)
       .map(hydrateReport);
-    return { ...task, reports };
+    const [enriched] = this.enrichTaskQueueState([task]);
+    const childReviews = this.getChildReviews(id);
+    return { ...enriched, reports, childReviews };
+  }
+
+  enrichTaskQueueState(tasks) {
+    if (!tasks.length) return [];
+    const byId = new Map();
+    const needed = new Set();
+    for (const t of tasks) {
+      byId.set(t.id, t);
+      for (const depId of t.dependsOn || []) {
+        if (!byId.has(depId)) needed.add(depId);
+      }
+    }
+    for (const depId of needed) {
+      const dep = this.getTask(depId);
+      if (dep) byId.set(dep.id, dep);
+    }
+
+    const paused = this.isPaused();
+    const runningCount = this.countRunning();
+    const maxConcurrent = this.getMaxConcurrent();
+
+    return tasks.map((t) => {
+      const waitingDeps = (t.dependsOn || [])
+        .map((depId) => byId.get(depId) || { id: depId, title: depId, status: 'missing' })
+        .filter((dep) => dep.status !== 'done')
+        .map((dep) => ({ id: dep.id, title: dep.title, status: dep.status }));
+
+      let queueReason = null;
+      if (t.status === 'queued') {
+        if (paused) queueReason = 'paused';
+        else if (waitingDeps.length > 0) queueReason = 'waiting_deps';
+        else if (runningCount >= maxConcurrent) queueReason = 'concurrency_limit';
+        else queueReason = 'ready';
+      }
+
+      return { ...t, waitingDeps, queueReason };
+    });
   }
 
   listTasks({ status = 'all', limit = 50 } = {}) {
@@ -485,7 +716,12 @@ export class SuperagentStore {
     if (status === 'all' || !status) {
       rows = this.db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC LIMIT ?').all(cap);
     } else if (status === 'attention') {
-      rows = this.db.prepare("SELECT * FROM tasks WHERE status IN ('waiting_human', 'failed') ORDER BY updated_at DESC LIMIT ?").all(cap);
+      rows = this.db.prepare(`
+        SELECT * FROM tasks
+        WHERE status IN ('waiting_human', 'failed')
+           OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
+        ORDER BY updated_at DESC LIMIT ?
+      `).all(cap);
     } else if (status === 'active') {
       rows = this.db.prepare("SELECT * FROM tasks WHERE status IN ('running', 'queued') ORDER BY updated_at DESC LIMIT ?").all(cap);
     } else if (status === 'finished') {
@@ -495,7 +731,25 @@ export class SuperagentStore {
     } else {
       throw fail('无效的任务状态筛选');
     }
-    return rows.map(hydrateTask);
+    return this.enrichTaskQueueState(rows.map(hydrateTask));
+  }
+
+  getDecisionInbox() {
+    const rows = this.db.prepare(`
+      SELECT * FROM tasks
+      WHERE status = 'waiting_human'
+         OR status = 'failed'
+         OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
+      ORDER BY
+        CASE status
+          WHEN 'waiting_human' THEN 0
+          WHEN 'done' THEN 1
+          ELSE 2
+        END ASC,
+        updated_at DESC
+      LIMIT 30
+    `).all();
+    return this.enrichTaskQueueState(rows.map(hydrateTask));
   }
 
   getStats() {
@@ -504,10 +758,16 @@ export class SuperagentStore {
     for (const r of rows) {
       if (Object.hasOwn(counts, r.status)) counts[r.status] = r.n;
     }
+    const unmergedWorktrees = this.db.prepare(`
+      SELECT count(*) AS n FROM tasks
+      WHERE status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL
+    `).get().n;
     return {
       ...counts,
       total: Object.values(counts).reduce((a, b) => a + b, 0),
       attention: counts.waiting_human + counts.failed,
+      unmergedWorktrees,
+      inbox: counts.waiting_human + counts.failed + unmergedWorktrees,
       active: counts.running + counts.queued,
     };
   }
@@ -526,6 +786,7 @@ export class SuperagentStore {
             idle_nudges = 0,
             error = '',
             human_action = '',
+            decision_options_json = '[]',
             started_at = COALESCE(started_at, ?),
             finished_at = NULL,
             updated_at = ?
@@ -551,11 +812,114 @@ export class SuperagentStore {
     });
   }
 
-  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [] }) {
+  setReviewStatus(taskId, reviewStatus) {
+    if (!REVIEW_STATUSES.includes(reviewStatus)) throw fail(`无效的审查状态：${reviewStatus}`);
+    const now = new Date().toISOString();
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) throw fail('任务不存在', 404);
+      this.db.prepare('UPDATE tasks SET review_status = ?, updated_at = ? WHERE id = ?').run(reviewStatus, now, taskId);
+      return this.getTask(taskId);
+    });
+  }
+
+  markWorktreeMerged(taskId) {
+    const now = new Date().toISOString();
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) throw fail('任务不存在', 404);
+      this.db.prepare('UPDATE tasks SET worktree_merged = 1, updated_at = ? WHERE id = ?').run(now, taskId);
+      this.db.prepare(`
+        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+        VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
+      `).run(`rep-${randomUUID().slice(0, 8)}`, taskId, `已将分支 ${task.worktreeBranch || ''} 合并回主分支。`, now);
+      return this.getTask(taskId);
+    });
+  }
+
+  markWorktreeCleaned(taskId) {
+    const now = new Date().toISOString();
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) throw fail('任务不存在', 404);
+      this.db.prepare('UPDATE tasks SET worktree_cleaned = 1, updated_at = ? WHERE id = ?').run(now, taskId);
+      return this.getTask(taskId);
+    });
+  }
+
+  recordUsage(taskId, { inputTokens = 0, outputTokens = 0, totalTokens = 0, turns = 0, steps = 0, day } = {}) {
+    const inT = Math.max(0, Math.trunc(Number(inputTokens) || 0));
+    const outT = Math.max(0, Math.trunc(Number(outputTokens) || 0));
+    const rawTot = Math.max(0, Math.trunc(Number(totalTokens) || 0));
+    const totT = rawTot > 0 ? rawTot : inT + outT;
+    const turnInc = Math.max(0, Math.trunc(Number(turns) || 0));
+    const stepInc = Math.max(0, Math.trunc(Number(steps) || 0));
+    const dayKey = day || todayKey();
+    const now = new Date().toISOString();
+
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) return null;
+      this.db.prepare(`
+        UPDATE tasks
+        SET input_tokens = input_tokens + ?,
+            output_tokens = output_tokens + ?,
+            total_tokens = total_tokens + ?,
+            turns = turns + ?,
+            steps = steps + ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(inT, outT, totT, turnInc, stepInc, now, taskId);
+
+      this.db.prepare(`
+        INSERT INTO usage_daily (day, input_tokens, output_tokens, total_tokens, turns, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(day) DO UPDATE SET
+          input_tokens = usage_daily.input_tokens + excluded.input_tokens,
+          output_tokens = usage_daily.output_tokens + excluded.output_tokens,
+          total_tokens = usage_daily.total_tokens + excluded.total_tokens,
+          turns = usage_daily.turns + excluded.turns,
+          updated_at = excluded.updated_at
+      `).run(dayKey, inT, outT, totT, turnInc, now);
+
+      return {
+        task: this.getTask(taskId),
+        today: this.getTodayUsage(dayKey),
+      };
+    });
+  }
+
+  getTodayUsage(day = todayKey()) {
+    const row = this.db.prepare('SELECT * FROM usage_daily WHERE day = ?').get(day);
+    return row
+      ? {
+        day: row.day,
+        inputTokens: row.input_tokens || 0,
+        outputTokens: row.output_tokens || 0,
+        totalTokens: row.total_tokens || 0,
+        turns: row.turns || 0,
+      }
+      : { day, inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 };
+  }
+
+  getUsageSummary() {
+    const today = this.getTodayUsage();
+    const allRow = this.db.prepare('SELECT COALESCE(SUM(total_tokens), 0) AS tokens, COALESCE(SUM(turns), 0) AS turns FROM tasks').get();
+    const activeRow = this.db.prepare("SELECT COALESCE(SUM(total_tokens), 0) AS tokens FROM tasks WHERE status IN ('running', 'waiting_human', 'queued')").get();
+    return {
+      today,
+      totalTasksTokens: allRow.tokens || 0,
+      totalTasksTurns: allRow.turns || 0,
+      activeTasksTokens: activeRow.tokens || 0,
+    };
+  }
+
+  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [], options = [] }) {
     if (!REPORT_KINDS.includes(kind)) throw fail('汇报类型无效');
     const cleanSummary = cleanText(summary, { max: 12000, required: true, label: '汇报摘要' });
     const cleanAction = cleanText(humanAction, { max: 2000, required: false, label: '需要人工确认的问题' });
     const cleanedArtifacts = cleanArtifacts(artifacts);
+    const cleanedOptions = kind === 'blocked' ? cleanDecisionOptions(options) : cleanDecisionOptions(options || []);
     if (kind === 'blocked' && !cleanAction) {
       throw fail('汇报 blocked 时必须说明需要用户决定的问题（human_action）');
     }
@@ -569,9 +933,9 @@ export class SuperagentStore {
       if (task.status === 'cancelled') throw fail('已取消的任务不能再提交汇报', 409);
 
       this.db.prepare(`
-        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(reportId, taskId, kind, cleanSummary, cleanAction, JSON.stringify(cleanedArtifacts), now);
+        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(reportId, taskId, kind, cleanSummary, cleanAction, JSON.stringify(cleanedArtifacts), JSON.stringify(cleanedOptions), now);
 
       let nextStatus = task.status;
       let finishedAt = task.finishedAt;
@@ -596,6 +960,10 @@ export class SuperagentStore {
         ? [...task.artifacts, ...cleanedArtifacts].slice(-20)
         : task.artifacts;
 
+      const taskOptions = nextStatus === 'waiting_human'
+        ? (kind === 'blocked' ? cleanedOptions : task.decisionOptions)
+        : [];
+
       this.db.prepare(`
         UPDATE tasks
         SET status = ?,
@@ -603,6 +971,7 @@ export class SuperagentStore {
             human_action = ?,
             error = ?,
             artifacts_json = ?,
+            decision_options_json = ?,
             idle_nudges = 0,
             finished_at = ?,
             updated_at = ?
@@ -610,9 +979,10 @@ export class SuperagentStore {
       `).run(
         nextStatus,
         cleanSummary,
-        kind === 'blocked' ? cleanAction : '',
+        kind === 'blocked' ? cleanAction : (nextStatus === 'waiting_human' ? task.humanAction : ''),
         errorText,
         JSON.stringify(mergedArtifacts),
+        JSON.stringify(taskOptions),
         finishedAt,
         now,
         taskId,
@@ -625,13 +995,19 @@ export class SuperagentStore {
         this.enqueueEffect('relay_main', taskId, {
           taskId,
           title: updated.title,
+          role: updated.role,
+          parentTaskId: updated.parentTaskId,
+          reviewStatus: updated.reviewStatus,
           status: updated.status,
           kind,
           summary: cleanSummary,
           humanAction: cleanAction,
+          options: taskOptions,
           artifacts: cleanedArtifacts,
           workerSessionId: updated.workerSessionId,
           worktreeBranch: updated.worktreeBranch,
+          totalTokens: updated.totalTokens,
+          turns: updated.turns,
         });
       }
 
@@ -650,7 +1026,7 @@ export class SuperagentStore {
 
       if (!task.workerSessionId) {
         const nextBrief = `${task.brief}\n\n[补充说明]\n${text}`;
-        this.db.prepare('UPDATE tasks SET brief = ?, updated_at = ? WHERE id = ?').run(nextBrief, now, taskId);
+        this.db.prepare("UPDATE tasks SET brief = ?, decision_options_json = '[]', updated_at = ? WHERE id = ?").run(nextBrief, now, taskId);
         return this.getTask(taskId);
       }
 
@@ -658,6 +1034,7 @@ export class SuperagentStore {
         UPDATE tasks
         SET status = 'running',
             human_action = '',
+            decision_options_json = '[]',
             error = '',
             finished_at = NULL,
             updated_at = ?
@@ -689,6 +1066,7 @@ export class SuperagentStore {
         UPDATE tasks
         SET status = 'queued',
             human_action = '',
+            decision_options_json = '[]',
             error = '',
             idle_nudges = 0,
             transient_retries = 0,
@@ -722,6 +1100,7 @@ export class SuperagentStore {
         UPDATE tasks
         SET status = 'cancelled',
             human_action = '',
+            decision_options_json = '[]',
             last_summary = ?,
             finished_at = ?,
             updated_at = ?
@@ -735,8 +1114,8 @@ export class SuperagentStore {
       `).run(now, taskId);
 
       this.db.prepare(`
-        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, created_at)
-        VALUES (?, ?, 'system', ?, '', '[]', ?)
+        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+        VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
       `).run(`rep-${randomUUID().slice(0, 8)}`, taskId, cleanReason, now);
 
       return this.getTask(taskId);
@@ -760,8 +1139,8 @@ export class SuperagentStore {
         `).run(msg, msg, now, now, task.id);
 
         this.db.prepare(`
-          INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, created_at)
-          VALUES (?, ?, 'system', ?, '', '[]', ?)
+          INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+          VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
         `).run(`rep-${randomUUID().slice(0, 8)}`, task.id, msg, now);
       }
       return running.length;

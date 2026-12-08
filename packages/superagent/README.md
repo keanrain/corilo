@@ -52,3 +52,17 @@ plugins:
 | 工具 | 说明 |
 | --- | --- |
 | `superagent_report` | 向主 Session 汇报进度（`progress`）、完成（`ready`）、需要人工决策（`blocked` + `human_action`）或失败（`failed`） |
+
+## v0.3
+
+- Inline live task cards in chat, composer status chip, and a Decision Inbox with one-click choices.
+- Roles: `worker`, read-only `researcher`, read-only `reviewer`; optional Maker-Checker auto review.
+- Personal Markdown memory (`superagent_memory_read` / `superagent_memory_update`).
+- Playbooks (daily briefing, weekly review, repo health check, topic radar) backed by DSH `ctx.schedule`.
+- DAG view, per-task and daily token/turn ledger with budget circuit breaker.
+- Git worktree closure: inspect diff, merge into main, remove worktree.
+- Presets: `superagent-coordinator`, `superagent-worker`, `superagent-researcher`, `superagent-reviewer`.
+
+Verification: `npm run build`, `npm test` (unit/Cordis/git/memory/distribution), and
+`SUPERAGENT_DSH=<path to dsh bin.js> npm run test:boot` (headless DSH 0.2.2-rc.5).
+A full live-browser visual audit was only partially done (mobile tab fit, dark theme and the chat chip were not re-verified after the last CSS edits).

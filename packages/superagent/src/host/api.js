@@ -19,12 +19,20 @@ export function superagentMethods(runtime) {
       ['status', 'limit'],
       (args) => runtime.getOverview(args),
     ],
+    capabilities: [
+      [],
+      () => runtime.getCapabilities(),
+    ],
     'master/ensure': [
       ['cwd'],
       (args) => runtime.ensureMasterSession(args),
     ],
+    'master/bind': [
+      ['sessionId'],
+      (args) => runtime.bindMasterSession(args.sessionId),
+    ],
     'tasks/dispatch': [
-      ['title', 'brief', 'cwd', 'provider', 'model', 'dedupeKey', 'dependsOn', 'isolateWorktree'],
+      ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey', 'dependsOn', 'isolateWorktree', 'autoReview'],
       (args) => runtime.dispatchTask(args),
     ],
     'tasks/read': [
@@ -35,6 +43,10 @@ export function superagentMethods(runtime) {
       ['id', 'message'],
       (args) => runtime.messageWorker(args.id, args.message),
     ],
+    'tasks/decide': [
+      ['id', 'choice', 'note'],
+      (args) => runtime.decideTask(args.id, args.choice, args.note || ''),
+    ],
     'tasks/retry': [
       ['id', 'note'],
       (args) => runtime.retryTask(args.id, args.note || ''),
@@ -42,6 +54,46 @@ export function superagentMethods(runtime) {
     'tasks/cancel': [
       ['id', 'reason'],
       (args) => runtime.cancelTask(args.id, args.reason || ''),
+    ],
+    'tasks/clear-finished': [
+      [],
+      () => runtime.clearFinishedTasks(),
+    ],
+    'worktree/diff': [
+      ['id'],
+      (args) => runtime.getWorktreeDiff(args.id),
+    ],
+    'worktree/merge': [
+      ['id'],
+      (args) => runtime.mergeWorktree(args.id),
+    ],
+    'worktree/cleanup': [
+      ['id', 'deleteBranch'],
+      (args) => runtime.cleanupWorktree(args.id, { deleteBranch: Boolean(args.deleteBranch) }),
+    ],
+    'schedules/playbook': [
+      ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic'],
+      (args) => runtime.createPlaybookSchedule(args),
+    ],
+    'schedules/toggle': [
+      ['id', 'active'],
+      (args) => runtime.toggleSchedule(args.id, args.active),
+    ],
+    'schedules/run': [
+      ['id'],
+      (args) => runtime.runScheduleNow(args.id),
+    ],
+    'schedules/delete': [
+      ['id'],
+      (args) => runtime.deleteSchedule(args.id),
+    ],
+    'memory/read': [
+      [],
+      () => runtime.readMemory(),
+    ],
+    'memory/write': [
+      ['content'],
+      (args) => runtime.writeMemory(args.content),
     ],
     pause: [
       ['paused'],
@@ -51,12 +103,24 @@ export function superagentMethods(runtime) {
       },
     ],
     'settings/update': [
-      ['paused', 'maxConcurrent', 'maxRuntimeMinutes', 'defaultCwd', 'defaultProvider', 'defaultModel', 'workspaces', 'customPrompt'],
+      [
+        'paused',
+        'maxConcurrent',
+        'maxRuntimeMinutes',
+        'maxTaskTokens',
+        'maxDailyTokens',
+        'maxTaskTurns',
+        'autoReview',
+        'defaultCwd',
+        'defaultProvider',
+        'defaultModel',
+        'researcherProvider',
+        'researcherModel',
+        'memoryPath',
+        'workspaces',
+        'customPrompt',
+      ],
       (args) => runtime.updateSettings(args),
-    ],
-    'tasks/clear-finished': [
-      [],
-      () => runtime.clearFinishedTasks(),
     ],
   };
 }

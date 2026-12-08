@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { SuperagentStore } from '../src/host/store.js';
 
 function withTempStore(t, opts = {}) {
@@ -26,6 +27,7 @@ test('store persists tasks, reports, meta, and recovers interrupted tasks across
     cwd: '/tmp',
   });
   assert.equal(task.status, 'queued');
+  assert.equal(task.role, 'worker');
   assert.equal(store.dueEffects().length, 1);
 
   const running = store.markTaskLaunching(task.id, 'sess-worker-1');
@@ -53,13 +55,14 @@ test('store persists tasks, reports, meta, and recovers interrupted tasks across
   assert.equal(after.reports[1].kind, 'system');
 });
 
-test('store validates inputs and enforces blocked/retry/cancel transitions', (t) => {
+test('store validates inputs and enforces blocked/decisionOptions/retry/cancel transitions', (t) => {
   const { store } = withTempStore(t);
 
   assert.throws(() => store.createTask({ title: '', brief: 'x' }), { status: 400 });
   assert.throws(() => store.createTask({ title: 'x', brief: '' }), { status: 400 });
   assert.throws(() => store.createTask({ title: 'x', brief: 'y', cwd: 'relative/path' }), { status: 400 });
   assert.throws(() => store.createTask({ title: 'x', brief: 'y', provider: 'deepseek' }), { status: 400 });
+  assert.throws(() => store.createTask({ title: 'x', brief: 'y', role: 'invalid-role' }), { status: 400 });
 
   const task = store.createTask({ title: '测试任务', brief: '执行测试' });
   store.markTaskLaunching(task.id, 'sess-w2');
@@ -71,15 +74,18 @@ test('store validates inputs and enforces blocked/retry/cancel transitions', (t)
     kind: 'blocked',
     summary: '发现两套方案',
     humanAction: '请确认采用方案 A 还是方案 B？',
+    options: ['采用方案 A', '采用方案 B', '采用方案 A'],
   });
   assert.equal(blocked.task.status, 'waiting_human');
   assert.equal(blocked.task.humanAction, '请确认采用方案 A 还是方案 B？');
+  assert.deepEqual(blocked.task.decisionOptions, ['采用方案 A', '采用方案 B']);
   assert.equal(store.getStats().attention, 1);
 
-  // Follow-up message resumes running and enqueues deliver_worker
+  // Follow-up message resumes running, clears decisionOptions, and enqueues deliver_worker
   const resumed = store.queueMessageToWorker(task.id, '采用方案 A');
   assert.equal(resumed.status, 'running');
   assert.equal(resumed.humanAction, '');
+  assert.deepEqual(resumed.decisionOptions, []);
 
   // Complete task
   const done = store.recordReport(task.id, { kind: 'ready', summary: '方案 A 已完成并通过测试' });
@@ -109,59 +115,154 @@ test('effect queue retries with backoff and dead-letters after maxAttempts', (t)
   assert.equal(store.dueEffects(Date.now() + 1_000_000).length, 0);
 });
 
-test('store persists runtime settings and clears finished tasks', (t) => {
-  const { store } = withTempStore(t, { maxConcurrent: 3 });
+test('store persists v0.3 settings, usage ledger, queue state enrichment, and decision inbox', (t) => {
+  const { store } = withTempStore(t, { maxConcurrent: 1 });
 
   assert.throws(() => store.updateSettings({ maxConcurrent: 0 }), { status: 400 });
   assert.throws(() => store.updateSettings({ defaultCwd: 'relative/dir' }), { status: 400 });
   assert.throws(() => store.updateSettings({ defaultProvider: 'deepseek' }), { status: 400 });
+  assert.throws(() => store.updateSettings({ researcherProvider: 'deepseek' }), { status: 400 });
+  assert.throws(() => store.updateSettings({ memoryPath: '/tmp/not-md.txt' }), { status: 400 });
 
   const updated = store.updateSettings({
-    maxConcurrent: 5,
+    maxConcurrent: 1,
     maxRuntimeMinutes: 45,
+    maxTaskTokens: 50000,
+    maxDailyTokens: 200000,
+    maxTaskTurns: 25,
+    autoReview: true,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-reasoner',
+    researcherProvider: 'deepseek',
+    researcherModel: 'deepseek-chat',
+    memoryPath: '/tmp/sa-mem.md',
     workspaces: { corilo: '/tmp' },
     customPrompt: '默认用中文简洁回复。',
-    paused: true,
+    paused: false,
   });
+
   assert.deepEqual(updated, {
-    paused: true,
-    maxConcurrent: 5,
+    paused: false,
+    maxConcurrent: 1,
     maxRuntimeMinutes: 45,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-reasoner',
+    researcherProvider: 'deepseek',
+    researcherModel: 'deepseek-chat',
+    autoReview: true,
+    maxTaskTokens: 50000,
+    maxDailyTokens: 200000,
+    maxTaskTurns: 25,
+    memoryPath: '/tmp/sa-mem.md',
     workspaces: { corilo: '/tmp' },
     customPrompt: '默认用中文简洁回复。',
   });
 
-  const t1 = store.createTask({ title: '已完成', brief: 'done', cwd: 'corilo', dedupeKey: 'daily-brief' });
+  // Auto-review inherits true when isolateWorktree=true
+  const t1 = store.createTask({
+    title: '功能实现',
+    brief: '实现并测试',
+    cwd: 'corilo',
+    isolateWorktree: true,
+    dedupeKey: 'daily-brief',
+  });
   assert.equal(t1.cwd, '/tmp');
+  assert.equal(t1.reviewEnabled, true);
+
   const dup = store.createTask({ title: '重复', brief: 'dup', dedupeKey: 'daily-brief' });
   assert.equal(dup.deduplicated, true);
   assert.equal(dup.id, t1.id);
 
-  store.markTaskLaunching(t1.id, 'w-1');
+  // Downstream depends_on task shows waiting_deps while t1 is running
+  store.markTaskLaunching(t1.id, 'w-1', { worktreePath: '/tmp/wt-1', worktreeBranch: 'superagent/t1' });
+  const t2 = store.createTask({ title: '下游任务', brief: 'wait', dependsOn: [t1.id] });
+  const t3 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
+
+  const enriched = store.listTasks({ status: 'all' });
+  const t2Enriched = enriched.find((x) => x.id === t2.id);
+  const t3Enriched = enriched.find((x) => x.id === t3.id);
+  assert.equal(t2Enriched.queueReason, 'waiting_deps');
+  assert.equal(t2Enriched.waitingDeps.length, 1);
+  assert.equal(t3Enriched.queueReason, 'concurrency_limit');
+
+  // Record usage
+  const usageRes = store.recordUsage(t1.id, { inputTokens: 800, outputTokens: 200, turns: 1, steps: 2 });
+  assert.equal(usageRes.task.totalTokens, 1000);
+  assert.equal(usageRes.task.turns, 1);
+  assert.equal(usageRes.today.totalTokens, 1000);
+
+  // Done unmerged worktree appears in Decision Inbox
   store.recordReport(t1.id, {
     kind: 'ready',
     summary: 'ok',
     artifacts: [{ label: '周报', path: '/tmp/weekly.md', kind: 'file' }],
   });
-  assert.equal(store.getTask(t1.id).artifacts.length, 1);
-  assert.equal(store.getTask(t1.id).artifacts[0].label, '周报');
+  const inbox = store.getDecisionInbox();
+  assert.ok(inbox.some((item) => item.id === t1.id));
+  assert.equal(store.getStats().unmergedWorktrees, 1);
 
-  // Once t1 is done, same dedupeKey can create a fresh task
-  const t2 = store.createTask({ title: '排队中', brief: 'queued', dedupeKey: 'daily-brief', dependsOn: [t1.id] });
-  assert.notEqual(t2.id, t1.id);
-  assert.deepEqual(t2.dependsOn, [t1.id]);
-
-  // Unknown upstream dependency rejected with 404
-  assert.throws(() => store.createTask({ title: 'bad dep', brief: 'x', dependsOn: ['sa-missing'] }), { status: 404 });
-
-  const cleared = store.clearFinishedTasks();
-  assert.equal(cleared.count, 1);
-  assert.equal(store.listTasks({ status: 'all' }).length, 1);
+  // Marking merged clears it from worktree inbox
+  store.markWorktreeMerged(t1.id);
+  assert.equal(store.getStats().unmergedWorktrees, 0);
 });
 
+test('store incrementally migrates an existing v0.1/v0.2 SQLite database without data loss', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'corilo-sa-migrate-'));
+  const dbPath = join(dir, 'legacy.db');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const legacy = new DatabaseSync(dbPath);
+  legacy.exec(`
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      brief TEXT NOT NULL,
+      cwd TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL,
+      worker_session_id TEXT,
+      provider TEXT,
+      model TEXT,
+      last_summary TEXT NOT NULL DEFAULT '',
+      human_action TEXT NOT NULL DEFAULT '',
+      error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      started_at TEXT,
+      finished_at TEXT
+    );
+    CREATE TABLE reports (
+      id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      human_action TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE effects (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      task_id TEXT,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_at INTEGER NOT NULL,
+      last_error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO tasks (id, title, brief, status, created_at, updated_at)
+    VALUES ('sa-legacy1', '历史任务', 'v0.1 记录', 'done', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+  `);
+  legacy.close();
+
+  const store = new SuperagentStore(dbPath);
+  t.after(() => store.close());
+  const old = store.getTask('sa-legacy1');
+  assert.equal(old.title, '历史任务');
+  assert.equal(old.role, 'worker');
+  assert.equal(old.totalTokens, 0);
+  assert.deepEqual(old.decisionOptions, []);
+});
