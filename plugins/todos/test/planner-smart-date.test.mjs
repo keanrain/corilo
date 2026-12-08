@@ -80,3 +80,60 @@ test('parseSmartDate rejects invalid calendar dates, invalid times, date-only in
   assert.equal(badTime.reminderAt, null);
   assert.equal(badTime.cleanTitle, '25:99 健身');
 });
+
+test('parseSmartDate supports time-of-day keywords, English relative dates, and time ranges', () => {
+  assert.deepEqual(parseSmartDate('今晚 健身', ZONE, NOW), {
+    matchedText: '今晚',
+    cleanTitle: '健身',
+    plannedDate: '2026-11-30',
+    reminderAt: '2026-11-30T11:00:00Z',
+  });
+  assert.deepEqual(parseSmartDate('明早 买早餐', ZONE, NOW), {
+    matchedText: '明早',
+    cleanTitle: '买早餐',
+    plannedDate: '2026-12-01',
+    reminderAt: '2026-12-01T01:00:00Z',
+  });
+  assert.deepEqual(parseSmartDate('明晚 复盘', ZONE, NOW), {
+    matchedText: '明晚',
+    cleanTitle: '复盘',
+    plannedDate: '2026-12-01',
+    reminderAt: '2026-12-01T11:00:00Z',
+  });
+
+  assert.deepEqual(parseSmartDate('明天 14:00-15:30 产品评审', ZONE, NOW), {
+    matchedText: '明天 14:00-15:30',
+    cleanTitle: '产品评审',
+    plannedDate: '2026-12-01',
+    reminderAt: null,
+    timeRange: {
+      startAt: '2026-12-01T06:00:00Z',
+      endAt: '2026-12-01T07:30:00Z',
+    },
+  });
+
+  assert.deepEqual(parseSmartDate('今天9：30~11：00写方案', ZONE, NOW), {
+    matchedText: '今天9：30~11：00',
+    cleanTitle: '写方案',
+    plannedDate: '2026-11-30',
+    reminderAt: null,
+    timeRange: {
+      startAt: '2026-11-30T01:30:00Z',
+      endAt: '2026-11-30T03:00:00Z',
+    },
+  });
+
+  assert.deepEqual(parseSmartDate('in 3 days Submit report', ZONE, NOW), {
+    matchedText: 'in 3 days',
+    cleanTitle: 'Submit report',
+    plannedDate: '2026-12-03',
+    reminderAt: null,
+  });
+
+  assert.deepEqual(parseSmartDate('next friday Team sync', ZONE, NOW), {
+    matchedText: 'next friday',
+    cleanTitle: 'Team sync',
+    plannedDate: '2026-12-11',
+    reminderAt: null,
+  });
+});

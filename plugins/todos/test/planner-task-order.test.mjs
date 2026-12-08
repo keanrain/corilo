@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sortTasks, groupAndSortTasks, flattenVisibleTasks } from '../client/planner-task-order.mjs';
-import { isTransientNotice } from '../client/planner-notices.mjs';
 
 const sampleTasks = [
   { id: 't1', priority: 'normal', startAt: '2026-12-03', allDay: true, classification: { group: '今日安排', future: '本周' } },
@@ -39,8 +38,4 @@ test('sortTasks uses the display time zone for timed startAt instants', () => {
     { id: 'dec-1', priority: 'normal', startAt: '2026-12-01', allDay: true },
   ];
   assert.deepEqual(sortTasks(tasks, 'date', 'Asia/Shanghai').map((t) => t.id), ['dec-1', 'late-utc']);
-});
-
-test('task deletion notice auto-dismisses as a transient notice', () => {
-  assert.equal(isTransientNotice('任务已删除'), true);
 });

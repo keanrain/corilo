@@ -54,9 +54,18 @@ test("lists support create, idempotent name, rename, non-empty delete guard, reo
   assert.equal(exported.format, 3);
   assert.deepEqual(exported.lists.map((l) => l.name), ["项目"]);
 
+  // Duplicate rename returns 409 and unknown listId on task create returns 404
+  const reopened = scheduleMethods(store);
+  const [, createAfterReopen] = reopened["lists/create"];
+  const [, updateAfterReopen] = reopened["lists/update"];
+  const [, delAfterReopen] = reopened["lists/delete"];
+  const second = await createAfterReopen({ name: "学习" });
+  await assert.rejects(updateAfterReopen({ id: second.id, name: "项目" }), { status: 409 });
+  await assert.rejects(store.createTask({ title: "无效清单", listId: "missing-list" }), { status: 404 });
+
   // Empty list can now be deleted; deleting again returns 404
-  const [, delAfterReopen] = scheduleMethods(store)["lists/delete"];
   await delAfterReopen({ id: a.id });
+  await delAfterReopen({ id: second.id });
   assert.deepEqual((await store.taskSummary()).lists, []);
   await assert.rejects(delAfterReopen({ id: a.id }), { status: 404 });
 });

@@ -1,20 +1,46 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, ChevronDown, ChevronRight, Clock, Flag, ListTodo, Moon, Plus, Search, SlidersHorizontal, Sparkles, Sun, Sunrise, Trash2, Undo2, X } from 'lucide-react';
-import { options, priorities } from './planner-fields.jsx';
-import { plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
+import { CalendarDays, CalendarPlus, Check, CheckCheck, ChevronDown, ChevronRight, Copy, CornerDownLeft, Ellipsis, Flag, ListTodo, Moon, Plus, RotateCcw, Sparkles, Sun, Sunrise, Trash2, X } from 'lucide-react';
+import { isTaskOverdue, plannerFutureGroupHeading, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
 import { newTaskDefaults } from './planner-defaults.mjs';
 import { Temporal } from './planner-dates.mjs';
 import { parseSmartDate } from './planner-smart-date.mjs';
 import { groupAndSortTasks, sortTasks } from './planner-task-order.mjs';
-import { usePlannerPopover } from './use-planner-popover.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
 
-const upcomingReminder = (task) => task.status === 'open' && Boolean(task.reminderAt) && Date.parse(task.reminderAt) > Date.now();
+const EMPTY_COPY = {
+  today: ['今天还没有任务', '专注眼前，一件一件完成。'],
+  future: ['未来还没有安排', '给接下来的日子留出空间。'],
+  inbox: ['收集箱是空的', '先记下来，稍后再安排。'],
+  done: ['还没有已完成任务', '回看已经完成的事。'],
+  trash: ['回收站是空的', '已删除的任务会暂留在这里。'],
+  default: ['这里还没有任务', '记下一件要做的事，慢慢来。'],
+};
 
-function TaskRows({ items, s, open, toggleTask, showSource, narrow, sortBy, onContextMenuTask, alreadySorted = false }) {
+function TaskRows({
+  items,
+  s,
+  open,
+  toggleTask,
+  quickUpdateTask,
+  showSource,
+  narrow,
+  sortBy,
+  onContextMenuTask,
+  alreadySorted = false,
+  todayIso,
+  canReorder = false,
+  dragTaskId = '',
+  dropTarget = null,
+  onDragStartTask = null,
+  onDragOverTask = null,
+  onDragLeaveTask = null,
+  onDropTask = null,
+  onDragEndTask = null,
+}) {
   const language = useTodosLocale();
-  const hideTodayDate = s.view === 'today';
+  const hideRowDate = (task) =>
+    (s.view === 'today' && task.classification?.group === '今日安排') || s.view === 'future';
   const ordered = alreadySorted ? items : sortTasks(items, sortBy, s.zone);
   const listById = new Map((s.summary?.lists ?? []).map((l) => [l.id, l]));
   return (
@@ -22,9 +48,17 @@ function TaskRows({ items, s, open, toggleTask, showSource, narrow, sortBy, onCo
       {ordered.map((task) => {
         const startDate = extractStartDate(task, s.zone);
         const timeRange = formatTimeRange(task, s.zone);
-        const showDate = Boolean(startDate) && !(hideTodayDate && task.classification?.group === '今日安排');
-        const hasMeta = Boolean(showSource || task.completedAt || showDate || timeRange || task.priority !== 'normal' || upcomingReminder(task));
+        const overdue = !task.completedAt && isTaskOverdue(task, s.zone);
+        const showDate = Boolean(startDate) && !hideRowDate(task);
+        const dateLabel = showDate ? plannerRelativeDateLabel(startDate, language, s.zone) : '';
+        const timeText = [dateLabel, timeRange].filter(Boolean).join(' ')
+          || (task.completedAt ? plannerRelativeDateLabel(task.completedAt, language, s.zone) : '');
+        const timeAttr = (showDate ? startDate : '') || task.startAt || task.completedAt || '';
+        const hasMeta = Boolean(showSource || timeText);
         const listObj = task.listId ? listById.get(task.listId) : null;
+        const completing = s.completingIds?.includes(task.id);
+        const showMoveToday = task.status === 'open' && (overdue || !(task.allDay && task.startAt === todayIso && !task.endAt)) && !(s.view === 'today' && !overdue);
+        const dropPos = dropTarget?.id === task.id ? dropTarget.pos : undefined;
         return (
           <li
             key={task.id}
@@ -32,11 +66,33 @@ function TaskRows({ items, s, open, toggleTask, showSource, narrow, sortBy, onCo
             data-status={task.status}
             data-priority={task.priority}
             data-selected={s.editor?.item?.id === task.id || undefined}
+            data-completing={completing || undefined}
+            data-dragging={dragTaskId === task.id || undefined}
+            data-drop-position={dropPos}
             draggable={!narrow}
             onDragStart={(e) => {
               e.dataTransfer.setData('application/x-corilo-task', JSON.stringify({ id: task.id }));
               e.dataTransfer.effectAllowed = 'move';
+              onDragStartTask?.(task.id);
             }}
+            onDragOver={(e) => {
+              if (!canReorder || !dragTaskId || dragTaskId === task.id) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+              onDragOverTask?.(task.id, pos);
+            }}
+            onDragLeave={(e) => {
+              if (!canReorder) return;
+              if (!e.currentTarget.contains(e.relatedTarget)) onDragLeaveTask?.(task.id);
+            }}
+            onDrop={(e) => {
+              if (!canReorder || !dragTaskId || dragTaskId === task.id) return;
+              e.preventDefault();
+              onDropTask?.(task.id);
+            }}
+            onDragEnd={() => onDragEndTask?.()}
             onContextMenu={(e) => {
               if (narrow || !onContextMenuTask) return;
               e.preventDefault();
@@ -53,51 +109,56 @@ function TaskRows({ items, s, open, toggleTask, showSource, narrow, sortBy, onCo
               {task.status === 'done' ? <Check size={13} aria-hidden="true" /> : null}
             </button>
             <button className="planner-task-open" aria-label={task.title} onClick={() => open('task', task)}>
-              <span className="planner-task-copy">
-                <span className="planner-task-title">{task.title}</span>
-                {task.body.trim() && <span className="planner-task-preview">{task.body.trimStart().split('\n', 1)[0].slice(0, 160)}</span>}
-                {hasMeta && (
-                  <span className="planner-task-meta">
-                    {showSource && (
-                      <span className="planner-task-list-name" style={{ '--planner-list-color': resolveListColor(task.listName || '', listObj?.color) }}>
-                        <span className="planner-list-dot" aria-hidden="true" />
-                        {task.listName || uiText('收集箱')}
-                      </span>
-                    )}
-                    {task.completedAt && (
-                      <span>
-                        {uiText('已完成')}{' '}
-                        <time dateTime={task.completedAt}>{plannerRelativeDateLabel(task.completedAt, language, s.zone)}</time>
-                      </span>
-                    )}
-                    {timeRange && (
-                      <span>
-                        <Clock size={12} aria-hidden="true" />
-                        {timeRange}
-                      </span>
-                    )}
-                    {showDate && (
-                      <span data-overdue={(task.status === 'open' && task.classification?.overdue) || undefined}>
-                        <CalendarDays size={12} aria-hidden="true" />
-                        <time dateTime={startDate} title={startDate}>{plannerRelativeDateLabel(startDate, language, s.zone)}</time>
-                      </span>
-                    )}
-                    {upcomingReminder(task) && (
-                      <span className="planner-task-reminder" title={uiText('提醒')}>
-                        <Bell size={12} aria-hidden="true" />
-                        <time dateTime={task.reminderAt}>{plannerRelativeDateLabel(task.reminderAt, language, s.zone)}</time>
-                      </span>
-                    )}
-                    {task.priority !== 'normal' && (
-                      <span className="planner-priority">
-                        <Flag size={12} aria-hidden="true" />
-                        {uiText(task.priority === 'urgent' ? '紧急' : '高')}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </span>
+              <span className="planner-task-title">{task.title}</span>
+              {hasMeta && (
+                <span className="planner-task-meta">
+                  {showSource && (
+                    <span className="planner-task-list-name" style={{ '--planner-list-color': resolveListColor(task.listName || '', listObj?.color) }}>
+                      <span className="planner-list-dot" aria-hidden="true" />
+                      <span>{task.listName || uiText('收集箱')}</span>
+                    </span>
+                  )}
+                  {timeText && (
+                    <time className="planner-task-time" dateTime={timeAttr} title={startDate || undefined} data-overdue={overdue || undefined}>
+                      {timeText}
+                    </time>
+                  )}
+                </span>
+              )}
             </button>
+            {!narrow && (
+              <div className="planner-row-actions">
+                {showMoveToday && (
+                  <button
+                    type="button"
+                    className="planner-icon-button"
+                    title={uiText('移到今天')}
+                    aria-label={uiText('移到今天')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void quickUpdateTask?.(task, { startAt: todayIso, endAt: null, allDay: true });
+                    }}
+                  >
+                    <Sun size={15} aria-hidden="true" />
+                  </button>
+                )}
+                {onContextMenuTask && (
+                  <button
+                    type="button"
+                    className="planner-icon-button"
+                    title={uiText('更多')}
+                    aria-label={uiText('更多操作')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      onContextMenuTask(task, rect.right - 224, rect.bottom + 4);
+                    }}
+                  >
+                    <Ellipsis size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
           </li>
         );
       })}
@@ -105,12 +166,56 @@ function TaskRows({ items, s, open, toggleTask, showSource, narrow, sortBy, onCo
   );
 }
 
-function GroupHeading({ label, count, expanded, toggle, overdue }) {
+function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
+  const language = useTodosLocale();
+  const listById = new Map((s.summary?.lists ?? []).map((l) => [l.id, l]));
+  return (
+    <ul className="planner-task-rows planner-trash-rows" aria-label={uiText('最近删除')}>
+      {items.map((task) => {
+        const listObj = task.listId ? listById.get(task.listId) : null;
+        return (
+          <li key={task.id} data-task-id={task.id}>
+            <div className="planner-trash-copy">
+              <span className="planner-task-title">{task.title}</span>
+              <span className="planner-task-meta">
+                {task.listName && (
+                  <span className="planner-task-list-name" style={{ '--planner-list-color': resolveListColor(task.listName, listObj?.color) }}>
+                    <span className="planner-list-dot" aria-hidden="true" />
+                    <span>{task.listName}</span>
+                  </span>
+                )}
+                {task.deletedAt && (
+                  <span>
+                    {uiText('删除于')}{' '}
+                    <time dateTime={task.deletedAt}>{plannerRelativeDateLabel(task.deletedAt, language, s.zone)}</time>
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="planner-trash-actions">
+              <button type="button" onClick={() => void restoreDeletedTask?.(task)}>
+                <RotateCcw size={13} aria-hidden="true" />
+                {uiText('恢复')}
+              </button>
+              <button type="button" className="planner-overflow-danger" onClick={() => void purgeDeletedTask?.(task)}>
+                <Trash2 size={13} aria-hidden="true" />
+                {uiText('彻底删除')}
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function GroupHeading({ label, count, expanded, toggle, overdue, action = null }) {
   return (
     <h2 className="planner-group-heading" data-overdue={overdue || undefined}>
       <button type="button" aria-expanded={expanded} onClick={toggle}>
-        {uiText(label)}<small>{count}</small><ChevronDown size={14} aria-hidden="true" />
+        {label}<small>{count}</small><ChevronDown size={14} aria-hidden="true" />
       </button>
+      {action}
     </h2>
   );
 }
@@ -123,15 +228,16 @@ export function PlannerTaskList({
   quickAddTask,
   quickUpdateTask,
   restoreDeletedTask,
+  duplicateTask,
+  reorderVisibleTasks,
+  rescheduleAllOverdue,
+  purgeDeletedTask,
   narrow = false,
-  searchOpen = false,
   sortBy = 'default',
   collapsed: externalCollapsed = null,
   setCollapsed: externalSetCollapsed = null,
-  onCloseSearch = null,
 }) {
   const language = useTodosLocale();
-  const filters = usePlannerPopover();
   const quickWrap = React.useRef(null);
   const quickInput = React.useRef(null);
   const quickComposing = React.useRef(false);
@@ -146,23 +252,63 @@ export function PlannerTaskList({
   const setCollapsed = externalSetCollapsed ?? setLocalCollapsed;
   const [ctxMenu, setCtxMenu] = React.useState(null); // { task, x, y }
   const [ctxListsOpen, setCtxListsOpen] = React.useState(false);
+  const [dragTaskId, setDragTaskId] = React.useState('');
+  const [dropTarget, setDropTarget] = React.useState(null); // { id, pos }
+  const [showSkeleton, setShowSkeleton] = React.useState(false);
 
   const lists = s.summary?.lists ?? [];
   const listView = s.view === 'all' && Boolean(s.listId);
   const collection = listView || s.view === 'inbox';
   const filtered = Boolean(s.query || s.priority);
+  const isTrash = s.view === 'trash';
+  const isDone = s.view === 'done';
+  const canQuickAdd = !narrow && !isTrash && !isDone;
+  const canReorder = !narrow && sortBy === 'default' && (s.view === 'inbox' || s.view === 'all') && !filtered;
+  const todayIso = Temporal.Now.plainDateISO(s.zone || 'UTC').toString();
   const clearFilters = () => set({ query: '', priority: '' });
+
+  React.useEffect(() => {
+    const needsWait = s.loading && !s.items.length && !(collection && s.completedTotal);
+    if (!needsWait) {
+      setShowSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSkeleton(true), 250);
+    return () => clearTimeout(timer);
+  }, [s.loading, s.items.length, collection, s.completedTotal]);
+
+  const handleReorderDrop = (targetTaskId) => {
+    if (!dragTaskId || !dropTarget || dropTarget.id !== targetTaskId) return;
+    const ids = s.items.map((t) => t.id).filter((id) => id !== dragTaskId);
+    const targetIdx = ids.indexOf(targetTaskId);
+    if (targetIdx === -1) return;
+    const insertIdx = dropTarget.pos === 'before' ? targetIdx : targetIdx + 1;
+    ids.splice(insertIdx, 0, dragTaskId);
+    setDragTaskId('');
+    setDropTarget(null);
+    void reorderVisibleTasks?.(ids);
+  };
 
   const rowProps = {
     s,
     open,
     toggleTask,
+    quickUpdateTask,
     showSource: !collection,
     narrow,
     sortBy,
+    todayIso,
+    canReorder,
+    dragTaskId,
+    dropTarget,
+    onDragStartTask: (id) => setDragTaskId(id),
+    onDragOverTask: (id, pos) => setDropTarget((old) => (old?.id === id && old?.pos === pos ? old : { id, pos })),
+    onDragLeaveTask: (id) => setDropTarget((old) => (old?.id === id ? null : old)),
+    onDropTask: handleReorderDrop,
+    onDragEndTask: () => { setDragTaskId(''); setDropTarget(null); },
     onContextMenuTask: (task, x, y) => {
       const clampedX = Math.max(8, Math.min(x, window.innerWidth - 236));
-      const clampedY = Math.max(8, Math.min(y, window.innerHeight - 280));
+      const clampedY = Math.max(8, Math.min(y, window.innerHeight - 320));
       setCtxListsOpen(false);
       setCtxMenu({ task, x: clampedX, y: clampedY });
     },
@@ -214,24 +360,18 @@ export function PlannerTaskList({
     };
   }, [ctxMenu]);
 
-  React.useEffect(() => {
-    if (!s.undoTask) return;
-    const id = setTimeout(() => set({ undoTask: null }), 7000);
-    return () => clearTimeout(id);
-  }, [s.undoTask, set]);
-
-  React.useEffect(() => {
-    if (!s.undoDeletedTask) return;
-    const id = setTimeout(() => set({ undoDeletedTask: null }), 7000);
-    return () => clearTimeout(id);
-  }, [s.undoDeletedTask, set]);
-
   const manualDate = Object.prototype.hasOwnProperty.call(quickOverrides, 'startAt');
   const rawSmartMatch = !manualDate ? parseSmartDate(quickTitle, s.zone) : null;
   React.useEffect(() => {
     if (!rawSmartMatch && ignoredSmartText) setIgnoredSmartText('');
   }, [rawSmartMatch, ignoredSmartText]);
   const smartMatch = rawSmartMatch && rawSmartMatch.matchedText !== ignoredSmartText ? rawSmartMatch : null;
+
+  const smartPatch = smartMatch
+    ? smartMatch.timeRange
+      ? { startAt: smartMatch.timeRange.startAt, endAt: smartMatch.timeRange.endAt, allDay: false, reminderAt: null }
+      : { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) }
+    : {};
 
   const effectiveQuick = {
     startAt: null,
@@ -241,7 +381,7 @@ export function PlannerTaskList({
     listId: null,
     reminderAt: null,
     ...newTaskDefaults({ view: s.view, listId: s.listId, zone: s.zone }),
-    ...(smartMatch ? { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) } : {}),
+    ...smartPatch,
     ...quickOverrides,
   };
   const quickStartDate = extractStartDate(effectiveQuick, s.zone);
@@ -254,7 +394,7 @@ export function PlannerTaskList({
     if (quickComposing.current || !quickTitle.trim()) return;
     const finalTitle = smartMatch ? smartMatch.cleanTitle : quickTitle;
     const finalOverrides = {
-      ...(smartMatch ? { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) } : {}),
+      ...smartPatch,
       ...quickOverrides,
     };
     const ok = await quickAddTask(finalTitle, finalOverrides);
@@ -267,63 +407,14 @@ export function PlannerTaskList({
     }
   }
 
+  const [emptyHeading, emptySub] = filtered
+    ? ['没有找到匹配的任务', '试试其他关键词，或清空筛选。']
+    : (EMPTY_COPY[s.view] ?? EMPTY_COPY.default);
+
   return (
     <>
-      {s.undoTask && (
-        <div className="planner-list-summary planner-undo">
-          <span>{uiText('任务已完成')} · {s.undoTask.title}</span>
-          <button onClick={() => toggleTask(s.undoTask)}>
-            <Undo2 size={14} aria-hidden="true" />{uiText('撤销完成')}
-          </button>
-        </div>
-      )}
-      {s.undoDeletedTask && (
-        <div className="planner-list-summary planner-undo">
-          <span>{uiText('任务已删除')} · {s.undoDeletedTask.title}</span>
-          <button onClick={() => void restoreDeletedTask?.(s.undoDeletedTask)}>
-            <Undo2 size={14} aria-hidden="true" />{uiText('撤销删除')}
-          </button>
-        </div>
-      )}
-      {(searchOpen || filtered) && (
-        <div className="planner-filters">
-          <label className="planner-search">
-            <Search size={17} aria-hidden="true" />
-            <span className="planner-sr-only">{uiText('搜索')}</span>
-            <input
-              autoFocus={searchOpen && !filtered}
-              placeholder={uiText('搜索任务')}
-              value={s.query}
-              onChange={(e) => set({ query: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onCloseSearch?.();
-                }
-              }}
-            />
-          </label>
-          <details ref={filters} className="planner-filter-options">
-            <summary>
-              <SlidersHorizontal size={16} aria-hidden="true" />
-              {uiText('筛选')}
-              {filtered && <span className="planner-filter-dot" aria-hidden="true" />}
-            </summary>
-            <div className="planner-filter-fields">
-              <label>
-                {uiText('优先级')}
-                <select value={s.priority} onChange={(e) => set({ priority: e.target.value })}>
-                  {options([['', uiText('全部优先级')], ...priorities()])}
-                </select>
-              </label>
-              <button onClick={clearFilters}><X size={14} aria-hidden="true" />{uiText('清空筛选')}</button>
-            </div>
-          </details>
-        </div>
-      )}
-      <div className="planner-card corilo-forest-card">
-        {!narrow && (
+      <div className="planner-task-list-body">
+        {canQuickAdd && (
           <div className="planner-quick-add-wrap" ref={quickWrap}>
             <form className="planner-quick-add" aria-label={uiText('快速添加任务')} onSubmit={submitQuickAdd}>
               <Plus size={16} aria-hidden="true" />
@@ -387,6 +478,11 @@ export function PlannerTaskList({
               >
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
+              {quickTitle.trim() && (
+                <button type="submit" className="planner-primary planner-quick-enter" aria-label={uiText('添加')} title={uiText('添加')}>
+                  <CornerDownLeft size={14} aria-hidden="true" />
+                </button>
+              )}
             </form>
 
             {quickPop === 'date' && (
@@ -469,39 +565,62 @@ export function PlannerTaskList({
           </div>
         )}
 
-        {filtered && (
-          <div className="planner-list-summary">
-            <span>{uiText('{count} 项任务', { count: s.total })}</span>
-            <button onClick={clearFilters}>{uiText('清空筛选')}</button>
-          </div>
-        )}
-        {!s.items.length && !(collection && s.completedTotal) && (
-          <div className="planner-empty">
-            <CheckCheck size={34} strokeWidth={1.3} aria-hidden="true" />
-            <h2>{uiText(filtered ? '没有找到匹配的任务' : '这里还没有任务')}</h2>
-            <p>{uiText(filtered ? '试试其他关键词，或清空筛选。' : '记下一件要做的事，慢慢来。')}</p>
+        {showSkeleton && (
+          <div className="planner-skeleton" aria-hidden="true">
+            <div className="planner-skeleton-row" />
+            <div className="planner-skeleton-row" />
+            <div className="planner-skeleton-row" />
           </div>
         )}
 
-        {[...groups].map(([group, items]) => {
-          const expanded = !collapsed.has(group);
-          const toggle = () => setCollapsed(previous => {
-            const next = new Set(previous);
-            if (next.has(group)) next.delete(group);
-            else next.add(group);
-            return next;
-          });
-          return (
-            <section className="planner-task-group" key={group || 'tasks'}>
-              {group && <GroupHeading label={group} count={s.counts[group] ?? items.length} expanded={expanded} toggle={toggle} overdue={group === '逾期截止'} />}
-              {expanded && <TaskRows {...rowProps} items={items} alreadySorted />}
-            </section>
-          );
-        })}
+        {!s.loading && s.loaded && !s.items.length && !(collection && s.completedTotal) && (
+          <div className="planner-empty">
+            <CheckCheck size={34} strokeWidth={1.3} aria-hidden="true" />
+            <h2>{uiText(emptyHeading)}</h2>
+            <p>{uiText(emptySub)}</p>
+            {filtered && (
+              <button type="button" className="planner-empty-action" onClick={clearFilters}>
+                {uiText('清空筛选')}
+              </button>
+            )}
+          </div>
+        )}
+
+        {isTrash ? (
+          s.items.length > 0 && <TrashRows items={s.items} s={s} restoreDeletedTask={restoreDeletedTask} purgeDeletedTask={purgeDeletedTask} />
+        ) : (
+          [...groups].map(([group, items]) => {
+            const expanded = !collapsed.has(group);
+            const toggle = () => setCollapsed(previous => {
+              const next = new Set(previous);
+              if (next.has(group)) next.delete(group);
+              else next.add(group);
+              return next;
+            });
+            const headingLabel = s.view === 'future'
+              ? plannerFutureGroupHeading(group, language, s.zone)
+              : uiText(group);
+            const overdueAction = group === '逾期截止' && rescheduleAllOverdue ? (
+              <button
+                type="button"
+                className="planner-group-action"
+                onClick={() => void rescheduleAllOverdue()}
+              >
+                {uiText('顺延到今天')}
+              </button>
+            ) : null;
+            return (
+              <section className="planner-task-group" key={group || 'tasks'}>
+                {group && <GroupHeading label={headingLabel} count={s.counts[group] ?? items.length} expanded={expanded} toggle={toggle} overdue={group === '逾期截止'} action={overdueAction} />}
+                {expanded && <TaskRows {...rowProps} items={items} alreadySorted />}
+              </section>
+            );
+          })
+        )}
 
         {collection && s.completedTotal > 0 && (
           <section className="planner-completed-group">
-            <GroupHeading label="已完成" count={s.completedTotal} expanded={Boolean(s.completedExpanded)} toggle={() => set({ completedExpanded: !s.completedExpanded })} />
+            <GroupHeading label={uiText('已完成')} count={s.completedTotal} expanded={Boolean(s.completedExpanded)} toggle={() => set({ completedExpanded: !s.completedExpanded })} />
             {s.completedExpanded && <TaskRows {...rowProps} items={s.completedItems ?? []} />}
           </section>
         )}
@@ -510,7 +629,6 @@ export function PlannerTaskList({
       {ctxMenu && (() => {
         const { task, x, y } = ctxMenu;
         const today = Temporal.Now.plainDateISO(s.zone);
-        const todayIso = today.toString();
         const tomorrowIso = today.add({ days: 1 }).toString();
         const nextWeekIso = today.add({ days: 7 }).toString();
         const curDate = extractStartDate(task, s.zone);
@@ -563,6 +681,12 @@ export function PlannerTaskList({
                   </button>
                 ))}
               </div>
+            )}
+            {duplicateTask && (
+              <button type="button" role="menuitem" className="planner-qm-row" onClick={() => { setCtxMenu(null); void duplicateTask(task); }}>
+                <Copy size={15} aria-hidden="true" />
+                <span className="planner-qm-row-text">{uiText('创建副本')}</span>
+              </button>
             )}
             <div className="planner-qm-divider" />
             <button type="button" role="menuitem" className="planner-qm-row planner-overflow-danger" onClick={() => apply({ deletedAt: new Date().toISOString() })}>

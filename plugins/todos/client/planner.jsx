@@ -1,9 +1,10 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpDown, Check, Menu, Plus, Search } from 'lucide-react';
+import { ArrowUpDown, Check, Keyboard, Menu, Plus, Search, Trash2, X } from 'lucide-react';
 import { usePlannerKeyboardInset } from './use-planner-keyboard-inset.mjs';
 import { usePlanner } from './use-planner.mjs';
 import { Temporal } from './planner-dates.mjs';
+import { LIST_COLORS } from './planner-present.mjs';
 import { flattenVisibleTasks } from './planner-task-order.mjs';
 import { PlannerTaskList } from './planner-task-list.jsx';
 import { PlannerCalendar } from './planner-calendar.jsx';
@@ -11,19 +12,296 @@ import { PlannerReminders } from './planner-reminders.jsx';
 import { PlannerEditor } from './planner-editor.jsx';
 import { PlannerSidebar, plannerViews } from './planner-sidebar.jsx';
 
+function PlannerToast({ toast, onDismiss }) {
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(toast?.duration || 7000);
+  const startedAt = useRef(Date.now());
+
+  useEffect(() => {
+    remaining.current = toast?.duration || 7000;
+    startedAt.current = Date.now();
+    setPaused(false);
+  }, [toast?.id, toast?.duration]);
+
+  useEffect(() => {
+    if (!toast || paused) return;
+    startedAt.current = Date.now();
+    const timer = setTimeout(() => onDismiss?.(), Math.max(0, remaining.current));
+    return () => {
+      clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
+    };
+  }, [toast, paused, onDismiss]);
+
+  if (!toast) return null;
+  const duration = toast.duration || 7000;
+
+  return (
+    <div
+      key={toast.id}
+      className="planner-toast"
+      role="status"
+      aria-live="polite"
+      data-kind={toast.kind || 'info'}
+      data-paused={paused || undefined}
+      style={{ '--toast-duration': `${duration}ms` }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <span className="planner-toast-text">{toast.text}</span>
+      {toast.actionLabel && toast.onAction && (
+        <button
+          type="button"
+          className="planner-toast-action"
+          onClick={() => {
+            onDismiss?.();
+            toast.onAction();
+          }}
+        >
+          {toast.actionLabel}
+        </button>
+      )}
+      <button type="button" className="planner-icon-button planner-toast-close" aria-label={uiText('关闭')} onClick={() => onDismiss?.()}>
+        <X size={14} aria-hidden="true" />
+      </button>
+      <span className="planner-toast-bar" aria-hidden="true" />
+    </div>
+  );
+}
+
+function ShortcutsDialog({ open, onClose }) {
+  const closeBtn = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    closeBtn.current?.focus({ preventScroll: true });
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const rows = [
+    ['N', '快速新建任务'],
+    ['/ / ⌘K', '搜索任务'],
+    ['↑ / ↓', '切换选中任务'],
+    ['Esc', '关闭详情或弹窗'],
+    ['?', '快捷键说明'],
+  ];
+  return (
+    <div className="planner-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="planner-modal-dialog planner-shortcuts-dialog" role="dialog" aria-modal="true" aria-label={uiText('快捷键')}>
+        <div className="planner-modal-head">
+          <span className="planner-modal-title"><Keyboard size={16} aria-hidden="true" />{uiText('快捷键')}</span>
+          <button ref={closeBtn} type="button" className="planner-icon-button" aria-label={uiText('关闭')} onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <ul className="planner-shortcuts-list">
+          {rows.map(([keys, label]) => (
+            <li key={keys}>
+              <span>{uiText(label)}</span>
+              <kbd>{keys}</kbd>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
+  const inputRef = useRef(null);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(LIST_COLORS[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setName(list?.name || '');
+    setColor(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
+    setBusy(false);
+    setError('');
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      if (mode === 'rename') el.select();
+    });
+  }, [open, mode, list?.id, list?.name, list?.color]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape' && !busy) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (busy || !trimmed) return;
+    if ([...trimmed].length > 100) {
+      setError('清单名称最多可写 100 个字符');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(trimmed, color);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const dialogTitle = uiText(mode === 'rename' ? '重命名' : '新建清单');
+  return (
+    <div className="planner-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="planner-modal-dialog planner-list-modal" role="dialog" aria-modal="true" aria-label={dialogTitle}>
+        <div className="planner-modal-head">
+          <span className="planner-modal-title">{dialogTitle}</span>
+          <button type="button" className="planner-icon-button" aria-label={uiText('关闭')} disabled={busy} onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <form className="planner-list-modal-form" onSubmit={handleSubmit}>
+          <label>
+            {uiText('清单名称')}
+            <input
+              ref={inputRef}
+              aria-label={uiText('清单名称')}
+              placeholder={uiText('清单名称')}
+              value={name}
+              maxLength={100}
+              required
+              disabled={busy}
+              onChange={(e) => { setName(e.target.value); if (error) setError(''); }}
+            />
+          </label>
+          <div className="planner-color-section">
+            <span className="planner-qm-label">{uiText('颜色')}</span>
+            <div className="planner-color-swatches">
+              {LIST_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className="planner-color-swatch"
+                  aria-label={c}
+                  aria-pressed={color === c}
+                  disabled={busy}
+                  style={{ '--swatch-color': c }}
+                  onClick={() => setColor(c)}
+                />
+              ))}
+            </div>
+          </div>
+          {error && <p className="planner-alert" role="alert">{uiText(error)}</p>}
+          <div className="planner-modal-footer">
+            <button type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
+            <button type="submit" className="planner-primary" disabled={busy || !name.trim()}>
+              {uiText(mode === 'rename' ? '保存' : '添加')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
+  const cancelBtn = useRef(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setBusy(false);
+    cancelBtn.current?.focus({ preventScroll: true });
+    const onKeyDown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape' && !busy) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
+
+  async function handleConfirm() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConfirm?.();
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="planner-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="planner-modal-dialog planner-confirm-dialog" role="dialog" aria-modal="true" aria-label={uiText('清空回收站')}>
+        <div className="planner-modal-head">
+          <span className="planner-modal-title">{uiText('清空回收站')}</span>
+          <button type="button" className="planner-icon-button" aria-label={uiText('关闭')} disabled={busy} onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <p className="planner-modal-copy">{uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count })}</p>
+        <div className="planner-modal-footer">
+          <button ref={cancelBtn} type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
+          <button type="button" className="planner-danger-button" disabled={busy} onClick={() => void handleConfirm()}>
+            {uiText('确认清空')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const PRIORITY_LABELS = { urgent: '紧急', high: '高', normal: '普通' };
+
 export function Planner({ identity }) {
   const language = useTodosLocale();
   const planner = usePlanner(identity);
-  const { s, set, open, refresh, call, quickUpdateTask } = planner;
+  const { s, set, open, refresh, call, quickUpdateTask, showToast, emptyAllTrash } = planner;
   const taskView = !['calendar', 'reminders'].includes(s.view);
+  const sortableView = taskView && s.view !== 'trash';
   const createLabel = uiText('新建任务');
   const shell = useRef(null);
   const sortWrap = useRef(null);
+  const searchWrap = useRef(null);
   usePlannerKeyboardInset(shell, Boolean(s.editor));
   const [narrow, setNarrow] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'date' | 'priority'
   const [sortOpen, setSortOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [listDialog, setListDialog] = useState(null); // null | { mode: 'create' } | { mode: 'rename', entry }
+  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => new Set());
 
   useLayoutEffect(() => {
@@ -60,23 +338,83 @@ export function Planner({ identity }) {
   }, [sortOpen]);
 
   useEffect(() => {
+    if (!searchOpen) return;
+    function onPointerDown(e) {
+      if (searchWrap.current && !searchWrap.current.contains(e.target)) setSearchOpen(false);
+    }
+    function onKeyDown(e) {
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [searchOpen]);
+
+  async function navigate(change) {
+    if (s.editor && !(await planner.closeEditor({ focus: false }))) return false;
+    const sameView = s.view === change.view && s.listId === (change.listId ?? '') && !s.query && !s.priority && !s.completedExpanded;
+    setSearchOpen(false);
+    setSortOpen(false);
+    setEmptyTrashOpen(false);
+    setCollapsed(new Set());
+    set({
+      query: '',
+      priority: '',
+      completedExpanded: false,
+      loading: true,
+      ...change,
+      drawer: false,
+    });
+    if (sameView) await refresh();
+    return true;
+  }
+
+  useEffect(() => {
     function handleKey(event) {
       if (event.target !== document.body && !shell.current?.contains(event.target)) return;
+      if (shortcutsOpen || listDialog || emptyTrashOpen) return;
       const typing = event.target.closest('input,textarea,select,[contenteditable="true"]');
-      if (event.key.toLowerCase() === 'n' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
-        && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.altKey && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
-        const quick = !narrow && taskView && shell.current?.querySelector('.planner-quick-add input');
+        setSortOpen(false);
+        if (!taskView) {
+          void navigate({ view: 'all', listId: '', listName: '' }).then(() => {
+            setSearchOpen(true);
+            requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
+          });
+        } else {
+          setSearchOpen(true);
+          requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
+        }
+        return;
+      }
+      if (event.key === '?' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (event.key.toLowerCase() === 'n' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
+        && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer && s.view !== 'trash') {
+        event.preventDefault();
+        const quick = !narrow && taskView && s.view !== 'done' && shell.current?.querySelector('.planner-quick-add input');
         if (quick) quick.focus({ preventScroll: true });
         else void open('task');
       } else if (event.key === '/' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
         && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer && taskView) {
         event.preventDefault();
+        setSortOpen(false);
         setSearchOpen(true);
-        requestAnimationFrame(() => shell.current?.querySelector('.planner-search input')?.focus({ preventScroll: true }));
+        requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
       } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !typing && !event.isComposing && event.keyCode !== 229
-        && !event.ctrlKey && !event.altKey && !event.metaKey && !s.drawer && !sortOpen && !s.editor?.ui?.panel
-        && !event.target.closest('[role="menu"], [role="dialog"]') && taskView && s.items.length > 0) {
+        && !event.ctrlKey && !event.altKey && !event.metaKey && !s.drawer && !sortOpen && !searchOpen && !s.editor?.ui?.panel
+        && !event.target.closest('[role="menu"], [role="dialog"]') && taskView && s.view !== 'trash' && s.items.length > 0) {
         const visible = flattenVisibleTasks(s.items, s.view, sortBy, collapsed, s.zone);
         if (!visible.length) return;
         event.preventDefault();
@@ -97,34 +435,10 @@ export function Planner({ identity }) {
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [open, s.editor, s.drawer, s.items, s.view, s.zone, sortBy, sortOpen, collapsed, narrow, taskView]);
+  }, [open, s.editor, s.drawer, s.items, s.view, s.zone, sortBy, sortOpen, searchOpen, collapsed, narrow, taskView, shortcutsOpen, listDialog, emptyTrashOpen]);
 
-  async function navigate(change) {
-    if (s.editor && !(await planner.closeEditor({ focus: false }))) return false;
-    const sameView = s.view === change.view && s.listId === (change.listId ?? '') && !s.query && !s.priority && !s.completedExpanded;
-    setSearchOpen(false);
-    setSortOpen(false);
-    setCollapsed(new Set());
-    set({
-      query: '',
-      priority: '',
-      completedExpanded: false,
-      undoTask: null,
-      undoDeletedTask: null,
-      items: [],
-      completedItems: [],
-      total: 0,
-      completedTotal: 0,
-      counts: {},
-      ...change,
-      drawer: false,
-    });
-    if (sameView) await refresh();
-    return true;
-  }
-
-  async function createList(name) {
-    const list = await call('lists/create', { name });
+  async function createList(name, color = '') {
+    const list = await call('lists/create', { name, ...(color ? { color } : {}) });
     if (!(await navigate({ view: 'all', listId: list.id, listName: list.name }))) await refresh();
   }
 
@@ -175,17 +489,37 @@ export function Planner({ identity }) {
       const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url; a.download = 'corilo-schedule.json'; a.click(); URL.revokeObjectURL(url);
+      showToast?.({ kind: 'info', text: uiText('已导出数据') });
     } catch (e) { set({ error: e.message }); }
   }
 
-  const title = s.view === 'all' && s.listName ? s.listName : uiText(plannerViews[s.view][0]);
+  const filtered = Boolean(s.query || s.priority);
+  const filterChipLabel = [
+    s.query.trim(),
+    s.priority ? uiText(PRIORITY_LABELS[s.priority] || s.priority) : '',
+  ].filter(Boolean).join(' · ');
+
+  const viewEntry = plannerViews[s.view] || plannerViews.all;
+  const title = s.view === 'all' && s.listName ? s.listName : uiText(viewEntry[0]);
   return (
     <section ref={shell} tabIndex={-1} data-nav-collapsed={Boolean(s.navCollapsed)} className={`corilo-planner corilo-shell-grain${s.editor ? ' is-editing' : ''}`} aria-label={uiText('任务与日历')}>
       <div className="planner-layout">
-        <PlannerSidebar onNavigate={navigate} onCreateList={createList} onUpdateList={updateList} onDeleteList={deleteList} onDropTask={handleDropTask} s={s} set={set} refresh={refresh} exportData={exportData} />
+        <PlannerSidebar
+          onNavigate={navigate}
+          onOpenCreateList={() => setListDialog({ mode: 'create' })}
+          onOpenRenameList={(entry) => setListDialog({ mode: 'rename', entry })}
+          onUpdateList={updateList}
+          onDeleteList={deleteList}
+          onDropTask={handleDropTask}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          s={s}
+          set={set}
+          refresh={refresh}
+          exportData={exportData}
+        />
         <div className="planner-body">
           <div className="planner-main">
-            <div className="planner-content">
+            <div className="planner-content planner-card corilo-forest-card">
               <header className="planner-heading">
                 <button className="planner-icon-button planner-drawer-toggle" aria-label={uiText((narrow ? s.drawer : !s.navCollapsed) ? '关闭清单栏' : '打开清单栏')} aria-expanded={narrow ? s.drawer : !s.navCollapsed} onClick={() => narrow ? set({ drawer: !s.drawer }) : set({ navCollapsed: !s.navCollapsed })}>
                   <Menu size={18} aria-hidden="true" />
@@ -196,46 +530,213 @@ export function Planner({ identity }) {
                 </div>
                 {taskView && (
                   <div className="planner-heading-tools">
-                    <div ref={sortWrap} className="planner-sort-wrap">
-                      <button type="button" className="planner-icon-button planner-sort-toggle" aria-label={uiText('排序')} title={uiText('排序')} aria-expanded={sortOpen} data-active={sortBy !== 'default' || undefined} onClick={() => setSortOpen(!sortOpen)}>
-                        <ArrowUpDown size={16} aria-hidden="true" />
+                    {s.view === 'trash' && s.items.length > 0 && (
+                      <button
+                        type="button"
+                        className="planner-heading-danger-btn"
+                        aria-label={uiText('清空回收站')}
+                        title={uiText('清空回收站')}
+                        onClick={() => setEmptyTrashOpen(true)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>{uiText('清空回收站')}</span>
                       </button>
-                      {sortOpen && (
-                        <div className="planner-floating-popover planner-sort-menu" role="menu">
-                          {[['default', '默认排序'], ['date', '按日期'], ['priority', '按优先级']].map(([key, label]) => (
-                            <button key={key} type="button" role="menuitemradio" aria-checked={sortBy === key} className="planner-qm-row" onClick={() => { setSortBy(key); setSortOpen(false); }}>
-                              <span className="planner-qm-row-text">{uiText(label)}</span>
-                              {sortBy === key && <Check size={14} aria-hidden="true" />}
-                            </button>
-                          ))}
+                    )}
+                    {filtered && !searchOpen && (
+                      <div className="planner-filter-chip">
+                        <button
+                          type="button"
+                          className="planner-filter-chip-open"
+                          onClick={() => {
+                            setSortOpen(false);
+                            setSearchOpen(true);
+                            requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
+                          }}
+                        >
+                          <span className="planner-filter-chip-text">{filterChipLabel}</span>
+                          <small>{s.total}</small>
+                        </button>
+                        <button
+                          type="button"
+                          className="planner-icon-button planner-filter-chip-clear"
+                          aria-label={uiText('清空筛选')}
+                          title={uiText('清空筛选')}
+                          onClick={() => set({ query: '', priority: '' })}
+                        >
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                    {sortableView && (
+                      <div ref={sortWrap} className="planner-sort-wrap">
+                        <button
+                          type="button"
+                          className="planner-icon-button planner-sort-toggle"
+                          aria-label={uiText('排序')}
+                          title={uiText('排序')}
+                          aria-expanded={sortOpen}
+                          data-active={sortBy !== 'default' || undefined}
+                          onClick={() => {
+                            setSearchOpen(false);
+                            setSortOpen(!sortOpen);
+                          }}
+                        >
+                          <ArrowUpDown size={16} aria-hidden="true" />
+                        </button>
+                        {sortOpen && (
+                          <div className="planner-floating-popover planner-sort-menu" role="menu">
+                            {[['default', '默认排序'], ['date', '按日期'], ['priority', '按优先级']].map(([key, label]) => (
+                              <button key={key} type="button" role="menuitemradio" aria-checked={sortBy === key} className="planner-qm-row" onClick={() => { setSortBy(key); setSortOpen(false); }}>
+                                <span className="planner-qm-row-text">{uiText(label)}</span>
+                                {sortBy === key && <Check size={14} aria-hidden="true" />}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div ref={searchWrap} className="planner-search-wrap">
+                      <button
+                        type="button"
+                        className="planner-icon-button planner-search-toggle"
+                        aria-label={uiText('搜索任务')}
+                        title={uiText('搜索任务')}
+                        aria-expanded={searchOpen}
+                        data-active={searchOpen || filtered || undefined}
+                        onClick={() => {
+                          setSortOpen(false);
+                          if (searchOpen) {
+                            setSearchOpen(false);
+                          } else {
+                            setSearchOpen(true);
+                            requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
+                          }
+                        }}
+                      >
+                        <Search size={17} aria-hidden="true" />
+                      </button>
+                      {searchOpen && (
+                        <div className="planner-floating-popover planner-search-popover" role="dialog" aria-label={uiText('搜索任务')}>
+                          <label className="planner-search">
+                            <Search size={16} aria-hidden="true" />
+                            <span className="planner-sr-only">{uiText('搜索')}</span>
+                            <input
+                              autoFocus
+                              placeholder={uiText('搜索任务')}
+                              value={s.query}
+                              onChange={(e) => set({ query: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                                  e.preventDefault();
+                                  setSearchOpen(false);
+                                }
+                              }}
+                            />
+                            {s.query && (
+                              <button
+                                type="button"
+                                className="planner-icon-button planner-search-clear"
+                                aria-label={uiText('清除搜索')}
+                                onClick={() => set({ query: '' })}
+                              >
+                                <X size={14} aria-hidden="true" />
+                              </button>
+                            )}
+                          </label>
+                          <div className="planner-search-section">
+                            <div className="planner-qm-label">{uiText('优先级')}</div>
+                            <div className="planner-priority-pills" role="group" aria-label={uiText('优先级')}>
+                              {[['', '全部'], ['urgent', '紧急'], ['high', '高'], ['normal', '普通']].map(([key, label]) => (
+                                <button
+                                  key={key || 'all'}
+                                  type="button"
+                                  data-priority={key || undefined}
+                                  aria-pressed={s.priority === key}
+                                  onClick={() => set({ priority: key })}
+                                >
+                                  {uiText(label)}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          {filtered && (
+                            <div className="planner-search-footer">
+                              <span>{uiText('{count} 项任务', { count: s.total })}</span>
+                              <button type="button" onClick={() => { set({ query: '', priority: '' }); setSearchOpen(false); }}>
+                                {uiText('清空筛选')}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                    <button type="button" className="planner-icon-button planner-search-toggle" aria-label={uiText('搜索任务')} aria-expanded={searchOpen || Boolean(s.query || s.priority)} onClick={() => setSearchOpen(!searchOpen)}>
-                      <Search size={17} aria-hidden="true" />
-                    </button>
                   </div>
                 )}
-                {!narrow && !taskView && (
-                  <button className="planner-primary planner-add" onClick={() => open('task')}>
-                    <Plus size={16} aria-hidden="true" />{createLabel}
+                {!narrow && s.view === 'calendar' && (
+                  <button type="button" className="planner-icon-button planner-calendar-add" aria-label={createLabel} title={createLabel} onClick={() => open('task')}>
+                    <Plus size={18} aria-hidden="true" />
                   </button>
                 )}
               </header>
-              {!s.editor && s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
-              {taskView && <PlannerTaskList {...planner} narrow={narrow} searchOpen={searchOpen} sortBy={sortBy} collapsed={collapsed} setCollapsed={setCollapsed} onCloseSearch={() => { set({ query: '' }); setSearchOpen(false); }} />}
+              {!s.editor && s.error && (
+                <div className="planner-floating-alert" role="alert">
+                  <span>{uiText(s.error)}</span>
+                  <button type="button" className="planner-icon-button planner-floating-alert-close" aria-label={uiText('关闭')} onClick={() => set({ error: '' })}>
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+              {taskView && (
+                <div className="planner-card-scroll">
+                  <PlannerTaskList
+                    {...planner}
+                    narrow={narrow}
+                    sortBy={sortBy}
+                    collapsed={collapsed}
+                    setCollapsed={setCollapsed}
+                  />
+                </div>
+              )}
               {s.view === 'calendar' && <PlannerCalendar {...planner} />}
-              {s.view === 'reminders' && <div className="planner-card corilo-forest-card"><PlannerReminders {...planner} /></div>}
+              {s.view === 'reminders' && (
+                <div className="planner-card-scroll">
+                  <PlannerReminders {...planner} />
+                </div>
+              )}
             </div>
           </div>
-          {narrow && !s.editor && (
-            <button className="planner-primary planner-add planner-fab" aria-label={createLabel} title={createLabel} onClick={() => open('task')}>
+          {narrow && !s.editor && s.view !== 'trash' && (
+            <button className="planner-primary planner-fab" aria-label={createLabel} title={createLabel} onClick={() => open('task')}>
               <Plus size={24} aria-hidden="true" />
             </button>
           )}
+          <PlannerToast toast={s.toast} onDismiss={() => showToast(null)} />
           {s.editor && <PlannerEditor key={s.editor.item?.id ?? 'new'} {...planner} narrow={narrow} />}
         </div>
       </div>
+      <ListDialog
+        open={Boolean(listDialog)}
+        mode={listDialog?.mode || 'create'}
+        list={listDialog?.entry || null}
+        onSubmit={async (name, color) => {
+          if (listDialog?.mode === 'rename' && listDialog.entry) {
+            await updateList(listDialog.entry.id, {
+              name,
+              ...(color && color !== listDialog.entry.color ? { color } : {}),
+            });
+          } else {
+            await createList(name, color);
+          }
+        }}
+        onClose={() => setListDialog(null)}
+      />
+      <ConfirmEmptyTrashDialog
+        open={emptyTrashOpen}
+        count={s.items.length}
+        onConfirm={emptyAllTrash}
+        onClose={() => setEmptyTrashOpen(false)}
+      />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </section>
   );
 }

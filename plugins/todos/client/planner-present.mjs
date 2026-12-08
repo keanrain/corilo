@@ -1,5 +1,6 @@
 // Display helpers never change the stored date, time zone, or edit snapshot.
 import { strip } from './planner-record.mjs';
+import { classifyTask } from '../task-service.mjs';
 
 export const LIST_COLORS = [
   '#4f7c58',
@@ -28,34 +29,11 @@ export function plannerDraftChanged(editor) {
   return [...keys].some(key => JSON.stringify(original[key]) !== JSON.stringify(editor.value[key]));
 }
 
-export function draftKey(kind, item, initial) {
-  if (item) return `${kind}:${item.id}`;
-  if (kind === 'event' && initial?.taskId) return `event:new:${initial.taskId}`;
-  return `${kind}:new`;
-}
-
-export function hasStagedDates(ui) {
-  return Boolean(ui?.dates || Object.values(ui?.dateTimes ?? {}).some(Boolean));
-}
-
 export function closePropertyPanel(ui) {
   const panel = ui.panel;
-  const patch = panel === 'dates' ? { dates: null, dateTimes: null, dateError: '' }
-    : panel === 'list' ? { listName: null, listError: '' } : {};
-  const next = panel !== 'dates' && hasStagedDates(ui) ? 'dates'
-    : panel !== 'list' && ui.listName != null ? 'list' : '';
-  return { ...patch, panel: next };
-}
-
-export function hasPropertyDraft(ui) {
-  return Boolean(ui?.panel || hasStagedDates(ui) || ui?.listName != null || Object.keys(ui?.eventTimes ?? {}).length);
-}
-
-// Panel edits can still be local to the editor (for example, an unapplied date).
-export function hasPlannerDraft(editor) {
-  if (!editor) return false;
-  return plannerDraftChanged(editor) || Boolean(editor.conflict || editor.saveError ||
-    hasPropertyDraft(editor.ui));
+  if (panel === 'dates') return { dateError: '', panel: '' };
+  if (panel === 'list') return { listName: null, listError: '', panel: '' };
+  return { panel: '' };
 }
 
 const formatters = new Map();
@@ -123,4 +101,45 @@ export function plannerRelativeDateLabel(value, language = 'zh', timeZone = 'UTC
 
     return plannerDateLabel(value, language, timeZone, now);
   } catch { return plannerDateLabel(value, language, timeZone, now); }
+}
+
+export function plannerFutureGroupHeading(isoDate, language = 'zh', timeZone = 'UTC', now = new Date()) {
+  if (typeof isoDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '';
+  try {
+    const todayIso = format('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(now);
+    const [ty, tm, td] = isoDate.split('-').map(Number);
+    const [cy, cm, cd] = todayIso.split('-').map(Number);
+    const targetUtc = Date.UTC(ty, tm - 1, td);
+    const todayUtc = Date.UTC(cy, cm - 1, cd);
+    const delta = Math.round((targetUtc - todayUtc) / 86400000);
+    const wd = new Date(targetUtc).getUTCDay();
+    const sameYear = ty === cy;
+    const isZh = String(language).startsWith('zh');
+    if (isZh) {
+      const datePart = sameYear ? `${tm}月${td}日` : `${ty}年${tm}月${td}日`;
+      const prefix = delta === 1 ? '明天 · ' : delta === 2 ? '后天 · ' : '';
+      return `${prefix}${datePart} ${ZH_WEEKDAYS[wd]}`;
+    }
+    const datePart = format('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+      timeZone: 'UTC',
+    }).format(new Date(targetUtc));
+    const prefix = delta === 1 ? 'Tomorrow · ' : '';
+    return `${prefix}${datePart}`;
+  } catch {
+    return isoDate;
+  }
+}
+
+export function isTaskOverdue(task, timeZone = 'UTC', now = new Date()) {
+  if (!task || task.status === 'done' || !task.startAt) return false;
+  try {
+    const nowIso = now instanceof Date ? now.toISOString() : String(now);
+    return classifyTask(task, timeZone || 'UTC', nowIso).overdue;
+  } catch {
+    return false;
+  }
 }

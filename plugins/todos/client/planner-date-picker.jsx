@@ -3,15 +3,17 @@ import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Moon, Sun, Sunrise } fro
 import { uiText, useTodosLocale } from './i18n.mjs';
 import { Temporal } from './planner-dates.mjs';
 import { PlannerTimeField } from './planner-time-field.jsx';
-import { reminderShortcuts } from './planner-time.mjs';
-import { plannerRelativeDateLabel } from './planner-present.mjs';
+import { buildTimeSlots, isPast, reminderShortcuts, resolveLocal } from './planner-time.mjs';
+import { plannerDateLabel, plannerRelativeDateLabel } from './planner-present.mjs';
 
 const ZH_DAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const EN_DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 const shortcutLabels = {
   'day-9': '当天 9:00',
+  'day-18': '当天 18:00',
   'tomorrow-9': '明天 9:00',
+  'in-1h': '1 小时后',
   'before-15': '开始前 15 分钟',
   'before-60': '开始前 1 小时',
 };
@@ -111,6 +113,7 @@ export function PlannerDatePicker({
   const [schedStart, setSchedStart] = useState(initParts.start);
   const [schedEnd, setSchedEnd] = useState(initParts.end);
   const [durationError, setDurationError] = useState('');
+  const [durationCalOpen, setDurationCalOpen] = useState(false);
 
   const cells = useMemo(() => buildMonthGrid(cursor.year, cursor.month), [cursor.year, cursor.month]);
 
@@ -138,18 +141,47 @@ export function PlannerDatePicker({
     return h * 60 + m;
   }
 
+  function formatMinutes(total) {
+    const clamped = Math.max(0, Math.min(total, 23 * 60 + 59));
+    return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+  }
+
+  function handleStartChange(nextStart) {
+    const val = nextStart || '09:00';
+    const oldStartMins = parseMinutes(schedStart);
+    const oldEndMins = parseMinutes(schedEnd);
+    const prevDuration = oldStartMins != null && oldEndMins != null && oldEndMins > oldStartMins ? oldEndMins - oldStartMins : 30;
+    setSchedStart(val);
+    const newStartMins = parseMinutes(val);
+    if (newStartMins != null) {
+      setSchedEnd(formatMinutes(newStartMins + prevDuration));
+    }
+    setDurationError('');
+  }
+
   function applyDurationMinutes(mins) {
     const startMins = parseMinutes(schedStart || '09:00');
     if (startMins == null) return;
     const total = Math.min(startMins + mins, 23 * 60 + 59);
-    setSchedEnd(`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`);
+    setSchedEnd(formatMinutes(total));
     setDurationError(total <= startMins ? '结束时间必须晚于开始时间' : '');
   }
 
-  function submitDate() {
+  function submitDate(overrideDate = selectedDate) {
+    let endAt = null;
+    if (overrideDate && value?.allDay && value?.startAt && value?.endAt) {
+      if (overrideDate === value.startAt) {
+        endAt = value.endAt;
+      } else {
+        try {
+          const days = Temporal.PlainDate.from(value.startAt).until(value.endAt).days;
+          if (days > 0) endAt = Temporal.PlainDate.from(overrideDate).add({ days }).toString();
+        } catch {}
+      }
+    }
     onApply({
-      startAt: selectedDate,
-      endAt: null,
+      startAt: overrideDate,
+      endAt,
       allDay: true,
       reminderAt,
     });
@@ -172,11 +204,90 @@ export function PlannerDatePicker({
     }
   }
 
+  const startMins = parseMinutes(schedStart);
+  const endMins = parseMinutes(schedEnd);
+  const activeDurationMins = startMins != null && endMins != null && endMins > startMins ? endMins - startMins : null;
+
+  const computedShortcuts = useMemo(() => {
+    if (tab === 'duration') {
+      try {
+        const startInstant = Temporal.PlainDate.from(schedDate).toZonedDateTime({ timeZone: zone, plainTime: schedStart }).toInstant().toString();
+        return reminderShortcuts({ allDay: false, start: startInstant }, 'event', zone);
+      } catch {
+        return [];
+      }
+    }
+    const base = reminderShortcuts({ plannedDate: selectedDate }, 'task', zone);
+    const now = Temporal.Now.instant();
+    const extra = [];
+    if (selectedDate) {
+      const ev = resolveLocal(selectedDate, '18:00', zone).instant;
+      if (ev && !isPast(ev, now)) extra.push({ key: 'day-18', instant: ev });
+    }
+    const in1h = now.add({ hours: 1 }).toString();
+    extra.push({ key: 'in-1h', instant: in1h });
+    const seen = new Set(base.map((s) => s.instant));
+    return [...base, ...extra.filter((s) => !seen.has(s.instant))];
+  }, [tab, schedDate, schedStart, selectedDate, zone]);
+
   const monthHeading = isZh
     ? `${cursor.year}年${cursor.month}月`
     : new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short' }).format(new Date(Date.UTC(cursor.year, cursor.month - 1, 15)));
 
   const reminderSummary = reminderAt ? plannerRelativeDateLabel(reminderAt, language, zone) : '';
+  const timeSlots = useMemo(() => buildTimeSlots([schedStart, schedEnd]), [schedStart, schedEnd]);
+
+  function stepSchedDate(delta) {
+    try {
+      const next = Temporal.PlainDate.from(schedDate).add({ days: delta }).toString();
+      pickDate(next);
+    } catch {}
+  }
+
+  function formatDurationDateLabel(iso) {
+    const rel = plannerRelativeDateLabel(iso, language, zone);
+    const cal = plannerDateLabel(iso, language, zone);
+    return rel === cal ? cal : `${rel} · ${cal}`;
+  }
+
+  const activeGridDate = tab === 'duration' ? schedDate : selectedDate;
+  const renderMiniCalendar = (onPick, onDoublePick = null) => (
+    <>
+      <div className="planner-dp-cal-head">
+        <span className="planner-dp-month">{monthHeading}</span>
+        <div className="planner-dp-nav">
+          <button type="button" aria-label={uiText('上个月')} onClick={() => stepMonth(-1)}>
+            <ChevronLeft size={14} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label={uiText('今天')} onClick={() => setCursor({ year: today.year, month: today.month })}>
+            ·
+          </button>
+          <button type="button" aria-label={uiText('下个月')} onClick={() => stepMonth(1)}>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="planner-dp-weekdays" aria-hidden="true">
+        {(isZh ? ZH_DAYS : EN_DAYS).map((d, i) => <span key={i}>{d}</span>)}
+      </div>
+      <div className="planner-dp-grid">
+        {cells.map((cell) => (
+          <button
+            key={cell.iso}
+            type="button"
+            data-outside={!cell.inMonth || undefined}
+            data-today={cell.iso === todayIso || undefined}
+            data-selected={cell.iso === activeGridDate || undefined}
+            onClick={() => onPick(cell.iso)}
+            onDoubleClick={onDoublePick ? () => onDoublePick(cell.iso) : undefined}
+          >
+            {cell.day}
+          </button>
+        ))}
+      </div>
+    </>
+  );
 
   return (
     <div
@@ -192,33 +303,62 @@ export function PlannerDatePicker({
       }}
     >
       <div className="planner-dp-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'date'} onClick={() => setTab('date')}>
+        <button type="button" role="tab" aria-selected={tab === 'date'} onClick={() => { setTab('date'); setDurationCalOpen(false); }}>
           {uiText('日期')}
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'duration'} onClick={() => setTab('duration')}>
+        <button type="button" role="tab" aria-selected={tab === 'duration'} onClick={() => { setTab('duration'); setDurationCalOpen(false); }}>
           {uiText('时间段')}
         </button>
       </div>
 
       {tab === 'duration' ? (
         <div className="planner-dp-duration">
-          <label>
-            {uiText('日期')}
-            <input type="date" value={schedDate} onChange={(e) => setSchedDate(e.target.value || todayIso)} />
-          </label>
+          <div className="planner-dp-date-row">
+            <span className="planner-dp-field-label">{uiText('日期')}</span>
+            <div className="planner-dp-date-stepper">
+              <button type="button" aria-label={uiText('前一天')} onClick={() => stepSchedDate(-1)}>
+                <ChevronLeft size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="planner-dp-date-display"
+                aria-expanded={durationCalOpen}
+                title={schedDate}
+                onClick={() => {
+                  if (!durationCalOpen) {
+                    try {
+                      const d = Temporal.PlainDate.from(schedDate);
+                      setCursor({ year: d.year, month: d.month });
+                    } catch {}
+                  }
+                  setDurationCalOpen(!durationCalOpen);
+                }}
+              >
+                {formatDurationDateLabel(schedDate)}
+              </button>
+              <button type="button" aria-label={uiText('后一天')} onClick={() => stepSchedDate(1)}>
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {durationCalOpen && renderMiniCalendar((iso) => { pickDate(iso); setDurationCalOpen(false); })}
           <div className="planner-dp-duration-times">
             <label>
               {uiText('开始')}
-              <input type="time" value={schedStart} onChange={(e) => { setSchedStart(e.target.value || '09:00'); setDurationError(''); }} />
+              <select value={schedStart} onChange={(e) => handleStartChange(e.target.value)}>
+                {timeSlots.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
             </label>
             <label>
               {uiText('结束')}
-              <input type="time" value={schedEnd} aria-invalid={durationError ? 'true' : undefined} onChange={(e) => { setSchedEnd(e.target.value || '09:30'); setDurationError(''); }} />
+              <select value={schedEnd} aria-invalid={durationError ? 'true' : undefined} onChange={(e) => { setSchedEnd(e.target.value); setDurationError(''); }}>
+                {timeSlots.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
             </label>
           </div>
           <div className="planner-event-durations">
-            {[30, 60].map((mins) => (
-              <button key={mins} type="button" onClick={() => applyDurationMinutes(mins)}>
+            {[15, 30, 60, 90].map((mins) => (
+              <button key={mins} type="button" data-active={activeDurationMins === mins || undefined} onClick={() => applyDurationMinutes(mins)}>
                 {mins} {uiText('分钟')}
               </button>
             ))}
@@ -228,51 +368,24 @@ export function PlannerDatePicker({
         <>
           <div className="planner-dp-shortcuts">
             <button type="button" title={uiText('今天')} aria-label={uiText('今天')} data-active={selectedDate === todayIso || undefined} onClick={() => pickDate(todayIso)}>
-              <Sun size={16} aria-hidden="true" />
+              <Sun size={15} aria-hidden="true" />
+              <span>{uiText('今天')}</span>
             </button>
             <button type="button" title={uiText('明天')} aria-label={uiText('明天')} data-active={selectedDate === today.add({ days: 1 }).toString() || undefined} onClick={() => pickDate(today.add({ days: 1 }).toString())}>
-              <Sunrise size={16} aria-hidden="true" />
+              <Sunrise size={15} aria-hidden="true" />
+              <span>{uiText('明天')}</span>
             </button>
             <button type="button" title={uiText('下周')} aria-label={uiText('下周')} data-active={selectedDate === today.add({ days: 7 }).toString() || undefined} onClick={() => pickDate(today.add({ days: 7 }).toString())}>
-              <CalendarPlus size={16} aria-hidden="true" />
+              <CalendarPlus size={15} aria-hidden="true" />
+              <span>{uiText('下周')}</span>
             </button>
             <button type="button" title={uiText('无日期')} aria-label={uiText('无日期')} data-active={!selectedDate || undefined} onClick={() => pickDate(null)}>
               <Moon size={15} aria-hidden="true" />
+              <span>{uiText('无日期')}</span>
             </button>
           </div>
 
-          <div className="planner-dp-cal-head">
-            <span className="planner-dp-month">{monthHeading}</span>
-            <div className="planner-dp-nav">
-              <button type="button" aria-label={uiText('上个月')} onClick={() => stepMonth(-1)}>
-                <ChevronLeft size={14} aria-hidden="true" />
-              </button>
-              <button type="button" aria-label={uiText('今天')} onClick={() => setCursor({ year: today.year, month: today.month })}>
-                ·
-              </button>
-              <button type="button" aria-label={uiText('下个月')} onClick={() => stepMonth(1)}>
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div className="planner-dp-weekdays" aria-hidden="true">
-            {(isZh ? ZH_DAYS : EN_DAYS).map((d, i) => <span key={i}>{d}</span>)}
-          </div>
-          <div className="planner-dp-grid">
-            {cells.map((cell) => (
-              <button
-                key={cell.iso}
-                type="button"
-                data-outside={!cell.inMonth || undefined}
-                data-today={cell.iso === todayIso || undefined}
-                data-selected={cell.iso === selectedDate || undefined}
-                onClick={() => pickDate(cell.iso)}
-              >
-                {cell.day}
-              </button>
-            ))}
-          </div>
+          {renderMiniCalendar(pickDate, submitDate)}
         </>
       )}
 
@@ -301,7 +414,7 @@ export function PlannerDatePicker({
               onChange={setReminderAt}
             >
               <div className="planner-time-shortcuts">
-                {reminderShortcuts({ plannedDate: tab === 'duration' ? schedDate : selectedDate }, 'task', zone).map((sc) => (
+                {computedShortcuts.map((sc) => (
                   <button key={sc.key} type="button" onClick={() => setReminderAt(sc.instant)}>
                     {uiText(shortcutLabels[sc.key])}
                   </button>
@@ -315,7 +428,7 @@ export function PlannerDatePicker({
       {(durationError || error) && <p className="planner-alert" role="alert">{uiText(durationError || error)}</p>}
 
       <div className="planner-dp-footer">
-        <button type="button" className="planner-primary" onClick={tab === 'duration' ? submitDuration : submitDate}>
+        <button type="button" className="planner-primary" onClick={tab === 'duration' ? submitDuration : () => submitDate()}>
           {uiText('确定')}
         </button>
         {showClear && (
