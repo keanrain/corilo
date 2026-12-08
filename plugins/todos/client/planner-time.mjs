@@ -92,3 +92,16 @@ export function exactLabel(value, zone) {
     return value;
   }
 }
+
+export function buildTimeSlots(extraTimes = []) {
+  const slots = new Set();
+  for (let h = 0; h < 24; h++) {
+    for (let m = 0; m < 60; m += 15) {
+      slots.add(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+    }
+  }
+  for (const t of extraTimes) {
+    if (typeof t === "string" && /^\d{2}:\d{2}$/.test(t)) slots.add(t);
+  }
+  return [...slots].sort();
+}

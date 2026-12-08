@@ -117,6 +117,17 @@ export async function claimNotifications(store) {
     };
   });
 }
+export async function markAllNotificationsRead(store) {
+  await store.check();
+  return store.transaction(() => {
+    const res = store.db
+      .prepare(
+        "UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE read_at IS NULL",
+      )
+      .run(new Date().toISOString());
+    return { count: res.changes };
+  });
+}
 export function startReminders(store, onError = () => {}) {
   const scan = () => scanReminders(store).catch(onError);
   void scan();

@@ -38,7 +38,7 @@ export function queryTasks(store, args = {}) {
     completed = false,
     timeZone = "UTC",
   } = args;
-  if (!["inbox", "today", "future", "all", "done"].includes(view))
+  if (!["inbox", "today", "future", "all", "done", "trash"].includes(view))
     throw fail("任务视图无效");
   text(query, 256);
   if (priority && !["normal", "high", "urgent"].includes(priority))
@@ -47,19 +47,32 @@ export function queryTasks(store, args = {}) {
 
   const now = instant(args.now ?? new Date().toISOString());
   const clock = taskClock(timeZone, now);
+  const isTrash = view === "trash";
   const status = completed || view === "done" ? "done" : "open";
   const collection = view === "inbox" || (view === "all" && Boolean(listId));
 
-  const where = `t.deleted_at IS NULL AND t.status = ?
+  const where = isTrash
+    ? `t.deleted_at IS NOT NULL
+    AND (? = '' OR t.list_id = ?)
+    AND (? = '' OR t.priority = ?)
+    AND (? = '' OR instr(corilo_casefold(t.title || char(10) || t.body), corilo_casefold(?)) > 0)`
+    : `t.deleted_at IS NULL AND t.status = ?
     AND (? = 0 OR t.list_id IS NULL)
     AND (? = '' OR t.list_id = ?)
     AND (? = '' OR t.priority = ?)
     AND (? = '' OR instr(corilo_casefold(t.title || char(10) || t.body), corilo_casefold(?)) > 0)`;
-  const filters = [Number(view === "inbox"), listId, listId, priority, priority, query, query];
+  const filters = isTrash
+    ? [listId, listId, priority, priority, query, query]
+    : [Number(view === "inbox"), listId, listId, priority, priority, query, query];
+  const orderBy = isTrash
+    ? "ORDER BY t.deleted_at DESC, t.updated_at DESC"
+    : view === "done"
+      ? "ORDER BY t.completed_at DESC, t.updated_at DESC"
+      : "ORDER BY t.sort_order ASC, t.created_at DESC";
 
   const rows = store.db
-    .prepare(`${SELECT_TASK} WHERE ${where} ORDER BY t.sort_order ASC, t.created_at DESC`)
-    .all(status, ...filters)
+    .prepare(`${SELECT_TASK} WHERE ${where} ${orderBy}`)
+    .all(...(isTrash ? filters : [status, ...filters]))
     .map(hydrateTask);
 
   const classified = rows.map((t) => ({
@@ -87,6 +100,9 @@ export function queryTasks(store, args = {}) {
       .sort(
         (a, b) =>
           a.classification.future.localeCompare(b.classification.future) ||
+          (!a.allDay && a.startAt ? a.startAt : "~").localeCompare(
+            !b.allDay && b.startAt ? b.startAt : "~",
+          ) ||
           b.createdAt.localeCompare(a.createdAt),
       );
   }
@@ -147,9 +163,22 @@ export function queryTaskSummary(store, args = {}) {
       count: listCounts.get(l.id) ?? 0,
     }));
 
+  const unreadReminders = store.db
+    .prepare(`SELECT count(*) AS n FROM notifications WHERE read_at IS NULL`)
+    .get().n;
+  const doneCount = store.db
+    .prepare(`SELECT count(*) AS n FROM tasks WHERE deleted_at IS NULL AND status = 'done'`)
+    .get().n;
+  const trashCount = store.db
+    .prepare(`SELECT count(*) AS n FROM tasks WHERE deleted_at IS NOT NULL`)
+    .get().n;
+
   return {
     views: { inbox, today, future, all: openRows.length },
     lists,
+    unreadReminders,
+    doneCount,
+    trashCount,
   };
 }
 

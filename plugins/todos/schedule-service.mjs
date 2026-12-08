@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TodoStore } from "./storage.mjs";
 import { scheduleSchema } from "./schedule-schema.mjs";
-import { fields, text, taskValue } from "./task-service.mjs";
+import { fields, text, taskValue, classifyTask, taskClock } from "./task-service.mjs";
 import {
   installQueryFunctions,
   hydrateTask,
@@ -9,7 +9,7 @@ import {
   queryTaskSummary,
   queryCalendar,
 } from "./schedule-queries.mjs";
-import { fail, Temporal } from "./date-values.mjs";
+import { fail, Temporal, date, dayAt, instant, zone } from "./date-values.mjs";
 
 export class ScheduleService extends TodoStore {
   static async open(root, options = {}) {
@@ -37,10 +37,17 @@ export class ScheduleService extends TodoStore {
     return this.getTaskRow(id);
   }
 
+  assertListExists(listId) {
+    if (listId && !this.db.prepare("SELECT 1 FROM lists WHERE id=?").get(listId)) {
+      throw fail("清单不存在", 404);
+    }
+  }
+
   async createTask(value) {
     const clean = taskValue(value);
     await this.check();
     return this.transaction(() => {
+      this.assertListExists(clean.listId);
       const id = randomUUID();
       const now = new Date().toISOString();
       const completedAt = clean.status === "done" ? now : null;
@@ -93,6 +100,7 @@ export class ScheduleService extends TodoStore {
         deletedAt: old.deletedAt,
         ...patch,
       });
+      this.assertListExists(clean.listId);
       const now = new Date().toISOString();
       const completedAt =
         clean.status === "done"
@@ -195,6 +203,10 @@ export class ScheduleService extends TodoStore {
       const name = args.name !== undefined ? text(args.name, 100, true) : cur.name;
       const color = args.color !== undefined ? text(args.color, 32) : cur.color;
       const sortOrder = args.sortOrder !== undefined ? args.sortOrder : cur.sort_order;
+      if (!Number.isSafeInteger(sortOrder)) throw fail("排序值无效");
+      if (this.db.prepare("SELECT id FROM lists WHERE name=? AND id<>?").get(name, args.id)) {
+        throw fail("清单名称已存在", 409);
+      }
       this.db.prepare("UPDATE lists SET name=?, color=?, sort_order=? WHERE id=?").run(name, color, sortOrder, args.id);
       return { id: args.id, name, color, sortOrder };
     });
@@ -212,6 +224,130 @@ export class ScheduleService extends TodoStore {
       const res = this.db.prepare("DELETE FROM lists WHERE id=?").run(args.id);
       if (!res.changes) throw fail("清单不存在", 404);
       return { id: args.id };
+    });
+  }
+
+  async reorderTasks(ids) {
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.length > 500 ||
+      !ids.every((id) => typeof id === "string" && id.trim())
+    ) {
+      throw fail("排序参数无效");
+    }
+    await this.check();
+    return this.transaction(() => {
+      const stmt = this.db.prepare(
+        "UPDATE tasks SET sort_order=? WHERE id=? AND deleted_at IS NULL",
+      );
+      let count = 0;
+      for (let i = 0; i < ids.length; i++) {
+        count += stmt.run((i + 1) * 10, ids[i]).changes;
+      }
+      return { count };
+    });
+  }
+
+  async rescheduleOverdue(args = {}) {
+    fields(args, ["timeZone", "targetDate", "now"]);
+    const timeZone = zone(args.timeZone ?? "UTC");
+    const now = instant(args.now ?? new Date().toISOString());
+    const targetDate = args.targetDate
+      ? date(args.targetDate)
+      : dayAt(now, timeZone);
+    await this.check();
+    return this.transaction(() => {
+      const rows = this.db
+        .prepare(
+          `SELECT t.*, COALESCE(l.name, '') AS list_name FROM tasks t LEFT JOIN lists l ON l.id = t.list_id WHERE t.deleted_at IS NULL AND t.status = 'open' AND t.start_at IS NOT NULL`,
+        )
+        .all()
+        .map(hydrateTask);
+      const clock = taskClock(timeZone, now);
+      const overdue = rows.filter(
+        (t) => classifyTask(t, timeZone, now, clock).overdue,
+      );
+      const updatedAt = new Date().toISOString();
+      const stmt = this.db.prepare(
+        "UPDATE tasks SET start_at=?, end_at=?, reminder_at=?, updated_at=? WHERE id=?",
+      );
+      const ids = [];
+      for (const t of overdue) {
+        let nextStart;
+        let nextEnd = null;
+        let nextReminder = null;
+        if (t.allDay) {
+          nextStart = targetDate;
+          if (t.endAt) {
+            const days = Temporal.PlainDate.from(t.startAt).until(t.endAt).days;
+            nextEnd = Temporal.PlainDate.from(targetDate)
+              .add({ days })
+              .toString();
+          }
+          if (t.reminderAt) {
+            const deltaDays = Temporal.PlainDate.from(t.startAt).until(targetDate).days;
+            nextReminder = Temporal.Instant.from(t.reminderAt)
+              .toZonedDateTimeISO(timeZone)
+              .add({ days: deltaDays })
+              .toInstant()
+              .toString();
+          }
+        } else {
+          const origZdt =
+            Temporal.Instant.from(t.startAt).toZonedDateTimeISO(timeZone);
+          const nextZdt = Temporal.PlainDate.from(targetDate).toZonedDateTime({
+            timeZone,
+            plainTime: origZdt.toPlainTime(),
+          });
+          nextStart = nextZdt.toInstant().toString();
+          if (t.endAt) {
+            const durationMs =
+              Temporal.Instant.from(t.endAt).epochMilliseconds -
+              Temporal.Instant.from(t.startAt).epochMilliseconds;
+            nextEnd = nextZdt
+              .toInstant()
+              .add({ milliseconds: durationMs })
+              .toString();
+          }
+          if (t.reminderAt) {
+            const offsetMs =
+              Temporal.Instant.from(t.reminderAt).epochMilliseconds -
+              Temporal.Instant.from(t.startAt).epochMilliseconds;
+            nextReminder = nextZdt
+              .toInstant()
+              .add({ milliseconds: offsetMs })
+              .toString();
+          }
+        }
+        stmt.run(nextStart, nextEnd, nextReminder, updatedAt, t.id);
+        const next = this.getTaskRow(t.id);
+        this.syncReminder(next, now, t);
+        ids.push(t.id);
+      }
+      return { count: ids.length, ids };
+    });
+  }
+
+  async purgeTask(id) {
+    if (!id || typeof id !== "string") throw fail("标识无效");
+    await this.check();
+    return this.transaction(() => {
+      const res = this.db
+        .prepare("DELETE FROM tasks WHERE id=? AND deleted_at IS NOT NULL")
+        .run(id);
+      if (!res.changes) throw fail("记录不存在", 404);
+      return { id };
+    });
+  }
+
+  async emptyTrash() {
+    await this.check();
+    return this.transaction(() => {
+      const res = this.db
+        .prepare("DELETE FROM tasks WHERE deleted_at IS NOT NULL")
+        .run();
+      return { count: res.changes };
     });
   }
 

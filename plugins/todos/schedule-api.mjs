@@ -4,6 +4,7 @@ import {
   upcomingReminders,
   readNotification,
   claimNotifications,
+  markAllNotificationsRead,
 } from "./reminders.mjs";
 
 export function scheduleMethods(store) {
@@ -17,6 +18,10 @@ export function scheduleMethods(store) {
     "tasks/read": [["id"], (a) => store.readTask(a.id)],
     "tasks/create": [["value"], (a) => store.createTask(a.value)],
     "tasks/update": [["id", "patch"], (a) => store.updateTask(a.id, a.patch)],
+    "tasks/reorder": [["ids"], (a) => store.reorderTasks(a.ids)],
+    "tasks/reschedule-overdue": [["timeZone", "targetDate"], (a) => store.rescheduleOverdue(a)],
+    "tasks/purge": [["id"], (a) => store.purgeTask(a.id)],
+    "tasks/empty-trash": [[], () => store.emptyTrash()],
     "lists/create": [["name", "color"], (a) => store.createList(a)],
     "lists/update": [["id", "name", "color", "sortOrder"], (a) => store.updateList(a)],
     "lists/delete": [["id"], (a) => store.deleteList(a)],
@@ -24,6 +29,7 @@ export function scheduleMethods(store) {
     "reminders/list": [["offset", "unread"], (a) => notifications(store, a)],
     "reminders/upcoming": [[], () => upcomingReminders(store)],
     "reminders/read": [["id"], (a) => readNotification(store, a.id)],
+    "reminders/read-all": [[], () => markAllNotificationsRead(store)],
     "reminders/claim": [[], () => claimNotifications(store)],
     export: [[], () => store.export()],
   };

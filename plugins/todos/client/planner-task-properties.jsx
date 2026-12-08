@@ -1,12 +1,29 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Bell, CalendarDays, Flag, ListTodo, Plus, X } from 'lucide-react';
-import { priorities } from './planner-fields.jsx';
-import { closePropertyPanel, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
-import { Temporal } from './planner-dates.mjs';
+import { Bell, CalendarDays, Check, Flag, Inbox, ListTodo, Plus, X } from 'lucide-react';
+import { closePropertyPanel, isTaskOverdue, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
 
-export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, returnToText, compact = false, extraTools = null }) {
+const priorities = () => [
+  ['normal', uiText('普通')],
+  ['high', uiText('高')],
+  ['urgent', uiText('紧急')],
+];
+
+export function TaskProperties({
+  s,
+  set,
+  call,
+  refresh,
+  setUI,
+  edit,
+  panel,
+  returnToText,
+  compact = false,
+  extraTools = null,
+  only = null,
+  placement = 'down',
+}) {
   const language = useTodosLocale();
   const controlsId = useId();
   const { value, ui = {} } = s.editor;
@@ -15,6 +32,11 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
   const panelRef = useRef(null);
   const sequence = useRef(0);
   const [creatingList, setCreatingList] = useState(false);
+
+  const visible = only ?? ['dates', 'priority', 'list'];
+  const showDates = visible.includes('dates');
+  const showPriority = visible.includes('priority');
+  const showList = visible.includes('list');
 
   const lists = s.summary?.lists ?? [];
   const currentList = lists.find((l) => l.id === value.listId);
@@ -34,7 +56,7 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
       if (sequence.current === token) panelRef.current?.querySelector('input, select, button')?.focus({ preventScroll: true });
     });
   }
-  const ownPanel = panel === 'dates' || panel === 'priority' || panel === 'list';
+  const ownPanel = visible.includes(panel);
   useEffect(() => {
     if (!ownPanel) return;
     function onPointerDown(e) {
@@ -44,7 +66,7 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [ownPanel]);
 
-  const control = (name, label, Icon, caption, { iconOnly = false, activeValue = '', overdue = false, suffix = null, style } = {}) => (
+  const control = (name, label, iconNode, caption, { iconOnly = false, activeValue = '', overdue = false, suffix = null, style } = {}) => (
     <button
       type="button"
       aria-label={uiText(label)}
@@ -58,7 +80,7 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
       aria-expanded={panel === name}
       onClick={(e) => show(name, e.currentTarget)}
     >
-      <Icon size={15} aria-hidden="true" />
+      {iconNode}
       {!iconOnly && caption && <span id={controlsId + name}>{caption}</span>}
       {suffix}
     </button>
@@ -92,13 +114,17 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
   }
 
   const startDate = extractStartDate(value, s.zone);
-  const todayIso = Temporal.Now.plainDateISO(s.zone || 'UTC').toString();
-  const isOverdue = value.status !== 'done' && Boolean(startDate) && startDate < todayIso;
+  const isOverdue = isTaskOverdue(value, s.zone);
   const dateLabel = startDate ? plannerRelativeDateLabel(startDate, language, s.zone) : '';
   const timeRange = formatTimeRange(value, s.zone);
   const dateCaption = [dateLabel, timeRange].filter(Boolean).join(' ');
   const hasReminder = Boolean(value.reminderAt);
   const priorityCaption = priorities().find(([key]) => key === value.priority)?.[1];
+  const listIcon = !compact && only !== null
+    ? (currentListName
+        ? <span className="planner-list-dot" aria-hidden="true" style={{ '--planner-list-color': resolveListColor(currentListName, currentList?.color) }} />
+        : <Inbox size={15} aria-hidden="true" />)
+    : <ListTodo size={15} aria-hidden="true" />;
 
   return (
     <div
@@ -110,17 +136,17 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
       }}
     >
       <div className="planner-editor-tools">
-        {control('dates', '日期设置', CalendarDays, dateCaption || (compact ? '' : uiText('日期')), {
+        {showDates && control('dates', '日期设置', <CalendarDays size={15} aria-hidden="true" />, dateCaption || (compact ? '' : uiText('日期')), {
           iconOnly: compact && !dateCaption,
           activeValue: dateCaption || hasReminder ? 'set' : '',
           overdue: isOverdue,
           suffix: hasReminder ? <Bell size={12} className="planner-pill-bell" aria-hidden="true" /> : null,
         })}
-        {control('priority', '选择优先级', Flag, priorityCaption, {
-          iconOnly: compact,
+        {showPriority && control('priority', '选择优先级', <Flag size={15} aria-hidden="true" />, priorityCaption, {
+          iconOnly: compact || only !== null,
           activeValue: value.priority !== 'normal' ? value.priority : '',
         })}
-        {control('list', '选择清单', ListTodo, currentListName || uiText('收集箱'), {
+        {showList && control('list', '选择清单', listIcon, currentListName || uiText('收集箱'), {
           iconOnly: compact,
           activeValue: value.listId ? 'set' : '',
           style: currentListName ? { '--planner-list-color': resolveListColor(currentListName, currentList?.color) } : undefined,
@@ -128,7 +154,7 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
         {extraTools}
       </div>
       {ownPanel && (
-        <div ref={panelRef} className={`planner-floating-popover planner-floating-${panel}`}>
+        <div ref={panelRef} className={`planner-floating-popover planner-floating-${panel}`} data-placement={placement}>
           {panel === 'dates' && (
             <PlannerDatePicker
               value={value}
@@ -210,8 +236,8 @@ export function TaskProperties({ s, set, call, refresh, setUI, edit, panel, retu
                       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setUI({ listName: null, listError: '' }); }
                     }}
                   />
-                  <button type="button" className="planner-primary" disabled={creatingList || !ui.listName.trim()} onClick={() => void createInlineList()}>
-                    {uiText('创建')}
+                  <button type="button" className="planner-primary" disabled={creatingList || !ui.listName.trim()} aria-label={uiText('创建')} onClick={() => void createInlineList()}>
+                    <Check size={14} aria-hidden="true" />
                   </button>
                   <button type="button" disabled={creatingList} aria-label={uiText('取消')} onClick={() => setUI({ listName: null, listError: '' })}>
                     <X size={14} aria-hidden="true" />

@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, CalendarRange, Check, CheckCheck, Download, Ellipsis, Inbox, ListTodo, Pencil, Plus, RefreshCw, Sun, Trash2, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarRange, CheckCheck, CircleCheck, Download, Ellipsis, Inbox, Keyboard, ListTodo, Pencil, Plus, RefreshCw, Sun, Trash2 } from 'lucide-react';
 import { uiText } from './i18n.mjs';
 import { LIST_COLORS, resolveListColor } from './planner-present.mjs';
 import { usePlannerPopover } from './use-planner-popover.mjs';
 
 export const plannerViews = {
-  today: ['今天', Sun], future: ['未来', CalendarRange], inbox: ['收集箱', Inbox], all: ['全部', ListTodo],
-  calendar: ['日历', CalendarDays], reminders: ['提醒', Bell],
+  today: ['今天', Sun],
+  future: ['未来', CalendarRange],
+  inbox: ['收集箱', Inbox],
+  all: ['全部', ListTodo],
+  calendar: ['日历', CalendarDays],
+  reminders: ['提醒', Bell],
+  done: ['已完成', CircleCheck],
+  trash: ['最近删除', Trash2],
 };
 
 export function PlannerSidebar({
@@ -15,22 +21,19 @@ export function PlannerSidebar({
   refresh,
   exportData,
   onNavigate,
-  onCreateList,
+  onOpenCreateList = null,
+  onOpenRenameList = null,
   onUpdateList = null,
   onDeleteList = null,
   onDropTask = null,
+  onOpenShortcuts = null,
 }) {
   const actions = usePlannerPopover();
   const sidebar = useRef(null);
-  const createButton = useRef(null);
   const listMenuRef = useRef(null);
-  const [draft, setDraft] = useState(null);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
   const [dropTarget, setDropTarget] = useState('');
   const [menuListId, setMenuListId] = useState('');
-  const [renaming, setRenaming] = useState(false);
-  const [renameText, setRenameText] = useState('');
+  const [menuFlipUp, setMenuFlipUp] = useState(false);
   const [listActionError, setListActionError] = useState('');
   const [listBusy, setListBusy] = useState(false);
 
@@ -46,7 +49,6 @@ export function PlannerSidebar({
     function onPointerDown(e) {
       if (listMenuRef.current && !listMenuRef.current.contains(e.target)) {
         setMenuListId('');
-        setRenaming(false);
         setListActionError('');
       }
     }
@@ -55,7 +57,6 @@ export function PlannerSidebar({
         e.preventDefault();
         e.stopPropagation();
         setMenuListId('');
-        setRenaming(false);
         setListActionError('');
       }
     }
@@ -83,44 +84,6 @@ export function PlannerSidebar({
     }
   }
 
-  function cancelCreate() {
-    setDraft(null);
-    setError('');
-    requestAnimationFrame(() => createButton.current?.focus());
-  }
-
-  async function createList(event) {
-    event.preventDefault();
-    if (creating || !draft.trim()) return;
-    setCreating(true);
-    setError('');
-    try {
-      await onCreateList(draft.trim());
-      setDraft(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function submitRename(event, entry) {
-    event.preventDefault();
-    const nextName = renameText.trim();
-    if (listBusy || !nextName || !onUpdateList) return;
-    setListBusy(true);
-    setListActionError('');
-    try {
-      await onUpdateList(entry.id, { name: nextName });
-      setMenuListId('');
-      setRenaming(false);
-    } catch (err) {
-      setListActionError(err.message);
-    } finally {
-      setListBusy(false);
-    }
-  }
-
   async function pickListColor(entry, color) {
     if (listBusy || !onUpdateList) return;
     setListBusy(true);
@@ -141,7 +104,6 @@ export function PlannerSidebar({
     try {
       await onDeleteList(entry.id);
       setMenuListId('');
-      setRenaming(false);
     } catch (err) {
       setListActionError(err.message);
     } finally {
@@ -150,7 +112,11 @@ export function PlannerSidebar({
   }
 
   const go = (change) => onNavigate({ query: '', priority: '', ...change, drawer: false });
-  const count = (key) => s.summary?.views?.[key];
+  const count = (key) => {
+    if (key === 'done') return 0;
+    if (key === 'reminders') return s.summary?.unreadReminders || 0;
+    return s.summary?.views?.[key];
+  };
   const dropProps = (id, target) => {
     if (!onDropTask) return {};
     return {
@@ -181,11 +147,16 @@ export function PlannerSidebar({
     const active = s.view === key && !(key === 'all' && s.listId);
     const n = count(key);
     const droppable = key === 'today' || key === 'inbox' || key === 'future';
-    return <button key={key} data-view={key} aria-pressed={active} {...(droppable ? dropProps(`view:${key}`, { type: 'view', key }) : {})} onClick={() => go({ view: key, listId: '', listName: '' })}>
-      <Icon size={17} strokeWidth={1.7} aria-hidden="true" /><span className="planner-side-label">{uiText(label)}</span>
-      {n ? <span className="planner-side-count" aria-hidden="true">{n}</span> : null}
-    </button>;
+    return (
+      <button key={key} data-view={key} aria-pressed={active} {...(droppable ? dropProps(`view:${key}`, { type: 'view', key }) : {})} onClick={() => go({ view: key, listId: '', listName: '' })}>
+        <Icon size={17} strokeWidth={1.7} aria-hidden="true" /><span className="planner-side-label">{uiText(label)}</span>
+        {n ? (
+          <span className={key === 'reminders' ? 'planner-side-badge' : 'planner-side-count'} aria-hidden="true">{n}</span>
+        ) : null}
+      </button>
+    );
   };
+  const trashCount = s.summary?.trashCount || 0;
   return <>
     {s.drawer && <button className="planner-scrim" aria-label={uiText('关闭清单栏')} onClick={() => set({ drawer: false })} />}
     <aside ref={sidebar} onKeyDown={onDrawerKey} className={`planner-sidebar${s.drawer ? ' is-open' : ''}`} aria-label={uiText('任务视图')}>
@@ -197,35 +168,42 @@ export function PlannerSidebar({
             actions.current.open = false;
             actions.current.querySelector('summary').focus();
           }}>
+            <button type="button" onClick={() => go({ view: 'trash', listId: '', listName: '' })}>
+              <Trash2 size={15} aria-hidden="true" />
+              <span className="planner-brand-menu-label">{uiText('最近删除')}</span>
+              {trashCount > 0 && <span className="planner-side-count">{trashCount}</span>}
+            </button>
+            {onOpenShortcuts && (
+              <button type="button" onClick={() => onOpenShortcuts()}>
+                <Keyboard size={15} aria-hidden="true" />
+                <span className="planner-brand-menu-label">{uiText('快捷键')}</span>
+              </button>
+            )}
+            <div className="planner-qm-divider" />
             <button type="button" onClick={() => refresh()}><RefreshCw size={15} aria-hidden="true" />{uiText('刷新')}</button>
             <button type="button" onClick={exportData}><Download size={15} aria-hidden="true" />{uiText('导出')}</button>
           </div>
         </details>
       </div>
       <nav className="planner-side-nav">
-        <div className="planner-side-group">{['today', 'inbox'].map(item)}</div>
+        <div className="planner-side-group">{['today', 'future', 'inbox', 'all', 'calendar'].map(item)}</div>
         <div className="planner-side-group">
           <div className="planner-side-heading-row">
             <h2 className="planner-side-heading">{uiText('清单')}</h2>
-            <button type="button" className="planner-icon-button planner-new-list-toggle" ref={createButton}
-              aria-label={uiText('新建清单')} title={uiText('新建清单')}
-              aria-expanded={draft !== null}
-              disabled={s.busy}
-              onClick={() => draft === null ? setDraft('') : cancelCreate()}>
-              <Plus size={15} aria-hidden="true" />
-            </button>
+            {onOpenCreateList && (
+              <button
+                type="button"
+                className="planner-icon-button planner-new-list-toggle"
+                aria-label={uiText('新建清单')}
+                title={uiText('新建清单')}
+                aria-haspopup="dialog"
+                disabled={s.busy}
+                onClick={() => onOpenCreateList()}
+              >
+                <Plus size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
-          {draft !== null && <form className="planner-new-list" aria-label={uiText('新建清单')} onSubmit={createList}>
-            <input aria-label={uiText('清单名称')} placeholder={uiText('清单名称')} value={draft}
-              autoFocus required maxLength={100} disabled={creating} onChange={event => setDraft(event.target.value)}
-              onKeyDown={event => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelCreate(); }
-              }} />
-            <button type="submit" disabled={creating || !draft.trim()} aria-label={uiText('添加')}><Check size={16} aria-hidden="true" /></button>
-            <button type="button" disabled={creating} aria-label={uiText('取消')} onClick={cancelCreate}><X size={16} aria-hidden="true" /></button>
-            {error && <p role="alert" className="planner-alert">{uiText(error)}</p>}
-          </form>}
           {s.summary?.lists?.map((entry) => {
             const open = menuListId === entry.id;
             const dotColor = resolveListColor(entry.name, entry.color);
@@ -242,7 +220,7 @@ export function PlannerSidebar({
                   <span className="planner-side-label">{entry.name}</span>
                   <span className="planner-side-count" aria-hidden="true">{entry.count}</span>
                 </button>
-                {(onUpdateList || onDeleteList) && (
+                {(onUpdateList || onDeleteList || onOpenRenameList) && (
                   <button
                     type="button"
                     className="planner-icon-button planner-list-more-btn"
@@ -253,12 +231,13 @@ export function PlannerSidebar({
                       e.stopPropagation();
                       if (open) {
                         setMenuListId('');
-                        setRenaming(false);
                         setListActionError('');
                       } else {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const navRect = sidebar.current?.querySelector('.planner-side-nav')?.getBoundingClientRect();
+                        const limit = Math.min(window.innerHeight, navRect?.bottom ?? window.innerHeight);
+                        setMenuFlipUp(rect.bottom + 180 > limit);
                         setMenuListId(entry.id);
-                        setRenaming(false);
-                        setRenameText(entry.name);
                         setListActionError('');
                       }
                     }}
@@ -267,66 +246,52 @@ export function PlannerSidebar({
                   </button>
                 )}
                 {open && (
-                  <div className="planner-list-action-menu" role="dialog" aria-label={uiText('清单操作')}>
-                    {renaming ? (
-                      <form className="planner-inline-new-list" onSubmit={(e) => submitRename(e, entry)}>
-                        <input
-                          aria-label={uiText('清单名称')}
-                          value={renameText}
-                          autoFocus
-                          required
-                          maxLength={100}
-                          disabled={listBusy}
-                          onChange={(e) => setRenameText(e.target.value)}
-                        />
-                        <button type="submit" className="planner-primary" disabled={listBusy || !renameText.trim()} aria-label={uiText('确定')}>
-                          <Check size={14} aria-hidden="true" />
-                        </button>
-                        <button type="button" disabled={listBusy} aria-label={uiText('取消')} onClick={() => setRenaming(false)}>
-                          <X size={14} aria-hidden="true" />
-                        </button>
-                      </form>
-                    ) : (
-                      <>
-                        {onUpdateList && (
-                          <button type="button" className="planner-qm-row" onClick={() => { setRenameText(entry.name); setRenaming(true); setListActionError(''); }}>
-                            <Pencil size={14} aria-hidden="true" />
-                            <span className="planner-qm-row-text">{uiText('重命名')}</span>
-                          </button>
-                        )}
-                        {onUpdateList && (
-                          <div className="planner-color-section">
-                            <span className="planner-qm-label">{uiText('颜色')}</span>
-                            <div className="planner-color-swatches">
-                              {LIST_COLORS.map((c) => (
-                                <button
-                                  key={c}
-                                  type="button"
-                                  className="planner-color-swatch"
-                                  aria-label={c}
-                                  aria-pressed={entry.color === c}
-                                  disabled={listBusy}
-                                  style={{ '--swatch-color': c }}
-                                  onClick={() => void pickListColor(entry, c)}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {onDeleteList && (
-                          <>
-                            <div className="planner-qm-divider" />
+                  <div className="planner-list-action-menu" data-flip-up={menuFlipUp || undefined} role="dialog" aria-label={uiText('清单操作')}>
+                    {(onOpenRenameList || onUpdateList) && (
+                      <button
+                        type="button"
+                        className="planner-qm-row"
+                        onClick={() => {
+                          setMenuListId('');
+                          setListActionError('');
+                          onOpenRenameList?.(entry);
+                        }}
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                        <span className="planner-qm-row-text">{uiText('重命名')}</span>
+                      </button>
+                    )}
+                    {onUpdateList && (
+                      <div className="planner-color-section">
+                        <span className="planner-qm-label">{uiText('颜色')}</span>
+                        <div className="planner-color-swatches">
+                          {LIST_COLORS.map((c) => (
                             <button
+                              key={c}
                               type="button"
-                              className="planner-qm-row planner-overflow-danger"
+                              className="planner-color-swatch"
+                              aria-label={c}
+                              aria-pressed={entry.color === c}
                               disabled={listBusy}
-                              onClick={() => void handleDeleteList(entry)}
-                            >
-                              <Trash2 size={14} aria-hidden="true" />
-                              <span className="planner-qm-row-text">{uiText('删除清单')}</span>
-                            </button>
-                          </>
-                        )}
+                              style={{ '--swatch-color': c }}
+                              onClick={() => void pickListColor(entry, c)}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {onDeleteList && (
+                      <>
+                        <div className="planner-qm-divider" />
+                        <button
+                          type="button"
+                          className="planner-qm-row planner-overflow-danger"
+                          disabled={listBusy}
+                          onClick={() => void handleDeleteList(entry)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          <span className="planner-qm-row-text">{uiText('删除清单')}</span>
+                        </button>
                       </>
                     )}
                     {listActionError && <p className="planner-alert" role="alert">{uiText(listActionError)}</p>}
@@ -336,7 +301,7 @@ export function PlannerSidebar({
             );
           })}
         </div>
-        <div className="planner-side-group">{['future', 'all', 'calendar', 'reminders'].map(item)}</div>
+        <div className="planner-side-group">{['reminders', 'done'].map(item)}</div>
       </nav>
     </aside>
   </>;

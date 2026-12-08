@@ -1,13 +1,65 @@
 import { useEffect, useRef } from "react";
+import { uiText } from "./i18n.mjs";
+import { Temporal } from "./planner-dates.mjs";
 import { newTaskDefaults } from "./planner-defaults.mjs";
 import { strip } from "./planner-record.mjs";
 import { plannerDraftChanged } from "./planner-present.mjs";
+import { classifyTask } from "../task-service.mjs";
 
-export function usePlannerEditor({ get, set, call, refresh }) {
+function classifyForSummary(task, zone) {
+  const isTrashed = Boolean(task?.deletedAt);
+  const isDone = !isTrashed && task?.status === "done";
+  const active = !isTrashed && task?.status === "open";
+  let isToday = false;
+  let isFuture = false;
+  if (active && task.startAt) {
+    try {
+      const c = classifyTask(task, zone || "UTC", Temporal.Now.instant().toString());
+      isToday = Boolean(c.group);
+      isFuture = Boolean(c.future);
+    } catch {}
+  }
+  return {
+    active,
+    isDone,
+    isTrashed,
+    isToday,
+    isFuture,
+    isInbox: active && !task.listId,
+    listId: active ? task.listId ?? null : null,
+  };
+}
+
+function patchSummaryOptimistic(summary, oldTask, nextTask, zone) {
+  if (!summary) return summary;
+  const prev = classifyForSummary(oldTask, zone);
+  const next = classifyForSummary(nextTask, zone);
+  const clamp = (n) => Math.max(0, n);
+  const views = {
+    inbox: clamp((summary.views?.inbox ?? 0) + (next.isInbox ? 1 : 0) - (prev.isInbox ? 1 : 0)),
+    today: clamp((summary.views?.today ?? 0) + (next.isToday ? 1 : 0) - (prev.isToday ? 1 : 0)),
+    future: clamp((summary.views?.future ?? 0) + (next.isFuture ? 1 : 0) - (prev.isFuture ? 1 : 0)),
+    all: clamp((summary.views?.all ?? 0) + (next.active ? 1 : 0) - (prev.active ? 1 : 0)),
+  };
+  const lists = (summary.lists ?? []).map((l) => ({
+    ...l,
+    count: clamp((l.count ?? 0) + (next.listId === l.id ? 1 : 0) - (prev.listId === l.id ? 1 : 0)),
+  }));
+  return {
+    ...summary,
+    views,
+    lists,
+    doneCount: clamp((summary.doneCount ?? 0) + (next.isDone ? 1 : 0) - (prev.isDone ? 1 : 0)),
+    trashCount: clamp((summary.trashCount ?? 0) + (next.isTrashed ? 1 : 0) - (prev.isTrashed ? 1 : 0)),
+  };
+}
+
+export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   const title = useRef();
   const returnFocus = useRef();
   const composing = useRef(false);
   const saving = useRef(null);
+  const inFlight = useRef(new Map());
 
   async function closeEditor({ discard = false, focus = true } = {}) {
     if (saving.current) await saving.current;
@@ -68,12 +120,13 @@ export function usePlannerEditor({ get, set, call, refresh }) {
       };
     });
 
-  async function save(event) {
+  async function save(event, overridePatch = null) {
     event?.preventDefault();
     const { editor } = get();
     if (composing.current || !editor) return false;
-    const { item, value } = editor;
-    if (item && !plannerDraftChanged(editor)) return true;
+    const { item } = editor;
+    const value = overridePatch ? { ...editor.value, ...overridePatch } : editor.value;
+    if (item && !overridePatch && !plannerDraftChanged(editor)) return true;
     if (!value.title.trim() || [...value.title].length > 200 || [...value.body].length > 20000) {
       const message = !value.title.trim() ? "待办标题不能为空。" : "文字为空或超出长度限制";
       set({ editor: { ...editor, saveError: message }, error: message });
@@ -156,6 +209,40 @@ export function usePlannerEditor({ get, set, call, refresh }) {
         editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: { field: "body" } },
       });
       await refresh();
+
+      // Check whether the created task appears in the current view; if not, notify gently with a jump action.
+      const info = classifyForSummary(created, zone);
+      const visibleHere =
+        (view === "today" && info.isToday) ||
+        (view === "future" && info.isFuture) ||
+        (view === "inbox" && info.isInbox) ||
+        (view === "all" && (!listId || created.listId === listId));
+      if (!visibleHere) {
+        let target = { view: "inbox", listId: "", listName: "", label: uiText("收集箱") };
+        if (info.isToday) target = { view: "today", listId: "", listName: "", label: uiText("今天") };
+        else if (info.isFuture) target = { view: "future", listId: "", listName: "", label: uiText("未来") };
+        else if (created.listId) {
+          target = { view: "all", listId: created.listId, listName: created.listName || "", label: created.listName || uiText("全部") };
+        }
+        showToast?.({
+          kind: "info",
+          text: uiText("已添加到「{target}」", { target: target.label }),
+          actionLabel: uiText("查看"),
+          onAction: () => {
+            void closeEditor({ focus: false }).then(() => {
+              set({
+                view: target.view,
+                listId: target.listId,
+                listName: target.listName,
+                query: "",
+                priority: "",
+                completedExpanded: false,
+                loading: true,
+              });
+            });
+          },
+        });
+      }
       return true;
     } catch (err) {
       set({ busy: false, error: err.message });
@@ -163,64 +250,128 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     }
   }
 
-  // Optimistic update helper for instant local feel.
+  // Optimistic update helper for instant local feel (serialized per task id).
   async function quickUpdateTask(item, patch, { restoring = false } = {}) {
     if (!item) return false;
-    const { editor } = get();
-    if (editor?.item?.id === item.id && plannerDraftChanged(editor)) {
-      if (!(await save())) return false;
+    while (inFlight.current.has(item.id)) {
+      await inFlight.current.get(item.id).catch(() => {});
     }
-    const deleting = Boolean(patch.deletedAt);
-    const completing = patch.status === "done";
-    // Apply optimistic state immediately
-    set((old) => {
-      const active = old.editor?.item?.id === item.id;
-      const applyPatch = (t) => (t.id === item.id ? { ...t, ...patch } : t);
-      const nextItems = deleting
-        ? old.items.filter((t) => t.id !== item.id)
-        : old.items.map(applyPatch);
-      const nextCompleted = deleting
-        ? (old.completedItems ?? []).filter((t) => t.id !== item.id)
-        : (old.completedItems ?? []).map(applyPatch);
-      let nextEditor = old.editor;
-      if (active) {
-        if (deleting) {
-          nextEditor = null;
+    let resolveRun;
+    const taskRun = new Promise((resolve) => { resolveRun = resolve; });
+    inFlight.current.set(item.id, taskRun);
+    try {
+      const { editor, zone } = get();
+      if (editor?.item?.id === item.id && plannerDraftChanged(editor)) {
+        if (!(await save())) return false;
+      }
+      const latestEditor = get().editor;
+      const baseItem =
+        get().items.find((t) => t.id === item.id) ||
+        get().completedItems?.find((t) => t.id === item.id) ||
+        (latestEditor?.item?.id === item.id ? latestEditor.item : null) ||
+        item;
+      const deleting = Boolean(patch.deletedAt);
+      const completing = patch.status === "done" && baseItem.status !== "done";
+      const reopening = patch.status === "open" && baseItem.status === "done";
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+      const optimisticItem = { ...baseItem, ...patch };
+
+      // Apply optimistic state immediately
+      set((old) => {
+        const active = old.editor?.item?.id === baseItem.id;
+        const applyPatch = (t) => (t.id === baseItem.id ? { ...t, ...patch } : t);
+        let nextItems = old.items;
+        if (deleting || restoring || (reopening && old.view === "done")) {
+          nextItems = old.items.filter((t) => t.id !== baseItem.id);
         } else {
+          nextItems = old.items.map(applyPatch);
+        }
+        const nextCompleted =
+          deleting || reopening
+            ? (old.completedItems ?? []).filter((t) => t.id !== baseItem.id)
+            : (old.completedItems ?? []).map(applyPatch);
+        let nextEditor = old.editor;
+        if (active) {
+          if (deleting) {
+            nextEditor = null;
+          } else {
+            const merged = { ...old.editor.value };
+            for (const key of Object.keys(patch)) {
+              if (Object.hasOwn(merged, key)) merged[key] = patch[key];
+            }
+            nextEditor = { ...old.editor, item: { ...old.editor.item, ...patch }, value: merged };
+          }
+        }
+        const nextCompletingIds = completing
+          ? [...new Set([...(old.completingIds ?? []), baseItem.id])]
+          : (old.completingIds ?? []).filter((id) => id !== baseItem.id);
+
+        return {
+          items: nextItems,
+          completedItems: nextCompleted,
+          editor: nextEditor,
+          completingIds: nextCompletingIds,
+          summary: patchSummaryOptimistic(old.summary, baseItem, optimisticItem, zone),
+        };
+      });
+
+      if (completing) {
+        showToast?.({
+          kind: "undo",
+          text: `${uiText("任务已完成")} · ${baseItem.title}`,
+          actionLabel: uiText("撤销完成"),
+          onAction: () => { void toggleTask(optimisticItem); },
+        });
+      } else if (deleting) {
+        showToast?.({
+          kind: "undo",
+          text: `${uiText("任务已删除")} · ${baseItem.title}`,
+          actionLabel: uiText("撤销删除"),
+          onAction: () => { void restoreDeletedTask(optimisticItem); },
+        });
+      } else if (restoring || reopening) {
+        showToast?.({
+          kind: "info",
+          text: uiText("任务已恢复"),
+        });
+      }
+
+      const updatePromise = call("tasks/update", { id: baseItem.id, patch });
+      try {
+        const animWait =
+          completing && !reducedMotion
+            ? new Promise((resolve) => setTimeout(resolve, 220))
+            : Promise.resolve();
+        const [saved] = await Promise.all([updatePromise, animWait]);
+        set((old) => {
+          const cleanedCompleting = (old.completingIds ?? []).filter((id) => id !== saved.id);
+          if (old.editor?.item?.id !== saved.id) return { completingIds: cleanedCompleting };
+          const stripped = strip(saved);
           const merged = { ...old.editor.value };
           for (const key of Object.keys(patch)) {
-            if (Object.hasOwn(merged, key)) merged[key] = patch[key];
+            if (Object.hasOwn(stripped, key)) merged[key] = stripped[key];
           }
-          nextEditor = { ...old.editor, item: { ...old.editor.item, ...patch }, value: merged };
-        }
+          return {
+            completingIds: cleanedCompleting,
+            editor: { ...old.editor, item: saved, value: merged, saveError: null },
+          };
+        });
+        await refresh();
+        return true;
+      } catch (err) {
+        set((old) => ({
+          error: err.message,
+          completingIds: (old.completingIds ?? []).filter((id) => id !== baseItem.id),
+        }));
+        await refresh();
+        return false;
       }
-      return {
-        items: nextItems,
-        completedItems: nextCompleted,
-        editor: nextEditor,
-        ...(deleting ? { undoTask: null, undoDeletedTask: { ...item, ...patch } } : {}),
-        ...(completing ? { undoDeletedTask: null, undoTask: { ...item, ...patch } } : {}),
-        ...(patch.status === "open" ? { undoTask: null } : {}),
-        ...(restoring ? { undoDeletedTask: null } : {}),
-      };
-    });
-    try {
-      const saved = await call("tasks/update", { id: item.id, patch });
-      set((old) => {
-        if (old.editor?.item?.id !== saved.id) return;
-        const stripped = strip(saved);
-        const merged = { ...old.editor.value };
-        for (const key of Object.keys(patch)) {
-          if (Object.hasOwn(stripped, key)) merged[key] = stripped[key];
-        }
-        return { editor: { ...old.editor, item: saved, value: merged, saveError: null } };
-      });
-      await refresh();
-      return true;
-    } catch (err) {
-      set({ error: err.message });
-      await refresh();
-      return false;
+    } finally {
+      if (inFlight.current.get(item.id) === taskRun) inFlight.current.delete(item.id);
+      resolveRun();
     }
   }
 
@@ -239,6 +390,113 @@ export function usePlannerEditor({ get, set, call, refresh }) {
   async function restoreDeletedTask(item) {
     if (!item) return false;
     return quickUpdateTask(item, { deletedAt: null }, { restoring: true });
+  }
+
+  async function duplicateTask(item) {
+    if (!item) return false;
+    const suffix = uiText(" (副本)");
+    const maxBase = Math.max(1, 200 - [...suffix].length);
+    const baseTitle = [...item.title].slice(0, maxBase).join("");
+    const value = {
+      title: `${baseTitle}${suffix}`,
+      body: item.body ?? "",
+      status: "open",
+      priority: item.priority ?? "normal",
+      listId: item.listId ?? null,
+      startAt: item.startAt ?? null,
+      endAt: item.endAt ?? null,
+      allDay: item.allDay ?? true,
+      reminderAt: null,
+      sortOrder: 0,
+      deletedAt: null,
+    };
+    set({ busy: true, error: "" });
+    try {
+      const created = await call("tasks/create", { value });
+      const stripped = strip(created);
+      set({
+        busy: false,
+        editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
+      });
+      await refresh();
+      showToast?.({ kind: "info", text: uiText("已创建副本") });
+      return true;
+    } catch (err) {
+      set({ busy: false, error: err.message });
+      return false;
+    }
+  }
+
+  async function reorderVisibleTasks(orderedIds) {
+    if (!Array.isArray(orderedIds) || orderedIds.length < 2) return false;
+    const prevItems = get().items;
+    const byId = new Map(prevItems.map((t) => [t.id, t]));
+    const reordered = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+    const seen = new Set(reordered.map((t) => t.id));
+    for (const t of prevItems) {
+      if (!seen.has(t.id)) reordered.push(t);
+    }
+    set({ items: reordered });
+    try {
+      await call("tasks/reorder", { ids: orderedIds });
+      await refresh();
+      return true;
+    } catch (err) {
+      set({ items: prevItems, error: err.message });
+      return false;
+    }
+  }
+
+  async function rescheduleAllOverdue() {
+    try {
+      const res = await call("tasks/reschedule-overdue", { timeZone: get().zone });
+      await refresh();
+      if (res.count > 0) {
+        showToast?.({
+          kind: "info",
+          text: uiText("已将 {count} 项逾期任务顺延到今天", { count: res.count }),
+        });
+      }
+      return true;
+    } catch (err) {
+      set({ error: err.message });
+      return false;
+    }
+  }
+
+  async function purgeDeletedTask(item) {
+    if (!item) return false;
+    set((old) => ({
+      items: old.items.filter((t) => t.id !== item.id),
+      editor: old.editor?.item?.id === item.id ? null : old.editor,
+    }));
+    try {
+      await call("tasks/purge", { id: item.id });
+      await refresh();
+      showToast?.({ kind: "info", text: uiText("已彻底删除") });
+      return true;
+    } catch (err) {
+      set({ error: err.message });
+      await refresh();
+      return false;
+    }
+  }
+
+  async function emptyAllTrash() {
+    set((old) => ({
+      items: [],
+      editor: old.view === "trash" ? null : old.editor,
+    }));
+    try {
+      await call("tasks/empty-trash", {});
+      await refresh();
+      showToast?.({ kind: "info", text: uiText("回收站已清空") });
+      return true;
+    } catch (err) {
+      set({ error: err.message });
+      await refresh();
+      return false;
+    }
   }
 
   // Quiet autosave for open existing work items (400ms debounce).
@@ -264,6 +522,11 @@ export function usePlannerEditor({ get, set, call, refresh }) {
     quickUpdateTask,
     restoreDeletedTask,
     quickAddTask,
+    duplicateTask,
+    reorderVisibleTasks,
+    rescheduleAllOverdue,
+    purgeDeletedTask,
+    emptyAllTrash,
     edit,
     save,
     title,

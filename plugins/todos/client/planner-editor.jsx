@@ -1,8 +1,9 @@
 import { uiText } from './i18n.mjs';
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { Ellipsis, Maximize2, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Copy, Ellipsis, Maximize2, Sparkles, Trash2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { closePropertyPanel } from './planner-present.mjs';
+import { parseSmartDate } from './planner-smart-date.mjs';
 import { TaskProperties } from './planner-task-properties.jsx';
 
 export function PlannerEditor({
@@ -16,12 +17,14 @@ export function PlannerEditor({
   composing,
   closeEditor,
   deleteItem,
+  duplicateTask,
   narrow = false,
 }) {
   const form = useRef(null);
   const body = useRef(null);
   const lastText = useRef(null);
   const overflowWrapRef = useRef(null);
+  const scrimConsumed = useRef(false);
   const ui = s.editor.ui || {};
   const { item } = s.editor;
   const creation = !item;
@@ -31,6 +34,7 @@ export function PlannerEditor({
   const bodyTooLong = [...s.editor.value.body].length > 20000;
   const moreOpen = Boolean(ui.moreOpen);
   const originalUI = useRef(ui);
+  const [ignoredSmartText, setIgnoredSmartText] = useState('');
 
   const setUI = useCallback(patch => {
     set(old => {
@@ -83,6 +87,15 @@ export function PlannerEditor({
     if (saved.scrollTop) form.current.scrollTop = saved.scrollTop;
   }, []);
 
+  const manualDate = JSON.stringify(s.editor.value.startAt) !== JSON.stringify(s.editor.initial?.startAt)
+    || JSON.stringify(s.editor.value.endAt) !== JSON.stringify(s.editor.initial?.endAt)
+    || JSON.stringify(s.editor.value.reminderAt) !== JSON.stringify(s.editor.initial?.reminderAt);
+  const rawSmart = compactCreate && !manualDate ? parseSmartDate(s.editor.value.title, s.zone) : null;
+  useEffect(() => {
+    if (!rawSmart && ignoredSmartText) setIgnoredSmartText('');
+  }, [rawSmart, ignoredSmartText]);
+  const smartMatch = rawSmart && rawSmart.matchedText !== ignoredSmartText ? rawSmart : null;
+
   function onKeyDown(event) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape' && panel && !event.defaultPrevented) {
@@ -103,9 +116,43 @@ export function PlannerEditor({
     }
   }
 
+  function handleFormSubmit(event) {
+    if (panel === 'dates') { event.preventDefault(); return; }
+    const smartOverride = compactCreate && smartMatch
+      ? {
+          title: smartMatch.cleanTitle,
+          ...(smartMatch.timeRange
+            ? { startAt: smartMatch.timeRange.startAt, endAt: smartMatch.timeRange.endAt, allDay: false, reminderAt: null }
+            : { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) }),
+        }
+      : null;
+    void save(event, smartOverride);
+  }
+
   return (
     <>
-      <button type="button" className="planner-editor-scrim" aria-label={uiText("关闭详情")} tabIndex={-1} onClick={() => closeEditor()} />
+      <button
+        type="button"
+        className="planner-editor-scrim"
+        aria-label={uiText("关闭详情")}
+        tabIndex={-1}
+        onPointerDown={(e) => {
+          if (panel || moreOpen) {
+            e.stopPropagation();
+            scrimConsumed.current = true;
+            setUI((prev) => ({ ...closePropertyPanel(prev), moreOpen: false }));
+          } else {
+            scrimConsumed.current = false;
+          }
+        }}
+        onClick={() => {
+          if (scrimConsumed.current) {
+            scrimConsumed.current = false;
+            return;
+          }
+          void closeEditor();
+        }}
+      />
       <form
         ref={form}
         className="planner-editor corilo-forest-card"
@@ -115,56 +162,32 @@ export function PlannerEditor({
         onKeyDown={onKeyDown}
         onScroll={e => { if (e.target === form.current) setUI({ scrollTop: e.target.scrollTop }); }}
         aria-label={uiText("事项详情")}
-        onSubmit={event => {
-          if (panel === 'dates') { event.preventDefault(); return; }
-          void save(event);
-        }}
+        onSubmit={handleFormSubmit}
         onCompositionStart={() => (composing.current = true)}
         onCompositionEnd={() => {
           composing.current = false;
           set(old => ({ compositionEnd: (old.compositionEnd || 0) + 1 }));
         }}
       >
+        {narrow && !compactCreate && !expanded && <div className="planner-sheet-handle" aria-hidden="true" />}
         {!compactCreate && (
-          <>
-            <div className="planner-editor-top-bar">
-              <TaskProperties s={s} set={set} call={call} refresh={refresh} setUI={setUI} edit={edit} panel={panel} returnToText={returnToText} />
-              <div className="planner-editor-actions">
-                {item && (
-                  <div ref={overflowWrapRef} className="planner-editor-overflow-wrap">
-                    <button
-                      type="button"
-                      className="planner-icon-button planner-editor-overflow-btn"
-                      aria-label={uiText("更多")}
-                      title={uiText("更多")}
-                      aria-expanded={panel === 'overflow'}
-                      aria-haspopup="menu"
-                      onClick={() => setUI({ panel: panel === 'overflow' ? '' : 'overflow' })}
-                    >
-                      <Ellipsis size={16} aria-hidden="true" />
-                    </button>
-                    {panel === 'overflow' && (
-                      <div className="planner-floating-popover planner-editor-overflow-menu" role="menu">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="planner-qm-row planner-overflow-danger"
-                          onClick={() => { setUI(closePropertyPanel); void deleteItem?.(); }}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                          <span className="planner-qm-row-text">{uiText("删除任务")}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <button type="button" className="planner-icon-button" aria-label={uiText("关闭详情")} onClick={() => closeEditor()}>
-                  <X size={18} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-            <div className="planner-editor-divider" aria-hidden="true" />
-          </>
+          <div className="planner-editor-top-bar">
+            <TaskProperties
+              s={s}
+              set={set}
+              call={call}
+              refresh={refresh}
+              setUI={setUI}
+              edit={edit}
+              panel={panel}
+              returnToText={returnToText}
+              only={['dates', 'priority']}
+              placement="down"
+            />
+            <button type="button" className="planner-icon-button planner-editor-close" aria-label={uiText("关闭详情")} onClick={() => closeEditor()}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         )}
         {s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
         <label className="planner-editor-title">
@@ -180,15 +203,26 @@ export function PlannerEditor({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
-                form.current?.requestSubmit();
+                if (creation) form.current?.requestSubmit();
+                else body.current?.focus({ preventScroll: true });
               }
             }}
             required
             maxLength={200}
             value={s.editor.value.title}
-            onChange={(e) => edit("title", e.target.value)}
+            onChange={(e) => {
+              edit("title", e.target.value);
+              if (!e.target.value.trim() && ignoredSmartText) setIgnoredSmartText('');
+            }}
           />
         </label>
+        {compactCreate && smartMatch && (
+          <div className="planner-compact-smart-row">
+            <button type="button" className="planner-quick-chip planner-smart-chip" title={smartMatch.matchedText} onClick={() => setIgnoredSmartText(smartMatch.matchedText)}>
+              <Sparkles size={11} aria-hidden="true" />{smartMatch.matchedText}<X size={10} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <label className="planner-editor-description">
           <span className="planner-sr-only">{uiText("说明")}</span>
           <TextareaAutosize
@@ -230,11 +264,65 @@ export function PlannerEditor({
             </button>
           </div>
         )}
-        {creation && !compactCreate && (
-          <footer data-autosave="false">
-            <button type="submit" disabled={s.busy || bodyTooLong || panel === 'dates' || !s.editor.value.title.trim()}>
-              {uiText(s.busy ? "创建中…" : "创建")}
-            </button>
+        {!compactCreate && (
+          <footer className="planner-editor-footer-bar">
+            <TaskProperties
+              s={s}
+              set={set}
+              call={call}
+              refresh={refresh}
+              setUI={setUI}
+              edit={edit}
+              panel={panel}
+              returnToText={returnToText}
+              only={['list']}
+              placement="up"
+            />
+            <div className="planner-editor-actions">
+              {item ? (
+                <div ref={overflowWrapRef} className="planner-editor-overflow-wrap">
+                  <button
+                    type="button"
+                    className="planner-icon-button planner-editor-overflow-btn"
+                    aria-label={uiText("更多")}
+                    title={uiText("更多")}
+                    aria-expanded={panel === 'overflow'}
+                    aria-haspopup="menu"
+                    onClick={() => setUI({ panel: panel === 'overflow' ? '' : 'overflow' })}
+                  >
+                    <Ellipsis size={16} aria-hidden="true" />
+                  </button>
+                  {panel === 'overflow' && (
+                    <div className="planner-floating-popover planner-editor-overflow-menu" data-placement="up" role="menu">
+                      {duplicateTask && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="planner-qm-row"
+                          onClick={() => { setUI(closePropertyPanel); void duplicateTask(item); }}
+                        >
+                          <Copy size={15} aria-hidden="true" />
+                          <span className="planner-qm-row-text">{uiText("创建副本")}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="planner-qm-row planner-overflow-danger"
+                        onClick={() => { setUI(closePropertyPanel); void deleteItem?.(); }}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                        <span className="planner-qm-row-text">{uiText("删除任务")}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button type="submit" className="planner-primary" disabled={s.busy || bodyTooLong || panel === 'dates' || !s.editor.value.title.trim()}>
+                  {uiText(s.busy ? "创建中…" : "创建")}
+                </button>
+              )}
+            </div>
           </footer>
         )}
       </form>
