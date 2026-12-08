@@ -6,13 +6,13 @@ Corilo-owned UI follows the DSH language setting (Chinese/English) without chang
 
 ## Planner v3
 
-**Use a new, empty directory for 0.11.0.** Planner v2 databases from 0.10.1 are incompatible with v3 and there is no migration tool. Keep 0.10.1 and the original directory to continue using existing tasks, independent events and reminders. To try v3, set `planner: true` and a new `root` in a separate DSH configuration.
+**Use a new, empty directory for 0.11.1.** Planner v2 databases from 0.10.1 are incompatible with v3 and there is no migration tool. Keep 0.10.1 and the original directory to continue using existing tasks, independent events and reminders. To try v3, set `planner: true` and a new `root` in a separate DSH configuration.
 
 Calendar entries are tasks with optional start and end times. Quick entry recognizes dates. Lists support renaming, colors and deletion of empty lists. Tasks support moving, sorting, deletion and undo. Task and list APIs, Agent tool arguments and the export format have changed. The v2 version checks and request receipts do not apply to v3.
 
 ## v1 compatibility mode
 
-The page, storage, and tool descriptions below apply only to **existing instances that omit `planner`**, retaining the original 0.5.2 mode. New instances default to planner v3 above. Install and distribute the current 0.11.0 package; it does not upgrade old databases automatically. The handwritten overlay below deliberately omits `planner` to continue running v1.
+The page, storage, and tool descriptions below apply only to **existing instances that omit `planner`**, retaining the original 0.5.2 mode. New instances default to planner v3 above. Install and distribute the current 0.11.1 package; it does not upgrade old databases automatically. The handwritten overlay below deliberately omits `planner` to continue running v1.
 
 This independent personal-task plugin supports pinned Harness **0.2.2-rc.5** and Node.js **>=24.9.0**. It uses Node's built-in `node:sqlite`, with no separate database service, ORM, or second Agent loop. Node's SQLite API still emits an experimental notice; keep the tested runtime compatible. Package version 0.8.3 has not been published to npm.
 
@@ -103,7 +103,7 @@ cd plugins/todos
 npm pack --pack-destination /absolute/existing/output-directory
 ```
 
-Recipients run `npm init -y` in their installation directory, then `npm install --ignore-scripts /absolute/corilo-dsh-todos-0.11.0.tgz`. Configure from the example and launch using that directory's `./node_modules/.bin/dsh`. The first installation still downloads pinned production dependencies (DSH is a peer dependency: npm installs the pinned host, or reuses an existing DSH of the same version); retain its lockfile. A packaged installation needs neither source nor esbuild.
+Recipients run `npm init -y` in their installation directory, then `npm install --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz`. Configure from the example and launch using that directory's `./node_modules/.bin/dsh`. The first installation still downloads pinned production dependencies (DSH is a peer dependency: npm installs the pinned host, or reuses an existing DSH of the same version); retain its lockfile. A packaged installation needs neither source nor esbuild.
 
 Source validation:
 
@@ -116,4 +116,4 @@ Style coexistence checks also need `plugins/notes` installed and built. Browser 
 
 ## Updating the package in v1 mode
 
-Save current input, stop the service, and back up the entire task directory before upgrading. Install package 0.11.0, retain the v1 configuration that omits `planner`, reuse the existing data directory, and restart Harness; reload the browser client. No database migration or cleanup occurs. Old browser drafts are readable only by the old version; recovery is not promised by the new version. Do not clear site data and then expect to find old drafts. Cancelled records and associations remain in JSON exports.
+Save current input, stop the service, and back up the entire task directory before upgrading. Install package 0.11.1, retain the v1 configuration that omits `planner`, reuse the existing data directory, and restart Harness; reload the browser client. No database migration or cleanup occurs. Old browser drafts are readable only by the old version; recovery is not promised by the new version. Do not clear site data and then expect to find old drafts. Cancelled records and associations remain in JSON exports.

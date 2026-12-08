@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const PRODUCTS = Object.freeze({
+  superagent: 'packages/superagent',
   notes: 'plugins/notes',
   todos: 'plugins/todos',
   'learn-anything': 'packages/learn-anything',

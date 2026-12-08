@@ -15,7 +15,7 @@ function fixture(t) {
   for (const [product, relative] of Object.entries(PRODUCTS)) {
     mkdirSync(join(repo, relative), { recursive: true })
     mkdirSync(join(input, product), { recursive: true })
-    const pkg = { name: `@corilo/${product}`, version: '1.2.3' }
+    const pkg = { name: `@corilo/${product}`, version: '1.2.3', engines: { node: '>=24.9.0' } }
     const bytes = Buffer.from(`synthetic validated archive for ${product}`)
     const report = { ...pkg, product, filename: `${product}.tgz`, published: false, dsh: '0.2.2-rc.5', node: '>=24.9.0', fileCount: 3, checks: ['build', 'package-tests', 'package-content'], sha256: createHash('sha256').update(bytes).digest('hex') }
     writeFileSync(join(repo, relative, 'package.json'), JSON.stringify(pkg))
@@ -29,7 +29,7 @@ function fixture(t) {
 test('assembly preserves validated bytes and checksums every public asset', (t) => {
   const f = fixture(t)
   const result = assemblePackageRelease(f.input, f.output, sourceSha, f)
-  assert.equal(result.packages.length, 3)
+  assert.equal(result.packages.length, Object.keys(PRODUCTS).length)
   for (const product of Object.keys(PRODUCTS)) assert.deepEqual(readFileSync(join(f.output, `${product}.tgz`)), readFileSync(join(f.input, product, `${product}.tgz`)))
   const sums = readFileSync(join(f.output, 'SHA256SUMS'), 'utf8').trim().split('\n')
   assert.equal(sums.length, readdirSync(f.output).length - 1)

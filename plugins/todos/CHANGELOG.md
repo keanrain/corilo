@@ -4,6 +4,10 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.11.1
+
+- Updates Planner task editing, calendar, reminders, list management and date recognition included in the merged branches. Planner v3 still requires its compatible database directory.
+
 ## 0.11.0
 
 - **兼容性：Planner v3 需要新的空资料目录。** 已有 v2 资料库继续使用 0.10.1；本版没有 v2 迁移工具。v3 将独立日程和任务统一为带时间段的任务，更改了 API、Agent 工具和导出格式，移除了 v2 写入版本检查及请求回执。

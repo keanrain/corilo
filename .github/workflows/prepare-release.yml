@@ -11,6 +11,7 @@ on:
           - notes
           - todos
           - learn-anything
+          - superagent
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
         run: |
           case "$RELEASE_PRODUCT" in
             notes|todos) release_package_dir="plugins/$RELEASE_PRODUCT" ;;
-            learn-anything) release_package_dir="packages/learn-anything" ;;
+            learn-anything|superagent) release_package_dir="packages/$RELEASE_PRODUCT" ;;
             *) exit 1 ;;
           esac
           npm ci --prefix "$release_package_dir" --ignore-scripts

@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [notes, todos, learn-anything]
+        product: [notes, todos, learn-anything, superagent]
     env:
       RELEASE_PRODUCT: ${{ matrix.product }}
       RELEASE_TAG: ${{ github.ref_name }}
@@ -59,7 +59,7 @@ jobs:
         run: |
           case "$RELEASE_PRODUCT" in
             notes|todos) release_package_dir="plugins/$RELEASE_PRODUCT" ;;
-            learn-anything) release_package_dir="packages/learn-anything" ;;
+            learn-anything|superagent) release_package_dir="packages/$RELEASE_PRODUCT" ;;
             *) exit 1 ;;
           esac
           npm ci --prefix "$release_package_dir" --ignore-scripts
