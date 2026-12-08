@@ -150,7 +150,7 @@ async function checkFile(path) {
 }
 
 export function globalPreferencesDir() {
-  return process.env.LEARN_ANYTHING_HOME?.trim() || join(homedir(), '.dsh', 'corilo-learn-anything')
+  return process.env.LEARN_ANYTHING_HOME?.trim() || join(process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'), 'corilo-learn-anything')
 }
 export function globalPreferencesPath() {
   return join(globalPreferencesDir(), 'preferences.json')
@@ -204,7 +204,13 @@ export async function readGlobalPreferences(options = {}) {
   return mergeRaw(cloneDefaults(), raw, options)
 }
 
-export async function saveGlobalPreferences(patch, options = {}) {
+let globalWrite = Promise.resolve()
+export function saveGlobalPreferences(patch, options = {}) {
+  const write = globalWrite.then(() => writeGlobalPreferences(patch, options))
+  globalWrite = write.catch(() => {})
+  return write
+}
+async function writeGlobalPreferences(patch, options) {
   checkPatch(patch)
   const current = await readGlobalPreferences(options)
   const merged = validatePreferences({

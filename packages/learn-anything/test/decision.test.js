@@ -584,3 +584,18 @@ test('global preferences apply to workspaces; per-workspace overrides store only
     await rm(home, { recursive: true, force: true }); await rm(cwd, { recursive: true, force: true })
   }
 })
+
+test('global settings follow DSH_HOME unless LEARN_ANYTHING_HOME overrides it', async () => {
+  const { globalPreferencesDir } = await import('../src/host/settings.js')
+  const oldHome = process.env.DSH_HOME, oldLearn = process.env.LEARN_ANYTHING_HOME
+  try {
+    delete process.env.LEARN_ANYTHING_HOME
+    process.env.DSH_HOME = '/tmp/synthetic-dsh-home'
+    assert.equal(globalPreferencesDir(), '/tmp/synthetic-dsh-home/corilo-learn-anything')
+    process.env.LEARN_ANYTHING_HOME = '/tmp/synthetic-tutor-home'
+    assert.equal(globalPreferencesDir(), '/tmp/synthetic-tutor-home')
+  } finally {
+    if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
+    if (oldLearn === undefined) delete process.env.LEARN_ANYTHING_HOME; else process.env.LEARN_ANYTHING_HOME = oldLearn
+  }
+})

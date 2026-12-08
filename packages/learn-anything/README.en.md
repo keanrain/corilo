@@ -27,7 +27,7 @@ npm run pack:learn-anything
 Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.6.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.7.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -197,6 +197,6 @@ Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the sam
 - **Optional Decision Model Acceleration (`gemini-decision-1`)**: Set `LEARN_DECISION_API_KEY` or `GEMINI_API_KEY` in the host process environment to enable real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. Keys can be saved through Learning settings into DSH credential storage, with environment fallbacks. They are never written to `.learn/preferences.json`, exported, or echoed to the browser; mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
 
 
-### Sidebar settings
+### Learn Agent global settings
 
-Open Learning settings beside Notes and Tasks in the DSH sidebar and select a tutor session to configure its workspace. Preferences are saved to that workspace’s `.learn/preferences.json`. API keys can be saved through Learning settings into the host credential store.
+Open Learn Agent in the sidebar to configure global preferences and the API key. Global preferences live in `corilo-learn-anything/preferences.json` under the current DSH home, respecting `DSH_HOME`; `LEARN_ANYTHING_HOME` overrides the directory. Settings in the learning panel override these values for the current workspace and offer reset to global defaults. Existing `.learn/preferences.json` remains a workspace override. API keys use the shared DSH credential store.
