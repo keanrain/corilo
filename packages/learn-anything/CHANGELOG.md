@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.1.6
 
 - Learning settings accepts a password-style API key input and stores it through DSH credentials. Subsequent decisions resolve the current credential on every operation; only presence and writability return to the browser.
 
