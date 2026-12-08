@@ -77,27 +77,29 @@ function TargetEditorState({ view, sessionId, onSaved, onNotifySaved, canSendPro
     !draft ? h('div', { className: 'la-inline-cta' },
       h('button', { type: 'button', className: 'la-action', disabled: busy, onClick: open }, t('编辑我的理解')),
       savedNotice ? h('span', { role: 'status', className: 'la-muted' }, t('已保存')) : null,
-      savedNotice && onNotifySaved ? h('button', { type: 'button', className: 'la-bin', disabled: !canSendPrompt, onClick: onNotifySaved }, t('发给导师检验')) : null) : h('div', null,
-      h('p', null, t('直接写下你的理解。已验证的例子和成绩会保留。')),
+      savedNotice && onNotifySaved ? h('button', { type: 'button', className: 'la-btn', disabled: !canSendPrompt, onClick: onNotifySaved }, t('发给导师检验')) : null) : h('div', null,
+      h('p', { className: 'la-sub' }, t('直接写下你的理解。已验证的例子和成绩会保留。')),
       draft.map((m) => {
         const hState = health[m.id]
         return h('fieldset', { key: m.id, disabled: busy }, h('legend', null, modelTitle(m.id)),
           h('label', null, t('你的解释'), h('textarea', { value: m.statement, maxLength: 10000, onChange: (e) => change(m.id, { statement: e.target.value }) })),
           h('div', { className: 'la-note-tools' },
             h('button', { type: 'button', className: 'la-ctl', onClick: () => change(m.id, { statement: ruleTemplate(modelOf(m.id)) }) }, t('套用参考句式')),
-            h('button', { type: 'button', className: 'la-bin', disabled: !m.statement.trim() || hState?.busy, onClick: () => checkHealth(m) }, hState?.busy ? t('体检中…') : t('快速体检'))),
+            h('button', { type: 'button', className: 'la-btn', disabled: !m.statement.trim() || hState?.busy, onClick: () => checkHealth(m) }, hState?.busy ? t('体检中…') : t('快速体检'))),
           hState && !hState.busy && !hState.error ? h('div', { className: 'la-health', role: 'status' },
             h('div', { className: 'la-health-pills' }, (hState.checks ?? []).map((item) => h('span', { key: item.id, className: 'la-health-pill', 'data-ok': item.ok }, item.ok ? '✓ ' : '· ', t(HEALTH_LABELS[item.id] ?? item.id)))),
             h('p', { className: 'la-sub' }, t(HEALTH_TIPS[hState.summaryKey] ?? HEALTH_TIPS.statement_ready), ' · ', hState.mode === 'decision' ? t('决策模型 · {ms} ms', { ms: hState.latencyMs }) : t('本地快速检查'))) : null,
           hState?.error ? h('p', { role: 'alert', className: 'la-sub' }, hState.error) : null,
           h('label', null, t('个人批注'), h('textarea', { value: m.annotation, maxLength: 10000, onChange: (e) => change(m.id, { annotation: e.target.value }) })),
-          m.examples.map((e, n) => h('div', { key: n },
+          m.examples.map((e, n) => h('div', { key: n, className: 'la-note-ex' },
             ...['input', 'output'].map((key) => h('label', { key }, t(key === 'input' ? '例子输入' : '例子输出'), h('textarea', { value: e[key], maxLength: 10000, onChange: (event) => change(m.id, { examples: m.examples.map((x, j) => j === n ? { ...x, [key]: event.target.value } : x) }) }))),
-            h('select', { 'aria-label': t('例子类型'), value: e.polarity ?? '', onChange: (event) => change(m.id, { examples: m.examples.map((x, j) => j === n ? { ...x, polarity: event.target.value || undefined } : x) }) }, h('option', { value: '' }, t('未分类')), h('option', { value: 'pos' }, t('正例')), h('option', { value: 'neg' }, t('反例'))),
-            h('button', { type: 'button', onClick: () => change(m.id, { examples: m.examples.filter((_, j) => j !== n) }) }, t('删除个人例子')))),
-          h('button', { type: 'button', disabled: m.examples.length >= 100, onClick: () => change(m.id, { examples: [...m.examples, { input: '', output: '' }] }) }, t('添加个人例子')))
+            h('div', { className: 'la-note-ex-foot' },
+              h('select', { 'aria-label': t('例子类型'), value: e.polarity ?? '', onChange: (event) => change(m.id, { examples: m.examples.map((x, j) => j === n ? { ...x, polarity: event.target.value || undefined } : x) }) }, h('option', { value: '' }, t('未分类')), h('option', { value: 'pos' }, t('正例')), h('option', { value: 'neg' }, t('反例'))),
+              h('button', { type: 'button', className: 'la-ctl la-ctl-danger', onClick: () => change(m.id, { examples: m.examples.filter((_, j) => j !== n) }) }, t('删除个人例子'))))),
+          h('button', { type: 'button', className: 'la-btn', disabled: m.examples.length >= 100, onClick: () => change(m.id, { examples: [...m.examples, { input: '', output: '' }] }) }, t('添加个人例子')))
       }),
-      h('button', { type: 'button', className: 'la-action', disabled: busy, title: t('快捷键：Ctrl/⌘ + Enter'), onClick: save }, t('保存笔记')),
-      h('button', { type: 'button', disabled: busy, onClick: () => { setDraft(null); setError('') } }, t('取消编辑'))),
+      h('div', { className: 'la-inline-cta' },
+        h('button', { type: 'button', className: 'la-action', disabled: busy, title: t('快捷键：Ctrl/⌘ + Enter'), onClick: save }, t('保存笔记')),
+        h('button', { type: 'button', className: 'la-btn', disabled: busy, onClick: () => { setDraft(null); setError('') } }, t('取消编辑')))),
     error ? h('p', { role: 'alert' }, error) : null)
 }

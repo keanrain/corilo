@@ -10,7 +10,7 @@ import { partialJson } from './stream.js'
 import { registerAnswerCards } from './answer.js'
 import { withFeedbackCard } from './feedback-row.js'
 import { Icon } from './icons.js'
-import { CARD_CSS, PRESENTATION_CSS, NOTE_EDITOR_CSS, CONTROL_CSS } from './styles.js'
+import pluginCss from './styles.css'
 import { Sources } from './sources.js'
 import { TargetEditor, targetRequest } from './target-editor.js'
 import { OutlineEditor, outlineRequest } from './outline.js'
@@ -47,7 +47,7 @@ const TOOL_LABEL = labels({
   target_map_update: '更新我的理解', progress_get: '学习进度', quiz_show: '互动题', verification_record: '判题', flashcard_show: '翻面闪卡',
 })
 
-const css = forest + NOTE_EDITOR_CSS + CARD_CSS + QUIZ_CSS + FLASHCARD_CSS + PRESENTATION_CSS + CONTROL_CSS
+const css = forest + pluginCss + QUIZ_CSS + FLASHCARD_CSS
 const tagId = 'learn-anything/client.css'
 if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {
   const tag = document.createElement('style')
@@ -223,7 +223,7 @@ function TargetMapCard({ view: initialView, useSession, useInput, inputActions }
       canSendPrompt,
     }) : null,
     sessionId ? h('div', { className: 'la-inline-cta' },
-      h('button', { type: 'button', className: 'la-ctl', disabled: exportState?.busy, onClick: onExport }, exportState?.busy ? t('导出中…') : t('复制 Markdown 知识卡')),
+      h('button', { type: 'button', className: 'la-btn', disabled: exportState?.busy, onClick: onExport }, exportState?.busy ? t('导出中…') : t('复制 Markdown 知识卡')),
       exportState?.ok ? h('span', { role: 'status', className: 'la-muted' }, exportState.copied ? t('已复制 Markdown 知识卡') : t('已生成 Markdown（请手动复制）')) : null,
       exportState?.error ? h('span', { role: 'alert', className: 'la-sub' }, exportState.error) : null) : null,
     exportState?.ok && !exportState.copied ? h('textarea', { readOnly: true, className: 'la-export-box', rows: 6, value: exportState.markdown, 'aria-label': t('复制 Markdown 知识卡') }) : null,
@@ -378,7 +378,7 @@ function FeedbackCard({ view, openUnderstanding }) {
         h('div', null, h('span', { className: 'la-eyebrow' }, t('上一次')), h('p', { className: 'la-sub' }, view.retry.question), h('blockquote', null, view.retry.answer)),
         h('div', null, h('span', { className: 'la-eyebrow' }, t('这一次')), h('p', { className: 'la-sub' }, view.retry.currentQuestion), h('blockquote', null, view.retry.currentAnswer)))) : null,
     view.verdict !== 'correct' && openUnderstanding ? h('div', { className: 'la-inline-cta' },
-      h('button', { type: 'button', className: 'la-ctl', onClick: () => openUnderstanding(view.kpId ?? view.kp?.id) }, t('去微调我的理解'))) : null,
+      h('button', { type: 'button', className: 'la-btn', onClick: () => openUnderstanding(view.kpId ?? view.kp?.id) }, t('去微调我的理解'))) : null,
     h(Sources, { sources: view.sources, label: t('判题依据') }))
 }
 

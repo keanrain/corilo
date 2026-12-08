@@ -140,7 +140,7 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
       check(form.ui.compactQuiz, busy, (v) => patchUi({ compactQuiz: v }), '精简练习卡（隐藏把握度与心流图）')),
     h('div', { className: 'la-settings-actions' },
       h('button', { type: 'button', className: 'la-action', disabled: busy, onClick: save }, t('保存设置')),
-      h('button', { type: 'button', className: 'la-bin', disabled: busy || !status.keyConfigured, onClick: test }, t('测试连接'))),
+      h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.keyConfigured, onClick: test }, t('测试连接'))),
     notice ? h('p', { className: 'la-sub', role: 'status' }, notice) : null,
     error ? h('p', { role: 'alert', className: 'la-error' }, error) : null)
 }
