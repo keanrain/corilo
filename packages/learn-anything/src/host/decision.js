@@ -26,7 +26,12 @@ export async function callDecisions({ input, questions, config, signal, fetchImp
     signal: combined,
   })
   const rawText = await response.text()
-  if (!response.ok) throw fail(`Decisions API HTTP ${response.status}`, 502)
+  if (!response.ok) {
+    let detail = ''
+    try { detail = String(JSON.parse(rawText)?.error?.message ?? '').replace(/\s+/g, ' ').slice(0, 200) } catch {}
+    if (detail && apiKey) detail = detail.split(apiKey).join('***')
+    throw fail(`Decisions API HTTP ${response.status}${detail ? `: ${detail}` : ''}`, 502)
+  }
   let data
   try { data = JSON.parse(rawText) } catch { throw fail('Decisions API returned invalid JSON', 502) }
   if (!data || typeof data.answers !== 'object' || data.answers === null) {
@@ -51,6 +56,11 @@ export async function testDecisionConnection(cwd, overrides = {}, { signal, fetc
     config: { ...merged.decision, apiKey, allowLocalEndpoint },
     signal,
     fetchImpl,
+  }).catch((error) => {
+    if (error.status) throw error
+    if (signal?.aborted) throw error
+    const reason = error.name === 'TimeoutError' ? `timeout after ${merged.decision.timeoutMs} ms` : (error.cause?.code ?? error.cause?.message ?? error.message)
+    throw fail(`Cannot reach the decision service (${reason})`, 502)
   })
   return {
     ok: true,
