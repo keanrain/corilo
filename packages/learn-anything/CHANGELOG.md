@@ -4,6 +4,10 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.1.8
+
+- Shows Decisions API error details during connection testing and distinguishes network failures and timeouts.
+
 ## 0.1.7
 
 - Adds installation-wide Learn Agent settings, workspace overrides and reset to global defaults. Global preferences respect DSH_HOME and LEARN_ANYTHING_HOME. Fixes global settings layout and serializes preference writes.
