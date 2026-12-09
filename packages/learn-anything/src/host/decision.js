@@ -51,6 +51,11 @@ export async function testDecisionConnection(cwd, overrides = {}, { signal, fetc
     config: { ...merged.decision, apiKey, allowLocalEndpoint },
     signal,
     fetchImpl,
+  }).catch((error) => {
+    if (error.status) throw error
+    if (signal?.aborted) throw error
+    const reason = error.name === 'TimeoutError' ? `timeout after ${merged.decision.timeoutMs} ms` : (error.cause?.code ?? error.cause?.message ?? error.message)
+    throw fail(`Cannot reach the decision service (${reason})`, 502)
   })
   return {
     ok: true,
