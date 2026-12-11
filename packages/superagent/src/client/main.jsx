@@ -469,7 +469,7 @@ function SuperagentPanel({ ctx, t }) {
   );
 }
 
-export const inject = ['slots', 'locale', 'connection', 'uiWorkspace'];
+export const inject = ['slots', 'locale', 'connection', 'uiWorkspace', 'uiConversation'];
 
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }));

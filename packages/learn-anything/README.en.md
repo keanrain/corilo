@@ -36,6 +36,14 @@ The plugin adds teaching presets, tools, and UI only. It does not create a dedic
 
 The DSH plugin market index is in `market/index.json`. GitHub prereleases provide the `.tgz` archive used above. Standalone-launcher plans in `PROMPT.md` and `research/` are historical only.
 
+## Continue learning from Superagent
+
+With both plugins loaded in the same DSH Web profile, bind the Superagent Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
+
+A host operator can register an existing workspace in the `learn-anything-ui` profile patch with `config.existingTopics`. Each entry takes a `name`, an absolute `cwd`, and an optional existing tutor `sessionId`. The course and materials stay in place. The production root is `/var/lib/deepseek-harness/corilo/instance/learning/`, writable by the DSH service account. New topics get a stable `<topicId>/` directory. Renaming a topic changes its display name in the registry. An isolated test instance can override the root with `topicsRoot`. Keep the topic registry and its referenced workspaces when rolling back the two plugins.
+
+The summary reports due reviews. To move an existing daily reminder, ask the bound Main Session explicitly. DSH edits the existing task in place, preserves paused status, and leaves deleted tasks deleted. A due or running delivery defers the move. Opening a new tutor or viewing a summary leaves reminders alone.
+
 ## Interactive exercises
 
 The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and calls an independent examiner internally. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.

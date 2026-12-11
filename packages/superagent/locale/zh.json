@@ -1,4 +1,7 @@
 {
+  "learningEnter": "进入学习",
+  "learningMastered": "已掌握 {mastered}/{total}",
+  "learningDue": "待复习 {due} 项",
   "panel": "Superagent",
   "running": "运行中",
   "paused": "已暂停",

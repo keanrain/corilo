@@ -23,6 +23,17 @@ export function superagentMethods(runtime) {
       [],
       () => runtime.getCapabilities(),
     ],
+    'learning/resume': [
+      ['topicId', 'requestId', 'coordinatorSessionId'],
+      ({ topicId, requestId, coordinatorSessionId }, signal) => {
+        const topics = runtime.learningTopics;
+        if (!topics) throw fail('学习入口不可用', 503);
+        if (!coordinatorSessionId || coordinatorSessionId !== runtime.store.getMasterSessionId()) {
+          throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
+        }
+        return topics.open({ topicId, requestId, signal, mode: 'resume' });
+      },
+    ],
     'master/ensure': [
       ['cwd'],
       (args) => runtime.ensureMasterSession(args),
@@ -146,7 +157,7 @@ export function registerSuperagentApi(ctx, runtime) {
           try {
             request.signal?.throwIfAborted?.();
             allowedFields(body, allowed);
-            const value = await handler(body);
+            const value = await handler(body, request.signal);
             return json({ ok: true, value });
           } catch (error) {
             if (error instanceof SuperagentError) {

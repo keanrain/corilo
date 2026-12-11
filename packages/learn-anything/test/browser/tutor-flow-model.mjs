@@ -23,10 +23,16 @@ http.createServer((req, res) => {
       }
       const shown = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use' && x.name === 'quiz_show').at(-1)?.input?.question
       const quizIndex = config.questions.indexOf(shown)
-      const stage = userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex
+      const scheduledTopic = /调用 learning_summary 读取主题 ([a-f0-9-]+)/.exec(userText)?.[1]
+      const topicCommand = /FLOW_TOPIC ([a-z0-9_]+)(?: ([a-f0-9-]+))?/.exec(userText)
+      const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
       const done = messages.slice(userIndex + 1).flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use').length
-      const step = config[stage][done]
-      if (step) content = [{ type: 'tool_use', id: `flow-${++serial}`, name: step.name, input: step.args }]
+      const step = config[stage]?.[done]
+      if (step) {
+        const topicId = scheduledTopic ?? topicCommand?.[2]
+        const args = topicId ? { ...step.args, topic_id: topicId } : step.args
+        content = [{ type: 'tool_use', id: `flow-${++serial}`, name: step.name, input: args }]
+      }
       else {
         const references = [...JSON.stringify(messages.slice(userIndex + 1)).matchAll(/learn-card:([^\\\s)]+)/g)].map((match) => match[1])
         content = [{ type: 'text', text: `${stage} 完成。\n\n` + (stage === 'review' ? messages.at(-1).content.filter((b) => b.type === 'tool_result').map((b) => typeof b.content === 'string' ? b.content : JSON.stringify(b.content)).join('\n') + '\n\n' : '') + [...new Set(references)].map((ref) => `[学习卡片](learn-card:${ref})`).join('\n\n') }]

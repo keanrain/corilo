@@ -205,3 +205,42 @@ export function createWorkerTools(runtime, taskId) {
     }),
   ];
 }
+
+export function createLearningTools(runtime) {
+  const topic = { type: 'string', required: true, description: 'Registered topicId from learning_topics_list.' };
+  const requestId = { type: 'string', required: true, description: 'Stable unique ID for this user request (ASCII, e.g. UUID). Keep it on retry.' };
+  const tool = (name, description, parameters, run, { card, requireUser = () => false } = {}) => defineTool({
+    name, description, parameters,
+    output: card ? { ...output, presentationMeta: (_args, value) => ({ coriloLearning: { card, value } }) } : output,
+    async execute(args, exec) {
+      check(exec.signal);
+      const topics = await runtime.authorizeLearning(exec.agent, exec.signal, requireUser(args));
+      return run(topics, args, exec);
+    },
+  });
+  return [
+    tool('learning_topics_list', 'List the owner’s registered learning topics by ID and name.', {},
+      (topics) => ({ topics: topics.list() })),
+    tool('learning_topic_create', 'Create a managed learning topic only when the learner explicitly asks to create one. If a name already exists, returns that topic.', {
+      name: { type: 'string', required: true, description: 'Learner-approved display name.' },
+      request_id: requestId,
+    }, (topics, args) => topics.create(args.name, args.request_id), { requireUser: () => true }),
+    tool('learning_topic_rename', 'Change the display name of a registered topic when the learner explicitly asks. Keeps its ID and workspace.', {
+      topic_id: topic,
+      name: { type: 'string', required: true, description: 'New display name.' },
+    }, (topics, args) => topics.rename(args.topic_id, args.name), { requireUser: () => true }),
+    tool('learning_open', 'Prepare an Enter Learning card. Resume by default in conversation. Choose fresh only when the learner explicitly asks for a new tutor chat. Reuse the same request_id when retrying a request; choose a new one for a separate request.', {
+      topic_id: topic,
+      mode: { type: 'string', required: true, enum: ['resume', 'fresh'] },
+      request_id: requestId,
+    }, (topics, args, exec) => topics.open({
+      topicId: args.topic_id, mode: args.mode, requestId: args.request_id, signal: exec.signal,
+    }), { card: 'open', requireUser: (args) => args.mode === 'fresh' }),
+    tool('learning_summary', 'Read saved progress and due review count for one registered topic. Use for “where did I leave off?” and morning briefings.', {
+      topic_id: topic,
+    }, (topics, args) => topics.summary(args.topic_id), { card: 'summary' }),
+    tool('learning_reminder_migrate', 'Move an existing native daily review reminder to this Main Session only on the learner’s explicit request. A deleted or missing reminder is never recreated. If a delivery is due or still executing, report that the move was deferred.', {
+      topic_id: topic,
+    }, (topics, args, exec) => topics.migrateReminder(args.topic_id, exec.agent.id, exec.signal), { requireUser: () => true }),
+  ];
+}

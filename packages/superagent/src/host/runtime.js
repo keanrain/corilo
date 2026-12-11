@@ -13,7 +13,7 @@ import {
   formatWorkerInitialMessage,
 } from './prompts.js';
 import { fail } from './store.js';
-import { createMasterTools, createWorkerTools } from './tools.js';
+import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { createGitWorktree } from './git-ops.js';
 
@@ -161,6 +161,24 @@ export class SuperagentRuntime {
       || '';
   }
 
+  get learningTopics() {
+    return this.ctx.get?.('learningTopics') ?? null;
+  }
+
+  async canUseLearning(agent, signal, requireUser = false) {
+    const topics = this.learningTopics;
+    return Boolean(topics && agent?.id && this.store.getMasterSessionId() === agent.id &&
+      !this.store.getTaskBySessionId(agent.id) && await topics.allowsCoordinator(agent.session, signal, requireUser));
+  }
+
+  async authorizeLearning(agent, signal, requireUser) {
+    const topics = this.learningTopics;
+    if (!topics || !await this.canUseLearning(agent, signal, requireUser)) {
+      throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
+    }
+    return topics;
+  }
+
   decorateAgent(agent) {
     if (!agent || !agent.id || this.bindings.has(agent)) return false;
     let masterId = this.store.getMasterSessionId();
@@ -181,6 +199,9 @@ export class SuperagentRuntime {
 
     const disposers = [];
     if (isMaster) {
+      for (const def of createLearningTools(this)) {
+        disposers.push(scope.tools.register(def, { when: ({ agent, signal }) => this.canUseLearning(agent, signal) }));
+      }
       for (const def of createMasterTools(this)) {
         disposers.push(scope.tools.register(def));
       }
@@ -418,13 +439,10 @@ export class SuperagentRuntime {
 
   async bindMasterSession(sessionId) {
     if (!sessionId || typeof sessionId !== 'string') throw fail('Session ID 无效');
-    const sc = this.sessionController;
-    if (sc) {
-      const resolved = await sc.resolveAgent(sessionId);
-      if (resolved?.error) throw fail(resolved.error.message || '目标 Session 不存在', 404);
-      if (resolved?.agent) this.decorateAgent(resolved.agent);
-    }
+    const resolved = await this.sessionController?.resolveAgent(sessionId);
+    if (resolved?.error) throw fail(resolved.error.message || '目标 Session 不存在', 404);
     this.store.setMasterSessionId(sessionId);
+    if (resolved?.agent) this.decorateAgent(resolved.agent);
     return { sessionId };
   }
 

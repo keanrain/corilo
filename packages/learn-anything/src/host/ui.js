@@ -1,3 +1,7 @@
+import z from '@deepseek-ai/schemastery'
+import { createLearningTopics } from './topics.js'
+import { learnStats } from './tools.js'
+import { DEFAULT_GATE } from './mastery.js'
 /** Authenticated UI actions resolve paths exclusively through an existing host session. */
 import { readTargetMap, saveTargetMap, checkTargetStatement, exportTargetMarkdown } from './target-edit.js'
 import { readOutline, saveOutline } from './tools/course.js'
@@ -11,8 +15,17 @@ import { readFileSync } from 'node:fs'
 export const ENGLISH_UI = JSON.stringify(JSON.parse(readFileSync(new URL('../client/ui-en.json', import.meta.url), 'utf8')))
 
 export const name = 'learn-anything-ui'
+export const Config = z.object({
+  topicsRoot: z.string().description('Managed learning root override for test instances'),
+  existingTopics: z.array(z.object({
+    name: z.string().required(),
+    cwd: z.string().required(),
+    sessionId: z.string().description('Optional existing tutor Session to try on the first resume'),
+  })).default([]),
+})
 export function registerLearningApi(ctx, outline) {
   const actions = {
+    'status/read': (cwd) => learnStats(cwd, new Date(), DEFAULT_GATE),
     'target/read': (cwd, args) => readTargetMap(cwd, args.kpId),
     'target/save': (cwd, args) => saveTargetMap(cwd, args),
     'target/check': (cwd, args, signal) => checkTargetStatement(cwd, args, signal),
@@ -94,7 +107,12 @@ export function registerLearningApi(ctx, outline) {
     },
   }))
 }
-export function apply(ctx) {
+export function apply(ctx, config = {}) {
+  ctx.inject(['sessionController', 'sessionQuery', 'sessions'], (scope) => {
+    const topics = createLearningTopics(scope, config)
+    scope.effect(() => () => topics.close(), 'learn-anything.topic-registry')
+    scope.provide('learningTopics', topics)
+  })
   ctx.inject(['geminiDecisions'], (scope) => scope.effect(() => useGeminiDecisions(scope.geminiDecisions)))
   ctx.inject(['connection', 'sessions'], (scope) => registerLearningApi(scope, { readOutline, saveOutline }))
 }

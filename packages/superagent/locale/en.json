@@ -1,4 +1,7 @@
 {
+  "learningEnter": "Enter learning",
+  "learningMastered": "Mastered {mastered}/{total}",
+  "learningDue": "{due} due for review",
   "panel": "Superagent",
   "running": "Active",
   "paused": "Paused",
