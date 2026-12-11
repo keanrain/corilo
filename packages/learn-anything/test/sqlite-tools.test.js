@@ -132,6 +132,7 @@ test('host commits before external reminder creation and does not replay an exam
   assert.equal(reminders, 1)
   assert.equal((await store.readJsonl(store.paths(cwd).verifications)).length, 1)
   assert.equal((await store.readJson(store.paths(cwd).reminder, null)).id, 'native-reminder')
+  assert.match(await timerRead, /Concurrent course edit/)
 })
 
 test('read-only tools use a coherent committed snapshot without waiting behind an awaiting writer', async (t) => {
