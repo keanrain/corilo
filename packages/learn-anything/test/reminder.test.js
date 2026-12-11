@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createReminders, dailyAt, REMINDER_TITLE } from '../src/host/reminder.js'
+import { createReminders, dailyAt, retargetReviewReminder, REMINDER_PROMPT, REMINDER_TITLE } from '../src/host/reminder.js'
 import * as store from '../src/host/store.js'
 
 /** In-memory stand-in for the dsh-schedule service, daily tasks only. */
@@ -235,4 +235,43 @@ test('unavailable or non-directory workspace fails before native reminder creati
   const record = await reminders.ensure(missing, 'session-a')
   assert.equal(schedule.rows.length, 1, 'a later valid directory is not blocked by the failed lookup')
   assert.deepEqual(await store.readJson(store.paths(missing).reminder, null), { sessionId: 'session-a', id: record.id })
+})
+
+
+test('retarget edits one native task without changing paused, deleted or in-flight state', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'learn-retarget-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  await store.withWorkspaceWrite(cwd, () => store.writeJson(store.paths(cwd).reminder, { id: 'existing', sessionId: 'old' }))
+  const args = { cwd, topicId: 'test-topic', sessionId: 'main' }
+  const task = {
+    id: 'existing', kind: 'daily', prompt: REMINDER_PROMPT, status: 'active', updatedAt: 'revision',
+    target: { kind: 'session', sessionId: 'old' }, scheduledAt: new Date(Date.now() + 3600000).toISOString(),
+  }
+  let edits = 0
+  let current = { ...task, executionActive: true }
+  const schedule = {
+    catalog: async () => current ? [current] : [],
+    async edit({ id, action, expectedUpdatedAt, patch }, actor) {
+      edits++
+      assert.equal(id, 'existing')
+      assert.equal(action, 'update')
+      assert.equal(actor, 'main')
+      assert.equal(expectedUpdatedAt, current.updatedAt)
+      assert.deepEqual(Object.keys(patch).sort(), ['prompt', 'target'])
+      assert.deepEqual(patch.target, { kind: 'session', sessionId: 'main' })
+      assert.match(patch.prompt, /learning_summary.*test-topic/)
+      current = { ...current, ...patch }
+      return current
+    },
+  }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'delivery_pending', changed: false })
+  current = { ...task, scheduledAt: '2000-01-01T00:00:00.000Z' }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'delivery_pending', changed: false })
+  current = { ...task, status: 'paused' }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'paused', changed: true })
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'paused', changed: false })
+  assert.equal(current.scheduledAt, task.scheduledAt)
+  current = null
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'deleted', changed: false })
+  assert.equal(edits, 1)
 })

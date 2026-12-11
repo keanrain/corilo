@@ -582,7 +582,7 @@ function LearningTab(props) {
     return JSON.stringify({ targetView, outlineView, gradingWait })
   })
   const side = react.useMemo(() => JSON.parse(sideData), [sideData])
-  const stats = props.useProjection?.(OVERVIEW_STATS_KEY)
+  const stats = useSavedStats(sessionId, props.useProjection?.(OVERVIEW_STATS_KEY))
   const current = tasks.at(-1)
   const requested = info.tab.navigation.params?.id
   const requestedStage = info.tab.navigation.params?.stage
@@ -685,16 +685,36 @@ const REVIEW_PROMPT = '开始今日复习'
 
 /**
  * Composer-dock chip: 「🔥 N 天 今日复习 N 项 · 掌握度 X%」. Hidden until a learn-anything tool
- * has reported on a course in this Session. The flame is the daily streak, dimmed while
+ * or the workspace status route has reported on a course. The flame is the daily streak, dimmed while
  * today has no answer yet. With reviews due and an empty draft, a click sends 「开始今日复习」.
  */
-function ReviewChip({ useProjection, useInput, inputActions }) {
+function useSavedStats(sessionId, projected) {
+  const [saved, setSaved] = react.useState(null)
+  const needsStats = !projected && Boolean(sessionId)
+  react.useEffect(() => {
+    if (!needsStats) return
+    const controller = new AbortController()
+    fetch('/api/learn-anything/status/read', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId }), signal: controller.signal,
+    }).then((response) => response.ok ? response.json() : null).then((result) => {
+      if (!controller.signal.aborted) setSaved({ sessionId, stats: result?.value ?? null })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [sessionId, needsStats])
+  return projected ?? (saved?.sessionId === sessionId ? saved?.stats : null)
+}
+
+function ReviewChip({ useSession, useProjection, useInput, inputActions, showCurrent = false }) {
   useUiLocale()
-  const stats = useProjection(STATS_KEY)
+  const sessionId = useSession?.((session) => session.sessionId)
+  const stats = useSavedStats(sessionId, useProjection(STATS_KEY))
   const draftEmpty = useInput((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
   if (!stats) return null
   const streak = stats.streak ? h('span', { className: 'la-streak', 'data-today': Boolean(stats.today) }, t('🔥 {count} 天', { count: stats.streak })) : null
-  const label = [streak, t('今日复习 {due} 项 · 掌握度 {percent}%', { due: stats.due, percent: stats.percent })]
+  const current = stats.current
+  const where = showCurrent && current ? `${current.title} · ${PHASE_LABEL[current.phase] ?? current.phase} · ` : ''
+  const label = [where, streak, t('今日复习 {due} 项 · 掌握度 {percent}%', { due: stats.due, percent: stats.percent })]
   const title = [
     t('{goal}：{mastered}/{total} 个知识点达到熟练', { goal: stats.goal, mastered: stats.mastered, total: stats.total }),
     stats.streak ? t('连续学习 {count} 天{note}', { count: stats.streak, note: stats.today ? '' : t('（今天答一题就能续上）') }) : null,
@@ -758,6 +778,10 @@ function apply(ctx) {
     id: 'learn-anything',
     order: -1,
   }, ReviewChip))
+  ctx.slots.inject('conversation.hero.options', () => ctx.slots.register({
+    name: 'conversation.hero.options',
+    id: 'learn-anything-saved',
+  }, (props) => h(ReviewChip, { ...props, showCurrent: true })))
   for (const toolName of Object.keys(TOOL_LABEL)) {
     ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
       name: 'tool.call.toolview',

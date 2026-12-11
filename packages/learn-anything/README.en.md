@@ -27,7 +27,7 @@ npm run pack:learn-anything
 Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.9.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -35,6 +35,14 @@ Restart that DSH instance, create a session in an existing workspace, and select
 The plugin adds teaching presets, tools, and UI only. It does not create a dedicated profile, switch workspaces automatically, or change the host's default preset, session-log, or plugin-inventory settings. Use normal DSH startup, model configuration, and plugin-update workflows.
 
 The DSH plugin market index is in `market/index.json`. GitHub prereleases provide the `.tgz` archive used above. Standalone-launcher plans in `PROMPT.md` and `research/` are historical only.
+
+## Continue learning from Superagent
+
+With both plugins loaded in the same DSH Web profile, bind the Superagent Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
+
+A host operator can register an existing workspace in the `learn-anything-ui` profile patch with `config.existingTopics`. Each entry takes a `name`, an absolute `cwd`, and an optional existing tutor `sessionId`. The course and materials stay in place. The production root is `/var/lib/deepseek-harness/corilo/instance/learning/`, writable by the DSH service account. New topics get a stable `<topicId>/` directory. Renaming a topic changes its display name in the registry. An isolated test instance can override the root with `topicsRoot`. Keep the topic registry and its referenced workspaces when rolling back the two plugins.
+
+The summary reports due reviews. To move an existing daily reminder, ask the bound Main Session explicitly. DSH edits the existing task in place, preserves paused status, and leaves deleted tasks deleted. A due or running delivery defers the move. Opening a new tutor or viewing a summary leaves reminders alone.
 
 ## Interactive exercises
 

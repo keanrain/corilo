@@ -5,6 +5,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DSH = os.environ.get('LEARN_ANYTHING_DSH') or str(ROOT.parents[1]/'plugins/notes/node_modules/@deepseek-ai/dsh/lib/bin.js')
 assert pathlib.Path(DSH).is_file(), 'Set LEARN_ANYTHING_DSH to pinned DSH lib/bin.js'
 assert json.loads((pathlib.Path(DSH).resolve().parents[1]/'package.json').read_text())['version'] == json.loads((ROOT/'package.json').read_text())['engines']['dsh']
+with_topics = os.environ.get('FLOW_TOPICS') == '1'
+superagent = ROOT.parent/'superagent'
 question = '一台自动售货机已付固定月租。新增一批饮料收入 90 元，新增进货电费 60 元。只考虑本批净收益，是否追加？说明理由。'
 config = {
  'plan':[{'name':'course_save','args':{'goal':'Native tutor flow','status':'planning','chapters':[{'title':'决策','kps':[{'id':'margin','title':'增量决策','kind':'knowledge'}]}]}}],
@@ -21,6 +23,19 @@ for index,kind in [(1,'discriminate-neg'),(2,'rephrase')]:
  ui=('root = Quiz("复诊 '+str(index)+'", "'+kind+'", ['+ ('Choice("这个判据对吗？", ["对", "不对"]), Reason("你的方案与理由")' if index==1 else 'Rewrite("你的方案与理由", "新增决策的判断依据")')+'])')
  config['quiz'+str(index)]=[{'name':'quiz_show','args':{'question':questions[index],'ui':ui}}]
  config['grade'+str(index)]=[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':questions[index],'questionType':kind}},{'name':'progress_get','args':{}}]
+if with_topics:
+ config.update({
+  'resume':[{'name':'learning_open','args':{'mode':'resume','request_id':'browser-resume'}}],
+  'fresh':[{'name':'learning_open','args':{'mode':'fresh','request_id':'browser-fresh'}}],
+  'sum':[{'name':'learning_summary','args':{}}],
+  'list':[{'name':'learning_topics_list','args':{}}],
+  'create':[{'name':'learning_topic_create','args':{'name':'Independent topic','request_id':'create-first'}}],
+  'create2':[{'name':'learning_topic_create','args':{'name':'Second independent topic','request_id':'create-second'}}],
+  'other':[{'name':'learning_open','args':{'mode':'resume','request_id':'open-first-independent'}}],
+  'other2':[{'name':'learning_open','args':{'mode':'resume','request_id':'open-second-independent'}}],
+  'migrate':[{'name':'learning_reminder_migrate','args':{}}],
+  'quiz3':[{'name':'quiz_show','args':{'question':'旧会话草稿题','ui':'root = Quiz("旧会话草稿题", "scenario", [Scene("草稿练习"), Reason("你的方案与理由")])'}}],
+ })
 with tempfile.TemporaryDirectory(prefix='tutor-full-web-') as temp:
  base=pathlib.Path(temp); workspace=base/'workspace'; workspace.mkdir()
  database=workspace/'.learn/learner.sqlite'
@@ -46,12 +61,30 @@ with tempfile.TemporaryDirectory(prefix='tutor-full-web-') as temp:
   assert result.returncode==0, result.stdout+result.stderr
  cli(['--profile','flow','--from-default-profile','web','--dump-config'])
  cli(['plugin','--profile','flow','add',str(ROOT)])
+ if with_topics: cli(['plugin','--profile','flow','add',str(superagent)])
  with socket.socket() as free: free.bind(('127.0.0.1',0)); model_port=free.getsockname()[1]
  (base/'model.json').write_text(json.dumps(config,ensure_ascii=False))
  env.update(DEEPSEEK_API_KEY='sk-synthetic-test',DEEPSEEK_BASE_URL=f'http://127.0.0.1:{model_port}',FLOW_CONFIG=str(base/'model.json'),FLOW_REQUESTS=str(base/'requests.jsonl'),FLOW_MODEL_PORT=str(model_port))
  observer=base/'observer.mjs'
  observer.write_text('''export const inject=['agents','agentPresets','agentDefaultModel']; export function apply(ctx){ (async()=>{ await ctx.get('loader')?.await(); const presets=ctx.get('agentPresets'); const sel=ctx.get('agentDefaultModel').currentSelection(); const {agent}=await ctx.agents.create({sessionId:'tutor-flow',meta:{cwd:process.cwd(),agentPreset:'learn-tutor'},agentOptions:sel,setup:async(a)=>{await presets.mount(a,'learn-tutor')}}); await agent.whenIdle(); agent.followup({role:'user',content:[{type:'text',text:'FLOW_PLAN'}],source:{kind:'user'}}); await agent.whenIdle(); })().catch(console.error); }''')
- patch=base/'patch.json'; patch.write_text(json.dumps([{'insert':[{'id':'flow-observer','name':str(observer)}]}]))
+ if with_topics:
+  observer.write_text(observer.read_text()+'''
+export async function prepareCoordinator(ctx) {
+  await ctx.get('loader')?.await()
+  const main = await ctx.get('workspaceRegistry').create(process.env.FLOW_MAIN_CWD, 'Fixture coordinator')
+  await ctx.get('sessionController').create({ workspaceId: main.id, agentPreset: 'superagent-coordinator' })
+}
+''')
+  observer.write_text(observer.read_text().replace('export function apply(ctx){', 'export function apply(ctx){ void prepareCoordinator(ctx).catch(console.error);'))
+  env['FLOW_MAIN_CWD']=str(base)
+ patch=base/'patch.json'
+ layers=[{'insert':[{'id':'flow-observer','name':str(observer)}]}]
+ if with_topics:
+  layers.extend([
+   {'id':'learn-anything-ui','config':{'topicsRoot':str(base/'topics'),'existingTopics':[{'name':'Historical topic','cwd':str(workspace),'sessionId':'tutor-flow'}]}},
+   {'id':'corilo-superagent','config':{'root':str(base/'superagent')}},
+  ])
+ patch.write_text(json.dumps(layers))
  with (base/'host.log').open('w') as host_log, (base/'model.log').open('w') as model_log:
   mock=subprocess.Popen(['node',str(ROOT/'test/browser/tutor-flow-model.mjs')],env=env,cwd=workspace,stdout=model_log,stderr=model_log)
   server=None
@@ -130,15 +163,130 @@ with tempfile.TemporaryDirectory(prefix='tutor-full-web-') as temp:
     move_review_time(reviews)
     send('FLOW_REVIEW：现在有哪些到期复习？')
     expect(page.get_by_text('到期复习 1 项：',exact=False)).to_be_visible(timeout=30000)
+    if with_topics:
+     send('FLOW_QUIZ_3')
+     quiz=page.locator('.la-quiz').last
+     expect(quiz.get_by_role('heading',name='旧会话草稿题',exact=True)).to_be_visible(timeout=30000)
+     quiz.get_by_label('你的方案与理由',exact=True).fill('保留在原导师会话的草稿')
+     material=workspace/'.learn/materials/synthetic.txt'
+     material.parent.mkdir(exist_ok=True)
+     material.write_text('source remains in the original workspace')
+     original_records=read_verifications()
+     original_course=read_document('course')
+     original_kp=read_document('kp/margin')
+     original_reviews=read_document('reviews')
+     host=url.split('/?')[0]
+     def master():
+      result=page.request.post(host+'/api/corilo-superagent/master/ensure',data={'cwd':str(base)})
+      assert result.ok and result.json()['ok'],result.text()
+      return result.json()['value']['sessionId']
+     def open_main():
+      page.get_by_text('Superagent',exact=True).first.click()
+      page.get_by_role('button',name='Open Main Session',exact=True).click()
+     main_id=master()
+     open_main()
+     send('FLOW_TOPIC list')
+     expect(page.get_by_text('list 完成。',exact=True)).to_be_visible(timeout=30000)
+     with sqlite3.connect(base/'topics/topics.sqlite') as registry:
+      topic_id=registry.execute('SELECT id FROM topics WHERE name=?',('Historical topic',)).fetchone()[0]
+     send('FLOW_TOPIC resume '+topic_id)
+     enter=page.get_by_role('button',name='Enter learning',exact=True).last
+     expect(enter).to_be_visible(timeout=30000)
+     enter.click()
+     expect(page.get_by_text('FLOW_REVIEW',exact=False)).to_be_visible()
+     expect(page.get_by_label('你的方案与理由',exact=True)).to_have_value('保留在原导师会话的草稿')
+     open_main()
+     send('FLOW_TOPIC fresh '+topic_id)
+     expect(enter).to_be_visible(timeout=30000)
+     expect(page.get_by_text('fresh 完成。',exact=True)).to_be_visible(timeout=30000)
+     with sqlite3.connect(base/'topics/topics.sqlite') as registry:
+      fresh_id=registry.execute('SELECT last_session_id FROM topics WHERE id=?',(topic_id,)).fetchone()[0]
+     assert fresh_id != 'tutor-flow'
+     enter.click()
+     expect(page.get_by_text('FLOW_REVIEW',exact=False)).to_have_count(0)
+     expect(page.locator('[data-composer-stat=learn-anything]')).to_be_visible(timeout=15000)
+     status=page.request.post(host+'/api/learn-anything/status/read',data={'sessionId':fresh_id}).json()
+     assert status['value']['due']==1 and status['value']['mastered']==1,status
+     assert read_document('course')==original_course
+     assert read_document('kp/margin')==original_kp
+     assert read_document('reviews')==original_reviews
+     assert read_verifications()==original_records
+     assert material.read_text()=='source remains in the original workspace'
+     open_main()
+     assert master()==main_id
+     send('FLOW_TOPIC sum '+topic_id)
+     expect(page.get_by_text('1 due for review',exact=False)).to_be_visible(timeout=30000)
+     resumed=page.request.post(host+'/api/corilo-superagent/learning/resume',data={'topicId':topic_id,'requestId':'verify-browser-resume','coordinatorSessionId':main_id})
+     assert resumed.json()['value']['sessionId']==fresh_id,resumed.text()
+     enter.click()
+     expect(page.locator('[data-composer-stat=learn-anything]')).to_be_visible(timeout=15000)
+     open_main()
+     wrong_main=page.request.post(host+'/api/corilo-superagent/learning/resume',data={'topicId':topic_id,'requestId':'wrong-main','coordinatorSessionId':fresh_id})
+     assert not wrong_main.json()['ok'],wrong_main.text()
+     unauthenticated=browser.new_context()
+     try:
+      assert unauthenticated.request.post(host+'/api/corilo-superagent/learning/resume',data={'topicId':topic_id,'requestId':'foreign','coordinatorSessionId':main_id}).status==401
+     finally: unauthenticated.close()
+     send('FLOW_TOPIC create')
+     expect(page.get_by_text('create 完成。',exact=True)).to_be_visible(timeout=30000)
+     with sqlite3.connect(base/'topics/topics.sqlite') as registry:
+      other_dir=pathlib.Path(registry.execute('SELECT cwd FROM topics WHERE name=?',('Independent topic',)).fetchone()[0])
+     assert other_dir.is_dir() and other_dir!=workspace and not (other_dir/'.learn').exists()
+     send('FLOW_TOPIC create2')
+     expect(page.get_by_text('create2 完成。',exact=True)).to_be_visible(timeout=30000)
+     with sqlite3.connect(base/'topics/topics.sqlite') as registry:
+      first=registry.execute('SELECT id,cwd FROM topics WHERE name=?',('Independent topic',)).fetchone()
+      second=registry.execute('SELECT id,cwd FROM topics WHERE name=?',('Second independent topic',)).fetchone()
+     assert first[0]!=second[0]
+     for command, (new_id,new_cwd) in [('other',first),('other2',second)]:
+      assert pathlib.Path(new_cwd)==base/'topics'/new_id
+      send(f'FLOW_TOPIC {command} {new_id}')
+      expect(page.get_by_text(f'{command} 完成。',exact=True)).to_be_visible(timeout=30000)
+      enter.click()
+      send('FLOW_PLAN')
+      expect(page.get_by_text('plan 完成。',exact=True)).to_be_visible(timeout=30000)
+      assert (pathlib.Path(new_cwd)/'.learn/learner.sqlite').is_file()
+      open_main()
+     def superagent_api(action,args):
+      response=page.request.post(host+'/api/corilo-superagent/'+action,data=args)
+      assert response.ok,response.text()
+      return response.json()
+     def review_schedule():
+      return [row for row in superagent_api('overview',{})['value']['schedules'] if row['kind']=='daily']
+     before=review_schedule()
+     assert len(before)==1 and before[0]['targetSessionId']=='tutor-flow'
+     send('FLOW_TOPIC migrate '+topic_id)
+     expect(page.get_by_text('migrate 完成。',exact=True)).to_be_visible(timeout=30000)
+     after=review_schedule()
+     assert len(after)==1 and after[0]['id']==before[0]['id'] and after[0]['targetSessionId']==main_id
+     assert after[0]['nextRunAt']==before[0]['nextRunAt']
+     schedule_id=after[0]['id']
+     first_run=superagent_api('schedules/run',{'id':schedule_id})
+     assert first_run['ok'],first_run
+     second_run=superagent_api('schedules/run',{'id':schedule_id})
+     assert not second_run['ok'],second_run
+     expect(page.get_by_text('sum 完成。',exact=True)).to_have_count(2,timeout=30000)
+     assert superagent_api('schedules/toggle',{'id':schedule_id,'active':False})['ok']
+     send('FLOW_TOPIC migrate '+topic_id)
+     expect(page.get_by_text('migrate 完成。',exact=True)).to_have_count(2,timeout=30000)
+     assert review_schedule()[0]['status']=='paused'
+     assert superagent_api('schedules/delete',{'id':schedule_id})['ok']
+     send('FLOW_TOPIC migrate '+topic_id)
+     expect(page.get_by_text('migrate 完成。',exact=True)).to_have_count(3,timeout=30000)
+     assert not review_schedule()
+     assert read_document('reviews')==original_reviews
+     print('Topic integration passed: main Session, old draft, fresh tutor, persisted progress, due count, and workspace isolation')
     requests=[json.loads(line) for line in (base/'requests.jsonl').read_text().splitlines()]
     failures=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and block.get('is_error')]
     assert not failures, failures
+    if with_topics:
+     migrated=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and '"changed":true' in str(block) and '"status":"active"' in str(block)]
+     assert migrated, 'The existing native reminder must be updated in place'
     assert sum('这是宿主发起的正式判题' in json.dumps(request['messages'],ensure_ascii=False) for request in requests)==3
     assert not errors, errors
     print('Pinned DSH Web tutoring flow passed: real outline lock, model/diagnosis tools, inline target save, 3 browser answers with independent mock-examiner evidence, SQLite evidence/mastery/FSRS scheduling and due review; synthetic local model, no live-model quality claim')
     browser.close()
   except Exception:
-   if 'page' in locals() and not page.is_closed(): print('BROWSER BODY',page.locator('body').inner_text())
    print('HOST LOG', (base/'host.log').read_text()); print('MODEL LOG',(base/'model.log').read_text()); raise
   finally:
    for process in [server,mock]:

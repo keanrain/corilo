@@ -243,6 +243,65 @@ export function ComposerStatusChip({ t, onOpenPanel }) {
   );
 }
 
+const learningCardDefinition = {
+  kind: 'corilo-learning-entry',
+  target: 'chat',
+  match(event) {
+    if (event.type === 'tool/result' && event.surfaceOp === 'append' && event.data.meta?.coriloLearning?.value?.topicId) {
+      return { id: String(event.seq), role: 'start' };
+    }
+    return null;
+  },
+  start: (_context, { event }) => ({ anchorSeq: event.seq, ...event.data.meta.coriloLearning }),
+  buildViewNode(context) {
+    return {
+      key: context.key, id: context.id, kind: 'corilo-learning-entry', target: 'chat', anchorSeq: context.state.anchorSeq,
+      location: context.start?.location ?? { kind: 'unresolved' }, groupTree: 'turn', visibility: 'visible', data: context.state,
+    };
+  },
+};
+
+function LearningToolCard({ data, t, openSession, summary, useSession }) {
+  const coordinatorSessionId = useSession((session) => session.sessionId);
+  const [requestId, setRequestId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!data?.topicId || (!summary && !data.sessionId)) return null;
+
+  async function enterLearning() {
+    if (data.sessionId) {
+      openSession(data.sessionId);
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const id = requestId || globalThis.crypto.randomUUID();
+      setRequestId(id);
+      const opened = await apiCall('learning/resume', { topicId: data.topicId, requestId: id, coordinatorSessionId });
+      openSession(opened.sessionId);
+      setRequestId('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="corilo-sa-chat-row">
+      <span>
+        {data.courseName || data.name}
+        {summary && data.courseName && ` · ${t('learningMastered', { mastered: data.mastered, total: data.total })} · ${t('learningDue', { due: data.due })}`}
+      </span>
+      <button type="button" className="sa-sm" onClick={enterLearning} disabled={busy}>
+        {t('learningEnter')} <ArrowUpRight size={14} aria-hidden="true" />
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
+
 export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel }) {
   const withT = (props) => props.t || fallbackT;
 
@@ -263,6 +322,13 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel }
       ),
     );
   }
+
+  ctx.effect(() => ctx.uiConversation.events.register(learningCardDefinition), 'corilo-superagent: learning entry');
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
+    { name: 'conversation.chat.node', key: learningCardDefinition.kind, locale: NS },
+    (props) => <LearningToolCard data={props.node.data.value} t={withT(props)}
+      openSession={openSession} summary={props.node.data.card === 'summary'} useSession={props.useSession} />,
+  ));
 
   const compactRows = {
     superagent_list: [

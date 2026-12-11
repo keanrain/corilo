@@ -70,3 +70,36 @@ export function createReminders(schedule, defaults) {
     },
   }
 }
+
+
+/** Retarget an existing daily task in one native, version-checked edit. */
+export function retargetReviewReminder(schedule, { cwd, topicId, sessionId, signal }) {
+  return queue(cwd, async (workspace) => {
+    if (workspace !== cwd) throw new Error('Learning workspace path changed')
+    signal?.throwIfAborted()
+    const saved = await store.withWorkspaceRead(workspace, () => store.readJson(store.paths(workspace).reminder, null))
+    if (!saved?.id) return { status: 'unconfigured', changed: false }
+    const existing = (await schedule.catalog()).find((entry) => entry.id === saved.id)
+    if (!existing) return { status: 'deleted', changed: false }
+    const prompt = `每日复习提醒：调用 learning_summary 读取主题 ${topicId}。告诉学习者到期项数，保留工具返回的学习入口。`
+    if (existing.target?.kind !== 'session' || existing.kind !== 'daily' ||
+        !(existing.prompt === prompt || (existing.prompt === REMINDER_PROMPT && existing.target.sessionId === saved.sessionId))) {
+      return { status: 'customized', changed: false }
+    }
+    if (existing.target.sessionId === sessionId && existing.prompt === prompt) {
+      return { status: existing.status, changed: false }
+    }
+    // A due occurrence or one still executing may already belong to the old inbox.
+    // Wait for native delivery to settle; the timestamp check also catches any
+    // delivery, pause, or deletion that races this inspection.
+    if (existing.executionActive || (existing.status === 'active' && !(Date.parse(existing.scheduledAt) > Date.now()))) {
+      return { status: 'delivery_pending', changed: false }
+    }
+    const edit = await schedule.edit({
+      id: existing.id, action: 'update', expectedUpdatedAt: existing.updatedAt ?? null,
+      patch: { target: { kind: 'session', sessionId }, prompt },
+    }, sessionId, signal)
+    if ('code' in edit) return { status: edit.code, changed: false }
+    return { status: edit.status, changed: true }
+  })
+}

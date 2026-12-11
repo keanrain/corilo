@@ -27,7 +27,7 @@ npm run pack:learn-anything
 将生成的 `.tgz` 安装到已有 Web profile（把 `web` 换成你实际使用的 profile 名称）：
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.9.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
 ```
 
 重启该 DSH 实例，在已有工作区中新建会话并选择「学习导师」预设。学习记录保存在会话工作区的 `.learn/` 中。
@@ -35,6 +35,25 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.1.9.tgz
 插件只添加教学预设、工具与界面，不创建专用 profile，不自动切换工作区，不改变宿主默认预设、会话日志或插件清单设置。宿主启动、模型配置与插件更新均使用 DSH 原有流程。
 
 DSH 插件市场索引见 `market/index.json`。GitHub 预发布提供上面的 `.tgz` 安装包。
+
+## 从个人助理继续学习
+
+在同一个 DSH Web profile 加载学习导师和 Superagent，并绑定个人助理的主会话。在主会话中可以说「建立一个统计学学习主题」「继续统计学」「用一个新导师会话继续统计学」或「统计学学到哪了」。点击工具结果上的「进入学习」打开导师。从 Superagent 面板的「打开主会话」返回个人助理。手动新建学习导师会话仍可照常使用。
+
+已有课程可由管理员在 Web profile 的 patch 中登记。示例把原笔记库登记为一个主题，保留目录、数据库和材料。可填已有导师会话 ID 以便首次「继续」尝试恢复它；后续以登记中最近打开的会话为准。
+
+```yaml
+- id: learn-anything-ui
+  config:
+    existingTopics:
+      - name: The First Rule of Mastery
+        cwd: /var/lib/deepseek-harness/corilo/instance/notes
+        # sessionId: 填已有学习导师会话的 ID
+```
+
+生产根目录为 `/var/lib/deepseek-harness/corilo/instance/learning/`，由运行 DSH 的 `dsh` 账号读写。新主题使用固定的 `<topicId>/` 子目录，主题改名只更新登记的显示名。登记和请求回执存放于根目录的 `topics.sqlite`。隔离测试可通过 `topicsRoot` 指定临时目录。保留该目录及主题引用的工作区即可保留登记与课程。回退时可恢复以前的两个插件包版本，主题登记、会话和课程数据原地保留。
+
+进度摘要按登记主题读取课程和到期复习状态，也可用于已有晨间简报。只有在主会话明确要求「把这个主题的复习提醒移到个人助理」时，才会用 DSH 原地更新这条已有提醒的目标和提示词。暂停状态保留，删除的提醒不会重建。到期或正在投递的提醒暂缓迁移，期间照常使用只读摘要。换导师会话或查看摘要无需调整提醒。
 
 ## 互动题
 

@@ -8,8 +8,8 @@ The three products have independent versions, lockfiles, and packages. The root 
 |---|---|---|---|
 | `notes` | `plugins/notes` | 0.12.0 | GitHub prerelease and local archives |
 | `todos` | `plugins/todos` | 0.11.1 | GitHub prerelease and local archives |
-| `learn-anything` | `packages/learn-anything` | 0.1.9 | GitHub prerelease and local archives for existing DSH users |
-| `superagent` | `packages/superagent` | 0.3.0 | GitHub prerelease |
+| `learn-anything` | `packages/learn-anything` | 0.2.0 | GitHub prerelease and local archives for existing DSH users |
+| `superagent` | `packages/superagent` | 0.4.0 | GitHub prerelease |
 
 [Download published archives](https://github.com/keanrain/corilo/releases).
 

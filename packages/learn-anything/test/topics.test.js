@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { createLearningTopics } from '../src/host/topics.js'
+import * as store from '../src/host/store.js'
+
+async function fixture(t) {
+  const base = await mkdtemp(join(tmpdir(), 'learning-topics-'))
+  t.after(() => rm(base, { recursive: true, force: true }))
+  const sessions = new Map()
+  const archives = []
+  const attached = new Map()
+  function saveSession(id, cwd, extra = {}) {
+    sessions.set(id, { id, header: { id, cwd, agentPreset: 'learn-tutor', ...extra }, events: [], [Symbol.dispose]() {} })
+  }
+  const ctx = {
+    get: (name) => name === 'workspaceRegistry' ? {
+      archivedSessionIds: archives,
+      async create(path) { return { path, async attachSession(id) { attached.set(id, path) } } },
+    } : undefined,
+    sessions: { get: (id) => sessions.get(id), flush: async () => true },
+    sessionQuery: {
+      async observeSession(id) {
+        if (sessions.has(id)) return sessions.get(id)
+        throw Object.assign(new Error('session missing'), { code: 'SESSION_QUERY_SESSION_NOT_FOUND' })
+      },
+    },
+    sessionController: {
+      async create({ sessionId, cwd, agentPreset }) {
+        assert.ok(!sessions.has(sessionId), 'same request starts only one session')
+        saveSession(sessionId, cwd, { agentPreset })
+        return { sessionId }
+      },
+    },
+  }
+  return { base, ctx, sessions, archives, attached, saveSession }
+}
+
+test('existing workspace, isolated topics, and resume guards survive reopen', async (t) => {
+  const { base, ctx, sessions, archives, attached, saveSession } = await fixture(t)
+  const notes = join(base, 'notes')
+  await mkdir(notes)
+  saveSession('old-tutor', notes)
+  const config = { topicsRoot: join(base, 'managed'), existingTopics: [{ name: 'History', cwd: notes, sessionId: 'old-tutor' }] }
+  let topics = createLearningTopics(ctx, config)
+  t.after(() => topics.close())
+  const [history] = topics.list()
+  const open = (mode, requestId, topicId = history.topicId) => topics.open({ topicId, mode, requestId })
+  assert.deepEqual(await open('resume', 'history'), { ...history, sessionId: 'old-tutor', created: false })
+  await store.withWorkspaceWrite(notes, () => store.writeJson(store.paths(notes).course, { goal: 'Saved course', status: 'planning', chapters: [] }))
+  const summary = await topics.summary(history.topicId)
+  assert.equal(summary.courseName, 'Saved course')
+
+  const isolated = topics.create('Separate', 'create-one')
+  assert.deepEqual(topics.create('  ＳＥＰＡＲＡＴＥ '), isolated)
+  assert.equal((await topics.summary(isolated.topicId)).courseName, null)
+  const separate = await open('resume', 'separate', isolated.topicId)
+  const other = sessions.get(separate.sessionId).header.cwd
+  const [fresh, retry] = await Promise.all([open('fresh', 'fresh'), open('fresh', 'fresh')])
+  assert.deepEqual(fresh, retry)
+  assert.notEqual(fresh.sessionId, 'old-tutor')
+  assert.equal(sessions.get(fresh.sessionId).header.cwd, notes)
+  assert.notEqual(other, notes)
+  assert.equal(other, join(config.topicsRoot, isolated.topicId))
+  assert.equal(attached.get(separate.sessionId), other)
+  assert.throws(() => topics.rename(isolated.topicId, 'History'), /already exists/)
+  const renamed = { ...isolated, name: 'Renamed' }
+  assert.deepEqual(topics.rename(isolated.topicId, 'Renamed'), renamed)
+  assert.deepEqual(topics.create('Separate', 'create-one'), renamed)
+  assert.throws(() => topics.create('Different', 'create-one'), /different parameters/)
+  assert.equal((await open('resume', 'after-rename', isolated.topicId)).sessionId, separate.sessionId)
+  assert.deepEqual(await topics.summary(history.topicId), summary)
+  await assert.rejects(open('fresh', 'fresh', isolated.topicId), /different parameters/)
+  await assert.rejects(open('resume', 'path', notes), /Invalid learning topic ID/)
+
+  topics.close()
+  topics = createLearningTopics(ctx, config)
+  assert.equal((await open('fresh', 'fresh')).sessionId, fresh.sessionId)
+  assert.equal((await open('resume', 'next')).sessionId, fresh.sessionId)
+  archives.push(fresh.sessionId)
+  const recovered = await open('resume', 'archive')
+  assert.notEqual(recovered.sessionId, fresh.sessionId)
+  saveSession(recovered.sessionId, other)
+  const relocated = await open('resume', 'wrong-directory')
+  assert.notEqual(relocated.sessionId, recovered.sessionId)
+  saveSession(relocated.sessionId, notes, { origin: 'subagent' })
+  const child = await open('resume', 'child')
+  assert.notEqual(child.sessionId, relocated.sessionId)
+  sessions.get(child.sessionId).events.push({ type: 'agent-preset/selected', data: { agentPreset: 'standard' } })
+  const changedPreset = await open('resume', 'changed-preset')
+  assert.notEqual(changedPreset.sessionId, child.sessionId)
+  sessions.delete(changedPreset.sessionId)
+  assert.equal((await open('resume', 'deleted')).created, true)
+  topics.rename(history.topicId, 'History renamed')
+  const reusedName = topics.create('History', 'formerly-registered-name')
+  topics.close()
+  topics = createLearningTopics(ctx, config)
+  assert.equal(topics.list().find((topic) => topic.name === 'History renamed').topicId, history.topicId)
+  assert.equal(topics.list().find((topic) => topic.name === 'History').topicId, reusedName.topicId)
+
+  const session = sessions.get(separate.sessionId)
+  session.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'user', principal: { kind: 'shared' } } } })
+  assert.equal(await topics.allowsCoordinator(session), false)
+  await rm(other, { recursive: true })
+  await symlink(notes, other)
+  await assert.rejects(topics.summary(isolated.topicId), /path changed/)
+})
+
+test('an interrupted create recovers the reserved ID after reopen', async (t) => {
+  const { base, ctx, sessions } = await fixture(t)
+  const nativeCreate = ctx.sessionController.create
+  ctx.sessionController.create = async (request) => {
+    await nativeCreate(request)
+    throw new Error('reply interrupted')
+  }
+  const config = { topicsRoot: base }
+  let topics = createLearningTopics(ctx, config)
+  t.after(() => topics.close())
+  const { topicId } = topics.create('Recoverable')
+  const args = { topicId, mode: 'fresh', requestId: 'once' }
+  await assert.rejects(topics.open(args), /reply interrupted/)
+  topics.close()
+  topics = createLearningTopics(ctx, config)
+  assert.equal((await topics.open(args)).sessionId, [...sessions.keys()][0])
+  assert.equal(sessions.size, 1)
+})
+
+
+test('symbolic links in the managed root and registration are rejected', async (t) => {
+  const { base, ctx } = await fixture(t)
+  const target = join(base, 'physical')
+  const link = join(base, 'alias')
+  await mkdir(target)
+  await symlink(target, link)
+  const managed = createLearningTopics(ctx, { topicsRoot: join(link, 'managed') })
+  assert.throws(() => managed.list(), /symbolic link/)
+  const registered = createLearningTopics(ctx, {
+    topicsRoot: join(base, 'managed'), existingTopics: [{ name: 'Alias', cwd: link }],
+  })
+  assert.throws(() => registered.list(), /symbolic link/)
+})
