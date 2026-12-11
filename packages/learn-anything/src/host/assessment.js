@@ -179,7 +179,7 @@ export async function assessAnswer(session, args, context, runExaminer, options 
   if (options.cwd || options.fastAssess) {
     const fast = options.fastAssess
       ? await options.fastAssess({ input, context, args, repeated, historyComplete })
-      : await fastAssessWithDecision({ cwd: options.cwd, input, context, args, repeated, historyComplete, signal: options.signal, fetchImpl: options.fetchImpl, allowLocalEndpoint: options.allowLocalEndpoint })
+      : await fastAssessWithDecision({ cwd: options.cwd, input, context, args, repeated, historyComplete, signal: options.signal, ...(options.service ? { service: options.service } : {}) })
     if (fast) return fast
   }
   const prompt = [

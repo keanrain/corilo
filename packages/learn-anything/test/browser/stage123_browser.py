@@ -29,7 +29,7 @@ try:
         panel = page.locator('#learning-panel')
         # 1. Cold-start settings access before any course/stats exist
         panel.get_by_role('tab', name='设置').click()
-        expect(panel.locator('.la-settings-key')).to_contain_text('已配置 API Key')
+        expect(panel.locator('.la-settings-key')).to_contain_text('DSH 决策服务可用')
         panel.get_by_label('启用决策模型加速').check()
         panel.get_by_label('精简练习卡（隐藏把握度与心流图）').check()
         panel.get_by_role('button', name='保存设置').click()

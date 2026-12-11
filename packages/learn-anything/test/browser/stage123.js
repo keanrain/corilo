@@ -55,7 +55,7 @@ const state = {
 window.fetch = async (url, init = {}) => {
   const body = init.body ? JSON.parse(init.body) : {}
   if (url.endsWith('/settings/read')) {
-    return Response.json({ ok: true, value: { preferences: state.prefs, decisionStatus: { keyConfigured: true, keySource: 'LEARN_DECISION_API_KEY', active: state.prefs.decision.enabled } } })
+    return Response.json({ ok: true, value: { preferences: state.prefs, decisionStatus: { serviceAvailable: true, active: state.prefs.decision.enabled } } })
   }
   if (url.endsWith('/settings/save')) {
     state.prefs = {
@@ -63,7 +63,7 @@ window.fetch = async (url, init = {}) => {
       decision: { ...state.prefs.decision, ...(body.preferences?.decision ?? {}) },
       ui: { ...state.prefs.ui, ...(body.preferences?.ui ?? {}) },
     }
-    return Response.json({ ok: true, value: { preferences: state.prefs, decisionStatus: { keyConfigured: true, keySource: 'LEARN_DECISION_API_KEY', active: state.prefs.decision.enabled } } })
+    return Response.json({ ok: true, value: { preferences: state.prefs, decisionStatus: { serviceAvailable: true, active: state.prefs.decision.enabled } } })
   }
   if (url.endsWith('/settings/test')) {
     return Response.json({ ok: true, value: { ok: true, model: 'gemini-decision-1', latencyMs: 120, probability: 0.99 } })

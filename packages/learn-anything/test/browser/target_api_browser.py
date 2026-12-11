@@ -100,7 +100,7 @@ for backend in ['legacy', 'sqlite']:
                     assert prefs_res.status == 200, prefs_res.text()
                     prefs_val = prefs_res.json()['value']
                     assert prefs_val['preferences']['ui']['compactQuiz'] is False
-                    assert prefs_val['decisionStatus']['keyConfigured'] is False
+                    assert prefs_val['decisionStatus']['serviceAvailable'] is False
                     saved_prefs = settings_api('save', {'sessionId': 'tutor', 'preferences': {'ui': {'compactQuiz': True}, 'decision': {'enabled': False, 'threshold': 0.9}}})
                     assert saved_prefs.status == 200, saved_prefs.text()
                     saved_val = saved_prefs.json()['value']
@@ -143,18 +143,10 @@ for backend in ['legacy', 'sqlite']:
                     assert settings_api('read', {'sessionId':'tutor'}).json()['value']['preferences']['ui']['compactQuiz'] is True
                     global_file = base / 'global-learn' / 'preferences.json'
                     assert global_file.is_file() and json.loads(global_file.read_text())['ui']['compactQuiz'] is True
-                    secret = 'synthetic-tutor-key-for-browser-only'
-                    password=page.locator('.la-settings input[type=password]')
-                    expect(password).to_be_enabled()
-                    password.fill(secret)
-                    page.get_by_role('button',name=re.compile(r'^(保存密钥|Save API key)$'),exact=True).click()
-                    expect(password).to_have_value('')
-                    expect(page.locator('.la-settings-key')).to_contain_text(re.compile(r'已配置 API Key|API key configured'))
-                    reread=settings_api('read',{'sessionId':'tutor'})
-                    assert reread.json()['value']['decisionStatus']['keyConfigured']
-                    assert secret not in reread.text()
-                    assert secret not in global_file.read_text()
-                    assert not prefs_file.exists() or secret not in prefs_file.read_text()
+                    # no API key UI or route: credentials belong to the DSH shared service
+                    assert page.locator('.la-settings input[type=password]').count() == 0
+                    expect(page.locator('.la-settings-key')).to_be_visible()
+                    assert settings_api('global/read', {}).json()['value']['decisionStatus'].keys() == {'serviceAvailable', 'active'}
                     browser.close()
                 print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')
             finally:
