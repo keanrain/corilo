@@ -4,9 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 0.1.8
+## 0.1.9
 
 - 决策加速改用 DSH 共享的 `geminiDecisions` 服务（可选注入），移除 API Key 输入、`settings/key` 与环境变量读取；其余设置项（开关、阈值、练习界面、全局/对话级）保留。旧 `preferences.json` 中的 `endpoint`/`model` 仍可读取但不再使用。
+
+## 0.1.8
 
 - Shows Decisions API error details during connection testing and distinguishes network failures and timeouts.
 
