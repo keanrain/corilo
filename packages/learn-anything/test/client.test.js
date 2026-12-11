@@ -866,7 +866,7 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
   // 3. SettingsPanel, TargetEditor, and OutlineEditor render non-empty markup and actions cleanly.
   const settingsHtml = renderToStaticMarkup(react.createElement(SettingsPanel, {
     sessionId: 's-ui',
-    request: async () => ({ preferences: { decision: {}, ui: { compactQuiz: false } }, decisionStatus: { keyConfigured: false, keySource: null, active: false } }),
+    request: async () => ({ preferences: { decision: {}, ui: { compactQuiz: false } }, decisionStatus: { serviceAvailable: false, active: false } }),
   }))
   assert.match(settingsHtml, /决策模型加速（Gemini Decision 1）/)
   assert.match(settingsHtml, /精简练习卡（隐藏把握度与心流图）/)

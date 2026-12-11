@@ -1,13 +1,13 @@
 /**
- * Non-sensitive tutor preferences and host credential resolution.
- * API keys use the host credential provider with environment fallbacks and are never
- * written to `.learn/` or returned to browser clients.
+ * Non-sensitive tutor preferences.
+ * Decision calls go through the DSH shared Gemini Decisions service; the tutor holds no API key.
  */
 import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import * as store from './store.js'
+import { getGeminiDecisions } from './gemini-service.js'
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   version: 1,
@@ -36,35 +36,6 @@ const cloneDefaults = () => structuredClone(DEFAULT_PREFERENCES)
 
 export function preferencesPath(cwd) {
   return join(store.paths(cwd).root, 'preferences.json')
-}
-
-export function resolveDecisionApiKey() {
-  const dedicated = process.env.LEARN_DECISION_API_KEY?.trim()
-  if (dedicated) return { apiKey: dedicated, source: 'LEARN_DECISION_API_KEY' }
-  const gemini = process.env.GEMINI_API_KEY?.trim()
-  if (gemini) return { apiKey: gemini, source: 'GEMINI_API_KEY' }
-  return { apiKey: '', source: null }
-}
-
-let credentialProvider
-export function useCredentialProvider(provider) {
-  credentialProvider = provider
-  return () => { if (credentialProvider === provider) credentialProvider = undefined }
-}
-export async function resolveStoredDecisionApiKey() {
-  if (credentialProvider) {
-    for (const ref of ['LEARN_DECISION_API_KEY', 'GEMINI_API_KEY']) {
-      const resolved = await credentialProvider.resolve(ref)
-      if (resolved?.value) return { apiKey: resolved.value, source: ref }
-    }
-  }
-  return resolveDecisionApiKey()
-}
-export async function saveDecisionApiKey(apiKey) {
-  if (!credentialProvider) throw fail('Host credential storage unavailable')
-  if (typeof apiKey !== 'string' || apiKey.length > 4096 || !apiKey.trim()) throw fail('Invalid API Key')
-  try { await credentialProvider.set('LEARN_DECISION_API_KEY', apiKey.trim()) }
-  catch { throw fail('Unable to save API Key to host credential storage') }
 }
 
 export function validateDecisionEndpoint(value, { allowLocalEndpoint = false } = {}) {
@@ -254,23 +225,18 @@ export async function resetPreferences(cwd, options = {}) {
   return readPreferences(cwd, options)
 }
 
-async function keyStatus(preferences) {
-  const { apiKey, source } = await resolveStoredDecisionApiKey()
-  return {
-    keyConfigured: Boolean(apiKey),
-    keyWritable: Boolean(credentialProvider && (await credentialProvider.describe('LEARN_DECISION_API_KEY')).writable),
-    keySource: source,
-    active: Boolean(preferences.decision.enabled && apiKey),
-  }
+async function decisionStatus(preferences) {
+  const available = Boolean(getGeminiDecisions())
+  return { serviceAvailable: available, active: Boolean(preferences.decision.enabled && available) }
 }
 
 /** cwd === null → global scope; otherwise effective view for that workspace. */
 export async function readSettingsView(cwd, options = {}) {
   if (cwd === null || cwd === undefined) {
     const preferences = await readGlobalPreferences(options)
-    return { scope: 'global', preferences, decisionStatus: await keyStatus(preferences) }
+    return { scope: 'global', preferences, decisionStatus: await decisionStatus(preferences) }
   }
   const preferences = await readPreferences(cwd, options)
   const override = Boolean(await readRaw(store.paths(cwd).root, preferencesPath(cwd), options))
-  return { scope: 'session', preferences, override, global: await readGlobalPreferences(options), decisionStatus: await keyStatus(preferences) }
+  return { scope: 'session', preferences, override, global: await readGlobalPreferences(options), decisionStatus: await decisionStatus(preferences) }
 }

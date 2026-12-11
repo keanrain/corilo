@@ -11,7 +11,6 @@ import {
   resetPreferences,
   saveGlobalPreferences,
   readSettingsView,
-  resolveDecisionApiKey,
   savePreferences,
   validatePreferences,
 } from '../src/host/settings.js'
@@ -37,6 +36,16 @@ import { exportTargetMarkdown } from '../src/host/target-edit.js'
 import { readOutline, saveOutline } from '../src/host/tools/course.js'
 import * as store from '../src/host/store.js'
 import * as tools from '../src/host/tools.js'
+import { useGeminiDecisions } from '../src/host/gemini-service.js'
+
+// Adapts a fetch-style fake into the DSH shared service shape ({ decide }).
+const svc = (fake) => ({
+  decide: async (body, { signal } = {}) => {
+    const res = await fake('dsh://geminiDecisions', { method: 'POST', headers: {}, body: JSON.stringify(body), signal })
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: 502 })
+    return JSON.parse(await res.text())
+  },
+})
 
 function snapshotEnv(t) {
   const prevDedicated = process.env.LEARN_DECISION_API_KEY
@@ -53,14 +62,6 @@ test('settings validate bounds, reject apiKey persistence/links, and never echo 
   snapshotEnv(t)
   const cwd = await mkdtemp(join(tmpdir(), 'learn-settings-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
-
-  delete process.env.LEARN_DECISION_API_KEY
-  delete process.env.GEMINI_API_KEY
-  assert.deepEqual(resolveDecisionApiKey(), { apiKey: '', source: null })
-  process.env.GEMINI_API_KEY = 'gem-synth-1'
-  assert.deepEqual(resolveDecisionApiKey(), { apiKey: 'gem-synth-1', source: 'GEMINI_API_KEY' })
-  process.env.LEARN_DECISION_API_KEY = 'learn-synth-2'
-  assert.deepEqual(resolveDecisionApiKey(), { apiKey: 'learn-synth-2', source: 'LEARN_DECISION_API_KEY' })
 
   assert.deepEqual(await readPreferences(cwd), DEFAULT_PREFERENCES)
   assert.throws(() => validatePreferences({ decision: { apiKey: 'forbidden' } }), /Unsupported decision/)
@@ -86,14 +87,11 @@ test('settings validate bounds, reject apiKey persistence/links, and never echo 
   assert.deepEqual(await readPreferences(cwd), saved)
 
   const view = await readSettingsView(cwd)
-  assert.deepEqual(view.decisionStatus, {
-    keyConfigured: true,
-    keyWritable: false,
-    keySource: 'LEARN_DECISION_API_KEY',
-    active: true,
-  })
-  assert.ok(!JSON.stringify(view).includes('learn-synth-2'))
-  assert.ok(!JSON.stringify(view).includes('gem-synth-1'))
+  assert.deepEqual(view.decisionStatus, { serviceAvailable: false, active: false })
+  const release = useGeminiDecisions(svc(async () => new Response('{}')))
+  try {
+    assert.deepEqual((await readSettingsView(cwd)).decisionStatus, { serviceAvailable: true, active: true })
+  } finally { release() }
 
   // Hardlink and symlink rejection on preferences.json.
   const alias = join(cwd, 'alias-pref.json')
@@ -109,11 +107,8 @@ test('decision wire format, statement health check + fallback, material rerank, 
   const cwd = await mkdtemp(join(tmpdir(), 'learn-decision-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
 
-  delete process.env.LEARN_DECISION_API_KEY
-  delete process.env.GEMINI_API_KEY
-  await assert.rejects(testDecisionConnection(cwd), /请先在学习设置中配置 API Key/)
+  await assert.rejects(testDecisionConnection(cwd), /未提供 Gemini Decisions 服务/)
 
-  process.env.LEARN_DECISION_API_KEY = 'synthetic-decision-key'
   await savePreferences(cwd, {
     decision: { enabled: true, endpoint: 'https://decision.example/v1beta/decisions', threshold: 0.85 },
   })
@@ -137,12 +132,11 @@ test('decision wire format, statement health check + fallback, material rerank, 
     cwd,
     model,
     statement: '当增加一单位产量时新增出来的成本。',
-    fetchImpl: decFetch,
+    service: svc(decFetch),
   })
-  assert.equal(captured.url, 'https://decision.example/v1beta/decisions')
   assert.equal(captured.method, 'POST')
-  assert.equal(captured.headers['x-goog-api-key'], 'synthetic-decision-key')
-  assert.equal(captured.body.model, 'gemini-decision-1')
+  assert.ok(!('model' in captured.body) && !('apiKey' in captured.body), 'the shared service owns model and credentials')
+  assert.ok(captured.body.input && captured.body.questions)
   assert.ok(Array.isArray(captured.body.questions.completeness.criteria))
   assert.equal(health.mode, 'decision')
   assert.equal(health.summaryKey, 'statement_needs_boundary')
@@ -154,7 +148,7 @@ test('decision wire format, statement health check + fallback, material rerank, 
     cwd,
     model,
     statement: '因为产量变化决定成本，除非固定不变，否则会增加。',
-    fetchImpl: async () => new Response('down', { status: 503 }),
+    service: svc(async () => new Response('down', { status: 503 })),
   })
   assert.equal(fallback.mode, 'heuristic')
   assert.equal(fallback.fallback, true)
@@ -162,7 +156,7 @@ test('decision wire format, statement health check + fallback, material rerank, 
 
   // Invalid callDecisions payloads fail closed with status 502.
   await assert.rejects(
-    callDecisions({ input: 'x', questions: {}, config: { endpoint: 'https://decision.example/v1beta/decisions', apiKey: 'k' }, fetchImpl: async () => new Response('not-json', { status: 200 }) }),
+    callDecisions({ input: 'x', questions: {}, config: {}, service: { decide: async () => ({ answers: null }) } }),
     (err) => err.status === 502,
   )
 
@@ -175,24 +169,24 @@ test('decision wire format, statement health check + fallback, material rerank, 
     cwd,
     query: '目标概念',
     hits,
-    fetchImpl: async () => new Response(JSON.stringify({
+    service: svc(async () => new Response(JSON.stringify({
       answers: { b_0: { score: 0 }, b_1: { score: 3 } },
-    }), { status: 200 }),
+    }), { status: 200 })),
   })
   assert.deepEqual(reranked.map((h) => h.block.id), ['b1', 'b0'])
   const unchanged = await rerankMaterialBlocks({
     cwd,
     query: '目标概念',
     hits,
-    fetchImpl: async () => { throw new Error('network down') },
+    service: { decide: async () => { throw new Error('network down') } },
   })
   assert.deepEqual(unchanged.map((h) => h.block.id), ['b0', 'b1'])
 
   // testDecisionConnection sanity probe succeeds with synthetic response.
   const conn = await testDecisionConnection(cwd, {}, {
-    fetchImpl: async () => new Response(JSON.stringify({
+    service: svc(async () => new Response(JSON.stringify({
       answers: { sanity: { noul: 0.99 } },
-    }), { status: 200 }),
+    }), { status: 200 })),
   })
   assert.equal(conn.ok, true)
   assert.equal(conn.probability, 0.99)
@@ -202,7 +196,6 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
   snapshotEnv(t)
   const cwd = await mkdtemp(join(tmpdir(), 'learn-fast-assess-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
-  process.env.LEARN_DECISION_API_KEY = 'synthetic-assess-key'
   await savePreferences(cwd, {
     decision: { enabled: true, endpoint: 'https://decision.example/v1beta/decisions', threshold: 0.85, fastGrading: true },
   })
@@ -257,7 +250,7 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
     baseArgs,
     context,
     examinerFallback,
-    { cwd, fetchImpl: async () => new Response(fastPayload(), { status: 200 }) },
+    { cwd, service: svc(async () => new Response(fastPayload(), { status: 200 })) },
   )
   assert.equal(examinerCalls, 0)
   assert.equal(fastResult.verdict, 'correct')
@@ -277,7 +270,7 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
     baseArgs,
     context,
     examinerFallback,
-    { cwd, fetchImpl: async () => new Response(fastPayload(), { status: 200 }) },
+    { cwd, service: svc(async () => new Response(fastPayload(), { status: 200 })) },
   )
   assert.equal(examinerCalls, 0)
   assert.equal(repeatedFast.novel, false)
@@ -294,7 +287,7 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
     [baseArgs, async () => new Response('err', { status: 502 })],
   ]) {
     const before = examinerCalls
-    const res = await assessAnswer(makeSession([quizCall, quizResult, userMsg]), argsOverride, context, examinerFallback, { cwd, fetchImpl: mockFetch })
+    const res = await assessAnswer(makeSession([quizCall, quizResult, userMsg]), argsOverride, context, examinerFallback, { cwd, service: svc(mockFetch) })
     assert.equal(examinerCalls, before + 1)
     assert.equal(res.feedback, '考官兜底判定。')
   }
@@ -528,26 +521,17 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
   await assert.rejects(readOutline(legacyCwd), /Linked learning data|ordinary unlinked/)
 })
 
-test('host-managed key updates are resolved per operation and settings never echo the value', async () => {
-  const { useCredentialProvider, saveDecisionApiKey, resolveStoredDecisionApiKey } = await import('../src/host/settings.js')
-  const values = new Map()
-  const cleanup = useCredentialProvider({
-    resolve: async ref => values.has(ref) ? { value: values.get(ref), source: 'file' } : undefined,
-    describe: async () => ({ writable: true }),
-    set: async (ref, value) => values.set(ref, value),
-  })
-  const cwd = await mkdtemp(join(tmpdir(), 'learn-key-'))
+test('the shared DSH service is used when provided and its absence disables decisions', async () => {
+  const calls = []
+  const release = useGeminiDecisions({ decide: async (body, opts) => { calls.push({ body, aborted: opts.signal.aborted }); return { answers: { sanity: { noul: 0.97 } } } } })
   try {
-    await saveDecisionApiKey('synthetic-first')
-    assert.equal((await resolveStoredDecisionApiKey()).apiKey, 'synthetic-first')
-    await saveDecisionApiKey('synthetic-second')
-    assert.equal((await resolveStoredDecisionApiKey()).apiKey, 'synthetic-second')
-    const view = await readSettingsView(cwd)
-    assert.equal(view.decisionStatus.keyWritable, true)
-    assert.equal(view.decisionStatus.keyConfigured, true)
-    assert.ok(!JSON.stringify(view).includes('synthetic-'))
-    await assert.rejects(saveDecisionApiKey('  '))
-  } finally { cleanup(); await rm(cwd, { recursive: true, force: true }) }
+    const result = await testDecisionConnection(null)
+    assert.equal(result.ok, true)
+    assert.equal(result.probability, 0.97)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(Object.keys(calls[0].body).sort(), ['input', 'questions'])
+  } finally { release() }
+  assert.equal(await callDecisions({ input: 'x', questions: {}, config: {} }), null)
 })
 
 test('global preferences apply to workspaces; per-workspace overrides store only differences and can be reset', async () => {

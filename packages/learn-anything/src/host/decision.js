@@ -6,65 +6,45 @@
 import { createHash } from 'node:crypto'
 import { QUESTION_TYPES } from './mastery.js'
 import { ATTRIBUTION_LABEL } from './tools/shared.js'
-import { readPreferences, readGlobalPreferences, resolveStoredDecisionApiKey, validateDecisionEndpoint, validatePreferences } from './settings.js'
+import { readPreferences, readGlobalPreferences, validatePreferences } from './settings.js'
+import { getGeminiDecisions } from './gemini-service.js'
 
 const fail = (message, status = 502) => Object.assign(new Error(message), { status })
 
-export async function callDecisions({ input, questions, config, signal, fetchImpl = globalThis.fetch }) {
-  const apiKey = config?.apiKey ?? (await resolveStoredDecisionApiKey()).apiKey
-  if (!apiKey) return null
-  if (typeof fetchImpl !== 'function') return null
-  const endpoint = validateDecisionEndpoint(config.endpoint, { allowLocalEndpoint: Boolean(config.allowLocalEndpoint) })
-  const timeoutMs = config.timeoutMs ?? 2500
-  const timeout = AbortSignal.timeout(timeoutMs)
+export async function callDecisions({ input, questions, config, signal, service = getGeminiDecisions() }) {
+  if (!service || typeof service.decide !== 'function') return null
+  const timeout = AbortSignal.timeout(config?.timeoutMs ?? 2500)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
   const started = Date.now()
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({ model: config.model || 'gemini-decision-1', input, questions }),
-    signal: combined,
-  })
-  const rawText = await response.text()
-  if (!response.ok) {
-    let detail = ''
-    try { detail = String(JSON.parse(rawText)?.error?.message ?? '').replace(/\s+/g, ' ').slice(0, 200) } catch {}
-    if (detail && apiKey) detail = detail.split(apiKey).join('***')
-    throw fail(`Decisions API HTTP ${response.status}${detail ? `: ${detail}` : ''}`, 502)
-  }
-  let data
-  try { data = JSON.parse(rawText) } catch { throw fail('Decisions API returned invalid JSON', 502) }
+  const data = await service.decide({ input, questions }, { signal: combined })
   if (!data || typeof data.answers !== 'object' || data.answers === null) {
-    throw fail('Decisions API returned incomplete answers', 502)
+    throw fail('Decisions service returned incomplete answers', 502)
   }
-  return { answers: data.answers, usage: data.usage ?? null, latencyMs: Date.now() - started, rawText }
+  return { answers: data.answers, usage: data.usage ?? null, latencyMs: Date.now() - started, rawText: JSON.stringify(data) }
 }
 
-export async function testDecisionConnection(cwd, overrides = {}, { signal, fetchImpl, allowLocalEndpoint } = {}) {
-  const saved = cwd ? await readPreferences(cwd, { allowLocalEndpoint }) : await readGlobalPreferences({ allowLocalEndpoint })
+export async function testDecisionConnection(cwd, overrides = {}, { signal, service = getGeminiDecisions() } = {}) {
+  const saved = cwd ? await readPreferences(cwd) : await readGlobalPreferences()
   const merged = validatePreferences({
     ...saved,
     decision: { ...saved.decision, ...(overrides ?? {}) },
-  }, { allowLocalEndpoint })
-  const { apiKey } = await resolveStoredDecisionApiKey()
-  if (!apiKey) throw Object.assign(new Error('请先在学习设置中配置 API Key'), { status: 400 })
+  })
+  if (!service) throw Object.assign(new Error('DSH 未提供 Gemini Decisions 服务（需要支持 geminiDecisions 的 DSH 版本）'), { status: 400 })
   const result = await callDecisions({
     input: '2 + 2 = 4',
     questions: {
       sanity: { type: 'noul', instructions: 'Is the arithmetic statement mathematically true?' },
     },
-    config: { ...merged.decision, apiKey, allowLocalEndpoint },
+    config: merged.decision,
     signal,
-    fetchImpl,
+    service,
   }).catch((error) => {
-    if (error.status) throw error
-    if (signal?.aborted) throw error
-    const reason = error.name === 'TimeoutError' ? `timeout after ${merged.decision.timeoutMs} ms` : (error.cause?.code ?? error.cause?.message ?? error.message)
-    throw fail(`Cannot reach the decision service (${reason})`, 502)
+    if (error.status || signal?.aborted) throw error
+    const reason = error.name === 'TimeoutError' ? `timeout after ${merged.decision.timeoutMs} ms` : (error.message || 'unknown error')
+    throw fail(`Decisions service failed (${reason})`, 502)
   })
   return {
     ok: true,
-    model: merged.decision.model,
     latencyMs: result.latencyMs,
     probability: result.answers.sanity?.noul ?? null,
   }
@@ -93,12 +73,11 @@ export function heuristicStatementHealth(model, statement) {
   return { mode: 'heuristic', latencyMs: 0, score, checks, summaryKey }
 }
 
-export async function checkStatementHealth({ cwd, model, statement, signal, fetchImpl, allowLocalEndpoint = false }) {
+export async function checkStatementHealth({ cwd, model, statement, signal, service = getGeminiDecisions() }) {
   const text = String(statement ?? '').trim()
-  const { apiKey } = await resolveStoredDecisionApiKey()
-  if (!apiKey) return heuristicStatementHealth(model, text)
+  if (!service) return heuristicStatementHealth(model, text)
   let prefs
-  try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return heuristicStatementHealth(model, text) }
+  try { prefs = await readPreferences(cwd) } catch { return heuristicStatementHealth(model, text) }
   if (!prefs.decision.enabled || !prefs.decision.statementCheck) return heuristicStatementHealth(model, text)
   const desc = model.type === 'discriminative'
     ? `Discriminative concept: ${model.concept}`
@@ -129,9 +108,9 @@ export async function checkStatementHealth({ cwd, model, statement, signal, fetc
     const result = await callDecisions({
       input: sharedInput,
       questions,
-      config: { ...prefs.decision, apiKey, allowLocalEndpoint },
+      config: prefs.decision,
       signal,
-      fetchImpl,
+      service,
     })
     if (!result) return heuristicStatementHealth(model, text)
     const a = result.answers
@@ -161,12 +140,11 @@ export async function checkStatementHealth({ cwd, model, statement, signal, fetc
   }
 }
 
-export async function rerankMaterialBlocks({ cwd, query, hits, signal, fetchImpl, allowLocalEndpoint = false }) {
+export async function rerankMaterialBlocks({ cwd, query, hits, signal, service = getGeminiDecisions() }) {
   if (!Array.isArray(hits) || hits.length <= 1) return hits
-  const { apiKey } = await resolveStoredDecisionApiKey()
-  if (!apiKey) return hits
+  if (!service) return hits
   let prefs
-  try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return hits }
+  try { prefs = await readPreferences(cwd) } catch { return hits }
   if (!prefs.decision.enabled || !prefs.decision.materialRerank) return hits
 
   const top = hits.slice(0, 20)
@@ -187,9 +165,9 @@ export async function rerankMaterialBlocks({ cwd, query, hits, signal, fetchImpl
     const result = await callDecisions({
       input: sharedInput,
       questions,
-      config: { ...prefs.decision, apiKey, allowLocalEndpoint },
+      config: prefs.decision,
       signal,
-      fetchImpl,
+      service,
     })
     if (!result) return hits
     const maxBm25 = Math.max(...top.map((h) => h.score), 1e-6)
@@ -205,11 +183,10 @@ export async function rerankMaterialBlocks({ cwd, query, hits, signal, fetchImpl
   }
 }
 
-export async function fastAssessWithDecision({ cwd, input, context, args, repeated, historyComplete, signal, fetchImpl, allowLocalEndpoint = false }) {
-  const { apiKey } = await resolveStoredDecisionApiKey()
-  if (!apiKey) return null
+export async function fastAssessWithDecision({ cwd, input, context, args, repeated, historyComplete, signal, service = getGeminiDecisions() }) {
+  if (!service) return null
   let prefs
-  try { prefs = await readPreferences(cwd, { allowLocalEndpoint }) } catch { return null }
+  try { prefs = await readPreferences(cwd) } catch { return null }
   if (!prefs.decision.enabled || !prefs.decision.fastGrading) return null
 
   const isInfo = context.target?.kind === 'information'
@@ -272,9 +249,9 @@ export async function fastAssessWithDecision({ cwd, input, context, args, repeat
     result = await callDecisions({
       input: sharedInput,
       questions,
-      config: { ...prefs.decision, apiKey, allowLocalEndpoint },
+      config: prefs.decision,
       signal,
-      fetchImpl,
+      service,
     })
   } catch {
     return null

@@ -19,6 +19,7 @@ import { ALL_TOOLS, learnStats } from './tools.js'
 import { INGEST_TOOLS } from './ingest.js'
 import { DEFAULT_GATE } from './mastery.js'
 import { createReminders } from './reminder.js'
+import { useGeminiDecisions } from './gemini-service.js'
 import { titleAfterGoal } from './title.js'
 import { DELEGATES, delegateTool } from './delegates.js'
 import { ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, quizLanguageSection, quizShowTool } from './quiz.js'
@@ -188,6 +189,10 @@ export async function apply(ctx, config) {
       if (d.name === 'examiner') examiner = tool
       register(sctx, tool)
     }
+  })
+
+  ctx.inject(['geminiDecisions'], (gctx) => {
+    gctx.effect(() => useGeminiDecisions(gctx.geminiDecisions), 'learn-anything.geminiDecisions')
   })
 
   ctx.inject(['sessionTitle'], (tctx) => {
