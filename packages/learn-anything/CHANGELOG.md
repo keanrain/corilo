@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.2.0
+
+- 新增持久学习主题和原笔记工作区登记。导师会话可以继续或在同一工作区重开，保留课程、材料和验证证据。
+- 提供只读进度摘要，并支持按明确请求原地迁移每日提醒，保留暂停和删除状态。
+
 ## 0.1.9
 
 - 决策加速改用 DSH 共享的 `geminiDecisions` 服务（可选注入），移除 API Key 输入、`settings/key` 与环境变量读取；其余设置项（开关、阈值、练习界面、全局/对话级）保留。旧 `preferences.json` 中的 `endpoint`/`model` 仍可读取但不再使用。
