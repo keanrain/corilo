@@ -145,7 +145,7 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
         h('input', { type: 'range', min: 0.7, max: 0.95, step: 0.05, value: d.threshold, disabled: busy || !d.enabled, onChange: (e) => patchDecision({ threshold: Number(e.target.value) }) }))),
     h('div', { className: 'la-settings-group' },
       h('p', { className: 'la-eyebrow' }, t('练习界面')),
-      check(form.ui.compactQuiz, busy, (v) => patchUi({ compactQuiz: v }), '精简练习卡（隐藏把握度与心流图）')),
+      check(form.ui.compactQuiz, busy, (v) => patchUi({ compactQuiz: v }), '隐藏练习卡的把握度选项')),
     h('div', { className: 'la-settings-actions' },
       h('button', { type: 'button', className: 'la-action', disabled: busy, onClick: save }, t('保存设置')),
       h('button', { type: 'button', className: 'la-btn', disabled: busy || !status.serviceAvailable, onClick: test }, t('测试连接')),

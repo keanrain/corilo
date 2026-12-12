@@ -2,11 +2,11 @@
 import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
 import * as store from './store.js'
-import { saveKp } from './tools/shared.js'
-import { targetMapView, parseView } from './render.js'
+import { saveKp, ATTRIBUTION_LABEL } from './tools/shared.js'
+import { RETRY_LABEL } from './retry.js'
+import { targetMapView, retrySummaries, parseView } from './render.js'
 import { checkStatementHealth } from './decision.js'
 import { LEVEL_LABEL } from './mastery.js'
-import { ATTRIBUTION_LABEL } from './tools/shared.js'
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status })
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -48,12 +48,21 @@ async function exportTargetMarkdownSnapshot(cwd, kpId) {
   const p = store.paths(cwd)
   const kp = await store.requireKp(cwd, kpId)
   const verifications = (await store.readJsonl(p.verifications)).filter((v) => v.kpId === kp.id)
+  const reviews = retrySummaries(kp, verifications)
   const diagnoses = (await store.readJsonl(p.diagnoses)).filter((d) => d.kpId === kp.id)
   const lines = [`# ${kp.title}`, '', `- 掌握度：${LEVEL_LABEL[kp.mastery ?? 'none'] ?? kp.mastery ?? 'none'} · 阶段：${kp.phase}`]
   if (kp.sources?.length) lines.push(`- 参考资料：${kp.sources.join('、')}`)
+  // Learner answers are untrusted Markdown. Render them literally, including
+  // in exported files subsequently opened in a Markdown viewer.
+  const literal = (value) => String(value ?? '').replace(/[\r\n]+/gu, ' ').replace(/[\\\u0060*_[\]<>()!|#]/gu, '\\$&')
+  const addReview = (item) => {
+    lines.push('- ' + RETRY_LABEL[item.status] + ' · ' + literal(item.question))
+    if (item.answer) lines.push('  - 当时的回答 · ' + literal(item.answer.replace(/^· /u, '')))
+  }
   if (kp.kind === 'information') {
     lines.push('', '## 记忆卡要点')
-    for (const fact of kp.facts ?? []) lines.push(`- **${fact.prompt ?? fact.id}**：${fact.answer ?? ''}`)
+    for (const fact of kp.facts ?? []) lines.push('- ' + literal(fact.prompt ?? fact.id))
+    for (const item of reviews.slice(0, 5)) addReview(item)
   }
   for (const model of kp.models ?? []) {
     const title = model.type === 'discriminative' ? `判别「${model.concept}」` : `联结「${model.input}」→「${model.output}」`
@@ -71,17 +80,16 @@ async function exportTargetMarkdownSnapshot(cwd, kpId) {
       lines.push('', '### 正反例整理')
       for (const e of examples) {
         const kind = e.polarity === 'pos' ? '正例' : e.polarity === 'neg' ? '反例' : '例子'
-        lines.push(`- [${kind}${e.checked ? ' · 已校验' : ''}] ${e.input} → ${e.output}`)
+        const origin = { user: '本人', material: '教材', ai: '导师', verification: '验证题' }[e.origin]
+        const source = [origin, ...(e.sources ?? (e.source ? [e.source] : []))].filter(Boolean).map(literal).join(' · ')
+        lines.push(`- [${kind}${e.checked ? ' · 已校验' : ''}] ${e.input} → ${e.output}${source ? ' · ' + source : ''}`)
       }
     }
-    const pitfalls = verifications.filter((v) => v.modelId === model.id && v.verdict !== 'correct')
+    const pitfalls = reviews.filter((item) => item.modelId === model.id)
     const diags = diagnoses.filter((d) => !d.modelId || d.modelId === model.id)
     if (pitfalls.length || diags.length) {
       lines.push('', '### 避坑笔记')
-      for (const v of pitfalls.slice(-5)) {
-        const cause = v.attribution ? `（${ATTRIBUTION_LABEL[v.attribution] ?? v.attribution}）` : ''
-        lines.push(`- ${v.verdict}${cause}：${v.question}`)
-      }
+      for (const item of pitfalls.slice(0, 5)) addReview(item)
       for (const d of diags.slice(-3)) {
         const findings = (d.findings ?? []).map((f) => ATTRIBUTION_LABEL[f.type] ?? f.type).join('、')
         if (findings || d.prescription?.length) lines.push(`- 诊断：${findings || '待巩固'}${d.prescription?.length ? ` → 建议：${d.prescription.join('；')}` : ''}`)

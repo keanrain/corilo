@@ -177,6 +177,13 @@ function App() {
       setNotice({ tone: 'info', text: '已记录 hint 事件，题卡保持开放。' })
       return
     }
+    if (event.type === 'help' && event.kind === 'reveal') {
+      setRecords((previous) => patch(previous, id, (current) => ({
+        ...current, status: { ...current.status, closed: 'reveal', pending: false },
+      })))
+      setNotice({ tone: 'info', text: '已请求直接讲解，本题结束。演示页不生成讲解。' })
+      return
+    }
     if (event.type === 'help') {
       setNotice({ tone: 'info', text: `已收到 help 事件（${event.kind === 'term' ? '这个词不懂' : '不知道从哪开始'}）。原题和答案保留；演示页不生成补讲。` })
       return

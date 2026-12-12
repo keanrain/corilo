@@ -98,7 +98,7 @@ function App() {
   h('nav', { 'aria-label': '卡片演示' }, modes.map(([key, label]) => h('button', { key, 'aria-pressed': mode === key, onClick() {
    mode = key; input = { ...input, draft: '' }; transport = ''; if (!entries.some(entry => entry.mode === mode)) addChallenge(); openLearning('smoke', entries.findLast(entry => entry.mode === mode && ['quiz', 'flashcard'].includes(entry.view.view))?.view.id); save(); publish()
   } }, label))),
-  h('p', { className: 'demo-note' }, mode === 'flash' ? '先选把握再翻面；自评不增加掌握度。用「展示下一张闪卡」模拟稍后重现。' : mode === 'retry' ? '同一学习目标的新情境；提交后展示旧、新回答对照。此页的判定固定为答对，仅验证界面。' : '所有卡片使用真实插件组件。可模拟断线、提交重试和清除缓存后的历史恢复。'),
+  h('p', { className: 'demo-note' }, mode === 'flash' ? '可直接翻面，自评不增加掌握度。用「展示下一张闪卡」模拟稍后重现。' : mode === 'retry' ? '同一学习目标的新情境；提交后展示旧、新回答对照。此页的判定固定为答对，仅验证界面。' : '所有卡片使用真实插件组件。可模拟断线、提交重试和清除缓存后的历史恢复。'),
   h('nav', { 'aria-label': '测试控制' },
    h('button', { onClick() { fail = true; transport = '下一次提交将模拟断线'; publish() } }, '模拟下次发送失败'),
    h('button', { onClick() { enqueue = true; transport = '下一次提交将停留在宿主队列'; publish() } }, '模拟下次排队'),

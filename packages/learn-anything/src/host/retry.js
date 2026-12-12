@@ -1,18 +1,68 @@
 import * as store from './store.js'
-import { factsWithIds } from './mastery.js'
+import { clean, factsWithIds, QUESTION_TYPES, verified } from './mastery.js'
 
-function activeRecord(record, course, kps) {
-  if (!['wrong', 'partial'].includes(record.verdict)) return null
-  if (!course?.chapters.some((chapter) => chapter.kpIds.includes(record.kpId))) return null
-  const kp = kps.find((entry) => entry.id === record.kpId)
-  if (!kp || kp.skipped) return null
-  if (kp.kind === 'information') {
-    const facts = factsWithIds(kp)
-    const factId = record.factId ?? (facts.length === 1 && facts[0].id === 'fact-1' ? 'fact-1' : undefined)
-    if (record.modelId || !facts.some((fact) => fact.id === factId)) return null
-    return { ...record, factId }
+export const RETRY_LABEL = {
+  pending: '待复查', assisted: '辅助后做对', independent: '已独立通过一次', unconfirmed: '未确认',
+}
+
+function activeTargets(course, kps) {
+  // A single-point export can supply just its KP. Workspace lookups always require a course.
+  const outline = course && new Set(course.chapters.flatMap((chapter) => chapter.kpIds))
+  const targets = new Map()
+  for (const kp of kps) {
+    if (kp.skipped || (outline && !outline.has(kp.id))) continue
+    const info = kp.kind === 'information'
+    const ids = new Set((info ? factsWithIds(kp) : kp.models ?? []).map((entry) => entry.id).filter(Boolean))
+    targets.set(kp.id, { info, ids })
   }
-  return !record.factId && kp.models.some((model) => model.id === record.modelId) ? record : null
+  return (record) => {
+    const target = targets.get(record.kpId)
+    if (!target || !record.id) return null
+    if (!target.info) return !record.factId && target.ids.has(record.modelId) ? record : null
+    const factId = record.factId ?? (target.ids.size === 1 ? 'fact-1' : undefined)
+    return !record.modelId && target.ids.has(factId) ? { ...record, factId } : null
+  }
+}
+
+const sameTarget = (a, b) => a.kpId === b.kpId && a.modelId === b.modelId && a.factId === b.factId
+const mistake = (record) => record.verdict === 'wrong' || record.verdict === 'partial'
+
+// Older v1 evidence predates the extra source ID. A conflicting ID is never usable.
+const matchesSource = (record) => record.evidence?.retryOf === undefined || record.evidence.retryOf === record.retryOf
+
+export function retryStatus(record) {
+  if (!verified(record) || !matchesSource(record)) return 'unconfirmed'
+  if (mistake(record)) return 'pending'
+  if (!record.retryOf || record.verdict !== 'correct' || !Number.isInteger(record.hintsUsed) || record.hintsUsed < 0) return 'unconfirmed'
+  if (record.hintsUsed > 0) return 'assisted'
+  if (!clean(record)) return 'pending'
+  if (record.factId) return record.questionType === 'recall' ? 'independent' : 'unconfirmed'
+  return record.novel === true && QUESTION_TYPES.includes(record.questionType) && record.questionType !== 'recall'
+    ? 'independent' : 'unconfirmed'
+}
+
+/** Fold append-ordered attempts into one read-only projection per mistake. A retry
+ * may point to the original or to any wrong/partial attempt in that chain. */
+export function retryChains(records, course, kps) {
+  const active = activeTargets(course, kps)
+  const byMistake = new Map()
+  const chains = []
+  for (const [index, entry] of records.entries()) {
+    const record = active(entry)
+    if (!record || !matchesSource(record) || (!mistake(record) && record.verdict !== 'correct')) continue
+    const parent = byMistake.get(record.retryOf)
+    const linked = parent && parent.status !== 'independent' && sameTarget(parent.original, record)
+    if (!linked && !mistake(record)) continue
+    const chain = linked ? parent : { original: record, highConfidence: false }
+    if (!linked) chains.push(chain)
+    if (mistake(record)) byMistake.set(record.id, chain)
+    if (record.verdict === 'wrong' && record.confidence === 'sure' && verified(record)) chain.highConfidence = true
+    chain.index = index
+    chain.latest = record
+    chain.status = retryStatus(record)
+  }
+  return chains.sort((a, b) => Date.parse(b.latest.at) - Date.parse(a.latest.at) || b.index - a.index)
+    .map(({ index, ...chain }) => chain)
 }
 
 async function context(cwd) {
@@ -27,25 +77,24 @@ async function context(cwd) {
 export async function loadRetry(cwd, id, target) {
   const { course, kps, records } = await context(cwd)
   const record = records.find((entry) => entry.id === id)
-  const active = record && activeRecord(record, course, kps)
+  const active = course && record && mistake(record) && matchesSource(record) && activeTargets(course, kps)(record)
   if (!active) throw new Error('retryOf must identify an active wrong or partial verification')
-  if (target && ['kpId', 'modelId', 'factId'].some((key) => active[key] !== target[key])) {
+  if (target && !sameTarget(active, target)) {
     throw new Error('retryOf must have the same kpId, modelId and factId as this question')
   }
   return active
 }
 
-/** Recommend unresolved mistakes, newest first; only an explicit correct retry resolves one. */
+/** Keep the original IDs stable across attempts. Only a verified independent retry closes a chain. */
 export async function listMistakes(cwd, { kpId, limit = 10 } = {}) {
   const { course, kps, records } = await context(cwd)
-  const solved = new Set(records.filter((record) => record.verdict === 'correct' && record.retryOf).map((record) => record.retryOf))
-  return records.map((record, index) => ({ record: activeRecord(record, course, kps), index }))
-    .filter(({ record }) => record && (!kpId || record.kpId === kpId) && !solved.has(record.id))
-    .sort((a, b) => (Date.parse(b.record.at) - Date.parse(a.record.at) || b.index - a.index))
+  if (!course) return []
+  return retryChains(records, course, kps)
+    .filter(({ original, status }) => status !== 'independent' && (!kpId || original.kpId === kpId))
     .slice(0, Number.isInteger(limit) ? Math.min(30, Math.max(1, limit)) : 10)
-    .map(({ record }) => record)
+    .map(({ original }) => original)
 }
 
 export function sameQuestion(a, b) {
-  return a.trim().replace(/\s+/gu, ' ') === b.trim().replace(/\s+/gu, ' ')
+  return a.replace(/\s+/gu, '') === b.replace(/\s+/gu, '')
 }

@@ -40,7 +40,7 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
   const available = input && !busy && !input.attachmentIds.length && (!input.draft.trim() || input.draft === draft.pending)
   const patch = (value) => { const next = { ...draft, ...value }; save(view.id, next); setDraft(next) }
   const send = async (result) => {
-    if (closed || !revealed || !draft.confidence || !available || !inputActions) return
+    if (closed || !revealed || !available || !inputActions) return
     const text = formatFlashcardReview(view, draft.confidence, result)
     patch({ pending: text, result })
     setError(null)
@@ -62,7 +62,7 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
     if (Number.isInteger(idx) && idx >= 0 && idx < keys.length) {
       event.preventDefault()
       patch({ confidence: keys[idx] })
-    } else if (event.key === ' ' && draft.confidence && event.target?.tagName !== 'BUTTON') {
+    } else if (event.key === ' ' && event.target?.tagName !== 'BUTTON') {
       event.preventDefault()
       setKeyboardReveal(true)
       patch({ revealed: true })
@@ -75,12 +75,12 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
     h('div', { className: 'la-flash-body' },
       h('p', { className: 'la-flash-question' }, view.fact.prompt),
       !revealed && !closed ? h(react.Fragment, null,
-        h('p', { className: 'la-flash-note' }, t('先在心里回忆，再选一个最接近的感受。')),
-        h('div', { className: 'la-flash-choices', role: 'group', 'aria-label': t('翻面前的把握') }, Object.entries(FLASHCARD_CONFIDENCE).map(([value, label]) => h('button', {
+        h('p', { className: 'la-flash-note' }, t('翻面前的把握（选填）')),
+        h('div', { className: 'la-flash-choices', role: 'group', 'aria-label': t('翻面前的把握（选填）') }, Object.entries(FLASHCARD_CONFIDENCE).map(([value, label]) => h('button', {
           key: value, type: 'button', className: 'la-flash-choice', 'aria-pressed': draft.confidence === value,
-          onClick: () => patch({ confidence: value }),
+          onClick: () => patch({ confidence: draft.confidence === value ? null : value }),
         }, t(label)))),
-        h('button', { type: 'button', className: 'la-submit', disabled: !draft.confidence, onClick: (event) => { setKeyboardReveal(event.detail === 0); patch({ revealed: true }) } }, t('翻面核对'), h(Icon, { name: 'arrow' }))) : null,
+        h('button', { type: 'button', className: 'la-submit', onClick: (event) => { setKeyboardReveal(event.detail === 0); patch({ revealed: true }) } }, t('翻面核对'), h(Icon, { name: 'arrow' }))) : null,
       revealed ? h('div', { className: 'la-flash-answer', style: keyboardReveal ? { animation: 'none' } : undefined },
         h('span', { className: 'la-eyebrow' }, t('参考答案')), h('p', null, view.fact.answer), h(Sources, { sources: view.sources, label: t('教材依据') })) : null,
       h('p', { className: 'la-flash-note' }, t('翻面和自评不会增加掌握度，后续独立回忆才算验证。')),

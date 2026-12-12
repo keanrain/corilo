@@ -2,16 +2,16 @@
 
 [简体中文](README.md) | **English**
 
-`@corilo/learn-anything` is a DSH tutor for course planning, diagnosis, learning materials, transfer exercises and spaced review. Use it independently or [resume a topic from SuperAgent](#continue-learning-from-superagent).
+`@corilo/learn-anything` is a DSH tutor. Ask a one-off question or work toward an independent task and test your understanding on a new one. Use it independently or [resume a topic from SuperAgent](#continue-learning-from-superagent).
 
 [Exercises](#interactive-exercises) · [Study notes and route](#editable-notes-and-route) · [Materials](#material-retrieval-and-citations) · [Storage and migration](#learner-storage-and-migration) · [Development](#development)
 
 ## Installation
 
-Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. Download and verify the archive from [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
+Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this alpha, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-alpha.1.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -63,20 +63,29 @@ Questions distinguishing execution from waiting can explicitly call `quiz_show({
 
 `TaskDemo({config, disabled, onAction})` in `src/client/task-demo.js` depends only on React. It accepts scene text and emits `mode / place / inspect / reset / return` events; it sends no messages, saves no records, and does not grade. Its two execution slots and waiting area illustrate only “running / not yet started.” Expansion, rejection, and handoff follow the actual question. Standalone use injects `TASK_DEMO_CSS`. When mounted in `Exercise`, pass `helpDemo: TASK_DEMO_SCENE`; after confirming assistance, the caller sets `status.demoReady: true`, and actions arrive as `{type:'demo', title, event}`.
 
-Verification is a continuous practice sequence based on flow theory:
+### Help and retries
 
-- **Difficulty follows ability:** each model has levels 1–5. Two consecutive unhinted correct responses move up a level; an incorrect answer moves down; otherwise the level stays. This two-up/one-down staircase tends toward roughly 70% accuracy. The tutor passes level requirements to the examiner, and the card title shows difficulty dots.
-- **Immediate, informative feedback:** the grading card appears as soon as grading returns, while the tutor has the examiner pre-generate the next question in parallel (discarded after a wrong answer or a difficulty change); it shows correctness, confidence calibration, a difficulty × my-level plot, whether the question was just right/too hard/too easy, the next difficulty and reason, and requirements for the next mastery level. Wrong answers show whether the rule, the examples or the basics broke. The interface uses everyday wording ("My understanding", "Fails when reworded", "Difficulty N/5"); methodology terms stay in the tutor prompts. Private examiner guidance to the tutor is not shown to the learner.
-- **Continuity:** correct or partially correct answers remain in verification and the tutor presents the next question in the same turn. A wrong answer lowers the difficulty and breaks the streak but stays in verification: the tutor uses one counterexample or follow-up, then continues. Only two consecutive wrong answers with the same attribution (including none), a confident ("sure") wrong answer, or a wrong answer outside a verification run return to diagnosis. The mastery gate is unchanged.
-- **Control:** learners select confidence (sure/somewhat sure/guessing; lucky guesses do not advance mastery), request two prewritten directional hints, ask for an easier/harder question, or take a break.
+| Request | What happens |
+|---|---|
+| Give me a hint | The tutor offers one step. Your draft stays open and the answer counts as assisted. |
+| Show me the solution | The tutor demonstrates the method and grading closes for that question. The action is also under “Need help?”. |
+| Don’t tell me | The tutor waits. Pauses, requests for help and changes of question never count as answers. |
+
+Confidence is optional. A lucky guess cannot count as an independent pass. Difficulty still adapts across five levels. Feedback shows the result, help used and a retry comparison. You decide when to continue.
+
+Within one DSH session, reloading or reissuing the same question under a new ID preserves the help record. Matching question text cannot reliably detect paraphrases across sessions or unsolicited answer disclosures. The examiner assesses novelty using the evidence available.
+
+Understanding and Markdown exports show the original question, a verified submission when available, and the latest retry status. Linked retries appear together. Older records with insufficient evidence remain unconfirmed. For an optional warm-up, `review_due({warmup:true})` picks one due item, prioritizing unresolved confident errors. FSRS due dates stay unchanged.
+
+Only knowledge points created with a specific `applicationTask` are eligible for the pilot. The tutor checks the work against the task and the host checks `appliedWork` against the latest learner message. This lets the learner try a fresh task without rewriting the rule. It neither writes personal notes nor awards mastery. Explanation goals still require the learner’s own words.
 
 Learners can also request:
 
 - **The four formats:** counterexample, minimal change, dual prediction, or transfer task, as listed above.
-- **Flip cards:** information knowledge points ask for recall confidence before revealing a fact answer. “Practice again” schedules a later reappearance. Self-assessment alone does not raise mastery; formal recall is verified separately.
+- **Flip cards:** rate recall first or flip directly. “Practice again” schedules a later reappearance. Self-assessment alone does not raise mastery; formal recall is verified separately.
 - **Spot and repair:** identify a problematic line and write a correction, useful for misconceptions and code defects.
 - **Step ordering:** select shuffled steps in sequence, with undo/reordering, to reason through execution.
-- **Mistake rematches:** choose a weakness from still-relevant mistakes, generate a new situation for the same learning objective, and compare both responses in feedback. Correct rematches stop recommending the corresponding old question.
+- **Mistake rematches** compare answers on different situations for the same goal. Only an independent pass closes a retry. Formal retries require a displayed card bound to `retryOf`. If the card fails, use text for practice.
 
 Spot/repair and ordering reuse submission, retry, history restoration, and source citations. Cards contain only the question; the examiner independently determines correctness. Flip cards reveal known fact answers for self-testing and remain separate from formal verification.
 

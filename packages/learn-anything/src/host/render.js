@@ -3,7 +3,9 @@
  * user) followed by one machine-readable marker the Web client renders as a card.
  * @module learn-anything/render
  */
-import { LEVEL_LABEL } from './mastery.js'
+import { LEVEL_LABEL, verified } from './mastery.js'
+import { retryChains, retryStatus, RETRY_LABEL } from './retry.js'
+import { quizAnswerExcerpt } from '../quiz/answer.js'
 
 export const VIEW_MARKER = 'learn-anything:view'
 
@@ -32,11 +34,23 @@ function cell(text) {
   return String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
+// A displayed submission can contain the card author's prompts and options.
+// Keep it separate from a learner-authored statement. Never forward private notes.
+export function retrySummaries(kp, verifications) {
+  return retryChains(verifications, undefined, [kp]).map(({ original, status }) => {
+    const answer = verified(original) ? quizAnswerExcerpt(original.answer) : ''
+    return { modelId: original.modelId, factId: original.factId, question: original.question, answer, status }
+  })
+}
+
 export function targetMapView(kp, verifications) {
+  const summaries = retrySummaries(kp, verifications)
   const models = kp.models.map((model) => {
+    const review = summaries.find((item) => item.modelId === model.id)
     const records = verifications.filter((v) => v.kpId === kp.id && v.modelId === model.id).slice(-5)
     return {
       id: model.id,
+      ...(review ? { retrySummary: { question: review.question, answer: review.answer, status: review.status } } : {}),
       type: model.type,
       concept: model.concept,
       input: model.input,
@@ -58,6 +72,7 @@ export function targetMapView(kp, verifications) {
   for (const m of models) {
     lines.push('', `### ${modelHeading(m)}（${LEVEL_LABEL[m.mastery]}，${m.phase}）`)
     lines.push(`**上层（用户表述的${m.type === 'discriminative' ? '内涵' : '映射规律'}）**：${m.statement ?? '（待用户写出）'}`)
+    if (m.retrySummary) lines.push('错题回看 · ' + RETRY_LABEL[m.retrySummary.status] + ' · ' + cell(m.retrySummary.question))
     lines.push('', '**下层（例子与验证）**')
     if (m.examples.length === 0) lines.push('（暂无例子）')
     else {
@@ -144,7 +159,7 @@ export function feedbackView({ kp, model, record, level, kpLevel, passed, flow, 
     difficulty: record.difficulty,
     confidence: record.confidence,
     sources: record.sources ?? [],
-    ...(retry ? { retry: { id: retry.id, question: retry.question, answer: retry.answer, currentQuestion: record.question, currentAnswer: record.answer } } : {}),
+    ...(retry ? { retry: { id: retry.id, status: retryStatus(record), question: retry.question, answer: retry.answer, currentQuestion: record.question, currentAnswer: record.answer } } : {}),
     ...(record.novel === false ? { novel: false } : {}),
     calibration: calibration ?? undefined,
     flow: flow ? { next: flow.next, last: flow.last, reason: flow.reason, progress: flow.progress } : undefined,

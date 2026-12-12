@@ -31,7 +31,7 @@ try:
         panel.get_by_role('tab', name='设置').click()
         expect(panel.locator('.la-settings-key')).to_contain_text('DSH 决策服务可用')
         panel.get_by_label('启用决策模型加速').check()
-        panel.get_by_label('精简练习卡（隐藏把握度与心流图）').check()
+        panel.get_by_label('隐藏练习卡的把握度选项').check()
         panel.get_by_role('button', name='保存设置').click()
         expect(panel.get_by_role('status')).to_contain_text('设置已保存')
         panel.get_by_role('button', name='测试连接').click()
@@ -51,6 +51,8 @@ try:
 
         # 3. Understanding stage: evolution timeline + Markdown export + template + Decision health check + post-save CTA
         panel.get_by_role('tab', name='我的理解').click()
+        expect(panel.locator('.la-retry-summary')).to_contain_text('错题回看 · 待复查')
+        expect(panel.locator('.la-retry-summary')).to_contain_text('当时的回答 · 直接扩容')
         evo = panel.locator('.la-evo')
         expect(evo).to_contain_text('理解演进（2 版）')
         evo.locator('summary').click()
@@ -73,6 +75,7 @@ try:
         expect(prac.locator('.la-conf')).to_have_count(0)
         prac.get_by_role('button', name='卡住了？').click()
         expect(prac.locator('.la-help-group')).to_be_visible()
+        expect(prac.get_by_role('button', name='直接讲', exact=True)).to_be_visible()
         expect(prac.locator('.la-help-actions')).to_be_visible()
         prac.get_by_role('button', name='回到题目').click()
         expect(prac.locator('.la-help')).to_have_count(0)

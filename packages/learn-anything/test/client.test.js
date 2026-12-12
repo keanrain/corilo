@@ -400,9 +400,9 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
   let text, sends = 0
   app.inputActions.setDraft = (value) => { text = value }
   app.inputActions.submit = () => { sends++ }
-  for (const action of ['answer', 'help']) {
+  for (const action of ['answer', 'term', 'reveal']) {
     if (action === 'answer') mount().submit('重试')
-    else mount().help('term', '重试')
+    else mount().help(action, '重试')
     const before = sends
     app.setInput({ phase: 'sending', draft: text, queue: [] })
     assert.equal(mount().canSend, false)
@@ -413,6 +413,7 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
     assert.equal(queued.locked, false, 'queued help must leave the answer editable')
     queued.submit('重试')
     queued.hint('重试')
+    queued.help('reveal', '重试')
     assert.equal(sends, before)
     app.storage.clear()
     assert.equal(mount().canSend, false, 'native queue also protects after cache removal')
@@ -420,8 +421,37 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
     assert.equal(mount().canSend, true, 'a removed queue item can be submitted again')
     assert.equal(mount().closed, null)
   }
+  app.setInput({ queue: [{ id: 'reveal', content: [{ type: 'text', text: '直接讲' }] }] })
+  assert.equal(mount().canSend, false, 'a typed reveal is also protected while queued')
   app.setInput({ queue: [{ id: 'unrelated', content: [{ type: 'text', text: '普通消息' }] }] })
   assert.equal(mount().canSend, true, 'other queued messages do not block the quiz')
+})
+
+test('direct explanation preserves work on failure and closes the card only on delivery', () => {
+  const app = client(quizHooks)
+  const row = app.result('quiz_show', quizFixture)
+  const mount = () => quizControls(cards(row())[0])
+  const sent = []
+  mount().set('理由', '先试到这里')
+  app.inputActions.setDraft = (text) => { sent.push(text); app.setInput({ draft: text }) }
+  app.inputActions.submit = () => { throw new Error('offline') }
+  mount().help('reveal', '重试')
+  assert.match(sent[0], /^【学习补给】直接讲：重试/)
+  assert.deepEqual(parseQuizAction(sent[0]), { id: quizFixture.id, action: 'reveal' })
+  assert.equal(mount().closed, null)
+  assert.equal(mount().answers['理由'], '先试到这里')
+  app.inputActions.submit = () => {}
+  mount().help('reveal', '重试')
+  assert.equal(sent[1], sent[0])
+  app.emit('user/message', { content: [{ type: 'text', text: sent[1] }] })
+  app.setInput({ draft: '' })
+  app.storage.clear()
+  assert.equal(mount().closed, 'reveal')
+  assert.match(renderToStaticMarkup(cards(row())[0]), /已请求讲解，本题不计入独立验证/)
+  mount().submit('重试')
+  assert.equal(sent.length, 2)
+  const next = app.result('quiz_show', { ...quizFixture, id: 'fresh' })
+  assert.equal(quizControls(cards(next())[0]).closed, null)
 })
 
 test('learning help preserves drafts, waits for real delivery and marks later answers assisted', () => {
@@ -472,10 +502,13 @@ test('learning help obeys the same read-only, streaming and composer guards as o
   for (const input of [{ draft: '保留草稿' }, { draft: '', attachmentIds: ['file-1'] }, { draft: '', attachmentIds: [], phase: 'submitting' }]) {
     app.setInput({ phase: 'plain', attachmentIds: [], ...input })
     controls().help('term', '原题')
+    controls().help('reveal', '原题')
   }
   app.setInput({ phase: 'plain', draft: '', attachmentIds: [] })
   controls({ inputActions: undefined }).help('term', '原题')
+  controls({ inputActions: undefined }).help('reveal', '原题')
   controls({ isStreaming: true }).help('term', '原题')
+  controls({ isStreaming: true }).help('reveal', '原题')
   controls().help('unknown', '原题')
   app.result('quiz_show', { ...quizFixture, id: 'next-question' })
   controls().help('term', '原题')
@@ -623,7 +656,7 @@ test('practice submissions and controls preserve the purpose when sent from the 
   exercise.props.onAction({ type: 'submit', title: '观察', answers: [{ prompt: '依据', value: '单路清晰' }] })
   assert.match(sent, /用途：理解练习（不计掌握度）/)
   assert.equal(parseQuizAction(sent).id, card.props.view.id)
-  for (const event of [{ type: 'hint', title: '观察' }, { type: 'help', title: '观察', kind: 'term' }, { type: 'easier', title: '观察' }, { type: 'break', title: '观察' }]) {
+  for (const event of [{ type: 'hint', title: '观察' }, { type: 'help', title: '观察', kind: 'term' }, { type: 'help', title: '观察', kind: 'reveal' }, { type: 'easier', title: '观察' }, { type: 'break', title: '观察' }]) {
     exercise.props.onAction(event)
     assert.match(sent, /\n用途：理解练习（不计掌握度）\n（互动题 /)
     assert.equal(parseQuizAction(sent).id, card.props.view.id)
@@ -760,6 +793,33 @@ test('retry quiz context carries its source record but leaves fresh answers empt
 })
 
 
+test('feedback uses evidence, keeps progress collapsed and never infers independent success from a correct answer', () => {
+  const app = client()
+  const result = { view: 'feedback', id: 'v-light', verdict: 'correct', kp: { id: 'kp-1', title: '队列' }, sources: ['m-book#2'],
+    level: { from: 'none', to: 'novice' }, explainedRule: true, difficulty: 2,
+    calibration: { text: '比你以为的更会' }, feedback: '仅考官可见',
+    flow: { last: { difficulty: 2, zone: 'flow' }, next: 3, reason: '难度刚刚好', progress: { target: 'proficient', streak: { have: 1, need: 3 }, missing: ['transfer'] } },
+    retry: { question: '旧情境', answer: '旧推理', currentQuestion: '换壳', currentAnswer: formatQuizAnswer({ id: 'q-1', title: '队列', answers: [{ prompt: '依据', value: '有空位' }], hints: 1 }) },
+  }
+  const render = (extra) => renderToStaticMarkup(cards(app.result('verification_record', { ...result, ...extra })())[0])
+  const guess = render({ confidence: 'guess' })
+  assert.match(guess, /答对了/)
+  assert.match(guess, /自评为猜测 · 不计独立通过/)
+  assert.match(guess, /未确认/)
+  assert.match(guess, /已说明规律/)
+  assert.match(guess, /m-book#2/)
+  assert.match(guess, /<details class="la-feedback-detail">/)
+  assert.match(guess, /还可以练习 一道换个场景用的题/)
+  assert.match(guess, /有空位/)
+  assert.doesNotMatch(guess, /已独立通过|比你以为的更会|难度刚刚好|连对|仅考官可见|【作答】|互动题 q-1|提示：1 次/)
+  const assisted = render({ hintsUsed: 1, retry: { ...result.retry, status: 'assisted' } })
+  assert.match(assisted, /用了 1 次提示 · 不计独立通过/)
+  assert.match(assisted, /辅助后做对/)
+  assert.doesNotMatch(assisted, /已独立通过/)
+  assert.match(render({ retry: { ...result.retry, status: 'independent' } }), /已独立通过一次/)
+  assert.match(render({ verdict: 'wrong', confidence: 'sure', retry: { ...result.retry, status: 'pending' } }), /自评为「稳」[\s\S]*待复查/)
+})
+
 test('feedback shows previous and current reasoning side by side for a retry', () => {
   const app = client()
   const row = app.result('verification_record', { view: 'feedback', id: 'v-new', verdict: 'correct', kp: { id: 'kp-1', title: '队列' }, sources: [], retry: {
@@ -869,7 +929,7 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
     request: async () => ({ preferences: { decision: {}, ui: { compactQuiz: false } }, decisionStatus: { serviceAvailable: false, active: false } }),
   }))
   assert.match(settingsHtml, /决策模型加速（Gemini Decision 1）/)
-  assert.match(settingsHtml, /精简练习卡（隐藏把握度与心流图）/)
+  assert.match(settingsHtml, /隐藏练习卡的把握度选项/)
 
   const targetHtml = renderToStaticMarkup(react.createElement(TargetEditor, {
     sessionId: 's-ui',
@@ -936,6 +996,7 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
       output: '先进入有界队列',
       statement: '当核心线程全忙且队列未满时，任务先进入队列等待。',
       history: [{ text: '只要核心线程忙就扩容', at: '2026-12-01T10:00:00.000Z' }],
+      retrySummary: { question: '队列未满时会怎样？', answer: '立刻扩容', status: 'pending' },
       examples: [],
       verifications: [],
     }],
@@ -950,6 +1011,9 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
     useTabInfo: () => ({ tab: { navigation: { revision: 2, params: { stage: 'understanding' } } } }),
   }))
   assert.match(stageUnderstanding, /理解演进（2 版）/)
+  assert.match(stageUnderstanding, /错题回看 · 待复查/)
+  assert.match(stageUnderstanding, /队列未满时会怎样？/)
+  assert.match(stageUnderstanding, /当时的回答 · 立刻扩容/)
   assert.match(stageUnderstanding, /复制 Markdown 知识卡/)
 })
 
@@ -980,7 +1044,7 @@ test('Exercise and QuizCard forward canStashDraft, hasStashedDraft, compact, sta
 
   const initialHtml = render()
   assert.match(initialHtml, /暂存草稿/)
-  assert.match(initialHtml, /有几成把握？/)
+  assert.match(initialHtml, /有几成把握？（选填）/)
 
   assert.equal(mount({ compact: true }).compact, true)
   assert.doesNotMatch(render({ compact: true }), /有几成把握？/)

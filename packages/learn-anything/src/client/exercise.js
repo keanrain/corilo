@@ -36,7 +36,7 @@ export const QUIZ_CSS = `
 .la-retry-note{margin:0;padding:9px 22px;background:var(--qt);color:var(--la-accent);font-size:12px;font-weight:500;border-bottom:1px solid var(--ql)}.la-code-line,.la-step{display:flex;align-items:baseline;gap:12px;width:100%;font-size:12px;padding:10px 12px}.la-code-line code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--qmn)}.la-line-no{flex:none;min-width:22px;font:11px var(--qmn);color:var(--la-muted)}.la-code-line[aria-pressed=true]{border-color:var(--la-gold);background:color-mix(in srgb,var(--la-gold) 8%,var(--la-paper))}.la-repair{display:block;margin-top:12px}.la-repair>span{display:block;font-size:12px;color:var(--la-muted);margin-bottom:6px}.la-step-path{display:flex;gap:6px;flex-wrap:wrap;padding:12px;margin:0 0 12px;list-style:none;background:var(--qu);border-radius:8px;min-height:36px}.la-step-path li{display:flex;gap:6px;align-items:center;font-size:12px;overflow-wrap:anywhere}.la-step-path li:not(:last-child)::after{content:'→';color:var(--la-muted);margin-left:4px}.la-step-path b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--la-accent);color:var(--forest-check-text,var(--la-paper));font:10px var(--qmn)}.la-step[aria-pressed=true]{color:var(--la-muted);background:var(--la-soft)}.la-step-tools{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.la-code-line:focus-visible,.la-step:focus-visible{outline:2px solid var(--la-accent);outline-offset:2px}
 @container learning (max-width:420px){.la-quiz-head{padding:16px 17px;gap:10px}.la-quiz-title{font-size:15px}.la-quiz-head>.la-emblem{width:32px;height:32px}.la-quiz-body{padding:16px 17px;gap:18px}.la-conf{padding:13px 17px 0;gap:9px}.la-quiz-foot{padding:14px 17px}.la-answer-progress{margin:0 17px 12px}.la-cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.la-conf-chip{padding:5px 9px}.la-controls{gap:2px;padding:8px 10px}}
 @media(hover:hover) and (pointer:fine){.la-pick:hover:not(:disabled),.la-option:hover:not(:disabled),.la-bin:hover:not(:disabled),.la-conf-chip:hover:not(:disabled){background:var(--qt);border-color:var(--la-accent)}.la-ctl:hover:not(:disabled){color:var(--la-ink);background:var(--qt)}.la-submit:hover:not(:disabled){background:var(--forest-fill-hover,var(--la-accent))}}
-.la-help{padding:15px 22px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-title{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--la-accent)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.la-help{padding:15px 22px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 ` + QUESTION_TEXT_CSS + PLAY_CSS + TASK_DEMO_CSS
 
 /** Collects the answers of one quiz; provided outside OpenUI's Renderer. */
@@ -94,7 +94,7 @@ function Level(props) {
     h('span', null, t('难度 {level}/5', { level })))
 }
 
-const CLOSED_TEXT = labels({ answered: '已提交作答', easier: '已请求换一道简单点的', harder: '已请求换一道难一点的', break: '已暂停', superseded: '本题已结束，请在最新题卡作答' })
+const CLOSED_TEXT = labels({ answered: '已提交作答', reveal: '已请求讲解，本题不计入独立验证', easier: '已请求换一道简单点的', harder: '已请求换一道难一点的', break: '已暂停', superseded: '本题已结束，请在最新题卡作答' })
 
 /**
  * Answering plus the learner's controls over the pace. Every control checks the same
@@ -130,7 +130,7 @@ function QuizFooter({ quiz, title }) {
     quiz.fields.length ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
       h('span', null, t('已完成 {done} / {total}', { done: quiz.fields.length - missing, total: quiz.fields.length })),
       h('span', { className: 'la-answer-track', 'aria-hidden': true }, quiz.fields.map((field) => h('i', { key: field.key, 'data-done': fieldComplete(field, quiz.answers[field.key]) })))) : null,
-    showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握') }, h('span', null, t('有几成把握？')),
+    showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握（选填）') }, h('span', null, t('有几成把握？（选填）')),
       h('div', { className: 'la-confidence-options' }, CONFIDENCE.map(([key, text], i) => h('button', {
         key, type: 'button', className: 'la-conf-chip', 'aria-pressed': quiz.confidence === key,
         disabled: !quiz.canSetConfidence,
@@ -150,8 +150,7 @@ function QuizFooter({ quiz, title }) {
         config: quiz.helpDemo, disabled: quiz.locked,
         onAction: (event) => event.type === 'return' ? returnToQuestion() : quiz.demoAction(title, event),
       }) : h(react.Fragment, null,
-      h('p', { className: 'la-help-title' }, t('先补一小块，或调整题目节奏')),
-      h('p', { className: 'la-help-note' }, t('选择需要帮助的方式，原题和已填答案会保留。')),
+      h('p', { className: 'la-help-note' }, t('要提示后还能继续答。选「直接讲」会结束本题。')),
       h('div', { className: 'la-help-group' },
         h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.hint(title) }, quiz.hints ? t('再给个提示（已用 {count}）', { count: quiz.hints }) : t('要个提示')),
         h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('term', title) }, t('这个词不懂')),
@@ -160,7 +159,8 @@ function QuizFooter({ quiz, title }) {
           if (quiz.locked || (!quiz.demoReady && !quiz.actionable)) return
           setDemoOpen(true)
           if (!quiz.demoReady) quiz.help('demo', title)
-        } }, demoOpen && !quiz.demoReady ? t('重试打开演示') : t('动手看一眼')) : null),
+        } }, demoOpen && !quiz.demoReady ? t('重试打开演示') : t('动手看一眼')) : null,
+        h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('reveal', title) }, t('直接讲'))),
       h('div', { className: 'la-help-actions' },
         h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('easier', title) }, t('太难了')),
         h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('harder', title) }, t('太简单')),
@@ -489,7 +489,7 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
       onAction({ type: 'hint', title })
     },
     help: (kind, title) => {
-      if (!canAct() || !['term', 'approach', 'demo'].includes(kind) || (kind === 'demo' && !helpDemo)) return
+      if (!canAct() || !['term', 'approach', 'demo', 'reveal'].includes(kind) || (kind === 'demo' && !helpDemo)) return
       onAction({ type: 'help', kind, title })
     },
     demoAction: (title, event) => {

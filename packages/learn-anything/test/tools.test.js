@@ -38,10 +38,11 @@ const COURSE = {
   ],
 }
 
-test('learn_status without a course points to intake', async () => {
+test('learn_status allows one-off answers without creating a course', async () => {
   const { env, cleanup } = await workspace()
   try {
-    assert.match(await t.learnStatus.execute({}, env), /尚无课程/)
+    assert.match(await t.learnStatus.execute({}, env), /尚无课程.*临时提问直接解答.*不建课/)
+    assert.equal(await store.readJson(store.paths(env.cwd).course, null), null)
   } finally { await cleanup() }
 })
 

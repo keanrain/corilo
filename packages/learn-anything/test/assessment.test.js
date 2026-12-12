@@ -3,21 +3,22 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { answerEvidence, assessAnswer } from '../src/host/assessment.js'
+import { answerEvidence, assessAnswer, assertUserWords, isRuleStatement } from '../src/host/assessment.js'
 import { marker } from '../src/host/render.js'
 import { formatQuizAnswer } from '../src/quiz/answer.js'
 import * as tools from '../src/host/tools.js'
 import * as store from '../src/host/store.js'
-import { modelMastery } from '../src/host/mastery.js'
+import { clean, modelMastery, verified } from '../src/host/mastery.js'
 
 const question = '换一个领域判断条件是否充分，并说明理由。'
+const tutor = (content) => ({ type: 'assistant/message', data: { content } })
 const user = (text) => ({ type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
 let shownSeq = 0
-const shown = (purpose = 'verify') => {
+const shown = (purpose = 'verify', { id = 'q-auth', question: body = question, retry } = {}) => {
   const callId = `quiz-${++shownSeq}`
   return [
-    { type: 'tool/call', data: { name: 'quiz_show', callId, arguments: JSON.stringify({ question, purpose }) } },
-    { type: 'tool/result', data: { message: { source: { kind: 'tool', callId }, content: [{ type: 'text', text: marker({ view: 'quiz', id: 'q-auth', question, purpose, ui: 'root = Quiz("真实问题", "scenario", [Reason("说明理由")], 2)' }) }] } } },
+    { type: 'tool/call', data: { name: 'quiz_show', callId, arguments: JSON.stringify({ question: body, purpose, retryOf: retry?.id }) } },
+    { type: 'tool/result', data: { message: { source: { kind: 'tool', callId }, content: [{ type: 'text', text: marker({ view: 'quiz', id, question: body, purpose, retry, ui: 'root = Quiz("真实问题", "scenario", [Reason("说明理由")], 2)' }) }] } } },
   ]
 }
 const answer = formatQuizAnswer({ id: 'q-auth', title: '真实问题', answers: [{ prompt: '说明理由', value: '我认为只要出现结果，就证明这一个原因。' }], confidence: 'guess' })
@@ -56,7 +57,9 @@ test('grading uses the actual shown card and learner event, not the tutor suppli
   assert.equal(records[0].hintsUsed, 1)
   assert.match(records[0].evidence.examinerDigest, /^[a-f0-9]{64}$/)
   await assert.rejects(tools.verificationRecord.execute(args, env), /已记录/)
-  assert.equal((await store.readJsonl(store.paths(cwd).verifications)).length, 1)
+  events.push(shown(), user('直接讲'), tutor('仅凭一个结果不能确定原因。'), user(answer))
+  await assert.rejects(tools.verificationRecord.execute(args, env), /原题只作练习/)
+  assert.deepEqual(await store.readJsonl(store.paths(cwd).verifications), records)
 })
 
 test('practice, missing messages, controls, different cards and invented questions fail closed', () => {
@@ -82,6 +85,97 @@ test('body repetitions cannot launder a practice card or erase help history', ()
   assert.equal(result.hintsUsed, 1)
   assert.equal(result.evidence.questionSeq, 1)
   assert.throws(() => answerEvidence(session([body, user('[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user')]), question))
+})
+
+test('help and wait requests are neither answers nor the learner’s own rule', () => {
+  for (const text of ['直接讲', '请直接讲一下吧！', '看关键步骤', '给我个方向', '先别给答案', '先别讲', '先不讲，我再自己想想',
+    '我想先自己想一下', '让我试试', '先到这里', '换一道题', '【作答】直接讲', '【学习补给】直接讲（互动题 q-auth）',
+    'Just explain.', 'Show me the solution', 'Give me a hint!', "Don't tell me", 'Let me try']) {
+    assert.throws(() => answerEvidence(session([shown(), user(text)]), question), /求助|控制消息/, text)
+    assert.equal(isRuleStatement(text), false, text)
+    assert.throws(() => assertUserWords('有结果未必就能推出原因', { userTexts: () => [text + '。有结果未必就能推出原因。'] }), /statement rejected/, text)
+  }
+})
+
+test('explicit requests for help are counted once across repeated displays, without scanning answer words', () => {
+  for (const request of ['给个方向', '看关键步骤', '先别直接讲，给我一点提示', '不知道从哪开始', '【求提示】',
+    '【学习补给】这个词不懂：直接讲（互动题 q-auth）', 'Give me a hint.', 'Don’t tell me, show me the key steps.']) {
+    const result = answerEvidence(session([shown(), user(request), tutor('想想还有什么别的原因。'),
+      shown(), user(answer)]), question)
+    assert.equal(result.hintsUsed, 1, request)
+    assert.ok(result.repeated)
+  }
+  const hinted = user(answer.replace('提示：0 次', '提示：1 次'))
+  assert.equal(answerEvidence(session([shown(), user('给个方向'), hinted]), question).hintsUsed, 1)
+  const events = [tutor(question), user('先别讲，我打算自己想想'), user('给个方向'), tutor(question), user('看关键步骤'), user('并不充分。')]
+  assert.equal(answerEvidence(session(events), question).hintsUsed, 2)
+  const reasons = ['提示灯亮表示门开了。', '“直接讲”有时会让人更困惑。', '不会，因为还需要排除其他原因。', 'The hint is a red light.']
+  for (const text of ['先别直接讲，我自己想想', '不需要提示', "Don't tell me", ...reasons]) {
+    assert.equal(answerEvidence(session([shown(), user(text), user(answer)]), question).hintsUsed, 0, text)
+  }
+  for (const text of reasons) {
+    assert.equal(answerEvidence(session([shown(), user(text)]), question).answer, text)
+    assert.equal(assertUserWords(text, { userTexts: () => [text] }), 'verified')
+  }
+})
+
+test('reveal blocks both graders on replay, new card ids, text fallback and whitespace variants', async () => {
+  const paths = [
+    [shown(), user('直接讲'), user(answer)],
+    [shown(), user('【学习补给】直接讲'), user(answer)],
+    [shown(), user('Just explain.'), user(answer)],
+    [shown(), user('Show me the answer, please.'), user(answer)],
+    [shown(), user('Show me the solution'), user(answer)],
+    [shown(), user('【学习补给】直接讲：真实问题（互动题 q-auth）'), tutor('答案是不充分。'), shown(), user(answer)],
+    [shown(), user('请直接告诉我答案'), tutor(question), user('不充分。')],
+    [tutor(question), user('直接讲'), tutor(question), user('不充分。')],
+    [tutor(question), user('直接讲'), shown(), user(answer)],
+    [shown('verify', { id: 'q-old', question: question.replace('领域', '领\n域') }), user('直接讲'), shown(), user(answer)],
+  ]
+  const never = () => assert.fail('a revealed item reached a grader')
+  for (const events of paths) {
+    await assert.rejects(assessAnswer(session(events), { question }, { target: {}, records: [] }, never, { fastAssess: never }), /原题只作练习/)
+    await assert.rejects(assessAnswer(session(events), { question }, { target: {}, records: [] }, never), /原题只作练习/)
+  }
+})
+
+test('only the displayed question receives assistance, including delayed card events', async () => {
+  const fresh = '先观察结果能确定原因吗？'
+  const freshCard = shown('verify', { id: 'q-new', question: fresh })
+  const late = user('【学习补给】直接讲（互动题 q-auth）')
+  const events = [shown(), user('给个方向'), freshCard, late]
+  const result = answerEvidence(session([...events, user('不能。')]), fresh)
+  assert.equal(result.hintsUsed, 0)
+  assert.equal(result.repeated, false)
+  assert.throws(() => answerEvidence(session([...events, shown(), user(answer)]), question), /原题只作练习/)
+  assert.equal(answerEvidence(session([user('直接讲'), shown(), user(answer)]), question).hintsUsed, 0)
+  assert.equal(answerEvidence(session([shown(), user('直接讲'), tutor(fresh), user('不能。')]), fresh).hintsUsed, 0)
+  assert.throws(() => answerEvidence(session([shown(), user('直接讲'), shown('verify', { question: fresh }), user(answer)]), fresh), /题号/)
+  const freshResult = await assessAnswer(session([shown(), user('直接讲'), freshCard, user('不能。还需排除其他原因。')]),
+    { question: fresh }, { target: {}, records: [] }, async () => JSON.stringify({ ...grade, verdict: 'correct', explainedRule: true }))
+  assert.ok(verified(freshResult) && clean(freshResult))
+})
+
+test('retry requires matching display, answer, target and grading source before either grader', async () => {
+  const target = { kpId: 'cause', modelId: 'map' }
+  const retry = { ...target, id: 'v-original' }
+  const card = shown('verify', { retry })
+  const response = answer.replace('提示：0 次', '重赛记录：v-original\n提示：0 次')
+  const assess = (events, retryOf, run) => assessAnswer(session(events), { question, retryOf }, { target, records: [] }, run, { fastAssess: run })
+  for (const [events, retryOf] of [
+    [[card, user(response)], undefined],
+    [[card, user(response)], 'v-other'],
+    [[card, user(answer)], retry.id],
+    [[card, user(response.replace('v-original', 'v-other'))], retry.id],
+    [[shown(), user(answer)], retry.id],
+    [[shown(), user(response)], retry.id],
+    [[shown('verify', { retry: { ...retry, modelId: 'other' } }), user(response)], retry.id],
+    [[tutor(question), user('不充分。')], retry.id],
+  ]) await assert.rejects(assess(events, retryOf, () => assert.fail('unmatched retry reached a grader')), /重赛/)
+  for (const text of [response, '结果不一定能证明原因。']) {
+    const result = await assess([card, user(text)], retry.id, ({ input }) => input)
+    assert.equal(result.evidence.retryOf, retry.id)
+  }
 })
 
 test('a repeated practice question cannot become independent mastery even if the examiner calls it novel', async () => {
@@ -254,4 +348,10 @@ test('malformed or quoted markers in unrelated tool results do not crash grading
   assert.deepEqual(evidence.priorQuestions, [])
   const fb = feedbackView({ kp: { id: 'k', title: 'K' }, model: null, record: { id: 'v1', questionType: 'scenario', verdict: 'correct', novel: false, hintsUsed: 0 }, level: { from: 'none', to: 'none' }, kpLevel: { from: 'none', to: 'none' }, passed: false })
   assert.equal(fb.novel, false)
+})
+
+test('skipping confidence keeps rating labels in a card title or an option out of the learner profile', () => {
+  const skipped = formatQuizAnswer({ id: 'q-auth', title: '把握：稳', answers: [{ prompt: '选一项', value: '把握：蒙的' }] })
+  assert.equal(answerEvidence(session([shown(), user(skipped)]), question, {}).confidence, undefined)
+  assert.equal(answerEvidence(session([shown(), user('结论成立\n把握：稳')]), question, {}).confidence, 'sure')
 })

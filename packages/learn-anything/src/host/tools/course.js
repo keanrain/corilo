@@ -16,21 +16,22 @@ export const learnStatus = {
   name: 'learn_status',
   description:
     'Snapshot of the learner\'s course in this workspace: goal, current knowledge point and model, teaching phase with what to do in it, ' +
-    'latest diagnosis, and due reviews. Call it at the start of every session and whenever you are unsure what comes next.',
+    'latest diagnosis, and due reviews. Use when resuming a course or when the learner asks about progress. A one-off question needs no course.',
   parameters: {},
   readOnly: true,
   async execute(_args, env) {
     const p = store.paths(env.cwd)
     const course = await store.readJson(p.course, null)
     if (!course) {
-      return '尚无课程。进入目标接入：只问一句想学会什么、学会后用来做什么（基础、时间、偏好在学习中通过诊断了解）；用户有材料才导入，联网调研可选，然后按 plan-course 技能出大纲骨架。'
+      return '尚无课程。临时提问直接解答，不建课。想持续学时按 kickoff 确认最终要独立完成的任务，再按需规划。'
     }
-    const kps = await learningKps(env)
+    const history = await loadVerifications(env.cwd)
+    const kps = await learningKps(env, history)
     const reviews = await store.readJson(p.reviews, emptyReviews())
     const dueCards = due(activeReviews(reviews, course, kps), env.now())
     const diagnoses = await store.readJsonl(p.diagnoses)
     const lines = [`目标：${course.goal}`, `课程状态：${course.status}`]
-    if ((await loadVerifications(env.cwd)).some((v) => !verified(v))) lines.push('历史中有未核验来源的旧成绩：保留供回看，不计掌握度；需要重新验证。')
+    if (history.some((v) => !verified(v))) lines.push('历史中有未核验来源的旧成绩：保留供回看，不计掌握度；需要重新验证。')
     if (course.learner && Object.keys(course.learner).length) lines.push(`学习者：${JSON.stringify(course.learner)}`)
     if (course.status === 'planning') {
       lines.push('大纲骨架尚未确认：展示 course_get 的结果，问一句是否这样开始；确认后用 course_save(status="active") 锁定并立即开始第一个知识点。')
@@ -38,7 +39,8 @@ export const learnStatus = {
     const kp = currentKp(course, kps)
     if (kp) {
       lines.push('', `当前知识点：${kp.title}（${kp.id}，${kp.kind === 'information' ? '信息' : '知识'}），阶段 ${kp.phase}，掌握度 ${LEVEL_LABEL[kp.mastery ?? 'none']}`)
-      const verifications = kp.models.length ? (await loadVerifications(env.cwd)).filter((v) => v.kpId === kp.id) : []
+      if (kp.applicationTask) lines.push('应用任务与标准：' + kp.applicationTask)
+      const verifications = kp.models.length ? history.filter((v) => v.kpId === kp.id) : []
       for (const m of kp.models) {
         lines.push(`- 模型 ${m.id} ${describeModel(m)}：阶段 ${m.phase}，掌握度 ${LEVEL_LABEL[m.mastery ?? 'none']}，用户表述${m.targetMap.statement ? '已写' : '未写'}，例子 ${m.targetMap.examples.length} 个`)
         if (m.phase === 'verify' || m.phase === 'mastered') {
@@ -52,7 +54,7 @@ export const learnStatus = {
     } else if (course.status !== 'planning') {
       lines.push('', '大纲中的知识点都已达标或跳过。可以复习、拓展或设定新目标。')
     }
-    if (dueCards.length) lines.push('', `待复习 ${dueCards.length} 项：先调用 review_due 处理复习，再继续新内容。`)
+    if (dueCards.length) lines.push('', `待复习 ${dueCards.length} 项：用户愿意热身时可用 review_due({warmup:true}) 选一道，无需打断当前任务。`)
     return lines.join('\n')
   },
 }
@@ -63,7 +65,7 @@ export const courseSave = {
     'Create or revise the course: goal, learner profile, chapters with knowledge points, and resources. Send the COMPLETE outline each time. ' +
     'Existing knowledge points keep their progress when their id is reused. Save with status "planning" until the learner confirms the outline, then "active".',
   parameters: {
-    goal: str('学习目标（用户的话）', { required: true }),
+    goal: str('用用户的话说明学完要独立做成的事', { required: true }),
     status: str('planning 待确认 / active 已确认 / done 完成', { enum: ['planning', 'active', 'done'], required: true }),
     learner: {
       type: 'object',
@@ -95,6 +97,7 @@ export const courseSave = {
                 id: str('稳定 id，如 ch1-function（字母数字 . _ -）', { required: true }),
                 title: str('知识点标题', { required: true }),
                 kind: str('knowledge 知识（可预测新情况的规律） / information 信息（单个事实，只需记忆）', { enum: ['knowledge', 'information'], required: true }),
+                applicationTask: str('仅新建应用类知识点时选填。写明可检查的实际任务和验收标准，解释型目标省略'),
                 prerequisites: strArray('前置知识点 id'),
                 estMinutes: { type: 'integer', description: '预计学习分钟数' },
                 sources: strArray('材料块 id 或 URL'),
@@ -151,6 +154,15 @@ export const courseSave = {
           throw new Error(`${spec.id} already has learning content as ${existing.kind}; give the new item a different id instead of changing its kind`)
         }
         const kp = existing ?? { id: spec.id, models: [], facts: [], phase: 'describe', mastery: 'none', createdAt: now }
+        if (spec.applicationTask !== undefined) {
+          const task = spec.applicationTask
+          if (spec.kind !== 'knowledge' || typeof task !== 'string' || !task.trim() || task.length > 1000 ||
+              (existing && existing.applicationTask !== task.trim())) {
+            throw new Error('applicationTask must describe a new knowledge point and cannot be retrofitted or changed')
+          }
+          kp.applicationTask = task.trim()
+        }
+        if (kp.applicationTask && spec.kind !== 'knowledge') throw new Error('applicationTask requires a knowledge point')
         if (!existing) created++
         Object.assign(kp, {
           title: spec.title, kind: spec.kind, prerequisites: spec.prerequisites ?? [],

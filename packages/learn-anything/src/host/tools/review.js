@@ -4,7 +4,7 @@ import { meetsGate } from '../mastery.js'
 import { gateProgress } from '../flow.js'
 import { due, emptyReviews, activeReviews, forgottenExamples, examplePracticeText } from '../review.js'
 import { progressView } from '../render.js'
-import { listMistakes } from '../retry.js'
+import { listMistakes, retryChains } from '../retry.js'
 import { str, ATTRIBUTION_LABEL, loadVerifications, learningKps, currentKp, describeModel } from './shared.js'
 
 /** `YYYY-MM-DD HH:mm` in the host's local time zone (the learner's machine). */
@@ -45,26 +45,48 @@ export function streakOf(verifications, now) {
   return { streak, today }
 }
 
+/** Keep FSRS order among equally eligible cards, including when there is no priority mistake. */
+function warmup(items, records, course, kps) {
+  const key = ({ kpId, modelId }) => `${kpId}/${modelId ?? ''}`
+  const priority = new Map()
+  for (const { original, highConfidence, status } of retryChains(records, course, kps)) {
+    if (!highConfidence || status === 'independent') continue
+    const id = key(original)
+    if (!priority.has(id)) priority.set(id, original)
+  }
+  const item = items.find((entry) => priority.has(key(entry))) ?? items[0]
+  return { item, retry: priority.get(key(item)) }
+}
+
 export const reviewDue = {
   name: 'review_due',
   description:
     'List spaced-review items that are due. For a knowledge model, review means a NEW situation question from the examiner (never repeat an old one); ' +
-    'for an information point, use its flashcards. Record each answer with verification_record.',
-  parameters: { limit: { type: 'integer', description: '最多返回几项，默认 10' } },
+    'for an information point, ask for unaided recall. Record formal answers with verification_record. ' +
+    'Pass warmup=true only for a warm-up: return one due item, prioritizing unresolved high-confidence errors.',
+  parameters: {
+    limit: { type: 'integer', description: '最多返回几项，默认 10' },
+    warmup: { type: 'boolean', description: '仅需热身时设为 true，只选一道已到期的题，优先复查曾选「稳」却答错的题' },
+  },
   readOnly: true,
   async execute(args, env) {
     const reviews = await store.readJson(store.paths(env.cwd).reviews, emptyReviews())
     const course = await store.readJson(store.paths(env.cwd).course, null)
-    const kps = await learningKps(env)
+    const records = await loadVerifications(env.cwd)
+    const kps = await learningKps(env, records)
     const now = env.now()
-    const items = due(activeReviews(reviews, course, kps), now).slice(0, args.limit ?? 10)
-    if (!items.length) return '今天没有到期的复习。'
+    const queue = due(activeReviews(reviews, course, kps), now)
+    const warm = args.warmup === true
+    const dueItems = warm ? queue : queue.slice(0, args.limit ?? 10)
+    if (!dueItems.length) return '今天没有到期的复习。'
+    const pick = warm ? warmup(dueItems, records, course, kps) : null
+    const items = pick ? [pick.item] : dueItems
     // The tutor has no clock of its own: give it the time of each item's last answer so it
     // does not guess (「昨天那道」 for a question asked minutes ago).
     const lines = [`现在 ${localMinute(now)}。到期复习 ${items.length} 项：`]
-    const records = await loadVerifications(env.cwd)
+    const byId = new Map(kps.map((kp) => [kp.id, kp]))
     for (const item of items) {
-      const kp = await store.readJson(store.paths(env.cwd).kp(item.kpId), null)
+      const kp = byId.get(item.kpId)
       if (!kp) continue
       const model = item.modelId ? kp.models.find((m) => m.id === item.modelId) : null
       const last = item.card.last_review ? new Date(item.card.last_review) : null
@@ -72,6 +94,12 @@ export const reviewDue = {
       lines.push(model
         ? `- ${kp.title} / ${model.id} ${describeModel(model)}${when}：请 examiner 出一道新情况题`
         : `- ${kp.title}（信息）${when}：用记忆卡提问`)
+      if (pick) {
+        const retry = pick.retry
+        lines.push(`热身只出一道，${model ? '用新情境' : '先让学习者独立回忆，再揭晓答案'}。`)
+        if (retry) lines.push(`复查曾选「稳」却答错的题。quiz_show 和 verification_record 都传 retryOf=${retry.id}，目标 kpId=${retry.kpId}、${model ? 'modelId=' + retry.modelId : 'factId=' + retry.factId}。`)
+        continue
+      }
       if (model) {
         const history = records.filter((record) => record.kpId === kp.id && record.modelId === model.id)
         const latest = history.at(-1)
@@ -94,8 +122,8 @@ export const progressGet = {
     const p = store.paths(env.cwd)
     const course = await store.requireCourse(env.cwd)
     const inOutline = new Set(course.chapters.flatMap((c) => c.kpIds))
-    const kps = (await learningKps(env)).filter((kp) => inOutline.has(kp.id))
     const verifications = await loadVerifications(env.cwd)
+    const kps = (await learningKps(env, verifications)).filter((kp) => inOutline.has(kp.id))
     const reviews = await store.readJson(p.reviews, emptyReviews())
     const weak = []
     for (const kp of kps) {
@@ -137,10 +165,10 @@ export async function learnStats(cwd, now, gate) {
   const course = await store.readJson(p.course, null)
   if (!course) return null
   const inOutline = new Set(course.chapters.flatMap((c) => c.kpIds))
-  const kps = (await learningKps({ cwd, gate })).filter((kp) => inOutline.has(kp.id))
+  const verifications = await loadVerifications(cwd)
+  const kps = (await learningKps({ cwd, gate }, verifications)).filter((kp) => inOutline.has(kp.id))
   const mastered = kps.filter((kp) => meetsGate(kp.mastery ?? 'none')).length
   const reviews = await store.readJson(p.reviews, emptyReviews())
-  const verifications = await loadVerifications(cwd)
   return {
     goal: course.goal,
     current: currentOf(course, kps, verifications, gate),
@@ -154,11 +182,11 @@ export async function learnStats(cwd, now, gate) {
 
 export const mistakesGet = {
   name: 'mistakes_get',
-  description: 'List active wrong or partial verifications, newest first, excluding mistakes resolved by a correct retry. Ask the examiner for a NEW situation testing the same kpId/modelId/factId; do not copy the original question. Pass the original id as retryOf to quiz_show and verification_record. Use the normal grading rules; a retry awards no bonus mastery.',
+  description: 'List one original mistake per unresolved retry chain, most recently attempted first. Only verified, unaided, non-guessed success in a new situation (or independent fact recall) resolves it. Test the same kpId/modelId/factId. Pass the original id as retryOf to both quiz_show and verification_record. Use normal grading rules.',
   parameters: { kpId: str('仅查看此知识点，可省略'), limit: { type: 'integer', description: '最多返回几项，默认 10，上限 30' } },
   readOnly: true,
   async execute(args, env) {
     const items = await listMistakes(env.cwd, args)
-    return items.length ? JSON.stringify(items, null, 2) + '\n请考官围绕同一知识点生成新场景，不照抄旧题。选定一条后，在展示题卡时就调用 quiz_show({ui, question, retryOf: 原记录id})；判题记录再调用 verification_record({..., retryOf: 同一个原记录id})。两个工具都必须传 retryOf，不能只在判题时关联；按正常标准判题。' : '目前没有可重赛的未解决错题。'
+    return items.length ? JSON.stringify(items, null, 2) + '\n同一模型换新情境，同一记忆卡换成未揭晓的独立回忆题。quiz_show 和 verification_record 都传同一个 retryOf，值为原记录 id。辅助后做对或猜中仍需独立复查。' : '目前没有可重赛的未解决错题。'
   },
 }

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { parseView } from './render.js'
 import { parseQuizAction, PRACTICE_MARKER } from '../quiz/answer.js'
 import { fastAssessWithDecision } from './decision.js'
+import { classifyHelp } from './help.js'
 
 export const textOf = (content) => typeof content === 'string' ? content : (content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('\n')
 const CONTROL_TEXT = /^\s*(?:【(?:作答|学习补给|求提示|换题|歇一会儿|闪卡自评)】|\[SCHEDULE REMINDER BATCH\]|<system-reminder>|Current runtime context\.)/u
@@ -25,7 +26,7 @@ function includesLearnerWords(source, needle) {
 // Questions embedded in a real explanation and rhetorical rules are legitimate notes.
 // Help/control messages remain ineligible, even if they quote a valid rule.
 export function isRuleStatement(text) {
-  if (typeof text !== 'string' || !text.trim() || CONTROL_TEXT.test(text) ||
+  if (typeof text !== 'string' || !text.trim() || CONTROL_TEXT.test(text) || classifyHelp(text) ||
     /^\s*(?:我(?:还|也)?(?:不懂|不知道|没看懂)|不懂|不知道|没看懂)/u.test(text)) return false
   return statementParts(text).some((part) => {
     const clause = part.trim()
@@ -102,8 +103,11 @@ export function examinerHistory(session, questionSeq, target = {}) {
 export function answerEvidence(session, question, target) {
   if (!session?.id || typeof session.eventAt !== 'function') throw new Error('真实会话作答证据不可用')
   if (typeof question !== 'string' || !question.trim()) throw new Error('缺少完整题面证据')
-  let answer, shown
-  const cardCalls = new Map()
+  // Replay the real messages, including earlier displays of the same body.
+  // A new card id or switching to text must not undo help on this problem.
+  const body = question.replace(/\s+/gu, '')
+  const cardCalls = new Map(), matchesById = new Map()
+  let answer, shown, seen = false, hints = 0, revealed = false
   for (let seq = 0; seq < session.seq; seq++) {
     const e = session.eventAt(seq), d = e?.data ?? {}
     if (e?.type === 'tool/call' && ['quiz_show', 'flashcard_show'].includes(d.name) && d.callId) {
@@ -115,58 +119,68 @@ export function answerEvidence(session, question, target) {
       // Material and delegate output may quote a marker. Only the registered
       // card producer's successful call proves a displayed interactive card.
       const view = expectedView && !d.message?.isError ? parseView(textOf(d.message?.content)) : null
-      if (expectedView && view?.view === expectedView) shown = { seq, view }
+      if (expectedView && view?.view === expectedView) {
+        const matches = view.view === 'quiz' && typeof view.question === 'string' && view.question.replace(/\s+/gu, '') === body
+        if (view.id && view.view === 'quiz') {
+          if (matchesById.has(view.id) && matchesById.get(view.id) !== matches) throw new Error('同一题号对应不同题面，不能判分')
+          matchesById.set(view.id, matches)
+        }
+        shown = { seq, view, matches, repeated: seen }
+        seen ||= matches
+      }
       cardCalls.delete(callId)
     }
     if (e?.type === 'assistant/message') {
       const text = textOf(d.message?.content ?? d.content)
       // A repeated body quote must not erase the card's purpose or earlier help.
-      if (text.includes(question) && (!shown || (shown.view && shown.view.question !== question))) shown = { seq, text }
+      if (text.replace(/\s+/gu, '').includes(body)) {
+        if (!shown?.matches) shown = { seq, text, matches: true, repeated: seen }
+        seen = true
+      }
     }
     if (e?.type === 'user/message' && d.source?.kind === 'user') {
-      answer = { seq, text: textOf(d.content), shown }
+      const text = textOf(d.content)
+      const action = parseQuizAction(text.trim())
+      // A late button click is about its own card, not the newest one.
+      if (action ? matchesById.get(action.id) : shown?.matches) {
+        const help = classifyHelp(text)
+        if (help === 'hint') hints++
+        if (help === 'reveal') revealed = true
+      }
+      answer = { seq, text, shown, action }
     }
   }
   if (!answer?.text.trim() || !answer.shown || answer.shown.seq >= answer.seq) throw new Error('缺少已展示题目之后的真实学习者作答证据')
-  const { text, shown: q } = answer
-  if (/^\s*【(?:学习补给|求提示|换题|歇一会儿|闪卡自评)】/u.test(text) || text.includes(PRACTICE_MARKER) ||
-    (!text.trimStart().startsWith('【作答】') && !isRuleStatement(text))) throw new Error('求助、控制消息或理解练习不是正式作答证据')
-  if (parseQuizAction(text) && !q.view) throw new Error('卡片作答缺少对应的真实题卡')
+  const { text, shown: q, action } = answer
+  if (text.includes(PRACTICE_MARKER) || (action?.action !== 'answered' && !isRuleStatement(text))) throw new Error('求助、控制消息或理解练习不是正式作答证据')
+  if (action && !q.view) throw new Error('卡片作答缺少对应的真实题卡')
+  if (q.text && !q.text.includes(question)) throw new Error('缺少完整题面证据')
   if (q.view && (q.view.view !== 'quiz' || q.view.purpose === 'practice' || q.view.question !== question ||
-    (parseQuizAction(text) && parseQuizAction(text).id !== q.view.id))) throw new Error('作答与正式题面不匹配')
-  let hints = 0
-  for (let seq = q.seq + 1; seq < answer.seq; seq++) {
-    const e = session.eventAt(seq)
-    if (e?.type === 'user/message' && e.data?.source?.kind === 'user' &&
-      /【(?:学习补给|求提示)】|提示|不懂|没看懂|不知道从哪/u.test(textOf(e.data.content))) hints++
+    (action && action.id !== q.view.id))) throw new Error('作答与正式题面不匹配')
+  if (revealed) throw new Error('这道题已请求直接讲解，原题只作练习，不再判分。请换一道新题验证。')
+
+  const retry = q.view?.retry
+  if (retry && (!retry.id || ['kpId', 'modelId', 'factId'].some((key) => retry[key] !== target?.[key]))) {
+    throw new Error('重赛题卡与判题目标不匹配')
   }
-  hints = Math.max(hints, Number(/提示[：:]\s*(\d+)\s*次/u.exec(text)?.[1] ?? 0))
-  const confidence = /把握[：:]\s*蒙的/u.test(text) ? 'guess' : /把握[：:]\s*稳/u.test(text) ? 'sure' : /把握[：:]\s*有点把握/u.test(text) ? 'unsure' : undefined
-  let repeated = false
-  const priorQuizCalls = new Set()
-  // Do not lose duplicate/leaked-body detection when restricting examiner context.
-  for (let seq = 0; seq < q.seq; seq++) {
-    const e = session.eventAt(seq), d = e?.data ?? {}
-    if (e?.type === 'tool/call' && d.name === 'quiz_show' && d.callId) priorQuizCalls.add(d.callId)
-    if (e?.type === 'assistant/message' && textOf(d.message?.content ?? d.content).replace(/\s+/gu, '').includes(question.replace(/\s+/gu, ''))) repeated = true
-    if (e?.type === 'tool/result') {
-      const callId = d.message?.source?.callId ?? d.message?.toolCallId
-      const isQuiz = Boolean(callId && priorQuizCalls.has(callId))
-      priorQuizCalls.delete(callId)
-      if (isQuiz && !d.message?.isError) {
-        const view = parseView(textOf(d.message?.content))
-        if (view?.view === 'quiz' && view.question?.replace(/\s+/gu, '') === question.replace(/\s+/gu, '')) repeated = true
-      }
-    }
+  if (action) {
+    const ids = [...text.matchAll(/^重赛记录：(.+)$/gmu)]
+    if (ids.length > 1 || ids[0]?.[1] !== retry?.id) throw new Error('作答与题卡的重赛记录不匹配')
+    hints = Math.max(hints, Number(/^提示[：:]\s*(\d+)\s*次$/mu.exec(text)?.[1] ?? 0))
   }
+  // A question title or an option can quote the rating labels. Only an
+  // explicit rating line belongs to the learner.
+  const rating = /^把握[：:][ \t]*(蒙的|稳|有点把握)[ \t]*$/mu.exec(text)?.[1]
+  const confidence = { 蒙的: 'guess', 稳: 'sure', 有点把握: 'unsure' }[rating]
   const history = examinerHistory(session, q.seq, target)
   return { answer: text, hintsUsed: hints, confidence, visible: q.view ? { question: q.view.question, ui: q.view.ui } : { question },
-    ...history, repeated,
-    evidence: { version: 1, sessionId: session.id, messageSeq: answer.seq, questionSeq: q.seq } }
+    ...history, repeated: q.repeated,
+    evidence: { version: 1, sessionId: session.id, messageSeq: answer.seq, questionSeq: q.seq, ...(retry ? { retryOf: retry.id } : {}) } }
 }
 
 export async function assessAnswer(session, args, context, runExaminer, options = {}) {
   const input = answerEvidence(session, args.question, context.target)
+  if (input.evidence.retryOf !== args.retryOf) throw new Error('重赛判题必须与已展示的题卡使用同一条重赛记录')
   if (context.records.some((v) => v.evidence?.sessionId === input.evidence.sessionId && v.evidence.messageSeq === input.evidence.messageSeq)) {
     throw new Error('这条学习者作答已记录，不能重复增加掌握度')
   }

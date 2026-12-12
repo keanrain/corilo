@@ -34,7 +34,7 @@ function decide(j) {
   if (!next) return [{ type: 'text', text: '完成' }];
   const inputs = cfg.inputs ?? JSON.parse(process.env.MOCK_INPUTS ?? '{}');
   const input = entry?.input ?? inputs[next] ?? (next === 'examiner' ? { description: '出题', prompt: '为知识点「函数」出一道判别反例题' }
-    : next === 'skill' ? { name: 'plan-course' } : {});
+    : next === 'skill' ? { name: 'kickoff' } : {});
   return [{ type: 'tool_use', id: 'tu_' + n, name: next, input }];
 }
 http.createServer((req, res) => {

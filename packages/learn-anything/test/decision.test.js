@@ -32,6 +32,7 @@ import { emptyReviews, kpFreshness } from '../src/host/review.js'
 import { formatQuizAnswer } from '../src/quiz/answer.js'
 import { marker, outlineView, parseView, targetMapView } from '../src/host/render.js'
 import { registerLearningApi } from '../src/host/ui.js'
+import { evidence } from './helpers/assessment.js'
 import { exportTargetMarkdown } from '../src/host/target-edit.js'
 import { readOutline, saveOutline } from '../src/host/tools/course.js'
 import * as store from '../src/host/store.js'
@@ -479,9 +480,22 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
 
   const kp = await store.requireKp(cwd, 'kp-exp')
   const view = parseView(targetMapView(kp, await store.readJsonl(store.paths(cwd).verifications)))
+  assert.equal(view.models[0].retrySummary.status, 'unconfirmed')
   assert.equal(view.models[0].history.length, 1)
   assert.equal(view.models[0].history[0].text, '初版理解：两次返回状态码相同就算幂等。')
 
+  const log = store.paths(cwd).verifications
+  const check = { kpId: 'kp-exp', modelId: 'm-idem', questionType: 'scenario', novel: true, at: now().toISOString() }
+  await store.appendJsonl(log, { ...check, id: 'mis', verdict: 'wrong', question: '订单是否会重复创建？',
+    answer: '【作答】判别\n· 原因 → 状态码相同 <b>不会</b>\n把握：稳\n提示：0 次\n（互动题 q1）',
+    feedback: 'PRIVATE-EXAMINER-NOTE', evidence: evidence() })
+  await store.appendJsonl(log, { ...check, id: 'assisted', retryOf: 'mis', verdict: 'correct', hintsUsed: 1,
+    question: '新的场景', answer: '有可能', evidence: { ...evidence(), retryOf: 'mis' } })
+  const after = parseView(targetMapView(kp, await store.readJsonl(log)))
+  assert.deepEqual(after.models[0].retrySummary, {
+    question: '订单是否会重复创建？', answer: '· 原因 → 状态码相同 <b>不会</b>', status: 'assisted',
+  })
+  assert.doesNotMatch(JSON.stringify(after), /PRIVATE-EXAMINER/)
   const exported = await exportTargetMarkdown(cwd, 'kp-exp')
   assert.equal(exported.filename, 'kp-exp.md')
   assert.match(exported.markdown, /# 幂等接口/)
@@ -490,6 +504,9 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
   assert.match(exported.markdown, /新版理解：重复调用对系统资源状态与副作用的结果完全等价。/)
   assert.match(exported.markdown, /正反例整理/)
   assert.match(exported.markdown, /避坑笔记/)
+  assert.match(exported.markdown, /辅助后做对 · 订单是否会重复创建/)
+  assert.match(exported.markdown, /当时的回答 · 原因 → 状态码相同/)
+  assert.doesNotMatch(exported.markdown, /PRIVATE-EXAMINER|<b>|互动题 q1|把握：稳/)
   assert.match(exported.markdown, /对比状态改变与响应码/)
   assert.ok(!exported.markdown.includes('PRIVATE-EXAMINER-REFERENCE-DO-NOT-EXPORT'))
 

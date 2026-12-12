@@ -81,7 +81,7 @@ export function QuizCard({ view, useInput, useConversation, inputActions, isStre
   const input = useInput ? useInput((state) => state) : null
   const busy = input && input.phase !== 'plain'
   // Host admission can clear the composer before the queued message enters history.
-  const queued = input?.queue?.some((item) => parseQuizAction(item.content.filter((block) => block.type === 'text').map((block) => block.text).join(''))?.id === view.id)
+  const queued = input?.queue?.some((item) => parseQuizAction(item.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n'), view.id)?.id === view.id)
   const canSend = !isStreaming && !closed && !queued && Boolean(inputActions) &&
     Boolean(input && !busy && input.attachmentIds.length === 0 && (input.draft.trim() === '' || input.draft === pending?.text))
   const canStashDraft = !isStreaming && !closed && !queued && Boolean(inputActions && input && !busy && !input.attachmentIds.length && input.draft.trim() && input.draft !== pending?.text)
@@ -131,6 +131,10 @@ export function QuizCard({ view, useInput, useConversation, inputActions, isStre
       return
     }
     if (event.type === 'help') {
+      if (event.kind === 'reveal') {
+        send(`${HELP_PREFIX}直接讲：${event.title}。请示范解法，本题不再独立验证。（互动题 ${view.id}）`, 'reveal')
+        return
+      }
       const reason = { term: '这个词不懂', approach: '不知道从哪开始', demo: '动手演示' }[event.kind]
       if (event.kind === 'demo' && !helpDemo) return
       const request = event.kind === 'demo'

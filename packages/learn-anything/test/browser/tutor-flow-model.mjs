@@ -28,7 +28,9 @@ http.createServer((req, res) => {
       const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
       const done = messages.slice(userIndex + 1).flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use').length
       const step = config[stage]?.[done]
-      if (step) {
+      if (/【学习补给】直接讲：加印决策。[^\n]*（互动题 q-[^）]+）/u.test(userText)) {
+        content = [{ type: 'text', text: '多印一本会少赚 3 元。新增收入 15 元减去新增成本 18 元，结果为负，所以不加印。' }]
+      } else if (step) {
         const topicId = scheduledTopic ?? topicCommand?.[2]
         const args = topicId ? { ...step.args, topic_id: topicId } : step.args
         content = [{ type: 'tool_use', id: `flow-${++serial}`, name: step.name, input: args }]

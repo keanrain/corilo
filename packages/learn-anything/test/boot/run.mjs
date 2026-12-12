@@ -74,7 +74,7 @@ for (const dropped of ['bash', 'workflow', 'subagent', 'subagent_fork', 'todo_wr
 }
 assert.match(tutor[0].system, /渐构/, 'methodology section present')
 const firstTurn = JSON.stringify(tutor[0].messages)
-for (const skill of ['plan-course', 'describe-knowledge', 'diagnose', 'make-materials', 'coach-statements', 'examine']) {
+for (const skill of ['kickoff', 'learn-loop', 'verify-and-review']) {
   assert.ok(firstTurn.includes(skill), `skill catalog lists ${skill}`)
 }
 assert.match(JSON.stringify(tutor[1].messages.at(-1)), /尚无课程/, 'learn_status ran against an empty workspace')

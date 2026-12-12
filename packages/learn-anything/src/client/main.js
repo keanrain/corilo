@@ -17,7 +17,7 @@ import { OutlineEditor, outlineRequest } from './outline.js'
 import { ConceptCompareCard } from './concept-compare.js'
 import { Overview, OverviewStrip, startReview, STATS_KEY as OVERVIEW_STATS_KEY } from './overview.js'
 import { SettingsPanel, useUiPrefs, setUiPrefs, settingsRequest } from './settings.js'
-import { quizHistory, quizAnswerDisplay } from '../quiz/answer.js'
+import { quizHistory, quizAnswerDisplay, quizAnswerExcerpt } from '../quiz/answer.js'
 import { flashcardHistory } from '../quiz/flashcard.js'
 
 function sendPrompt(inputActions, text) {
@@ -35,13 +35,9 @@ const PHASE_LABEL = labels({
   verify: '新情境检验', memorize: '记忆', mastered: '已掌握',
 })
 const TAG_LABEL = labels({ d: '规律', e: '例子', t: '迁移', v: '验证' })
-const VERDICT_LABEL = { correct: '✓', partial: '△', wrong: '✗' }
-// Example origins and wrong-answer causes as named in src/host/tools.js.
+const VERDICT_TEXT = labels({ correct: '✓ 答对了', partial: '△ 对了一部分', wrong: '✗ 还没答对' })
+const RETRY_STATUS = labels({ pending: '待复查', assisted: '辅助后做对', independent: '已独立通过一次', unconfirmed: '未确认' })
 const ORIGIN_LABEL = labels({ user: '你', material: '材料', ai: 'AI', verification: '验证题' })
-const ATTRIBUTION_LABEL = labels({
-  'memorized-wording': '换个说法就不会', 'lower-layer-loss': '会背规律但用不上', 'upper-layer-loss': '只记住了例子', mismatch: '例子归错了规律',
-  'concept-confusion': '两个概念混在一起', 'missing-prereq': '缺少基础知识', careless: '粗心',
-})
 const TOOL_LABEL = labels({
   course_get: '学习路线', course_save: '保存学习路线', kp_get: '我的理解',
   target_map_update: '更新我的理解', progress_get: '学习进度', quiz_show: '互动题', verification_record: '判题', flashcard_show: '翻面闪卡',
@@ -159,6 +155,7 @@ function modelHeading(m) {
 function ModelSection({ model }) {
   useUiLocale()
   const examples = model.examples ?? []
+  const retry = model.retrySummary
   const [filter, setFilter] = react.useState('all')
   const filtered = filter === 'all' ? examples : examples.filter((e) => e.polarity === filter)
   return h('section', { className: 'la-model', 'aria-label': modelHeading(model) },
@@ -168,6 +165,10 @@ function ModelSection({ model }) {
       model.type !== 'discriminative' ? h(react.Fragment, null, h(Icon, { name: 'arrow', className: 'la-map-arrow' }), h('div', { className: 'la-map-node' }, h('small', null, t('会得到什么结果')), h('strong', null, model.output))) : null),
     h('blockquote', { className: 'la-statement', 'data-empty': !model.statement }, h('small', null, t('你的解释')),
       model.statement ?? (model.type === 'discriminative' ? t('等你用自己的话补上这个概念的内涵。') : t('等你用自己的话补上这条规律。'))),
+    retry ? h('aside', { className: 'la-retry-summary' },
+      h('strong', null, t('错题回看'), ' · ', RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed),
+      h('p', { className: 'la-sub' }, retry.question),
+      retry.answer ? h('p', { className: 'la-sub' }, t('当时的回答'), ' · ', retry.answer) : null) : null,
     model.history?.length ? h('details', { className: 'la-evo' },
       h('summary', null, t('理解演进（{count} 版）', { count: model.history.length + (model.statement ? 1 : 0) })),
       h('ul', null,
@@ -186,8 +187,8 @@ function ModelSection({ model }) {
         h('div', { className: 'la-example-pair' }, h('span', null, e.input ?? ''), h(Icon, { name: 'arrow' }), h('span', null, e.output ?? '')),
         h(Sources, { sources: e.sources }))) : h('p', { className: 'la-empty' }, t('还没有这一类例子。')))) : null,
     model.verifications?.length ? h('ul', { className: 'la-history' }, model.verifications.map((v, i) => h('li', { key: i },
-      h('span', null, VERDICT_LABEL[v.verdict] ?? v.verdict),
-      h('span', { className: 'la-grow' }, v.question, v.attribution ? h('small', null, ATTRIBUTION_LABEL[v.attribution] ?? v.attribution) : null,
+      h('span', null, VERDICT_TEXT[v.verdict] ?? v.verdict),
+      h('span', { className: 'la-grow' }, v.question,
         h(Sources, { sources: v.sources, label: t('判题依据') }))))) : null)
 }
 
@@ -261,125 +262,44 @@ function ProgressCard({ view, useInput, inputActions }) {
       h('ul', { className: 'la-weak' }, view.weak.map((w, i) => h('li', { key: i }, h('span', { className: 'la-weak-no' }, String(i + 1).padStart(2, '0')), h('span', null, w.title, h('small', null, w.reason)))))) : null)
 }
 
-const LEVELS = Object.keys(LEVEL_LABEL)
-const VERDICT_TEXT = labels({ correct: '✓ 答对了', partial: '△ 对了一部分', wrong: '✗ 还没答对' })
-/** Which part of the model a wrong answer points at, and how that reads to the learner. */
-const ATTRIBUTION_PART = {
-  'memorized-wording': ['upper', '规律只有书上的原话，还没变成你自己的理解'],
-  'upper-layer-loss': ['upper', '例子会做，但背后的规律还说不清'],
-  'lower-layer-loss': ['lower', '规律说得出，遇到具体例子却用不上'],
-  mismatch: ['link', '规律和例子对不上：你说的规律解释不了你做的判断'],
-  'concept-confusion': ['upper', '和一个相近的概念混在了一起，边界还没分清'],
-  'missing-prereq': ['base', '基础缺了一块：先补上一个基础知识'],
-  careless: [null, '模型没问题，这次是粗心'],
-}
-
-/** The model as layers (规律 ↕ 例子, on a base of prerequisites), the broken one lit up. */
-function LayerDiagram({ part }) {
-  useUiLocale()
-  const layer = (key, name, text) => [
-    h('span', { key: `${key}-n`, className: 'la-layer-name' }, name),
-    h('span', { key, className: 'la-layer', 'data-broken': part === key }, text),
-  ]
-  return h('div', { className: 'la-layers' },
-    layer('upper', t('规律'), t('规律：用你自己的话说出的内涵')),
-    h('span', { key: 'link-n' }),
-    h('span', { key: 'link', className: 'la-layer-link', 'data-broken': part === 'link' }, part === 'link' ? t('↕ 对不上') : '↕'),
-    layer('lower', t('例子'), t('例子：具体情境里的判断和预测')),
-    layer('base', t('基础'), t('基础知识')))
-}
-
-const ZONE_TEXT = labels({ easy: '可以再难一点', flow: '难度刚刚好', hard: '放慢一点，先站稳' })
-/** What is still needed for the next level, as the learner would read it. */
 const NEED_TEXT = labels({
   'discriminate-neg': '一道判断反例的题', rephrase: '一道换个问法的题', transfer: '一道换个场景用的题',
   'own-pos': '自己举一个正例', 'own-neg': '自己举一个反例',
 })
 
-/**
- * The flow channel (challenge against skill, 1–5 each): the band along the diagonal is
- * flow, above it is anxiety, below it boredom. The filled dot is this question (placed
- * by how it went: too hard sits above the band, too easy below), the dashed ring the
- * next one, which the staircase puts back on the diagonal.
- */
-function FlowChannel({ asked, next, zone }) {
-  useUiLocale()
-  const skill = Math.min(5.3, Math.max(0.7, asked + ({ hard: -1, easy: 1 }[zone] ?? 0)))
-  const x = (s) => 18 + ((s - 0.5) / 5) * 126
-  const y = (c) => 94 - ((c - 0.5) / 5) * 88
-  const band = [[0.5, 1.4], [4.6, 5.5], [5.5, 5.5], [5.5, 4.6], [1.4, 0.5], [0.5, 0.5]].map(([s, c]) => `${x(s)},${y(c)}`).join(' ')
-  return h('svg', { viewBox: '0 0 150 110', role: 'img', 'aria-label': t('这题难度 {asked}/5，下一题难度 {next}/5', { asked, next }) },
-    h('polygon', { className: 'la-flow-band', points: band }),
-    h('polyline', { className: 'la-flow-axis', points: `${x(0.5)},${y(5.5)} ${x(0.5)},${y(0.5)} ${x(5.5)},${y(0.5)}` }),
-    h('text', { className: 'la-flow-text', x: 2, y: 10 }, t('难度')),
-    h('text', { className: 'la-flow-text', x: 122, y: 107 }, t('我的水平')),
-    h('text', { className: 'la-flow-text', x: 24, y: 20 }, t('太难')),
-    h('text', { className: 'la-flow-text', x: 108, y: 88 }, t('太简单')),
-    h('text', { className: 'la-flow-text', x: x(3.3), y: y(3.8), transform: `rotate(-35 ${x(3.3)} ${y(3.8)})` }, t('刚刚好')),
-    skill !== next || asked !== next ? h('line', { className: 'la-flow-arrow', x1: x(skill), y1: y(asked), x2: x(next), y2: y(next) }) : null,
-    h('circle', { className: 'la-flow-next', cx: x(next), cy: y(next), r: 6 }),
-    h('circle', { className: 'la-flow-dot', cx: x(skill), cy: y(asked), r: 4 }))
-}
-
-function GoalProgress({ progress }) {
-  useUiLocale()
-  const parts = []
-  const { streak } = progress
-  if (streak) parts.push(h('span', { key: 's', className: 'la-goal-dots', title: t('连续答对（无提示、不是蒙的）') }, '●'.repeat(streak.have), h('span', null, '●'.repeat(Math.max(0, streak.need - streak.have)))))
-  const needs = [
-    streak && streak.have < streak.need ? t('再连对 {count} 题', { count: streak.need - streak.have }) : null,
-    ...progress.missing.map((t) => NEED_TEXT[t] ?? t),
-  ].filter(Boolean)
-  return h('p', { className: 'la-goal' },
-    h('span', { className: 'la-muted' }, t('离「{level}」', { level: LEVEL_LABEL[progress.target] })), ...parts,
-    h('span', null, needs.length ? t('还差：{items}', { items: needs.join(t('、')) }) : t('就差这一步')))
-}
-
 function FeedbackCard({ view, openUnderstanding }) {
   useUiLocale()
-  const { compactQuiz } = useUiPrefs()
-  const up = LEVELS.indexOf(view.level?.to) > LEVELS.indexOf(view.level?.from)
-  const kpDone = view.passed && LEVELS.indexOf(view.kpLevel?.to) > LEVELS.indexOf(view.kpLevel?.from) && view.kpLevel.to !== view.level?.to
-  const [part, cause] = ATTRIBUTION_PART[view.attribution] ?? [undefined, null]
-  const flow = view.flow
-  return h('section', { className: 'la-card la-fb', 'data-verdict': view.verdict, 'aria-label': t('练习反馈') },
+  const { retry, confidence, hintsUsed, verdict, level, flow } = view
+  const missing = flow?.progress?.missing?.map((type) => NEED_TEXT[type]).filter(Boolean)
+  const notes = [
+    hintsUsed > 0 ? t('用了 {count} 次提示', { count: hintsUsed }) : null,
+    confidence === 'guess' ? t('自评为猜测') : null,
+    confidence === 'sure' && verdict !== 'correct' ? t('自评为「稳」') : null,
+    view.novel === false && view.questionType !== 'recall' ? t('与之前的情境相近') : null,
+  ].filter(Boolean)
+  if (verdict === 'correct' && notes.length) notes.push(t('不计独立通过'))
+  if (view.explainedRule) notes.unshift(t('已说明规律'))
+  return h('section', { className: 'la-card la-fb', 'data-verdict': verdict, 'aria-label': t('练习反馈') },
     h('div', { className: 'la-fb-head' },
-      h('span', { className: 'la-result-seal', 'aria-hidden': true }, view.verdict === 'correct' ? h(Icon, { name: 'check' }) : view.verdict === 'partial' ? '≈' : '↗'),
-      h('div', { className: 'la-grow' }, h('p', { className: 'la-eyebrow' }, t('练习反馈')),
-        h('h3', { className: 'la-fb-verdict' }, ({ correct: t('这一步，答对了'), partial: t('接近了，再补一块'), wrong: t('发现了一个突破口') })[view.verdict] ?? view.verdict),
-        h('p', { className: 'la-sub' }, `${VERDICT_TEXT[view.verdict]} · ${view.kp.title}${view.model ? ` · ${view.model}` : ''}`)),
-      view.difficulty ? h('span', { className: 'la-fb-level' }, t('难度 {level}/5', { level: view.difficulty })) : null),
-    view.calibration ? h('p', { className: 'la-calib', 'data-kind': view.calibration.kind }, t(view.calibration.text)) : null,
-    up ? h('div', { className: 'la-levelup' }, h(Icon, { name: 'spark' }), h('div', null,
-      h('small', null, view.passed ? t('模型达标 · 新里程碑') : t('这次练习，理解更深一层')),
-      h('strong', null, LEVEL_LABEL[view.level.from], h(Icon, { name: 'arrow', className: 'la-up-arrow' }), LEVEL_LABEL[view.level.to]))) : null,
-    kpDone ? h('div', { className: 'la-levelup' }, h(Icon, { name: 'check' }), h('strong', null, t('「{title}」达到{level}', { title: view.kp.title, level: LEVEL_LABEL[view.kpLevel.to] }))) : null,
-    !compactQuiz && flow?.last && !view.passed ? h('div', { className: 'la-flow' },
-      h(FlowChannel, { asked: flow.last.difficulty, next: flow.next, zone: flow.last.zone }),
-      h('div', { className: 'la-flow-info' },
-        h('span', { className: 'la-flow-zone' }, ZONE_TEXT[flow.last.zone]),
-        h('span', null, t('下一题难度 {level}/5', { level: flow.next }) + (flow.last.change > 0 ? ' ↑' : flow.last.change < 0 ? ' ↓' : '')),
-        h('span', { className: 'la-muted' }, t(flow.reason)))) : null,
-    flow?.progress && !view.passed ? h(GoalProgress, { progress: flow.progress }) : null,
-    cause ? h('details', { className: 'la-feedback-detail', open: view.verdict !== 'correct' },
-      h('summary', null, t('找到卡住的那一层'), h(Icon, { name: 'chevron', className: 'la-chevron' })),
-      h('p', { className: 'la-fb-cause' }, h('span', { className: 'la-badge' }, ATTRIBUTION_LABEL[view.attribution]), ' ', t(cause)),
-      part !== null ? h(LayerDiagram, { part }) : null) : null,
-    h('p', { className: 'la-sub', style: { margin: 0 } }, [
-      view.explainedRule ? t('能说清背后的规律 ✓') : view.verdict === 'correct' ? t('下次试着说出背后的规律') : null,
-      view.verdict === 'correct' && view.novel === false ? t('本题与已有情境相近，不计入熟练连对') : null,
-      view.hintsUsed ? t('用了 {count} 次提示', { count: view.hintsUsed }) : null,
-      t('当前掌握度：{level}', { level: LEVEL_LABEL[view.level?.to] ?? view.level?.to }),
-    ].filter(Boolean).join(' · ')),
-    view.retry ? h('section', { className: 'la-retry-compare', 'aria-label': t('重赛前后对照') },
-      h('div', { className: 'la-retry-heading' }, h(Icon, { name: 'route' }),
-        h('strong', null, view.verdict === 'correct' ? t('这次，你走通了') : t('再看一次思路的变化'))),
+      h('h3', { className: 'la-fb-verdict' }, VERDICT_TEXT[verdict] ?? verdict),
+      h('span', { className: 'la-sub' }, [view.kp.title, view.model].filter(Boolean).join(' · '))),
+    notes.length ? h('div', { className: 'la-sub' }, notes.join(' · ')) : null,
+    h(Sources, { sources: view.sources, label: t('判题依据') }),
+    retry ? h('section', { className: 'la-retry-compare', 'aria-label': t('重赛前后对照') },
+      h('strong', { className: 'la-retry-heading' }, RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed),
       h('div', { className: 'la-retry-columns' },
-        h('div', null, h('span', { className: 'la-eyebrow' }, t('上一次')), h('p', { className: 'la-sub' }, view.retry.question), h('blockquote', null, view.retry.answer)),
-        h('div', null, h('span', { className: 'la-eyebrow' }, t('这一次')), h('p', { className: 'la-sub' }, view.retry.currentQuestion), h('blockquote', null, view.retry.currentAnswer)))) : null,
-    view.verdict !== 'correct' && openUnderstanding ? h('div', { className: 'la-inline-cta' },
+        h('div', null, h('span', { className: 'la-eyebrow' }, t('上一次')), h('p', { className: 'la-sub' }, retry.question), h('blockquote', null, quizAnswerExcerpt(retry.answer))),
+        h('div', null, h('span', { className: 'la-eyebrow' }, t('这一次')), h('p', { className: 'la-sub' }, retry.currentQuestion), h('blockquote', null, quizAnswerExcerpt(retry.currentAnswer))))) : null,
+    verdict !== 'correct' && openUnderstanding ? h('div', { className: 'la-inline-cta' },
       h('button', { type: 'button', className: 'la-btn', onClick: () => openUnderstanding(view.kpId ?? view.kp?.id) }, t('去微调我的理解'))) : null,
-    h(Sources, { sources: view.sources, label: t('判题依据') }))
+    level?.to ? h('details', { className: 'la-feedback-detail' },
+      h('summary', null, t('查看进度'), h(Icon, { name: 'chevron', className: 'la-chevron' })),
+      h('p', { className: 'la-sub' }, [
+        t('当前掌握度：{level}', { level: LEVEL_LABEL[level.to] ?? level.to }),
+        view.difficulty ? t('本题难度 {level}/5', { level: view.difficulty }) : null,
+        flow?.next && !view.passed ? t('下一题难度 {level}/5', { level: flow.next }) : null,
+      ].filter(Boolean).join(' · ')),
+      missing?.length && !view.passed ? h('p', { className: 'la-sub' }, t('还可以练习 {items}', { items: missing.join(t('、')) })) : null) : null)
 }
 
 const CARDS = { 'concept-compare': ConceptCompareCard, outline: OutlineCard, 'target-map': TargetMapCard, progress: ProgressCard, quiz: QuizCard, flashcard: FlashcardCard, feedback: FeedbackCard }
@@ -579,7 +499,7 @@ function LearningTab(props) {
     const cur = tasksIn(chat).at(-1)
     const qh = cur?.view?.view === 'quiz' ? quizHistory(chat, cur.view.id) : null
     const gradingWait = Boolean(qh?.closed === 'answered' && qh.lastSeq != null && qh.lastSeq > feedbackSeq && qh.lastSeq > turnEndSeq)
-    return JSON.stringify({ targetView, outlineView, gradingWait })
+    return JSON.stringify({ targetView, outlineView, gradingWait, feedbackSeq })
   })
   const side = react.useMemo(() => JSON.parse(sideData), [sideData])
   const stats = useSavedStats(sessionId, props.useProjection?.(OVERVIEW_STATS_KEY))
@@ -614,7 +534,7 @@ function LearningTab(props) {
       if (alive && view) setFetchedTarget({ sessionId, kpId: activeKpId, view })
     }).catch(() => {})
     return () => { alive = false }
-  }, [sessionId, stage, activeKpId])
+  }, [sessionId, stage, activeKpId, side.feedbackSeq])
   react.useEffect(() => {
     if (!sessionId || stage !== 'route') return
     let alive = true

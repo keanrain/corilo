@@ -3,7 +3,8 @@ export const FLASHCARD_CONFIDENCE = { sure: '能独立回忆', unsure: '只记�
 export const FLASHCARD_RESULT = { remembered: '记住了', again: '再练一次' }
 
 export function formatFlashcardReview(view, confidence, result) {
-  return `${FLASHCARD_PREFIX}${view.kp.title}\n知识点：${view.kp.id}；记忆卡：${view.fact.id}\n翻面前：${FLASHCARD_CONFIDENCE[confidence]}\n核对后：${FLASHCARD_RESULT[result]}\n这是自测感受，不是独立回忆的验证证据。\n（闪卡 ${view.id}）`
+  const before = FLASHCARD_CONFIDENCE[confidence]
+  return `${FLASHCARD_PREFIX}${view.kp.title}\n知识点：${view.kp.id}；记忆卡：${view.fact.id}\n${before ? `翻面前：${before}\n` : ''}核对后：${FLASHCARD_RESULT[result]}\n这是自测感受，不是独立回忆的验证证据。\n（闪卡 ${view.id}）`
 }
 
 export function flashcardHistory(chat, id) {

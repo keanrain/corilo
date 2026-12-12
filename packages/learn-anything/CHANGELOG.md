@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-alpha.1
+
+- 一次性提问可直接答。持续学习按目标组织，三份技能分别负责开始、练习和验证复习。预先声明的应用任务可凭本人做法进入新题验证。
+- 区分提示、直接讲与等待。按同一会话的真实事件核验作答，揭晓后原题退出判分，练习与闪卡均可跳过自评。
+- 「我的理解」和 Markdown 笔记增加错题回看。带辅助重赛不结束复查，可选一道到期热身。保持 SQLite 结构、掌握门槛和 FSRS 排期。
+- Requires DSH 0.2.2-rc.5. Help-aware grading, optional self-ratings, retry history and a single optional warm-up. No automatic migration.
+
 ## 0.2.0
 
 - 新增持久学习主题和原笔记工作区登记。导师会话可以继续或在同一工作区重开，保留课程、材料和验证证据。

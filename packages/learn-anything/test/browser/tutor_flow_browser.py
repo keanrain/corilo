@@ -8,12 +8,14 @@ assert json.loads((pathlib.Path(DSH).resolve().parents[1]/'package.json').read_t
 with_topics = os.environ.get('FLOW_TOPICS') == '1'
 superagent = ROOT.parent/'superagent'
 question = '一台自动售货机已付固定月租。新增一批饮料收入 90 元，新增进货电费 60 元。只考虑本批净收益，是否追加？说明理由。'
+reveal_question = '多印一本书能多收 15 元，新增纸张和印刷成本共 18 元。要多印吗？'
 config = {
  'plan':[{'name':'course_save','args':{'goal':'Native tutor flow','status':'planning','chapters':[{'title':'决策','kps':[{'id':'margin','title':'增量决策','kind':'knowledge'}]}]}}],
  'learn':[{'name':'kp_define_models','args':{'kpId':'margin','models':[{'id':'map','type':'associative','input':'新增收入与成本','output':'是否追加','reference':'新增收入大于新增成本时追加；固定沉没支出不计入。'}]}},{'name':'diagnosis_record','args':{'kpId':'margin','modelId':'map','findings':[{'type':'upper-layer-loss','evidence':'用户尚未归纳规则'}],'prescription':['用新增收益与新增成本的对比说明规则']}},{'name':'kp_set_phase','args':{'kpId':'margin','modelId':'map','phase':'build','reason':'诊断后继承规则'}},{'name':'kp_get','args':{'kpId':'margin'}}],
  'quiz':[{'name':'kp_set_phase','args':{'kpId':'margin','modelId':'map','phase':'verify','reason':'用户已直接归纳规则'}},{'name':'quiz_show','args':{'question':question,'ui':'root = Quiz("新增一批饮料", "scenario", [Scene('+json.dumps(question,ensure_ascii=False)+'), Reason("你的方案与理由")])'}}],
  'grade':[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':question,'questionType':'scenario'}},{'name':'progress_get','args':{}}],
  'review':[{'name':'review_due','args':{}}],
+ 'quiz4':[{'name':'quiz_show','args':{'question':reveal_question,'ui':'root = Quiz("加印决策", "scenario", [Scene('+json.dumps(reveal_question,ensure_ascii=False)+'), Reason("你的方案与理由")])'}}],
 }
 questions=[question,'有人说：已付月租越高，就越应追加亏损的一批货。这个判据对吗？为什么？','换一种说法解释：为什么选择追加生产时，要比较因这一步而变化的收入与支出？']
 config['questions']=questions
@@ -129,6 +131,24 @@ export async function prepareCoordinator(ctx) {
     assert kp['models'][0]['targetMap']['annotation']=='通过真实 DSH 页面编辑的笔记'
     assert not read_verifications()
     assert not (workspace/'.learn/course.json').exists(), 'new workspaces must not write legacy mirrors'
+    # Request a solution through the real composer. Replay must survive clearing
+    # the plugin's draft cache, and a fresh scenario must still be answerable.
+    send('FLOW_QUIZ_4')
+    quiz=page.locator('.la-quiz').last
+    expect(quiz.get_by_role('heading',name='加印决策',exact=True)).to_be_visible(timeout=30000)
+    quiz.get_by_role('button',name='Need help?',exact=True).click()
+    quiz.get_by_role('button',name='Show me the solution',exact=True).click()
+    expect(page.get_by_text('多印一本会少赚 3 元。',exact=False)).to_be_visible(timeout=30000)
+    expect(quiz.locator('.la-done')).to_contain_text('Solution requested')
+    assert not read_verifications()
+    page.evaluate("Object.keys(localStorage).filter(key => key.startsWith('learn-anything:quiz:')).forEach(key => localStorage.removeItem(key))")
+    page.reload()
+    entry=page.locator('.la-task-entry').filter(has_text=reveal_question)
+    expect(entry).to_be_visible(timeout=30000)
+    entry.click()
+    expect(quiz.locator('.la-done')).to_contain_text('Solution requested')
+    expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_count(0)
+    assert not read_verifications()
     for index in range(3):
      send('FLOW_QUIZ_'+str(index)+'：请用一个新情境验证。')
      quiz=page.locator('.la-quiz').last
@@ -141,7 +161,7 @@ export async function prepareCoordinator(ctx) {
       expect(quiz).to_have_css('background-color','rgb(25, 27, 26)')
      if index==1: quiz.locator('.la-option').filter(has_text='不对').click()
      quiz.get_by_label('你的方案与理由',exact=True).fill('新增收入大于新增成本，应追加；固定支出不随本次决策变化。')
-     quiz.get_by_role('button',name='Confident',exact=True).click()
+     if index!=0: quiz.get_by_role('button',name='Confident',exact=True).click()
      if index==0:
       expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_css('color','rgb(8, 8, 7)')
       page.emulate_media(color_scheme='light')
@@ -152,6 +172,7 @@ export async function prepareCoordinator(ctx) {
      assert records[-1]['evidence']['sessionId']=='tutor-flow'
      assert records[-1]['evidence']['examinerDigest']
      assert records[-1]['verdict']=='correct' and records[-1]['novel']
+     if index==0: assert not records[-1].get('confidence')
     for name in ['course.json','reviews.json','reminder.json','verifications.jsonl','diagnoses.jsonl']:
      assert not (workspace/'.learn'/name).exists(), 'SQLite must remain the sole learner authority'
     assert not (workspace/'.learn/kp').exists(), 'knowledge points belong in SQLite'

@@ -3,7 +3,7 @@
  * (its 【互动】 block, guided by the language section below), the tutor passes it to
  * `quiz_show`, and the Web half draws it in the learning sidebar. The learner's
  * answer comes back as an ordinary message starting with 「【作答】」, so grading
- * follows the same examine flow as a typed answer. Clients without the card see the
+ * follows the same verification flow as a typed answer. Clients without the card see the
  * plain question that rides along as the fallback.
  */
 import { validateDemo } from '../quiz/demo.js'
@@ -44,7 +44,7 @@ export function quizLanguageSection() {
       '按题型选作答组件：判别题、对比辨析用 Pick（找冒牌货）或 Sorter（一次分拣多个例子）；预测题结果是数量时用 Slider，否则用 Choice；判断题用 Choice；rephrase 用 Rewrite；own-examples 用 Examples。',
       'Slider 的区间要让正确答案落在中间某处，不要正好在两端或正中；Sorter 的例子顺序打乱。',
       '找错误并改正用 SpotError：lines 至少两行，恰有一处关键错误，不标记位置；按流程推演用 OrderSteps：items 至少两项、互不重复且打乱，不附正确顺序。',
-      '一张卡片只问一件事：最多一个主要作答组件，再加一个 Reason 让学习者说出依据；Rewrite、Examples 可省 Reason；Counterexample、MinimalChange、DualPredict、TransferTask 已内含理由，不再追加 Reason。',
+      '一张卡片只问一件事：最多一个主要作答组件，目标需要解释或仅凭结果无法核对做法时才加 Reason；Rewrite、Examples 可省 Reason；Counterexample、MinimalChange、DualPredict、TransferTask 已内含理由，不再追加 Reason。',
       'Counterexample 用新案例检验说法边界；MinimalChange 只改一个给定条件并解释；DualPredict 的前后情境只改变一个因素；TransferTask 把同一规律用于实质不同的新领域，提供必要背景及约束。它们是作答形式，Quiz.type 仍用原有题型，不因选中或提交就认定掌握。',
       '每个作答组件的 prompt 必须非空且互不相同；选项、候选卡片、分拣类别和项目、举例槽位都不能为空。Slider 必须 min < max，step 为正数。',
     ],
@@ -64,11 +64,11 @@ function unfence(ui) {
 
 export const quizShowTool = {
   name: 'quiz_show',
-  description: 'Show an interactive card in the learning sidebar. For formal verification (default), pass the examiner\'s 【互动】 openui-lang as ui and 【题目】 as question. In assess/build, use purpose="practice" for concrete case judgments and comparisons; arrange already-checked material directly, e.g. root = Quiz("对照观察", "contrast", [Scene("完整案例和条件"), Choice("要判断的问题", ["结论甲", "结论乙"]), Reason("你依据哪条观察？")]). Replace the example text with the actual case. A practice answer is for coaching, not verification_record. Keep short clarifications and the learner\'s own full rule in ordinary chat. For a formal mistake retry, pass the original verification id as retryOf now. Never include the standard answer. Wait for the card\'s 【作答】 after success; on error show the full text question.',
+  description: 'Show an interactive card in the learning sidebar. For formal verification (default), pass the examiner\'s 【互动】 openui-lang as ui and 【题目】 as question. In assess/build, use purpose="practice" for concrete case judgments and comparisons; arrange already-checked material directly, e.g. root = Quiz("对照观察", "contrast", [Scene("完整案例和条件"), Choice("要判断的问题", ["结论甲", "结论乙"]), Reason("你依据哪条观察？")]). Replace the example text with the actual case. A practice answer is for coaching, not verification_record. Keep short clarifications and the learner\'s own full rule in ordinary chat. For a formal mistake retry, pass the original verification id as retryOf now. Never include the standard answer. Wait for the card\'s 【作答】 after success; on error show the full text question. If a retry card fails, use text for practice only.',
   parameters: {
     ui: { type: 'string', required: true, description: '以 root = Quiz(...) 开头；正式验证原样传考官【互动】，理解练习可编排已核对案例。题干按背景、已知条件分短段，条件用换行 - 列表；支持少量 **重点** 和 `术语`，所有候选格式一致，不暗示答案' },
     question: { type: 'string', required: true, description: '完整文字题面：正式验证沿用考官【题目】，理解练习写全案例、条件和问题' },
-    purpose: { type: 'string', enum: ['practice', 'verify'], description: 'practice：讲解、诊断或归纳阶段的案例理解练习，提交后反馈和追问，不记掌握度；verify：正式验证（默认），按 examine 判题记录' },
+    purpose: { type: 'string', enum: ['practice', 'verify'], description: 'practice：讲解、诊断或归纳阶段的案例理解练习，提交后反馈和追问，不记掌握度；verify：正式验证（默认），按 verify-and-review 判题记录' },
     helpDemo: { type: 'json', description: '可选的独立理解补给，不含原题答案。配置 {kind:"state-machine", title, scope, initial:状态id, inputs:[{id,label,type:"number",min,max,step,initial}或{id,label,type:"toggle",initial:布尔}], states:[{id,label,output}], transitions:[{from,to,label,when:[{input:输入id,op:"eq|ne|lt|lte|gt|gte",value:数字或布尔}]}]}。每步仅执行唯一满足全部条件的转移；多个匹配不推进。不支持脚本。兼容旧 execution-waiting 字符串。' },
     retryOf: { type: 'string', description: '错题重赛时传原 verification_record 的 id；只可重赛当前课程的 wrong/partial 记录' },
     sources: { type: 'array', items: { type: 'string' }, description: '只传实际来源字段中的教材块 id（materialId#n）或已核对的 URL；无来源时省略，例子 id 不能当教材块 id，不含标准答案或原文' },
@@ -90,9 +90,9 @@ export const quizShowTool = {
     consumeShownQuestion(exec?.agent?.session?.id, question)
     const followup = purpose === 'practice'
       ? '本题是理解练习：收到作答后围绕观察依据反馈或追问，继续原来的讲解或归纳；不调用 verification_record，不自动转入正式验证。'
-      : '收到作答后按 examine 直接调用 verification_record，由宿主核验并独立判题记录，无需另调 examiner 判题。'
+      : '收到作答后按 verify-and-review 调用 verification_record，由宿主核验并独立判题记录，无需另调 examiner 判题。'
     return `已向学习者展示互动题 ${id}。学习者在卡片里作答后，会发来以「${ANSWER_PREFIX}」开头的消息；现在结束本轮，不要再重复题目。${followup}
-卡片上还有控制按钮：「${HINT_PREFIX}」要一级提示（题还开着），「${HELP_PREFIX}」请求补必要概念或起步例子（按 diagnose 的“先补地基”，保留原题，不判题、不重出题），「${PACE_PREFIX}」嫌太简单或太难、要换一道，「${BREAK_PREFIX}」想停下来。
+卡片上还有控制按钮：「${HINT_PREFIX}」要一级提示（题还开着），「${HELP_PREFIX}」请求补充说明。直接讲要完整示范，原题停止判分。其余求助只给需要的一步，保留原题并计辅助，「${PACE_PREFIX}」嫌太简单或太难、要换一道，「${BREAK_PREFIX}」想停下来。
 
 ${marker({ view: 'quiz', id, ui, question, sources, ...(purpose === 'practice' ? { purpose } : {}), ...(helpDemo ? { helpDemo } : {}), ...(retry ? { retry: { id: retry.id, question: retry.question, answer: retry.answer, kpId: retry.kpId, modelId: retry.modelId, factId: retry.factId } } : {}) })}`
   },
