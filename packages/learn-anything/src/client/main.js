@@ -5,6 +5,7 @@ import forest from '../../../../design/forest.css'
 // Built into src/client/index.js by scripts/build.mjs.
 import * as react from 'react'
 import { QuizCard, QUIZ_CSS } from './quiz.js'
+import { SqlLabCard } from './sql-lab.js'
 import { FlashcardCard, FLASHCARD_CSS } from './flashcard.js'
 import { partialJson } from './stream.js'
 import { registerAnswerCards } from './answer.js'
@@ -39,7 +40,7 @@ const VERDICT_TEXT = labels({ correct: '✓ 答对了', partial: '△ 对了一�
 const RETRY_STATUS = labels({ pending: '待复查', assisted: '辅助后做对', independent: '已独立通过一次', unconfirmed: '未确认' })
 const ORIGIN_LABEL = labels({ user: '你', material: '材料', ai: 'AI', verification: '验证题' })
 const TOOL_LABEL = labels({
-  course_get: '学习路线', course_save: '保存学习路线', kp_get: '我的理解',
+  sql_lab: 'SQL 微实验', course_get: '学习路线', course_save: '保存学习路线', kp_get: '我的理解',
   target_map_update: '更新我的理解', progress_get: '学习进度', quiz_show: '互动题', verification_record: '判题', flashcard_show: '翻面闪卡',
 })
 
@@ -152,7 +153,21 @@ function modelHeading(m) {
   return m.type === 'discriminative' ? t('判别「{concept}」', { concept: m.concept }) : t('联结「{input}」→「{output}」', { input: m.input, output: m.output })
 }
 
-function ModelSection({ model }) {
+function RetrySummary({ retry, request }) {
+  if (!retry) return null
+  const attempt = (entry, label) => h(react.Fragment, null,
+    h('p', { className: 'la-sub' }, entry.question),
+    entry.answer ? h('p', { className: 'la-sub' }, t(label), ' · ', entry.answer) : null)
+  return h('aside', { className: 'la-retry-summary' },
+    h('strong', null, t('错题回看'), ' · ', RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed),
+    attempt(retry, '当时的回答'),
+    retry.latest ? h('details', null, h('summary', null, t('最近一次重试')), attempt(retry.latest, '这一次')) : null,
+    retry.retryOf && /^[\w-][\w.-]{0,79}$/u.test(retry.retryOf) ? h('button', {
+      type: 'button', className: 'la-btn', disabled: !request, onClick: () => request(retry.retryOf),
+    }, t('换题复查')) : null)
+}
+
+function ModelSection({ model, request }) {
   useUiLocale()
   const examples = model.examples ?? []
   const retry = model.retrySummary
@@ -165,10 +180,7 @@ function ModelSection({ model }) {
       model.type !== 'discriminative' ? h(react.Fragment, null, h(Icon, { name: 'arrow', className: 'la-map-arrow' }), h('div', { className: 'la-map-node' }, h('small', null, t('会得到什么结果')), h('strong', null, model.output))) : null),
     h('blockquote', { className: 'la-statement', 'data-empty': !model.statement }, h('small', null, t('你的解释')),
       model.statement ?? (model.type === 'discriminative' ? t('等你用自己的话补上这个概念的内涵。') : t('等你用自己的话补上这条规律。'))),
-    retry ? h('aside', { className: 'la-retry-summary' },
-      h('strong', null, t('错题回看'), ' · ', RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed),
-      h('p', { className: 'la-sub' }, retry.question),
-      retry.answer ? h('p', { className: 'la-sub' }, t('当时的回答'), ' · ', retry.answer) : null) : null,
+    h(RetrySummary, { retry, request }),
     model.history?.length ? h('details', { className: 'la-evo' },
       h('summary', null, t('理解演进（{count} 版）', { count: model.history.length + (model.statement ? 1 : 0) })),
       h('ul', null,
@@ -202,6 +214,7 @@ function TargetMapCard({ view: initialView, useSession, useInput, inputActions }
   const draftEmpty = useInput?.((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
   const canSendPrompt = Boolean(draftEmpty && inputActions)
   const kp = view.kp
+  const request = canSendPrompt ? (id) => sendPrompt(inputActions, '【复查请求】请核对 retryOf=' + id + ' 是否仍待复查，若是，请换一道新题。') : null
   const exportState = exported?.sessionId === sessionId && exported?.kpId === kp.id ? exported : null
   const onExport = async () => {
     if (!sessionId) return
@@ -228,10 +241,11 @@ function TargetMapCard({ view: initialView, useSession, useInput, inputActions }
       exportState?.ok ? h('span', { role: 'status', className: 'la-muted' }, exportState.copied ? t('已复制 Markdown 知识卡') : t('已生成 Markdown（请手动复制）')) : null,
       exportState?.error ? h('span', { role: 'alert', className: 'la-sub' }, exportState.error) : null) : null,
     exportState?.ok && !exportState.copied ? h('textarea', { readOnly: true, className: 'la-export-box', rows: 6, value: exportState.markdown, 'aria-label': t('复制 Markdown 知识卡') }) : null,
+    h(RetrySummary, { retry: view.retrySummary, request }),
     kp.kind === 'information'
       ? h('p', { className: 'la-empty' }, t('信息类知识点：用记忆卡和间隔复习来记住。'))
       : view.models.length
-        ? view.models.map((m) => h(ModelSection, { key: m.id, model: m }))
+        ? view.models.map((m) => h(ModelSection, { key: m.id, model: m, request }))
         : h('p', { className: 'la-empty' }, t('这里将长出你的知识模型。先和导师一起，把这个知识点拆开。')))
 }
 
@@ -302,7 +316,7 @@ function FeedbackCard({ view, openUnderstanding }) {
       missing?.length && !view.passed ? h('p', { className: 'la-sub' }, t('还可以练习 {items}', { items: missing.join(t('、')) })) : null) : null)
 }
 
-const CARDS = { 'concept-compare': ConceptCompareCard, outline: OutlineCard, 'target-map': TargetMapCard, progress: ProgressCard, quiz: QuizCard, flashcard: FlashcardCard, feedback: FeedbackCard }
+const CARDS = { 'sql-lab': SqlLabCard, 'concept-compare': ConceptCompareCard, outline: OutlineCard, 'target-map': TargetMapCard, progress: ProgressCard, quiz: QuizCard, flashcard: FlashcardCard, feedback: FeedbackCard }
 
 function makeRow(toolName) {
   return function LearnRow({ block }) {
@@ -316,6 +330,7 @@ function makeRow(toolName) {
 }
 
 function viewTitle(view) {
+  if (view.view === 'sql-lab') return t('只读样例')
   if (view.view === 'concept-compare') return view.title
   if (view.view === 'outline') return view.goal
   if (view.view === 'target-map') return view.kp.title
@@ -344,7 +359,7 @@ const viewsDefinition = {
     return null
   },
   publication: (match) => match.event.type === 'assistant/live-chunk' ? 'animation-frame' : 'immediate',
-  start: (_context, match) => ({ turn: match.event.data.turn, calls: new Set(), views: [], previews: new Map() }),
+  start: (_context, match) => ({ turn: match.event.data.turn, calls: new Map(), views: [], previews: new Map() }),
   update: (context, match) => {
     const state = context.state
     const event = match.event
@@ -361,8 +376,8 @@ const viewsDefinition = {
       return { ...state, previews }
     }
     if (event.type === 'tool/call') {
-      const calls = new Set(state.calls)
-      calls.add(String(event.data.callId))
+      const calls = new Map(state.calls)
+      calls.set(String(event.data.callId), event.data.name)
       const previews = new Map(state.previews)
       // Dispatch text is authoritative if any live chunks were missed or corrected.
       if (event.data.name === 'quiz_show') previews.set(String(event.data.callId), { seq: event.seq, view: previewView(event.data.name, event.data.arguments ?? '', event.data.callId) })
@@ -377,6 +392,7 @@ const viewsDefinition = {
     if (message.isError === true || !state.calls.has(callId)) return next
     const parsed = parseView(resultText({ kind: 'result', ...message }) ?? '')
     if (!parsed || !CARDS[parsed.view.view]) return next
+    if ((parsed.view.view === 'sql-lab') !== (state.calls.get(callId) === 'sql_lab')) return next
     return { ...next, views: [...state.views, { seq: event.seq, callId, view: parsed.view }] }
   },
   buildLocationData: (context, scope, previous) => {

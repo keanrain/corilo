@@ -183,10 +183,11 @@ export async function learnStats(cwd, now, gate) {
 export const mistakesGet = {
   name: 'mistakes_get',
   description: 'List one original mistake per unresolved retry chain, most recently attempted first. Only verified, unaided, non-guessed success in a new situation (or independent fact recall) resolves it. Test the same kpId/modelId/factId. Pass the original id as retryOf to both quiz_show and verification_record. Use normal grading rules.',
-  parameters: { kpId: str('仅查看此知识点，可省略'), limit: { type: 'integer', description: '最多返回几项，默认 10，上限 30' } },
+  parameters: { kpId: str('仅查看此知识点，可省略'), retryOf: str('复查请求中的原记录 id，只查这条，已独立通过则不再出题'), limit: { type: 'integer', description: '最多返回几项，默认 10，上限 30' } },
   readOnly: true,
   async execute(args, env) {
     const items = await listMistakes(env.cwd, args)
+    if (args.retryOf !== undefined && !items.length) return '这条记录已通过复查或不在当前学习范围内。请刷新我的理解，不要换用其他错题。'
     return items.length ? JSON.stringify(items, null, 2) + '\n同一模型换新情境，同一记忆卡换成未揭晓的独立回忆题。quiz_show 和 verification_record 都传同一个 retryOf，值为原记录 id。辅助后做对或猜中仍需独立复查。' : '目前没有可重赛的未解决错题。'
   },
 }

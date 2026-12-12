@@ -4,14 +4,14 @@
 
 `@corilo/learn-anything` is a DSH tutor. Ask a one-off question or work toward an independent task and test your understanding on a new one. Use it independently or [resume a topic from SuperAgent](#continue-learning-from-superagent).
 
-[Exercises](#interactive-exercises) · [Study notes and route](#editable-notes-and-route) · [Materials](#material-retrieval-and-citations) · [Storage and migration](#learner-storage-and-migration) · [Development](#development)
+[SQL lab](#sql-lab) · [Exercises](#interactive-exercises) · [Study notes and route](#editable-notes-and-route) · [Materials](#material-retrieval-and-citations) · [Storage and migration](#learner-storage-and-migration) · [Development](#development)
 
 ## Installation
 
-Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this alpha, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
+Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-alpha.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.1.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -26,7 +26,24 @@ A host operator can register an existing workspace in the `learn-anything-ui` pr
 
 The summary reports due reviews. To move an existing daily reminder, ask the bound Main Session explicitly. DSH edits the existing task in place, preserves paused status, and leaves deleted tasks deleted. A due or running delivery defers the move. Opening a new tutor or viewing a summary leaves reminders alone.
 
+## SQL lab
+
+Ask the Learning Tutor to practice counting paying customers with SQL. With interactive cards enabled, try this in the lab editor.
+
+```sql
+SELECT COUNT(*) FROM orders WHERE status = 'paid'
+```
+
+Select **Run query** or press Ctrl / Cmd + Enter. When a customer pays twice, the query returns three orders for two customers. Edit the query and try again to find the first example that still differs.
+
+- The table `orders(order_id, customer_id, status)` contains synthetic orders. The editor accepts one `COUNT` aggregate with optional `DISTINCT` and an optional equality filter on `status` using `'paid'` or `'cancelled'`. The limit is 512 UTF-16 code units.
+- The host translates the supported subset to fixed queries in a read-only, in-memory SQLite database. No shell or workspace database is exposed. It stops at the first mismatch, with at most five cases of four rows each. The host checks a 100 ms budget after each aggregate.
+- Edits run on the DSH host. **Send to tutor** shares the query in chat for a fresh check with `sql_lab`. Reloading discards unsent changes.
+- Passing the examples covers only those inputs. Formal assessment uses a fresh task. Lab runs do not change grades or review schedules.
+
 ## Interactive exercises
+
+The tutor defaults to a prediction or decision, a correction or counterexample, a transfer task, or a short explanation. Other formats and historical cards remain available.
 
 The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and calls an independent examiner internally. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.
 
@@ -75,7 +92,7 @@ Confidence is optional. A lucky guess cannot count as an independent pass. Diffi
 
 Within one DSH session, reloading or reissuing the same question under a new ID preserves the help record. Matching question text cannot reliably detect paraphrases across sessions or unsolicited answer disclosures. The examiner assesses novelty using the evidence available.
 
-Understanding and Markdown exports show the original question, a verified submission when available, and the latest retry status. Linked retries appear together. Older records with insufficient evidence remain unconfirmed. For an optional warm-up, `review_due({warmup:true})` picks one due item, prioritizing unresolved confident errors. FSRS due dates stay unchanged.
+Understanding prioritizes outstanding mistakes. Expand **Latest retry** to compare verified attempts. **Retry with a new question** requests a fresh situation for that mistake. Markdown exports include up to five entries per model or fact group, with excerpts for long answers. Private examiner keys and internal diagnoses stay out of the export. Older records with insufficient evidence remain unconfirmed. For an optional warm-up, `review_due({warmup:true})` picks one due item, prioritizing unresolved confident errors. FSRS due dates stay unchanged.
 
 Only knowledge points created with a specific `applicationTask` are eligible for the pilot. The tutor checks the work against the task and the host checks `appliedWork` against the latest learner message. This lets the learner try a fresh task without rewriting the rule. It neither writes personal notes nor awards mastery. Explanation goals still require the learner’s own words.
 
@@ -104,6 +121,8 @@ Examiner context focuses on the current knowledge point/model while global exact
 `quiz_show.helpDemo` accepts validated variable/state/transition configurations alongside the compatible `execution-waiting` preset. It executes no arbitrary scripts. Demos count as assistance, preserve the original answer draft and never grant mastery.
 
 ## Material retrieval and citations
+
+On repeated searches the host checks files and contents before reusing term counts keyed by path, revision and digest. The in-memory cache is capped at 16 materials, four million characters and 200,000 entries. Larger materials remain searchable. Run `node eval/material-search.mjs` in this package to verify the top ten results and measure first and repeated searches across 2,000 synthetic blocks.
 
 Local repository ingestion extracts directories, documentation and line-linked JS/TS, Python, Rust and Go declaration summaries. This bounded heuristic is not full semantic analysis. Credential-free HTTPS Git URLs support default-branch shallow snapshots with actual commit provenance; no recursive submodules or repository-code execution. Downloads have a 60-second timeout and a monitored 64 MiB limit (polling can briefly overshoot). Branch/subdirectory selection is not implemented.
 

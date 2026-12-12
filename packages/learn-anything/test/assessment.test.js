@@ -172,6 +172,8 @@ test('retry requires matching display, answer, target and grading source before 
     [[shown('verify', { retry: { ...retry, modelId: 'other' } }), user(response)], retry.id],
     [[tutor(question), user('不充分。')], retry.id],
   ]) await assert.rejects(assess(events, retryOf, () => assert.fail('unmatched retry reached a grader')), /重赛/)
+  const legacy = await assess([shown('verify', { retry: { ...retry, factId: null } }), user(response)], retry.id, ({ input }) => input)
+  assert.equal(legacy.evidence.retryOf, retry.id)
   for (const text of [response, '结果不一定能证明原因。']) {
     const result = await assess([card, user(text)], retry.id, ({ input }) => input)
     assert.equal(result.evidence.retryOf, retry.id)

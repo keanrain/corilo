@@ -55,8 +55,18 @@ for backend in ['legacy', 'sqlite']:
                     assert context.request.post(endpoint+'read',data={'sessionId':'tutor','kpId':'demo'}).status == 401
                     assert context.request.post(endpoint+'export',data={'sessionId':'tutor','kpId':'demo'}).status == 401
                     assert context.request.post(origin+'/api/learn-anything/settings/read',data={'sessionId':'tutor'}).status == 401
+                    lab=origin+'/api/learn-anything/sql-lab/run'
+                    query={'sessionId':'tutor','sql':'SELECT COUNT(*) FROM orders'}
+                    assert context.request.post(lab,data=query).status==401
                     page=context.new_page(); page.goto(url)
                     page.wait_for_timeout(600)
+                    for denied in ('child','examiner'):
+                        assert context.request.post(lab,data={**query,'sessionId':denied}).status==403
+                    assert context.request.post(lab,data=query,headers={'origin':'https://example.invalid'}).status==403
+                    assert context.request.post(lab,data={**query,'sql':'SELECT * FROM orders'}).status==400
+                    assert context.request.post(lab,data={**query,'sql':'X'*5000}).status==413
+                    value=context.request.post(lab,data=query).json()['value']
+                    assert not value['passed'] and value['example']['actual']==3 and value['example']['expected']==2
                     def api(action,args):
                         return context.request.post(endpoint+action,headers={'content-type':'application/json'},data=args)
                     current=api('read',{'sessionId':'tutor','kpId':'demo'})

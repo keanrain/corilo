@@ -25,6 +25,7 @@ import { titleAfterGoal } from './title.js'
 import { DELEGATES, delegateTool } from './delegates.js'
 import { ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, quizLanguageSection, quizShowTool } from './quiz.js'
 import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
+import { sqlLabTool } from './tools/sql-lab.js'
 import { flashcardShowTool } from './flashcard.js'
 import { withCardReference } from './render.js'
 
@@ -69,7 +70,7 @@ function textOf(content) {
 }
 
 // Card messages mix the learner's answers with AI-written titles and options.
-const isLearnerText = (text) => !classifyHelp(text) && ![ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, '【闪卡自评】'].some((prefix) => text.trimStart().startsWith(prefix))
+const isLearnerText = (text) => !classifyHelp(text) && ![ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, '【闪卡自评】', '【复查请求】', '【SQL 练习】'].some((prefix) => text.trimStart().startsWith(prefix))
 
 // A control following otherwise valid work must not let the tutor reuse stale
 // work to waive a statement. The learner-word projection omits controls.
@@ -195,6 +196,7 @@ export async function apply(ctx, config) {
   if (config.interactiveQuiz) {
     register(ctx, quizShowTool)
     register(ctx, flashcardShowTool)
+    register(ctx, sqlLabTool)
   }
 
   ctx.inject(['subagents'], (sctx) => {

@@ -24,7 +24,9 @@ function activeTargets(course, kps) {
   }
 }
 
-const sameTarget = (a, b) => a.kpId === b.kpId && a.modelId === b.modelId && a.factId === b.factId
+// Some old snapshots used null for the unused id. A new attempt omits it.
+const sameTarget = (a, b) => a.kpId === b.kpId &&
+  (a.modelId ?? null) === (b.modelId ?? null) && (a.factId ?? null) === (b.factId ?? null)
 const mistake = (record) => record.verdict === 'wrong' || record.verdict === 'partial'
 
 // Older v1 evidence predates the extra source ID. A conflicting ID is never usable.
@@ -43,7 +45,7 @@ export function retryStatus(record) {
 
 /** Fold append-ordered attempts into one read-only projection per mistake. A retry
  * may point to the original or to any wrong/partial attempt in that chain. */
-export function retryChains(records, course, kps) {
+function foldRetries(records, course, kps) {
   const active = activeTargets(course, kps)
   const byMistake = new Map()
   const chains = []
@@ -61,6 +63,11 @@ export function retryChains(records, course, kps) {
     chain.latest = record
     chain.status = retryStatus(record)
   }
+  return { chains, byMistake }
+}
+
+export function retryChains(records, course, kps) {
+  const { chains } = foldRetries(records, course, kps)
   return chains.sort((a, b) => Date.parse(b.latest.at) - Date.parse(a.latest.at) || b.index - a.index)
     .map(({ index, ...chain }) => chain)
 }
@@ -79,6 +86,10 @@ export async function loadRetry(cwd, id, target) {
   const record = records.find((entry) => entry.id === id)
   const active = course && record && mistake(record) && matchesSource(record) && activeTargets(course, kps)(record)
   if (!active) throw new Error('retryOf must identify an active wrong or partial verification')
+  // A saved card may outlive a successful attempt in another session.
+  if (foldRetries(records, course, kps).byMistake.get(id)?.status === 'independent') {
+    throw new Error('This retry already passed independently. Refresh the correction before continuing.')
+  }
   if (target && !sameTarget(active, target)) {
     throw new Error('retryOf must have the same kpId, modelId and factId as this question')
   }
@@ -86,11 +97,11 @@ export async function loadRetry(cwd, id, target) {
 }
 
 /** Keep the original IDs stable across attempts. Only a verified independent retry closes a chain. */
-export async function listMistakes(cwd, { kpId, limit = 10 } = {}) {
+export async function listMistakes(cwd, { kpId, retryOf, limit = 10 } = {}) {
   const { course, kps, records } = await context(cwd)
   if (!course) return []
   return retryChains(records, course, kps)
-    .filter(({ original, status }) => status !== 'independent' && (!kpId || original.kpId === kpId))
+    .filter(({ original, status }) => status !== 'independent' && (!kpId || original.kpId === kpId) && (retryOf === undefined || original.id === retryOf))
     .slice(0, Number.isInteger(limit) ? Math.min(30, Math.max(1, limit)) : 10)
     .map(({ original }) => original)
 }

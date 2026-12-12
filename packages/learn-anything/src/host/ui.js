@@ -1,4 +1,5 @@
 import z from '@deepseek-ai/schemastery'
+import { runSqlLab } from './sql-lab.js'
 import { createLearningTopics } from './topics.js'
 import { learnStats } from './tools.js'
 import { DEFAULT_GATE } from './mastery.js'
@@ -25,6 +26,7 @@ export const Config = z.object({
 })
 export function registerLearningApi(ctx, outline) {
   const actions = {
+    'sql-lab/run': (_, { sql }) => runSqlLab(sql),
     'status/read': (cwd) => learnStats(cwd, new Date(), DEFAULT_GATE),
     'target/read': (cwd, args) => readTargetMap(cwd, args.kpId),
     'target/save': (cwd, args) => saveTargetMap(cwd, args),
@@ -64,7 +66,7 @@ export function registerLearningApi(ctx, outline) {
           const chunk = await reader.read()
           if (chunk.done) break
           size += chunk.value.byteLength
-          if (size > 256000) { await reader.cancel(); return errorResponse('Request too large', 413) }
+          if (size > (action === 'sql-lab/run' ? 4096 : 256000)) { await reader.cancel(); return errorResponse('Request too large', 413) }
           chunks.push(Buffer.from(chunk.value))
         }
         args = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -86,7 +88,7 @@ export function registerLearningApi(ctx, outline) {
       if (!session?.header.cwd) return errorResponse('Session unavailable', 404)
       if (session.header.agentPreset !== 'learn-tutor' || session.header.origin === 'subagent') return errorResponse('Tutor session required', 403)
       try {
-        if (action === 'settings/test' || action === 'target/check') {
+        if (action === 'settings/test' || action === 'target/check' || action === 'sql-lab/run') {
           request.signal.throwIfAborted()
           const value = await run(session.header.cwd, args, request.signal)
           request.signal.throwIfAborted()
@@ -101,6 +103,10 @@ export function registerLearningApi(ctx, outline) {
         })
         return Response.json({ ok: true, value }, { headers })
       } catch (error) {
+        if (action === 'sql-lab/run') {
+          const unsupported = ['SQL_LAB_LIMIT', 'SQL_LAB_UNSUPPORTED'].includes(error.code)
+          return errorResponse(unsupported ? 'Unsupported SQL for this exercise' : 'SQL exercise unavailable', unsupported ? 400 : 503)
+        }
         const status = [400, 409, 502].includes(error.status) ? error.status : 503
         return Response.json({ ok: false, error: { message: status === 503 ? 'Learning notes unavailable. Your draft is retained; reopen to check the saved version.' : error.message } }, { status, headers })
       }

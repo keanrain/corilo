@@ -19,7 +19,7 @@ export function marker(data) {
 
 /** Give the tutor a small reference to the validated view, without copying its payload. */
 export function withCardReference(text, callId) {
-  const labels = { outline: '学习路线', 'target-map': '我的理解', progress: '学习进度', feedback: '练习反馈', 'concept-compare': '概念对比' }
+  const labels = { outline: '学习路线', 'target-map': '我的理解', progress: '学习进度', feedback: '练习反馈', 'concept-compare': '概念对比', 'sql-lab': 'SQL 微实验' }
   const label = labels[parseView(text)?.view]
   if (!label || !callId) return text
   return `${text}\n\n展示卡片：在最终回答的合适位置，把下面引用原样独立成段，前后留空行；不要放在思考、工具调用前的过渡文字或代码块中。不必复述卡片，也不要复制工具中的导师私有内容。此引用只在本回合有效，之后要再展示请重新调用工具。\n[${label}](learn-card:${encodeURIComponent(callId)})`
@@ -34,23 +34,66 @@ function cell(text) {
   return String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
-// A displayed submission can contain the card author's prompts and options.
-// Keep it separate from a learner-authored statement. Never forward private notes.
-export function retrySummaries(kp, verifications) {
-  return retryChains(verifications, undefined, [kp]).map(({ original, status }) => {
-    const answer = verified(original) ? quizAnswerExcerpt(original.answer) : ''
-    return { modelId: original.modelId, factId: original.factId, question: original.question, answer, status }
-  })
+function excerpt(value) {
+  if (typeof value !== 'string') return ''
+  return value.length <= 600 ? value : value.slice(0, 599).replace(/[\uD800-\uDBFF]$/u, '') + '…'
+}
+
+// A submission may contain the card author's prompts and options. It is never
+// a learner-authored statement. Unverified legacy answers stay in the log.
+function attempt(record) {
+  return { question: excerpt(record.question), answer: verified(record) ? excerpt(quizAnswerExcerpt(record.answer)) : '' }
+}
+
+// retryChains already orders by recency. Show the most recent actionable
+// correction first, then unconfirmed history, then independent passes.
+const priority = { pending: 0, assisted: 0, unconfirmed: 1, independent: 2 }
+export function retrySummaries(kp, verifications, limit = 5) {
+  const chains = retryChains(verifications, undefined, [kp])
+  const groups = new Map()
+  for (const { original, latest, status } of chains.sort((a, b) => priority[a.status] - priority[b.status])) {
+    // All fact cards share the information point's single summary.
+    const key = kp.kind === 'information' ? undefined : original.modelId
+    if (!groups.has(key)) groups.set(key, [])
+    const group = groups.get(key)
+    if (group.length >= limit) continue
+    const summary = { ...attempt(original), status }
+    if (['pending', 'assisted'].includes(status) && /^[\w-][\w.-]{0,79}$/u.test(original.id)) summary.retryOf = original.id
+    if (latest.id !== original.id && verified(latest)) summary.latest = attempt(latest)
+    group.push(summary)
+  }
+  return groups
+}
+
+// Verification examples in storage contain the examiner's answer key. Only
+// a verified correct submission can supply the output for a public example.
+export function publicExamples(model, records) {
+  const correct = new Map(records.slice(-5).filter((v) => v.id && !v.retryOf && v.verdict === 'correct' && verified(v)).map((v) => [v.id, v]))
+  const examples = []
+  for (const e of model.targetMap.examples ?? []) {
+    if (e.tag === 'v' || e.origin === 'verification' || e.verificationId) {
+      const record = correct.get(e.verificationId)
+      if (!record || !e.checked) continue
+      const { question, answer } = attempt(record)
+      if (question && answer) examples.push({ id: e.id, tag: 'v', input: question, output: answer, origin: 'verification', checked: true, sources: record.sources ?? [] })
+    } else {
+      examples.push({ id: e.id, tag: e.tag, polarity: e.polarity, input: e.input, output: e.output, origin: e.origin, checked: e.checked,
+        sources: e.sources ?? (e.source ? [e.source] : []) })
+    }
+  }
+  return examples
 }
 
 export function targetMapView(kp, verifications) {
-  const summaries = retrySummaries(kp, verifications)
-  const models = kp.models.map((model) => {
-    const review = summaries.find((item) => item.modelId === model.id)
-    const records = verifications.filter((v) => v.kpId === kp.id && v.modelId === model.id).slice(-5)
+  const own = verifications.filter((v) => v.kpId === kp.id)
+  const summaries = retrySummaries(kp, own, 1)
+  const byModel = Map.groupBy(own, (v) => v.modelId)
+  const models = (kp.models ?? []).map((model) => {
+    const review = summaries.get(model.id)?.[0]
+    const records = (byModel.get(model.id) ?? []).slice(-5)
     return {
       id: model.id,
-      ...(review ? { retrySummary: { question: review.question, answer: review.answer, status: review.status } } : {}),
+      ...(review ? { retrySummary: review } : {}),
       type: model.type,
       concept: model.concept,
       input: model.input,
@@ -60,11 +103,8 @@ export function targetMapView(kp, verifications) {
       statement: model.targetMap.statement?.text ?? null,
       ...(model.targetMap.statement?.history?.length ? { history: model.targetMap.statement.history.slice(-6) } : {}),
       annotation: model.targetMap.annotation ?? '',
-      examples: model.targetMap.examples.map((e) => ({
-        id: e.id, tag: e.tag, polarity: e.polarity, input: e.input, output: e.output, origin: e.origin, checked: e.checked,
-        sources: e.sources ?? (e.source ? [e.source] : []),
-      })),
-      verifications: records.map((v) => ({ question: v.question, verdict: v.verdict, attribution: v.attribution, sources: v.sources ?? [] })),
+      examples: publicExamples(model, records),
+      verifications: records.map((v) => ({ question: excerpt(v.question), verdict: v.verdict, sources: v.sources ?? [] })),
     }
   })
   const lines = [`## 渐构靶图：${kp.title}`, `阶段 ${kp.phase} · 掌握度 ${LEVEL_LABEL[kp.mastery ?? 'none']}`]
@@ -82,11 +122,16 @@ export function targetMapView(kp, verifications) {
         lines.push(`| ${tag} | ${cell(e.input)} | ${cell(e.output)} | ${e.origin}${e.checked ? ' ✓校验' : ''}${e.sources.length ? ` · ${cell(e.sources.join('、'))}` : ''} |`)
       }
     }
-    for (const v of m.verifications) lines.push(`- ${VERDICT_LABEL[v.verdict]} ${cell(v.question)}${v.attribution ? `（归因：${v.attribution}）` : ''}${v.sources.length ? ` · 依据：${cell(v.sources.join('、'))}` : ''}`)
+    for (const v of m.verifications) lines.push(`- ${VERDICT_LABEL[v.verdict]} ${cell(v.question)}${v.sources.length ? ` · 依据：${cell(v.sources.join('、'))}` : ''}`)
   }
   if (kp.kind === 'information') lines.push('', '（信息类知识点：走记忆与闪卡复习，不建模型）')
   else if (models.length === 0) lines.push('', '（还没有模型）')
   const data = { view: 'target-map', kp: { id: kp.id, title: kp.title, kind: kp.kind, phase: kp.phase, mastery: kp.mastery ?? 'none' }, sources: kp.sources ?? [], models }
+  const recall = summaries.get(undefined)?.[0]
+  if (recall) {
+    data.retrySummary = recall
+    lines.push('错题回看 · ' + RETRY_LABEL[recall.status] + ' · ' + cell(recall.question))
+  }
   return lines.join('\n') + marker(data)
 }
 

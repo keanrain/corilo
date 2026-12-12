@@ -52,7 +52,7 @@ export function quizHistory(chat, id) {
   const tasks = []
   for (const turn of chat?.timeline?.turns.values() ?? []) {
     for (const entry of turn.data.get('learn-anything')?.views ?? []) {
-      if (['quiz', 'flashcard'].includes(entry.view.view)) tasks.push(entry)
+      if (['quiz', 'flashcard', 'sql-lab'].includes(entry.view.view)) tasks.push(entry)
     }
   }
   tasks.sort((a, b) => a.seq - b.seq)

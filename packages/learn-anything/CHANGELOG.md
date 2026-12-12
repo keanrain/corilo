@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.1
+
+- 在对话中运行付费人数 SQL 微实验。只查合成订单，可反复修改和运行。点击「发给导师」才把卡内修改发送到会话，实验不计分。
+- 「我的理解」对照原答和最近重试，支持换题复查。导出时隐藏考官答案和私有诊断。
+- 默认题型围绕判断、找错、迁移和简短说明，保留原题卡兼容。教材检索在进程内复用词频，材料变化后重建。
+- Requires DSH 0.2.2-rc.5. Try the read-only SQL lab, compare attempts and request a fresh question. No change to mastery thresholds, FSRS schedules or learner storage.
+
 ## 0.3.0-alpha.1
 
 - 一次性提问可直接答。持续学习按目标组织，三份技能分别负责开始、练习和验证复习。预先声明的应用任务可凭本人做法进入新题验证。

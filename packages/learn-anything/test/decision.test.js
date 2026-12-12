@@ -493,7 +493,8 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
     question: '新的场景', answer: '有可能', evidence: { ...evidence(), retryOf: 'mis' } })
   const after = parseView(targetMapView(kp, await store.readJsonl(log)))
   assert.deepEqual(after.models[0].retrySummary, {
-    question: '订单是否会重复创建？', answer: '· 原因 → 状态码相同 <b>不会</b>', status: 'assisted',
+    retryOf: 'mis', question: '订单是否会重复创建？', answer: '· 原因 → 状态码相同 <b>不会</b>', status: 'assisted',
+    latest: { question: '新的场景', answer: '有可能' },
   })
   assert.doesNotMatch(JSON.stringify(after), /PRIVATE-EXAMINER/)
   const exported = await exportTargetMarkdown(cwd, 'kp-exp')
@@ -503,11 +504,12 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
   assert.match(exported.markdown, /初版理解：两次返回状态码相同就算幂等。/)
   assert.match(exported.markdown, /新版理解：重复调用对系统资源状态与副作用的结果完全等价。/)
   assert.match(exported.markdown, /正反例整理/)
-  assert.match(exported.markdown, /避坑笔记/)
+  assert.match(exported.markdown, /错题回看/)
   assert.match(exported.markdown, /辅助后做对 · 订单是否会重复创建/)
   assert.match(exported.markdown, /当时的回答 · 原因 → 状态码相同/)
   assert.doesNotMatch(exported.markdown, /PRIVATE-EXAMINER|<b>|互动题 q1|把握：稳/)
-  assert.match(exported.markdown, /对比状态改变与响应码/)
+  assert.match(exported.markdown, /最近一题 · 新的场景\n  - 最近的回答 · 有可能/)
+  assert.doesNotMatch(exported.markdown, /诊断|对比状态改变与响应码|概念混淆|只看状态码/)
   assert.ok(!exported.markdown.includes('PRIVATE-EXAMINER-REFERENCE-DO-NOT-EXPORT'))
 
   // Route test through ui.js

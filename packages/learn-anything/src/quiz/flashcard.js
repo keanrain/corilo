@@ -11,7 +11,7 @@ export function flashcardHistory(chat, id) {
   let ownSeq = -1, latestSeq = -1, result = null
   for (const turn of chat?.timeline?.turns.values() ?? []) {
     for (const entry of turn.data.get('learn-anything')?.views ?? []) {
-      if (!['flashcard', 'quiz'].includes(entry.view.view)) continue
+      if (!['flashcard', 'quiz', 'sql-lab'].includes(entry.view.view)) continue
       latestSeq = Math.max(latestSeq, entry.seq)
       if (entry.view.id === id) ownSeq = entry.seq
     }

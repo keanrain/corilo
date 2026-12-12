@@ -66,7 +66,7 @@ assert.ok(tutor.some((request) => JSON.stringify(request.messages).includes('boo
 assert.ok(!requests.some((request) => JSON.stringify(request.messages).includes('boot-only paused reminder')), 'paused reminders never reach the model')
 assert.ok(tutor.length >= 2, 'tutor requests recorded')
 for (const tool of ['learn_status', 'course_save', 'kp_get', 'target_map_update', 'verification_record', 'diagnosis_record',
-  'ingest_material', 'material_read', 'material_search', 'review_due', 'progress_get', 'examiner', 'checker', 'web_search', 'ask_user_question', 'quiz_show', 'flashcard_show', 'mistakes_get']) {
+  'ingest_material', 'material_read', 'material_search', 'review_due', 'progress_get', 'examiner', 'checker', 'web_search', 'ask_user_question', 'quiz_show', 'flashcard_show', 'sql_lab', 'mistakes_get']) {
   assert.ok(names(tutor[0]).includes(tool), `tutor has ${tool}`)
 }
 for (const dropped of ['bash', 'workflow', 'subagent', 'subagent_fork', 'todo_write', 'create_goal', 'job_list', 'send_message']) {
@@ -88,7 +88,7 @@ assert.equal(examiner.length, 1, 'examiner subagent called once')
 assert.equal(examiner[0].thinking?.type, 'enabled', 'examiner keeps reasoning enabled')
 assert.equal(examiner[0].output_config?.effort, 'low', 'examiner effort reaches the real provider request')
 const exTools = names(examiner[0])
-for (const forbidden of ['course_save', 'target_map_update', 'verification_record', 'quiz_show', 'flashcard_show', 'write', 'edit', 'bash']) {
+for (const forbidden of ['course_save', 'target_map_update', 'verification_record', 'quiz_show', 'flashcard_show', 'sql_lab', 'write', 'edit', 'bash']) {
   assert.ok(!exTools.includes(forbidden), `examiner lacks ${forbidden}`)
 }
 assert.ok(exTools.includes('kp_get') && exTools.includes('material_search'), 'examiner can read')

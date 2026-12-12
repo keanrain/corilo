@@ -6,7 +6,7 @@ import { fastAssessWithDecision } from './decision.js'
 import { classifyHelp } from './help.js'
 
 export const textOf = (content) => typeof content === 'string' ? content : (content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('\n')
-const CONTROL_TEXT = /^\s*(?:【(?:作答|学习补给|求提示|换题|歇一会儿|闪卡自评)】|\[SCHEDULE REMINDER BATCH\]|<system-reminder>|Current runtime context\.)/u
+const CONTROL_TEXT = /^\s*(?:【(?:作答|学习补给|求提示|换题|歇一会儿|闪卡自评|复查请求|SQL 练习)】|\[SCHEDULE REMINDER BATCH\]|<system-reminder>|Current runtime context\.)/u
 // Punctuation may vary, but operators are part of the learner's rule.
 const normalizeWords = (text) => text.replace(/[\s\p{P}\p{S}]/gu, (char) => /[\p{Sm}*/!&|^%~-]/u.test(char) ? char : '')
 const statementParts = (text) => text.split(/[。！；;\n]+|!(?!=|[A-Za-z_(])/u)
@@ -56,12 +56,12 @@ const HISTORY_BUDGET = 24000
  */
 export function examinerHistory(session, questionSeq, target = {}) {
   let activeKp
-  const teaching = [], questions = [], calls = new Map(), quizCalls = new Set()
+  const teaching = [], questions = [], calls = new Map(), quizCalls = new Map()
   const scopedTools = new Set(['kp_get', 'kp_define_models', 'kp_set_phase', 'target_map_update', 'verification_record', 'diagnosis_record'])
   for (let seq = 0; seq < questionSeq; seq++) {
     const e = session.eventAt(seq), d = e?.data ?? {}
     if (e?.type === 'tool/call' && d.callId) {
-      if (d.name === 'quiz_show') quizCalls.add(d.callId)
+      if (d.name === 'quiz_show' || d.name === 'sql_lab') quizCalls.set(d.callId, d.name)
       if (scopedTools.has(d.name)) {
         try {
           const kpId = (typeof d.arguments === 'string' ? JSON.parse(d.arguments) : d.arguments)?.kpId
@@ -71,8 +71,8 @@ export function examinerHistory(session, questionSeq, target = {}) {
     }
     const succeeded = e?.type === 'tool/result' && !d.message?.isError
     const callId = e?.type === 'tool/result' ? (d.message?.source?.callId ?? d.message?.toolCallId) : undefined
-    const isQuizResult = Boolean(callId && quizCalls.has(callId))
-    const view = succeeded && isQuizResult ? parseView(textOf(d.message?.content)) : null
+    const producer = callId && quizCalls.get(callId)
+    const view = succeeded && producer ? parseView(textOf(d.message?.content)) : null
     if (e?.type === 'tool/result') {
       const kpId = succeeded ? calls.get(callId) : undefined
       if (typeof kpId === 'string') activeKp = kpId
@@ -80,7 +80,10 @@ export function examinerHistory(session, questionSeq, target = {}) {
       quizCalls.delete(callId)
     }
     if (e?.type === 'assistant/message') teaching.push({ seq, kpId: activeKp, text: textOf(d.message?.content ?? d.content) })
-    if (view?.view === 'quiz' && (!target.kpId || !activeKp || activeKp === target.kpId)) {
+    if (producer === 'sql_lab' && view?.view === 'sql-lab') {
+      questions.push({ question: '统计 orders 表中付过款的不同顾客人数（重复付款、取消订单及新增顾客）' })
+    }
+    if (producer === 'quiz_show' && view?.view === 'quiz' && (!target.kpId || !activeKp || activeKp === target.kpId)) {
       questions.push({ question: view.question, ui: view.ui })
     }
   }
@@ -110,8 +113,8 @@ export function answerEvidence(session, question, target) {
   let answer, shown, seen = false, hints = 0, revealed = false
   for (let seq = 0; seq < session.seq; seq++) {
     const e = session.eventAt(seq), d = e?.data ?? {}
-    if (e?.type === 'tool/call' && ['quiz_show', 'flashcard_show'].includes(d.name) && d.callId) {
-      cardCalls.set(d.callId, d.name === 'quiz_show' ? 'quiz' : 'flashcard')
+    if (e?.type === 'tool/call' && ['quiz_show', 'flashcard_show', 'sql_lab'].includes(d.name) && d.callId) {
+      cardCalls.set(d.callId, { quiz_show: 'quiz', flashcard_show: 'flashcard', sql_lab: 'sql-lab' }[d.name])
     }
     if (e?.type === 'tool/result') {
       const callId = d.message?.source?.callId ?? d.message?.toolCallId
@@ -120,6 +123,9 @@ export function answerEvidence(session, question, target) {
       // card producer's successful call proves a displayed interactive card.
       const view = expectedView && !d.message?.isError ? parseView(textOf(d.message?.content)) : null
       if (expectedView && view?.view === expectedView) {
+        // Local retries in the lab are private practice. Never apply an
+        // attempt from before a successful lab launch to the previous card.
+        if (view.view === 'sql-lab') answer = undefined
         const matches = view.view === 'quiz' && typeof view.question === 'string' && view.question.replace(/\s+/gu, '') === body
         if (view.id && view.view === 'quiz') {
           if (matchesById.has(view.id) && matchesById.get(view.id) !== matches) throw new Error('同一题号对应不同题面，不能判分')
@@ -160,7 +166,7 @@ export function answerEvidence(session, question, target) {
   if (revealed) throw new Error('这道题已请求直接讲解，原题只作练习，不再判分。请换一道新题验证。')
 
   const retry = q.view?.retry
-  if (retry && (!retry.id || ['kpId', 'modelId', 'factId'].some((key) => retry[key] !== target?.[key]))) {
+  if (retry && (!retry.id || ['kpId', 'modelId', 'factId'].some((key) => (retry[key] ?? null) !== (target?.[key] ?? null)))) {
     throw new Error('重赛题卡与判题目标不匹配')
   }
   if (action) {

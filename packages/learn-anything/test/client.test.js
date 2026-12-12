@@ -996,7 +996,7 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
       output: '先进入有界队列',
       statement: '当核心线程全忙且队列未满时，任务先进入队列等待。',
       history: [{ text: '只要核心线程忙就扩容', at: '2026-12-01T10:00:00.000Z' }],
-      retrySummary: { question: '队列未满时会怎样？', answer: '立刻扩容', status: 'pending' },
+      retrySummary: { retryOf: 'v-draft', question: '队列未满时会怎样？', answer: '立刻扩容', status: 'pending', latest: { question: '队列已满呢？', answer: '尝试扩容' } },
       examples: [],
       verifications: [],
     }],
@@ -1012,7 +1012,9 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
   }))
   assert.match(stageUnderstanding, /理解演进（2 版）/)
   assert.match(stageUnderstanding, /错题回看 · 待复查/)
+  assert.match(stageUnderstanding, /最近一次重试.*队列已满呢？.*尝试扩容/)
   assert.match(stageUnderstanding, /队列未满时会怎样？/)
+  assert.match(stageUnderstanding, /换题复查/)
   assert.match(stageUnderstanding, /当时的回答 · 立刻扩容/)
   assert.match(stageUnderstanding, /复制 Markdown 知识卡/)
 })

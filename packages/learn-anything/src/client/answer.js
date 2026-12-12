@@ -1,7 +1,7 @@
 import * as react from 'react'
 
 const h = react.createElement
-const ANSWER_CARDS = new Set(['outline', 'target-map', 'progress', 'feedback', 'concept-compare'])
+const ANSWER_CARDS = new Set(['outline', 'target-map', 'progress', 'feedback', 'concept-compare', 'sql-lab'])
 // Calls that only put something in front of the learner and wait for them: the text beside them is the reply.
 const PRESENTING_CALLS = new Set(['ask_user_question', 'quiz_show', 'flashcard_show'])
 const CARD_LINK = /\[([^\]\n]+)\]\(learn-card:[^\s)]*\)/g

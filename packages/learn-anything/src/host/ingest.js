@@ -5,11 +5,10 @@
  * @module learn-anything/ingest
  */
 import { readFile, stat, readdir, lstat } from 'node:fs/promises'
-import { join, resolve, relative, extname, basename, isAbsolute, posix } from 'node:path'
+import { join, resolve, relative, extname, basename, isAbsolute, posix, sep } from 'node:path'
 import { unzipSync, strFromU8 } from 'fflate'
-import { createHash } from 'node:crypto'
 import * as store from './store.js'
-import { rankBlocks, searchTerms } from './material-search.js'
+import { blockHash, createMaterialIndexer, rankIndexed, searchTerms } from './material-search.js'
 import { extractSymbols } from './repo-symbols.js'
 import { withGitRepository } from './repo-git.js'
 import { rerankMaterialBlocks } from './decision.js'
@@ -344,8 +343,26 @@ function inWorkspace(cwd, path) {
 
 const KIND_BY_EXT = { '.pdf': 'pdf', '.epub': 'epub', '.txt': 'text', '.md': 'text', '.markdown': 'text', '.rst': 'text' }
 
+// Apply the same path checks to imported blocks and their sources. An
+// unchanged material ID does not imply that its files are still ordinary.
+async function rejectMaterialLinks(cwd, file) {
+  let path = resolve(cwd)
+  for (const part of relative(path, file).split(sep)) {
+    if (!part) break
+    path = join(path, part)
+    const entry = await lstat(path).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
+    if (!entry) break
+    if (entry.isSymbolicLink() || (entry.isFile() && entry.nlink > 1)) throw new Error('material paths must not contain symbolic or hard links')
+  }
+}
+
+async function readMaterialJson(cwd, file, fallback) {
+  await rejectMaterialLinks(cwd, file)
+  return store.readJson(file, fallback)
+}
+
 async function loadMaterial(cwd, id) {
-  const meta = await store.readJson(join(store.paths(cwd).material(id), 'meta.json'), null)
+  const meta = await readMaterialJson(cwd, join(store.paths(cwd).material(id), 'meta.json'), null)
   if (!meta) throw new Error(`unknown material ${JSON.stringify(id)}: see material_list`)
   return meta
 }
@@ -377,16 +394,7 @@ export const ingestMaterial = {
       })
     }
     const abs = inWorkspace(env.cwd, args.path)
-    // Reject links in every path component, including an ancestor of the material.
-    for (let path = resolve(env.cwd);;) {
-      const rel = relative(path, abs)
-      const next = rel.split(/[\\/]/)[0]
-      if (!next) break
-      path = join(path, next)
-      const entry = await lstat(path).catch(() => null)
-      if (entry?.isSymbolicLink() || (entry?.isFile() && entry.nlink > 1)) throw new Error('material paths must not contain symbolic or hard links')
-      if (!entry || path === abs) break
-    }
+    await rejectMaterialLinks(env.cwd, abs)
     const info = await stat(abs).catch(() => null)
     if (!info) throw new Error(`no such file or directory: ${args.path}`)
     let kind
@@ -416,7 +424,7 @@ async function persistMaterial(args, env, parsed, kind, relPath, repository) {
     let existing
     for (const material of history) {
       // Older imports have no hash. Compare their stored blocks without changing their refs.
-      const oldHash = material.hash ?? blockHash(await store.readJson(join(store.paths(env.cwd).material(material.id), 'blocks.json'), []))
+      const oldHash = material.hash ?? blockHash(await readMaterialJson(env.cwd, join(store.paths(env.cwd).material(material.id), 'blocks.json'), []))
       if (oldHash === hash) { existing = material; break }
     }
     const id = existing?.id ?? store.newId('m')
@@ -441,17 +449,14 @@ function tocText(meta, limit = 200) {
   return rows.join('\n')
 }
 
-function blockHash(blocks) {
-  return createHash('sha256').update(JSON.stringify(blocks)).digest('hex')
-}
-
 /** Latest import per path by default; old ids remain available through material_read. */
 export async function listMaterials(cwd, { includeHistory = false } = {}) {
   const dir = store.paths(cwd).materialsDir
+  await rejectMaterialLinks(cwd, dir)
   const names = await readdir(dir).catch((error) => (error.code === 'ENOENT' ? [] : Promise.reject(error)))
   const metas = []
   for (const name of names) {
-    const meta = await store.readJson(join(dir, name, 'meta.json'), null)
+    const meta = await readMaterialJson(dir, join(dir, name, 'meta.json'), null)
     if (meta) metas.push(meta)
   }
   metas.sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0) || b.ingestedAt.localeCompare(a.ingestedAt) || a.id.localeCompare(b.id))
@@ -498,7 +503,7 @@ export const materialRead = {
       const { id, n } = parseBlockRef(ref, args.materialId)
       if (!cache.has(id)) {
         await loadMaterial(env.cwd, id)
-        cache.set(id, await store.readJson(join(store.paths(env.cwd).material(id), 'blocks.json'), []))
+        cache.set(id, await readMaterialJson(env.cwd, join(store.paths(env.cwd).material(id), 'blocks.json'), []))
       }
       const block = cache.get(id).find((b) => b.n === n)
       if (!block) throw new Error(`material ${id} has no block ${n}`)
@@ -512,6 +517,8 @@ export const materialRead = {
     return out.join('\n\n---\n\n')
   },
 }
+
+const indexMaterial = createMaterialIndexer()
 
 export const materialSearch = {
   name: 'material_search',
@@ -528,12 +535,17 @@ export const materialSearch = {
     const metas = args.materialId ? [await loadMaterial(env.cwd, args.materialId)] : await listMaterials(env.cwd)
     const documents = []
     for (const meta of metas) {
-      const blocks = await store.readJson(join(store.paths(env.cwd).material(meta.id), 'blocks.json'), [])
-      for (const block of blocks) documents.push({ ref: `${meta.id}#${block.n}`, block })
+      // Always read the current blocks. Neither meta.hash nor file timestamps
+      // prove that a previously imported file is still readable and unchanged.
+      const file = join(store.paths(env.cwd).material(meta.id), 'blocks.json')
+      const blocks = await readMaterialJson(env.cwd, file, [])
+      const stats = indexMaterial(file, meta.revision, blocks)
+      for (const [i, block] of blocks.entries()) documents.push({ ref: `${meta.id}#${block.n}`, block, ...stats[i] })
     }
-    const hits = rankBlocks(documents, args.query)
-    if (!hits.length) return `没有匹配「${terms.join(' ')}」的块。`
     const limit = Number.isInteger(args.limit) ? Math.max(1, Math.min(100, args.limit)) : 10
+    // The optional decision service reranks the top 20 even when fewer are shown.
+    const hits = rankIndexed(documents, terms, Math.max(20, limit))
+    if (!hits.length) return `没有匹配「${terms.join(' ')}」的块。`
     const ranked = await rerankMaterialBlocks({ cwd: env.cwd, query: args.query, hits, signal: env.signal })
     return ranked.slice(0, limit).map((h) => `- ${h.ref} ${h.block.title}：…${h.snippet}…`).join('\n')
   },

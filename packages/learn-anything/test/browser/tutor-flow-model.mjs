@@ -25,7 +25,7 @@ http.createServer((req, res) => {
       const quizIndex = config.questions.indexOf(shown)
       const scheduledTopic = /调用 learning_summary 读取主题 ([a-f0-9-]+)/.exec(userText)?.[1]
       const topicCommand = /FLOW_TOPIC ([a-z0-9_]+)(?: ([a-f0-9-]+))?/.exec(userText)
-      const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
+      const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_LAB') ? 'lab' : userText.includes('【SQL 练习】') ? 'labCheck' : userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
       const done = messages.slice(userIndex + 1).flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use').length
       const step = config[stage]?.[done]
       if (/【学习补给】直接讲：加印决策。[^\n]*（互动题 q-[^）]+）/u.test(userText)) {

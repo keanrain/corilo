@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
 import * as store from './store.js'
-import { saveKp, ATTRIBUTION_LABEL } from './tools/shared.js'
+import { saveKp } from './tools/shared.js'
 import { RETRY_LABEL } from './retry.js'
-import { targetMapView, retrySummaries, parseView } from './render.js'
+import { publicExamples, targetMapView, retrySummaries, parseView } from './render.js'
 import { checkStatementHealth } from './decision.js'
 import { LEVEL_LABEL } from './mastery.js'
 
@@ -49,50 +49,49 @@ async function exportTargetMarkdownSnapshot(cwd, kpId) {
   const kp = await store.requireKp(cwd, kpId)
   const verifications = (await store.readJsonl(p.verifications)).filter((v) => v.kpId === kp.id)
   const reviews = retrySummaries(kp, verifications)
-  const diagnoses = (await store.readJsonl(p.diagnoses)).filter((d) => d.kpId === kp.id)
+  const byModel = Map.groupBy(verifications, (v) => v.modelId)
   const lines = [`# ${kp.title}`, '', `- 掌握度：${LEVEL_LABEL[kp.mastery ?? 'none'] ?? kp.mastery ?? 'none'} · 阶段：${kp.phase}`]
   if (kp.sources?.length) lines.push(`- 参考资料：${kp.sources.join('、')}`)
   // Learner answers are untrusted Markdown. Render them literally, including
   // in exported files subsequently opened in a Markdown viewer.
   const literal = (value) => String(value ?? '').replace(/[\r\n]+/gu, ' ').replace(/[\\\u0060*_[\]<>()!|#]/gu, '\\$&')
-  const addReview = (item) => {
-    lines.push('- ' + RETRY_LABEL[item.status] + ' · ' + literal(item.question))
-    if (item.answer) lines.push('  - 当时的回答 · ' + literal(item.answer.replace(/^· /u, '')))
+  const addReviews = (items) => {
+    if (!items?.length) return
+    lines.push('', '### 错题回看')
+    for (const item of items) {
+      lines.push('- ' + RETRY_LABEL[item.status] + ' · ' + literal(item.question))
+      if (item.answer) lines.push('  - 当时的回答 · ' + literal(item.answer.replace(/^· /u, '')))
+      if (item.latest) {
+        lines.push('  - 最近一题 · ' + literal(item.latest.question))
+        if (item.latest.answer) lines.push('  - 最近的回答 · ' + literal(item.latest.answer.replace(/^· /u, '')))
+      }
+    }
   }
   if (kp.kind === 'information') {
     lines.push('', '## 记忆卡要点')
     for (const fact of kp.facts ?? []) lines.push('- ' + literal(fact.prompt ?? fact.id))
-    for (const item of reviews.slice(0, 5)) addReview(item)
+    addReviews(reviews.get(undefined))
   }
   for (const model of kp.models ?? []) {
     const title = model.type === 'discriminative' ? `判别「${model.concept}」` : `联结「${model.input}」→「${model.output}」`
     lines.push('', `## ${title}（${LEVEL_LABEL[model.mastery ?? 'none'] ?? model.mastery ?? 'none'}）`)
     lines.push('', `**我的理解**：${model.targetMap.statement?.text ?? '（暂未填写）'}`)
     if (model.targetMap.annotation) lines.push('', `**个人批注**：${model.targetMap.annotation}`)
+    addReviews(reviews.get(model.id))
     const history = model.targetMap.statement?.history ?? []
     if (history.length) {
       lines.push('', '### 理解演进史')
       history.forEach((h, i) => lines.push(`${i + 1}. ${h.at ? `\`${h.at.slice(0, 10)}\` ` : ''}${h.text}`))
       if (model.targetMap.statement?.text) lines.push(`${history.length + 1}. 当前：${model.targetMap.statement.text}`)
     }
-    const examples = model.targetMap.examples ?? []
+    const examples = publicExamples(model, byModel.get(model.id) ?? [])
     if (examples.length) {
       lines.push('', '### 正反例整理')
       for (const e of examples) {
         const kind = e.polarity === 'pos' ? '正例' : e.polarity === 'neg' ? '反例' : '例子'
-        const origin = { user: '本人', material: '教材', ai: '导师', verification: '验证题' }[e.origin]
+        const origin = { user: '本人', material: '教材', ai: '导师', verification: '验证时的回答' }[e.origin]
         const source = [origin, ...(e.sources ?? (e.source ? [e.source] : []))].filter(Boolean).map(literal).join(' · ')
-        lines.push(`- [${kind}${e.checked ? ' · 已校验' : ''}] ${e.input} → ${e.output}${source ? ' · ' + source : ''}`)
-      }
-    }
-    const pitfalls = reviews.filter((item) => item.modelId === model.id)
-    const diags = diagnoses.filter((d) => !d.modelId || d.modelId === model.id)
-    if (pitfalls.length || diags.length) {
-      lines.push('', '### 避坑笔记')
-      for (const item of pitfalls.slice(0, 5)) addReview(item)
-      for (const d of diags.slice(-3)) {
-        const findings = (d.findings ?? []).map((f) => ATTRIBUTION_LABEL[f.type] ?? f.type).join('、')
-        if (findings || d.prescription?.length) lines.push(`- 诊断：${findings || '待巩固'}${d.prescription?.length ? ` → 建议：${d.prescription.join('；')}` : ''}`)
+        lines.push(`- [${kind}${e.checked ? ' · 已校验' : ''}] ${literal(e.input)} → ${literal(e.output)}${source ? ' · ' + source : ''}`)
       }
     }
   }

@@ -39,3 +39,9 @@ description: 讲解、求助、直接讲、练习与纠错。按需处理 descri
 - **prescribe** 让一条规律对上一个例子。材料例子用 `material_read` 读原文，写明 `source`。关键转述、新生成或用户自举的例子，写入前交 `checker({description, prompt, sources})`，在 `prompt` 给全规律和编号例子。存疑先核对，通过才标 `checked:true`。`target_map_update` 的 `addExamples` 区分 `origin` 为 `material`、`ai` 或 `user`，写清输入、结果、理由与正反例。讲解后 `kp_set_phase({kpId, modelId, phase:"build", reason})`。
 - **build** 需要本人说明时，首选 `kp_get` 展示「我的理解」，请用户在「编辑我的理解」直接保存。保存后重读，不重复录入。聊天里仅用 `target_map_update({kpId, modelId, statement, show:true})` 逐字保存同一条普通消息内的完整本人表述。禁止代写、拼接、润色、用「【作答】」或选项充当原话。表述过宽给反例，过窄给漏掉的正例。
 - 本人表述足以解释已有案例时，用 `kp_set_phase({kpId, modelId, phase:"verify", reason})`。仅预先明确 `applicationTask` 的应用目标，可在这次调用另传 `appliedWork`，逐字取最近一条用户普通消息中完整、独立、可核验的实际做法，省去重复写规律。仅有结果、猜测或求助不可用。被拒则留在 build，不编占位笔记。允许进入验证不等于通过，按 `verify-and-review` 另验新情境。
+
+## 核对付费人数的 SQL
+
+只在学习者要练习或检查这个任务时使用。调用 `sql_lab({action:"open"})` 展示合成订单，让学习者在卡片上改写、运行。已有本人查询时直接用 `action:"check"`，取最近一条普通 SELECT、单个 SQL 代码块或「【SQL 练习】」提交。工具不接受导师代传 SQL。成功后在最终回答原样独立成段放本轮实验卡引用。
+
+只解释返回的一个差异。重复付费时核对计数单位，取消时核对付款条件，新顾客加入时看结果是否跟着变。不要据一次结果推断用户怎么想。五组都通过就停，若想继续，改用其他业务判断该按次数还是人数统计。未运行或失败如实说明，不猜结果。卡内运行仅本人可见，发给导师才进会话。实验不能提交到 `verification_record`。

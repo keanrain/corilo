@@ -24,35 +24,39 @@ export const HINT_PREFIX = '【求提示】'
 export const PACE_PREFIX = '【换题】'
 export const BREAK_PREFIX = '【歇一会儿】'
 
-const library = quizLibrary()
-
-const EXAMPLE = `root = Quiz("周五晚上的咖啡店", "discriminate-neg", [scene, pick, why], 3)
-scene = Scene("小林的咖啡店周五晚上要不要多留一个店员到 11 点？他列了几笔账。", "店长小林")
-pick = Pick("哪一笔不该算进「多开这一小时」的边际成本？", [Card("店员加班费"), Card("多用的电费"), Card("这个月的房租", "每月 1 号付清"), Card("多卖出的咖啡用掉的豆子")])
-why = Reason("为什么？说说你的判断依据", "从「多开一小时会不会让这笔钱变化」想起")`
-
-/** System-prompt section for the examiner: how to write the 【互动】 block. */
+// Keep the actual argument order from the OpenUI schema. Only the examiner
+// needs these instructions, so build the fixed section once on first use.
+let language
 export function quizLanguageSection() {
-  return `## 互动题（【互动】）\n\n${library.prompt({
-    preamble: '出题时，除了【题目】，再把同一道题写成一张互动卡片，放在【互动】后面的 ```openui-lang 代码块里。卡片用 openui-lang 写，下面是它的语法和可用组件。',
-    additionalRules: [
-      '卡片和【题目】问的是同一件事；【题目】是卡片显示不了时的文字版。',
-      'Quiz 的第四个参数 level 填这道题的难度（1～5，和【难度】一致）。',
-      '绝不能在卡片里出现标准答案、判分要点或暗示答案的措辞：选项不标对错，placeholder 不提示结论，Card 的顺序不要暗示答案。',
-      '用 Scene 把情境讲生动（具体的人、地点、数字），但不要写进题目以外的提示；已有完整情境的作答组件无需重复 Scene，transfer 可用 TransferTask，或 Boss 配合原有作答组件。',
-      '题干按背景、已知条件分短段；多个条件在字符串里用换行和 - 列表，不堆成长段。可用 **重点** 或 `术语` 突出少量已知数量、限制和名词；所有候选采用一致格式，不借加粗暗示答案。核心问题放作答组件的 prompt，不重复整段情境。',
-      '按题型选作答组件：判别题、对比辨析用 Pick（找冒牌货）或 Sorter（一次分拣多个例子）；预测题结果是数量时用 Slider，否则用 Choice；判断题用 Choice；rephrase 用 Rewrite；own-examples 用 Examples。',
-      'Slider 的区间要让正确答案落在中间某处，不要正好在两端或正中；Sorter 的例子顺序打乱。',
-      '找错误并改正用 SpotError：lines 至少两行，恰有一处关键错误，不标记位置；按流程推演用 OrderSteps：items 至少两项、互不重复且打乱，不附正确顺序。',
-      '一张卡片只问一件事：最多一个主要作答组件，目标需要解释或仅凭结果无法核对做法时才加 Reason；Rewrite、Examples 可省 Reason；Counterexample、MinimalChange、DualPredict、TransferTask 已内含理由，不再追加 Reason。',
-      'Counterexample 用新案例检验说法边界；MinimalChange 只改一个给定条件并解释；DualPredict 的前后情境只改变一个因素；TransferTask 把同一规律用于实质不同的新领域，提供必要背景及约束。它们是作答形式，Quiz.type 仍用原有题型，不因选中或提交就认定掌握。',
-      '每个作答组件的 prompt 必须非空且互不相同；选项、候选卡片、分拣类别和项目、举例槽位都不能为空。Slider 必须 min < max，step 为正数。',
-    ],
-    examples: [EXAMPLE,
-      'root = Quiz("修复一条规则", "contrast", [SpotError("点出错误行并修正", ["先读取请求参数", "不校验就直接写入数据库", "返回处理结果"])])',
-      'root = Quiz("请求的旅程", "scenario", [OrderSteps("按请求处理的先后顺序排列", ["返回响应", "接收请求", "处理业务"])])',
-    ],
-  })}`
+  if (language) return language
+  const { components, root } = quizLibrary().toSpec()
+  const common = ['Scene', 'Choice', 'SpotError', 'Counterexample', 'TransferTask', 'Reason']
+  const extra = Object.keys(components).filter((name) => name !== root && !common.includes(name))
+  const signatures = (names) => names.map((name) => components[name].signature).join('\n')
+
+  language = `## 互动题（【互动】）
+
+出题时在【互动】后给一个 \`\`\`openui-lang 代码块。首行 root = Quiz("标题", "题型", [内容块], 难度)，题型和难度照抄【题型】和【难度】。每行一条赋值，可内联或引用后续行定义的变量，所有变量必须从 root 可达。按位置传参，末尾带 ? 的参数可省。字符串用双引号，内部引号和换行用反斜线转义。
+
+## 默认动作
+每题只选一个主要作答组件。需要背景时先放 Scene，条件分行列出。问题写在 prompt，标题、提示、候选顺序和排版都不能泄露标准答案。
+- 预测或判断用 Choice，给 2～5 个选项。
+- 找错用 SpotError，在至少两行中留一处错误供修正。找反例用 Counterexample，给至少两个案例，恰有一个推翻说法。
+- 迁移用 TransferTask，写清新场景、目标和必要约束。
+- 一句话说明或独立回忆用 Reason。其他题仅在确需依据且组件未收集时追加 Reason。
+${signatures(common)}
+
+## 按需选用
+用户指定或任务需要时再用。每个 prompt 唯一，所有候选和槽位非空。分组先打乱，Slider 须 min < max、step > 0，正确值避开端点与正中。
+OrderSteps 打乱 3～5 个先后唯一的步骤。先进先出题给定入队顺序和已完成任务，只排剩余出队事件。
+MinimalChange 至少两条条件，每条一个可改量，区分容量、占用和忙闲。DualPredict 两局只改一个因素，至少两个共用选项。两者与反例、迁移组件均自带理由。
+${signatures(extra)}
+
+## Examples
+root = Quiz("加印一册", "scenario", [scene, decision], 2)
+scene = Scene("印厂已支付固定开机费。加印一册能多收 16 元，新增成本 12 元。")
+decision = Choice("只考虑净收益，要加印吗？", ["加印", "不加印"])`
+  return language
 }
 
 /** Normalize a copied fence or a bare Quiz expression before the usual validation. */
@@ -64,7 +68,7 @@ function unfence(ui) {
 
 export const quizShowTool = {
   name: 'quiz_show',
-  description: 'Show an interactive card in the learning sidebar. For formal verification (default), pass the examiner\'s 【互动】 openui-lang as ui and 【题目】 as question. In assess/build, use purpose="practice" for concrete case judgments and comparisons; arrange already-checked material directly, e.g. root = Quiz("对照观察", "contrast", [Scene("完整案例和条件"), Choice("要判断的问题", ["结论甲", "结论乙"]), Reason("你依据哪条观察？")]). Replace the example text with the actual case. A practice answer is for coaching, not verification_record. Keep short clarifications and the learner\'s own full rule in ordinary chat. For a formal mistake retry, pass the original verification id as retryOf now. Never include the standard answer. Wait for the card\'s 【作答】 after success; on error show the full text question. If a retry card fails, use text for practice only.',
+  description: '展示一道题。正式验证原样传考官【互动】和【题目】。理解练习用 purpose="practice"，仅用已核对的材料，不记成绩。简短澄清与本人归纳留在聊天。成功后等作答，失败则发完整文字题，重赛卡失败只作练习。',
   parameters: {
     ui: { type: 'string', required: true, description: '以 root = Quiz(...) 开头；正式验证原样传考官【互动】，理解练习可编排已核对案例。题干按背景、已知条件分短段，条件用换行 - 列表；支持少量 **重点** 和 `术语`，所有候选格式一致，不暗示答案' },
     question: { type: 'string', required: true, description: '完整文字题面：正式验证沿用考官【题目】，理解练习写全案例、条件和问题' },

@@ -1,6 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizHistory, HELP_PREFIX } from '../src/quiz/answer.js'
+import { flashcardHistory } from '../src/quiz/flashcard.js'
+
+test('opening a SQL exercise closes the pending card and scopes later requests to the lab', () => {
+  for (const [view, history] of [['quiz', quizHistory], ['flashcard', flashcardHistory]]) {
+    const views = [{ seq: 1, view: { view, id: 'previous' } }]
+    const nodes = []
+    const chat = { timeline: { turns: new Map([[1, { data: new Map([['learn-anything', { views }]]) }]]) }, legacy: { nodes } }
+    assert.equal(history(chat, 'previous').closed, null)
+    views.push({ seq: 2, view: { view: 'sql-lab' } })
+    nodes.push({ kind: 'user', seq: 3, content: [{ type: 'text', text: '直接讲' }] })
+    assert.equal(history(chat, 'previous').closed, 'superseded')
+    views.push({ seq: 4, view: { view, id: 'next' } })
+    assert.equal(history(chat, 'next').closed, null)
+  }
+})
 
 test('learning help remains an open exercise and counts assistance separately from hint levels', () => {
   const help = `${HELP_PREFIX}这个词不懂：原题（互动题 q-help）`

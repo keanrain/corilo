@@ -14,6 +14,8 @@ config = {
  'learn':[{'name':'kp_define_models','args':{'kpId':'margin','models':[{'id':'map','type':'associative','input':'新增收入与成本','output':'是否追加','reference':'新增收入大于新增成本时追加；固定沉没支出不计入。'}]}},{'name':'diagnosis_record','args':{'kpId':'margin','modelId':'map','findings':[{'type':'upper-layer-loss','evidence':'用户尚未归纳规则'}],'prescription':['用新增收益与新增成本的对比说明规则']}},{'name':'kp_set_phase','args':{'kpId':'margin','modelId':'map','phase':'build','reason':'诊断后继承规则'}},{'name':'kp_get','args':{'kpId':'margin'}}],
  'quiz':[{'name':'kp_set_phase','args':{'kpId':'margin','modelId':'map','phase':'verify','reason':'用户已直接归纳规则'}},{'name':'quiz_show','args':{'question':question,'ui':'root = Quiz("新增一批饮料", "scenario", [Scene('+json.dumps(question,ensure_ascii=False)+'), Reason("你的方案与理由")])'}}],
  'grade':[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':question,'questionType':'scenario'}},{'name':'progress_get','args':{}}],
+ 'lab':[{'name':'sql_lab','args':{'action':'open'}}],
+ 'labCheck':[{'name':'sql_lab','args':{'action':'check'}}],
  'review':[{'name':'review_due','args':{}}],
  'quiz4':[{'name':'quiz_show','args':{'question':reveal_question,'ui':'root = Quiz("加印决策", "scenario", [Scene('+json.dumps(reveal_question,ensure_ascii=False)+'), Reason("你的方案与理由")])'}}],
 }
@@ -118,6 +120,48 @@ export async function prepareCoordinator(ctx) {
     def send(text):
      editor=page.locator('[contenteditable=true]').first
      editor.fill(text); editor.press('Enter')
+    send('FLOW_LAB：我想用 SQL 统计付费人数。')
+    lab=page.locator('.la-lab').first
+    expect(lab).to_be_visible(timeout=30000)
+    sql=lab.get_by_role('textbox',name='Your SQL')
+    run=lab.get_by_role('button',name='Run query')
+    expect(run).to_be_disabled()
+    expect(lab.locator('tbody tr')).to_have_count(4)
+    sql.fill('SELECT * FROM orders')
+    run.click()
+    expect(lab.get_by_role('status')).to_contain_text('Query not run')
+    sql.fill("SELECT COUNT(*) FROM orders WHERE status='paid'")
+    sql.press('Control+Enter')
+    expect(lab.get_by_role('status')).to_contain_text('Query returned 3 · Paying customers 2')
+    expect(lab.get_by_role('status')).to_contain_text('小夏 pays')
+    expect(lab.locator('tbody tr')).to_have_count(3)
+    # Test the card at narrow width without navigating away from the current Session.
+    assert lab.evaluate('''el => {
+      const old=el.style.maxWidth
+      el.style.maxWidth='320px'
+      const fits=el.scrollWidth<=el.clientWidth+1
+      el.style.maxWidth=old
+      return fits
+    }''')
+    sql.fill('SELECT COUNT(DISTINCT customer_id) FROM orders')
+    expect(lab.get_by_role('status')).to_be_empty()
+    run.click()
+    expect(lab.get_by_role('status')).to_contain_text('小林 cancels')
+    fixed="SELECT COUNT(DISTINCT customer_id) FROM orders WHERE status='paid'"
+    sql.fill(fixed)
+    run.click()
+    expect(lab.get_by_role('status')).to_contain_text('All 5 cases passed')
+    assert not read_verifications()
+    assert fixed not in (base/'requests.jsonl').read_text()
+    composer=page.locator('[contenteditable=true]').first
+    composer.fill('unsent draft')
+    expect(lab.get_by_role('button',name='Send to tutor')).to_have_count(0)
+    composer.fill('')
+    lab.get_by_role('button',name='Send to tutor').click()
+    shared=page.locator('.la-lab').nth(1)
+    expect(shared.get_by_role('status')).to_contain_text('All 5 cases passed',timeout=30000)
+    expect(shared.get_by_role('textbox')).to_have_value(fixed)
+    assert not read_verifications()
     send('FLOW_LEARN：请教我这个知识点，我还没有归纳规则。')
     expect(page.get_by_role('button',name='Edit my understanding',exact=True)).to_be_visible(timeout=30000)
     page.get_by_role('button',name='Edit my understanding',exact=True).click()

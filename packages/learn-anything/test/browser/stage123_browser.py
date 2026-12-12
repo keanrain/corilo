@@ -52,6 +52,10 @@ try:
         # 3. Understanding stage: evolution timeline + Markdown export + template + Decision health check + post-save CTA
         panel.get_by_role('tab', name='我的理解').click()
         expect(panel.locator('.la-retry-summary')).to_contain_text('错题回看 · 待复查')
+        panel.get_by_text('最近一次重试',exact=True).click()
+        expect(panel.get_by_text('这一次 · 先入队等待',exact=True)).to_be_visible()
+        panel.get_by_role('button',name='换题复查',exact=True).click()
+        expect(page.locator('#sent-prompts')).to_contain_text('【复查请求】请核对 retryOf=v-original')
         expect(panel.locator('.la-retry-summary')).to_contain_text('当时的回答 · 直接扩容')
         evo = panel.locator('.la-evo')
         expect(evo).to_contain_text('理解演进（2 版）')
