@@ -128,7 +128,7 @@ export function SettingsPanel({ sessionId, request = settingsRequest }) {
   const d = form.decision
   const gradingOnly = d.enabled && d.fastGrading && !d.statementCheck && !d.materialRerank
   const check = (checked, disabled, onChange, label) => h('label', { className: 'la-check' },
-    h('input', { type: 'checkbox', checked, disabled, onChange: (e) => onChange(e.target.checked) }), t(label))
+    t(label), h('input', { type: 'checkbox', checked, disabled, onChange: (e) => onChange(e.target.checked) }))
   return h('section', { className: 'la-card la-settings', 'aria-label': global ? 'Learn Agent' : t('学习设置') },
     h('h3', { className: 'la-title' }, global ? 'Learn Agent' : t('学习设置')),
     h('p', { className: 'la-sub' }, global ? t('所有学习工作区的默认设置。')

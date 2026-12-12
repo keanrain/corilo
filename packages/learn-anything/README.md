@@ -11,7 +11,7 @@
 需要已有 DSH `0.2.2-rc.5` Web profile、Node.js ≥24.9.0 和 pnpm。本分支为试用版。在仓库根目录运行 `npm run setup:learn-anything`、`npm run build:learn-anything`、`npm run pack:learn-anything` 生成安装包。已发布的归档见 [GitHub Releases](https://github.com/keanrain/corilo/releases)。将 `web` 和绝对路径换成实际值。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.2.tgz
 ```
 
 重启该 DSH 实例，在已有工作区中新建会话并选择「学习导师」预设。学习记录保存在会话工作区的 `.learn/` 中。

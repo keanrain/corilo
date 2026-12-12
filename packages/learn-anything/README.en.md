@@ -11,7 +11,7 @@
 Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.2.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.

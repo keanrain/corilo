@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.4.2
+
+- 练习页用全宽标题和横线答题区。宽屏下两个选项并排，窄屏逐行显示。选中后同时显示勾选标记和颜色变化。
+- 交卷后分行显示问题和回答，保留多行原文。学习路线对齐章节、知识点和复习状态，设置开关靠右对齐。沿用 DSH 0.2.2-rc.5、学习记录和判题规则。
+
+The exercise panel uses full-width headings and a ruled writing area. Two choices appear side by side when space permits, with a check mark on the selection. Answer review pairs prompts with multiline responses. The learning route aligns topic markers and review status, and settings use a shared switch column. Existing records and grading rules carry over on DSH 0.2.2-rc.5.
+
 ## 0.3.0-beta.4.1
 
 - 练习面板顶部只留一行。点当前视图名切换路线、我的理解和设置。填写完整后才显示可选的把握度。交卷后保留回答与判定，展开「查看原题」回看题面。

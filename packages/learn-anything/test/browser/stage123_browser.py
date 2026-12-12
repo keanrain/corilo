@@ -119,6 +119,11 @@ try:
         expect(prac.locator('.la-conf')).to_have_count(0)
         first, second = prac.locator('.la-option').all()
         first.focus()
+        first.press('Tab')
+        expect(second).to_be_focused()
+        expect(second).to_have_css('outline-style', 'solid')
+        second.press('Shift+Tab')
+        expect(first).to_be_focused()
         first.dispatch_event('keydown', {'key': 'b', 'isComposing': True})
         expect(second).to_have_attribute('aria-pressed', 'false')
         first.press('b')
@@ -180,24 +185,41 @@ try:
         card.locator('.la-option').first.tap()
         reason = card.get_by_role('textbox')
         expect(reason).to_have_css('font-size', '16px')
-        reason.fill('等候区还有空位。')
+        answer = '等候区还有空位。\n顾客 → 排队等候'
+        reason.fill(answer)
         card.get_by_role('button', name='稳', exact=True).tap()
         expect(card.locator('.la-submit')).to_be_enabled()
+        phone.emulate_media(reduced_motion='reduce', color_scheme='dark')
+        expect(card.locator('.la-option').first).to_have_css('transition-duration', '0s')
+        expect(card.locator('.la-option').first).to_have_attribute('aria-pressed', 'true')
         for width in [280, 320, 390, 430, 768, 1100]:
             phone.set_viewport_size({'width': width, 'height': 700})
             fits()
             assert card.bounding_box()['width'] <= 704
+            first, second = [option.bounding_box() for option in card.locator('.la-option').all()]
+            if width <= 430:
+                assert first['y'] + first['height'] <= second['y']
+            else:
+                assert first['x'] + first['width'] <= second['x'] and first['y'] == second['y']
         phone.set_viewport_size({'width': 320, 'height': 568})
+        phone.locator('.la-learning').evaluate('el => {el.scrollTop = 0}')
+        expect(card.locator('.la-submit')).to_be_in_viewport(ratio=1)
         for label, selector in [('设置', '.la-settings'), ('路线', '.la-outline'), ('我的理解', '.la-target'), ('练习', '.la-quiz')]:
             go(label)
             expect(phone.locator(selector)).to_be_visible()
             fits()
-        expect(reason).to_have_value('等候区还有空位。')
+            if label == '路线':
+                axis = phone.locator('.la-node').first.bounding_box()
+                for dot in phone.locator('.la-stop-dot').all():
+                    box = dot.bounding_box()
+                    assert abs(box['x'] + box['width']/2 - axis['x'] - axis['width']/2) <= 1
+        expect(reason).to_have_value(answer)
         expect(card.get_by_role('button', name='稳', exact=True)).to_have_attribute('aria-pressed', 'true')
         card.locator('.la-submit').tap()
         expect(phone.locator('.la-grading-wait')).to_be_visible()
         expect(card.locator('.la-done')).to_have_count(0)
-        expect(card.locator('.la-pre')).to_contain_text('等候区还有空位。')
+        expect(card.locator('.la-pre dt')).to_have_count(2)
+        assert card.locator('.la-pre dd').last.text_content() == answer
         expect(card.locator('.la-submit')).to_have_count(0)
         expect(reason).to_be_hidden()
         phone.close()

@@ -13,7 +13,7 @@ export const FLASHCARD_CSS = `
 .la-flash-body{padding:24px}.la-flash-body .la-eyebrow{margin:0 0 10px}
 .la-flash-body summary{cursor:pointer;display:flex;align-items:center;gap:5px;list-style:none;font-size:13px;color:var(--m)}
 .la-flash-body .la-submit{margin-left:auto}.la-flash-body details{margin-bottom:12px}
-.la-flash-question{margin:0 0 20px;white-space:pre-wrap;font-size:18px;font-weight:550;line-height:1.6;letter-spacing:-.02em}
+.la-flash-question{margin:0 0 20px;font-family:var(--la-display);white-space:pre-wrap;font-size:1.25rem;font-weight:600;line-height:1.55;text-wrap:pretty}
 .la-flash-choices{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}.la-flash-choice{font:inherit;font-size:12px;font-weight:500;min-height:34px;padding:6px 12px;border:1px solid var(--l);border-radius:7px;background:var(--p);color:var(--i);cursor:pointer;transition:background var(--mo),border-color var(--mo),color var(--mo)}
 .la-flash-choice[aria-pressed=true]{border-color:var(--a);color:var(--a);background:var(--s);font-weight:550}
 .la-flash-note{font-size:12px;color:var(--m);line-height:1.65;margin:0}.la-flash-answer{border-left:2.5px solid var(--a);border-radius:0 8px 8px 0;background:var(--t);padding:15px 17px;margin:16px 0;animation:la-flash-reveal var(--mo)}
@@ -21,7 +21,7 @@ export const FLASHCARD_CSS = `
 .la-flash button:disabled{cursor:default;opacity:.55}
 @keyframes la-flash-reveal{from{opacity:0;transform:rotateX(-7deg) translateY(4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.la-flash-answer{animation:none}}
-@container learning (max-width:420px){.la-flash-body{padding:16px}.la-flash-question{font-size:17px}}
+@container learning (max-width:420px){.la-flash-body{padding:16px}.la-flash-question{font-size:1.125rem}}
 @media(hover:hover) and (pointer:fine){.la-flash-choice:hover:not(:disabled){border-color:var(--a);background:var(--t);color:var(--a)}}
 `
 

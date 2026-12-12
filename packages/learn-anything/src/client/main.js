@@ -131,11 +131,12 @@ function OutlineCard({ view: initialView, isStreaming = false, useSession, useIn
               : h('div', { className: 'la-stop-title' }, kp.title),
             h('div', { className: 'la-stop-meta' }, [kp.kind === 'information' ? t('记忆与复习') : t('理解与应用'), kp.estMinutes ? t('{count} 分钟', { count: kp.estMinutes }) : null].filter(Boolean).join(' · ')),
             kp.prerequisites?.length ? h('span', { className: 'la-stop-prereq' }, t('先学：{items}', { items: kp.prerequisites.map((id) => titles.get(id) ?? id).join('、') })) : null),
-          !isStreaming && kp.freshness && FRESH_LABEL[kp.freshness] ? h('span', { className: 'la-fresh', 'data-fresh': kp.freshness }, FRESH_LABEL[kp.freshness]) : null,
+          !isStreaming ? h('div', { className: 'la-stop-state' },
+            kp.freshness && FRESH_LABEL[kp.freshness] ? h('span', { className: 'la-fresh', 'data-fresh': kp.freshness }, FRESH_LABEL[kp.freshness]) : null,
+            h(Badge, { level: kp.mastery })) : null,
           !isStreaming && (kp.freshness === 'fading' || kp.freshness === 'due') && inputActions && useInput
             ? h('button', { type: 'button', className: 'la-ctl la-quick-review', disabled: !canSendPrompt, onClick: () => sendPrompt(inputActions, `请用一道 30 秒新情境快检题帮我保鲜复习「${kp.title}」。`) }, t('30秒快检'))
-            : null,
-          isStreaming ? null : h(Badge, { level: kp.mastery })))))
+            : null))))
     })),
     view.resources?.length ? h('details', { className: 'la-resources', open: isStreaming },
       h('summary', null, h(Icon, { name: 'book' }), t('随行资料'), h('span', { className: 'la-muted' }, view.resources.length), h(Icon, { name: 'chevron', className: 'la-chevron' })),
@@ -187,7 +188,7 @@ function ModelSection({ model, request, hasLedger }) {
       model.statement ?? (model.type === 'discriminative' ? t('等你用自己的话补上这个概念的内涵。') : t('等你用自己的话补上这条规律。'))),
     h(RetrySummary, { retry, request }),
     model.history?.length ? h('details', { className: 'la-evo' },
-      h('summary', null, t('理解演进（{count} 版）', { count: model.history.length + (model.statement ? 1 : 0) })),
+      h('summary', null, t('理解演进（{count} 版）', { count: model.history.length + (model.statement ? 1 : 0) }), h(Icon, { name: 'chevron', className: 'la-chevron' })),
       h('ul', null,
         ...model.history.map((item, idx) => h('li', { key: idx }, item.at ? h('small', null, item.at.slice(0, 10), ' ') : null, item.text)),
         model.statement ? h('li', { key: 'cur' }, h('strong', null, t('当前版本'), '：'), model.statement) : null)) : null,
@@ -588,17 +589,19 @@ function LearningTab(props) {
     menu.open = false
     menu.querySelector('summary').focus()
   }
+  const stageIcon = { practice: 'book', understanding: 'target', route: 'route', settings: 'settings' }
   const menu = h('details', { className: 'la-stage-bar', key: sessionId + ':' + revision + ':' + current?.view.id,
     onKeyDown: e => { if (e.key === 'Escape' && e.currentTarget.open) { e.stopPropagation(); closeMenu(e.currentTarget) } },
   },
     h('summary', { title: t('学习阶段') },
+      h(Icon, { name: stageIcon[stage] }),
       sections[stage], h(Icon, { name: 'chevron', className: 'la-chevron' }),
-      topic ? h('span', null, topic) : null),
+      topic ? h('span', { title: topic }, topic) : null),
     h('nav', { 'aria-label': t('学习阶段') }, Object.entries(sections).map(([id, label]) =>
       id === stage ? null : h('button', { key: id, type: 'button', className: 'la-stage-tab', onClick: e => {
         closeMenu(e.currentTarget.closest('details'))
         setStage(id)
-      } }, h(Icon, { name: { practice: 'book', understanding: 'target', route: 'route', settings: 'settings' }[id] }), label))),
+      } }, h(Icon, { name: stageIcon[id] }), label))),
     showTask && stats ? h(Overview, { stats, inStrip: true, canStart: canSendPrompt, onStart: e => {
       closeMenu(e.currentTarget.closest('.la-stage-bar'))
       startReview(props.inputActions)
