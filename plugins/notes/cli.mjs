@@ -12,14 +12,17 @@ import { resolveDshHome, resolveAgentsHome, canonicalizeWatchPath } from '@deeps
 
 const packageRoot = fileURLToPath(new URL('./', import.meta.url));
 const require = createRequire(import.meta.url);
-const pinnedHarness = '0.2.2-rc.5';
+const pinnedHarness = '0.3.0-rc.1';
 const fail = message => { throw new Error(message); };
 const quoteArgument = value => process.platform === 'win32' ? `'${value.replaceAll("'", "''")}'` : `'${value.replaceAll("'", "'\\''")}'`;
 const within = (parent, child) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 
 export function supportedNode(version) {
-  const [major, minor] = version.split('.').map(Number);
-  return Number.isInteger(major) && (major > 24 || major === 24 && minor >= 9);
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [major, minor, patch] = version.split('.').map(Number);
+  return major === 24 && (minor > 22 || minor === 22 && patch >= 3)
+    || major === 26 && (minor > 13 || minor === 13 && patch >= 1)
+    || major > 26;
 }
 
 // Check every existing component without following links. Missing directories are
@@ -68,7 +71,7 @@ async function homes({ root, stateRoot }) {
 }
 
 async function runtime() {
-  if (!supportedNode(process.versions.node)) fail('Node.js >=24.9.0 is required.');
+  if (!supportedNode(process.versions.node)) fail('Node.js ^24.22.3 || >=26.13.1 is required.');
   const manifest = require.resolve('@deepseek-ai/dsh/package.json');
   const harness = JSON.parse(await readFile(manifest, 'utf8'));
   if (harness.version !== pinnedHarness) fail(`This plugin requires DeepSeek Harness ${pinnedHarness}. Reinstall the pinned package dependencies.`);

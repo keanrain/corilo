@@ -6,7 +6,7 @@ The notes plugin integrates the complete Files.md frontend with Harness. One plu
 
 ## Start Notes only
 
-Use Node.js ≥24.9.0 from the repository root with a new absolute instance directory outside the checkout. To include Todos, follow the [combined launcher guide](https://github.com/keanrain/corilo#start-in-three-steps) with a separate instance instead.
+Use Node.js `^24.22.3 || >=26.13.1` from the repository root with a new absolute instance directory outside the checkout. To include Todos, follow the [combined launcher guide](https://github.com/keanrain/corilo#start-in-three-steps) with a separate instance instead.
 
 ```sh
 npm --prefix plugins/notes ci --ignore-scripts
@@ -23,14 +23,14 @@ In a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.12.0.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.13.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-Existing DSH installations can load the entry using the included `notes.patch.example.yml`, with the host root configured. Restart the service and refresh the browser after package upgrades. Keep Harness pinned to 0.2.2-rc.5 rather than upgrading the host independently and guessing compatibility.
+Existing DSH installations can load the entry using the included `notes.patch.example.yml`, with the host root configured. Restart the service and refresh the browser after package upgrades. Keep Harness pinned to 0.3.0-rc.1 rather than upgrading the host independently and guessing compatibility.
 
-If an instance manages DSH through its own package.json, declare `"@deepseek-ai/dsh": "0.2.2-rc.5"`, not npm's default `^0.2.2-rc.5`. Later plugin installation may resolve that range again and upgrade the host. Check the installed version with `npm ls @deepseek-ai/dsh` both before and after installation. For a new isolated installation use `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5`. Back up instances using a different version and validate a separate installation first; do not directly downgrade or rewrite a live instance.
+If an instance manages DSH through its own package.json, declare `"@deepseek-ai/dsh": "0.3.0-rc.1"`, not npm's default `^0.3.0-rc.1`. Later plugin installation may resolve that range again and upgrade the host. Check the installed version with `npm ls @deepseek-ai/dsh` both before and after installation. For a new isolated installation use `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1`. Back up instances using a different version and validate a separate installation first; do not directly downgrade or rewrite a live instance.
 
 ## Agent workspace and steward rules
 

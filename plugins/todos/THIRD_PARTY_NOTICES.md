@@ -22,7 +22,7 @@ Selected static values from `@astryxdesign/core@0.7.11/dist/astryx.css` and
 `@astryxdesign/theme-neutral@0.7.11/dist/theme.css`, https://github.com/meta/astryx.
 Only a closed set of CSS tokens is adapted to the plugin root with an `--ax-`
 namespace. No Astryx React components, reset, global theme selectors or fonts
-are bundled. Harness supplies React 18; Astryx components require React 19+.
+are bundled. Harness supplies React 19.
 The extraction script and source hashes are recorded in the repository and asset.
 
 MIT License

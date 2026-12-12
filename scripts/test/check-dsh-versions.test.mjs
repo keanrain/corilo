@@ -105,3 +105,13 @@ test('invalid reference pin and unreadable lock fail closed', (t) => {
   writeFileSync(join(g.root, 'plugins/todos/package-lock.json'), '{');
   assert.match(g.errors(), /plugins\/todos\/package-lock.json: invalid JSON/);
 });
+
+test('SuperAgent shares the launcher pin while Learn keeps its own lock and market', (t) => {
+  const f = fixture(t);
+  const { version, tutorVersion } = checkDshVersions(f.root);
+  assert.notEqual(version, tutorVersion);
+  f.edit('packages/superagent/package-lock.json', (value) => {
+    value.packages['node_modules/@deepseek-ai/dsh-tools'].version = tutorVersion;
+  });
+  assert.match(f.errors(), /superagent\/package-lock.json .*dsh-tools.version: expected/);
+});

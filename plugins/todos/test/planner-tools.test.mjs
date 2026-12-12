@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { Context } from "@deepseek-ai/cordis";
 import Tools from "@deepseek-ai/dsh-tools";
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
+import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
-import { ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline";
+import { NativeToolRegistry, ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline";
 import * as plugin from "../index.mjs";
 
 test("real Cordis planner tools manage unified work items, calendar range, soft-delete and export", async (t) => {
@@ -14,10 +16,13 @@ test("real Cordis planner tools manage unified work items, calendar range, soft-
     await ctx.fiber.dispose();
     await rm(root, { recursive: true });
   });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   await ctx.plugin(plugin, { root, planner: true });
-  const pipeline = new ToolExecutionPipeline(ctx);
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   let sequence = 0;
   async function call(name, args) {
     const p = await pipeline.prepare({

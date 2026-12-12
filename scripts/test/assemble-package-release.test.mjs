@@ -15,9 +15,11 @@ function fixture(t) {
   for (const [product, relative] of Object.entries(PRODUCTS)) {
     mkdirSync(join(repo, relative), { recursive: true })
     mkdirSync(join(input, product), { recursive: true })
-    const pkg = { name: `@corilo/${product}`, version: '1.2.3', engines: { node: '>=24.9.0' } }
+    const dsh = product === 'learn-anything' ? '0.2.2-rc.5' : '0.3.0-rc.1'
+    const node = product === 'learn-anything' ? '>=24.9.0' : '^24.22.3 || >=26.13.1'
+    const pkg = { name: `@corilo/${product}`, version: '1.2.3', engines: { node, dsh } }
     const bytes = Buffer.from(`synthetic validated archive for ${product}`)
-    const report = { ...pkg, product, filename: `${product}.tgz`, published: false, dsh: '0.2.2-rc.5', node: '>=24.9.0', fileCount: 3, checks: ['build', 'package-tests', 'package-content'], sha256: createHash('sha256').update(bytes).digest('hex') }
+    const report = { ...pkg, product, filename: `${product}.tgz`, published: false, dsh, node, fileCount: 3, checks: ['build', 'package-tests', 'package-content'], sha256: createHash('sha256').update(bytes).digest('hex') }
     writeFileSync(join(repo, relative, 'package.json'), JSON.stringify(pkg))
     writeFileSync(join(input, product, 'release.json'), JSON.stringify(report))
     writeFileSync(join(input, product, report.filename), bytes)
@@ -40,6 +42,12 @@ test('assembly preserves validated bytes and checksums every public asset', (t) 
   const manifest = JSON.parse(readFileSync(join(f.output, 'release-manifest.json')))
   assert.equal(manifest.sourceSha, sourceSha)
   assert.equal(manifest.npmPublished, false)
+  for (const pkg of manifest.packages) {
+    assert.equal(pkg.dsh, pkg.product === 'learn-anything' ? '0.2.2-rc.5' : '0.3.0-rc.1')
+  }
+  const install = readFileSync(join(f.output, 'INSTALL.md'), 'utf8')
+  assert.ok(install.includes('0.3.0-rc.1 | ^24.22.3 \\|\\| >=26.13.1'))
+  assert.ok(install.includes('0.2.2-rc.5 | >=24.9.0'))
   assert.doesNotMatch(JSON.stringify(manifest), new RegExp(f.input))
   assert.throws(() => assemblePackageRelease(f.input, f.output, sourceSha, f), /already exists/)
 })

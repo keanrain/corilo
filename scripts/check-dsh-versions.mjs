@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Read-only compatibility gate. The tutor manifest is the existing shared pin;
-// each product still owns its manifest and independent npm lockfile.
+// Notes, Todos and SuperAgent share one host. Learn has an independent pin.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const packageDirectories = ['plugins/notes', 'plugins/todos', 'packages/learn-anything'];
+export const packageDirectories = ['plugins/notes', 'plugins/todos', 'packages/superagent', 'packages/learn-anything'];
 // Register new source files containing fixed DSH pins here; this is deliberately
 // an explicit list, not a scan of historical docs, fixtures or vendored code.
 export const pinnedSourceFiles = [
@@ -33,18 +32,26 @@ export function checkDshVersions(root) {
     catch { errors.push(`${path}: invalid JSON`); }
   };
   const tutor = json('packages/learn-anything/package.json');
-  const version = tutor?.engines?.dsh;
-  if (typeof version !== 'string' || !exactVersion.test(version)) {
+  const superagent = json('packages/superagent/package.json');
+  const version = superagent?.engines?.dsh;
+  const tutorVersion = tutor?.engines?.dsh;
+  if (typeof tutorVersion !== 'string' || !exactVersion.test(tutorVersion)) {
     errors.push('packages/learn-anything/package.json: engines.dsh must pin an exact version');
     return { version, errors };
   }
-  const compare = (actual, location) => {
-    if (actual !== version) errors.push(`${location}: expected ${version}, found ${JSON.stringify(actual)}`);
+  if (typeof version !== 'string' || !exactVersion.test(version)) {
+    errors.push('packages/superagent/package.json: engines.dsh must pin an exact version');
+    return { version, errors };
+  }
+  const compareFor = (expected) => (actual, location) => {
+    if (actual !== expected) errors.push(`${location}: expected ${expected}, found ${JSON.stringify(actual)}`);
   };
   for (const directory of packageDirectories) {
     const manifestPath = `${directory}/package.json`;
     const lockPath = `${directory}/package-lock.json`;
-    const manifest = directory === 'packages/learn-anything' ? tutor : json(manifestPath);
+    const manifest = directory === 'packages/learn-anything' ? tutor
+      : directory === 'packages/superagent' ? superagent : json(manifestPath);
+    const compare = compareFor(manifest === tutor ? tutorVersion : version);
     const lock = json(lockPath);
     if (!manifest || !lock) continue;
     const lockRoot = lock.packages?.[''];
@@ -59,16 +66,15 @@ export function checkDshVersions(root) {
         if (!(name in (manifest[group] ?? {}))) errors.push(`${lockPath}: stale ${group}.${name} missing from manifest`);
       }
     }
-    if (manifest.engines?.dsh !== undefined) {
-      compare(manifest.engines.dsh, `${manifestPath} engines.dsh`);
-      compare(lockRoot.engines?.dsh, `${lockPath} packages[""] engines.dsh`);
-    }
+    compare(manifest.engines?.dsh, `${manifestPath} engines.dsh`);
+    compare(lockRoot.engines?.dsh, `${lockPath} packages[""] engines.dsh`);
     // Match the leaf package, not a nested unrelated dependency under a DSH path.
     for (const [path, entry] of Object.entries(lock.packages ?? {})) {
       const name = /(?:^|\/)node_modules\/(@deepseek-ai\/[^/]+)$/.exec(path)?.[1];
       if (name && isDsh(name)) compare(entry.version, `${lockPath} ${path}.version`);
     }
   }
+  const compare = compareFor(version);
   for (const file of pinnedSourceFiles) {
     const source = read(file);
     if (source === undefined) continue;
@@ -89,17 +95,17 @@ export function checkDshVersions(root) {
     const entries = market.plugins?.find((plugin) => plugin.name === tutor.name)?.versions ?? [];
     const current = entries.filter((entry) => entry.version === tutor.version);
     if (current.length !== 1) errors.push(`${marketPath}: expected one entry for ${tutor.name}@${tutor.version}`);
-    for (const entry of current) compare(entry.engines?.dsh, `${marketPath} ${tutor.version} engines.dsh`);
+    for (const entry of current) compareFor(tutorVersion)(entry.engines?.dsh, `${marketPath} ${tutor.version} engines.dsh`);
     // Historical releases legitimately retain their original compatibility pin.
   }
-  return { version, errors };
+  return { version, tutorVersion, errors };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const { version, errors } = checkDshVersions(root);
+  const { version, tutorVersion, errors } = checkDshVersions(root);
   if (errors.length) {
     console.error(`DSH compatibility check failed:\n${errors.map((error) => `- ${error}`).join('\n')}`);
     process.exitCode = 1;
-  } else console.log(`DSH compatibility pins match ${version} across three packages, locks, CLI/tests and the current market entry.`);
+  } else console.log(`DSH pins verified for Notes, Todos and SuperAgent (${version}) and Learn (${tutorVersion}).`);
 }

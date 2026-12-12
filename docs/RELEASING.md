@@ -2,14 +2,14 @@
 
 **简体中文** | [English](RELEASING.en.md)
 
-从 [GitHub Releases](https://github.com/keanrain/corilo/releases) 选择预发布，下载所需 `.tgz` 和同一版本的 `SHA256SUMS`。四包各自维护版本，兼容 DSH `0.2.2-rc.5`。下表对应本次源码，历史下载请以该次 `release-manifest.json` 为准。
+从 [GitHub Releases](https://github.com/keanrain/corilo/releases) 选择预发布，下载所需 `.tgz` 和同一版本的 `SHA256SUMS`。Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。下表对应本次源码，历史下载请以该次 `release-manifest.json` 为准。
 
 | 产品参数 | 包目录与安装指南 | 版本 | 安装前确认 |
 |---|---|---|---|
-| `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.12.0 | 单包 CLI 创建单笔记实例 |
-| `todos` | [plugins/todos](../plugins/todos/README.md) | 0.11.1 | Planner v3 使用全新目录，已有 v2 库保留 0.10.1 |
-| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.4.0 | 需要已有 DSH profile |
-| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.3.0-beta.4.2 | 可与 SuperAgent 共用 Web profile |
+| `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.13.0 | 单包 CLI 创建单笔记实例 |
+| `todos` | [plugins/todos](../plugins/todos/README.md) | 0.12.0 | Planner v3 使用全新目录，已有 v2 库保留 0.10.1 |
+| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.5.0 | 需要已有 DSH profile |
+| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.3.0-beta.4.2 | 使用单独的 DSH 安装 |
 
 ## 校验与安装
 
@@ -17,7 +17,7 @@
 
 ## 在本地准备一个包
 
-在仓库根目录使用 Node.js ≥24.9.0。先按所选目录安装独立锁文件，再传入表中产品参数。例如准备 SuperAgent 时运行以下命令。
+在仓库根目录使用 Node.js `^24.22.3 || >=26.13.1`。先按所选目录安装独立锁文件，再传入表中产品参数。例如准备 SuperAgent 时运行以下命令。
 
 ```sh
 npm --prefix packages/superagent ci --ignore-scripts

@@ -52,7 +52,7 @@ test('one-directory setup and read-only preflight preserve data and reject alter
   assert.equal(report.ok, true);
   assert.equal(report.harness, path.join(instance, 'runtime/harness'));
   assert.equal(report.agents, path.join(instance, 'runtime/agents'));
-  assert.equal(report.harnessVersion, '0.2.2-rc.5');
+  assert.equal(report.harnessVersion, '0.3.0-rc.1');
   assert.equal(report.todosValidation, 'on-start');
   if (process.platform !== 'win32') assert.equal((await lstat(combined)).mode & 0o777, 0o600);
   for (const location of ['notes', 'state', 'todos', 'runtime', 'workspace']) await assert.rejects(access(path.join(instance, location)), { code: 'ENOENT' });
@@ -156,7 +156,7 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   assert.equal((await call('todos', 'list', { status: 'all' }, todoIdentity.id)).items.length, 1);
   } else {
     const plannerIdentity = await call('todos', 'v2/identity', {});
-    const task = await call('todos', 'v2/tasks/create', {requestId: randomUUID(), value:{title:'新版任务'}}, plannerIdentity.id);
+    const task = await call('todos', 'v2/tasks/create', {value:{title:'新版任务'}}, plannerIdentity.id);
     assert.equal((await call('todos', 'v2/tasks/read', {id:task.id}, plannerIdentity.id)).title, '新版任务');
     assert.equal(await writeNote('Later.md', '- [ ] 统一工作区的个人待办\n'), '- [ ] 统一工作区的个人待办\n');
   }

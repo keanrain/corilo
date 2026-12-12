@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-The four plugins install and build independently. All target DSH `0.2.2-rc.5`.
+The four plugins install and build independently. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation.
 
 | Plugin | Source and guide | How to enable |
 |---|---|---|

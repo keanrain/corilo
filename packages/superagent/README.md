@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.2.2-rc.5`、pnpm 和已有 Web profile。从 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 下载并核对 `corilo-superagent-0.4.0.tgz`。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。从 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 下载并核对 `corilo-superagent-0.5.0.tgz`。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.4.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.5.0.tgz
 ```
 
 包内 `cordis.patch.yml` 注册总管、执行、只读调研和审查预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
@@ -20,15 +20,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.4.0.tgz
 
 ## 接续学习
 
-同一 Web profile 另装 [Learn Anything](https://github.com/keanrain/corilo/tree/main/packages/learn-anything) 0.2.0 后，从**已绑定的主会话**使用学习主题工具。Worker 无法使用这些入口。
-
-| 说出你的意图 | 工具与结果 |
-|---|---|
-| 「建立一个统计学学习主题」 | `learning_topic_create`，已有同名主题时返回原主题 |
-| 「有哪些主题」「统计学学到哪了」 | `learning_topics_list`、`learning_summary`，查看进度和待复习数量 |
-| 「继续统计学」 | `learning_open` 显示「进入学习」，默认恢复原会话。明确要求另开时复用原主题工作区 |
-| 「把统计学改名为应用统计」 | `learning_topic_rename`，保留主题身份和工作区 |
-| 「把这个主题的每日复习提醒移到个人助理」 | `learning_reminder_migrate`，只调整已有提醒，保留暂停状态，已删除的不重建 |
+Learn Anything 当前固定在 DSH `0.2.2-rc.5`，请使用独立安装。当前版本组合无法在同一主会话中使用学习工具。
 
 ## 调度与数据
 
@@ -40,17 +32,17 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.4.0.tgz
 
 ## English quick start
 
-Use an existing DSH `0.2.2-rc.5` Web profile and pnpm. Download the [release archive](https://github.com/keanrain/corilo/releases), verify its checksum, then run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
+Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. Download the [release archive](https://github.com/keanrain/corilo/releases), verify its checksum, then run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
 
 Choose **Superagent → Open Main Session**. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
 
-Install Learn Anything 0.2.0 in the same profile to list study topics, see progress and select **Enter learning** from the bound Main Session. A fresh tutor chat can keep the same topic. Daily reminders move only on explicit request.
+Learn Anything currently requires a separate DSH `0.2.2-rc.5` installation. Learning tools are unavailable in this profile.
 
 The default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
 
 ## 源码开发 / Development
 
-从仓库根目录运行。Run from the repository root with Node.js ≥24.9.0 for the full repo. This package declares a minimum of 22.19.0.
+从仓库根目录运行。Run from the repository root with Node.js `^24.22.3 || >=26.13.1`.
 
 ```sh
 npm --prefix packages/superagent ci --ignore-scripts

@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-`@corilo/dsh-todos` 0.11.1 使用 Node.js ≥24.9.0 和 DSH `0.2.2-rc.5`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
+`@corilo/dsh-todos` 0.12.0 使用 Node.js `^24.22.3 || >=26.13.1` 和 DSH `0.3.0-rc.1`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
 
 ## 先确认数据版本
 
@@ -18,8 +18,8 @@
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
-npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz
+npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.12.0.tgz
 ```
 
 把下面的 **v3 配置**保存到 `todos.patch.yml`，将入口和资料目录换成自己的绝对路径。待办目录应与笔记、历史、凭据和会话目录分开。若已使用 Notes，可在 `config` 中增加 `notesRoot` 指向笔记目录，防止目录嵌套。该设置不会限制宿主其他工具的权限。

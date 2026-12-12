@@ -6,7 +6,7 @@ The [plugin directory](../plugins/README.en.md) covers all four packages under `
 
 | File | Purpose |
 |---|---|
-| `check-dsh-versions.mjs` | Checks DSH pins for Notes, Todos and Learn Anything, their lockfiles, registered references and the tutor market entry. Check SuperAgent separately |
+| `check-dsh-versions.mjs` | Checks DSH pins for Notes, Todos, SuperAgent and Learn Anything, their lockfiles, registered references and the tutor market entry. |
 | `prepare-release.mjs` | Independently build, test, and pack one product with checksums and release notes; never publish to npm |
 | `assemble-package-release.mjs` | Assemble validated archives and checksums for all four products |
 | `test/` | Regression tests for development/release tooling without root runtime dependencies |

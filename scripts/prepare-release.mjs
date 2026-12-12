@@ -16,13 +16,18 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
+export function compatibleDsh(pkg) {
+  const dsh = pkg.engines?.dsh ?? pkg.peerDependencies?.['@deepseek-ai/dsh'] ?? pkg.dependencies?.['@deepseek-ai/dsh']
+  if (!exactVersion.test(dsh ?? '')) throw new Error('Package must declare an exact compatible DSH version')
+  return dsh
+}
+
 export function releaseMetadata(pkg, lock, changelog) {
   if (!exactVersion.test(pkg.version)) throw new Error('Package version must be an exact release version')
   for (const entry of [lock, lock.packages?.['']]) {
     if (entry?.name !== pkg.name || entry?.version !== pkg.version) throw new Error('Package and lock name/version differ')
   }
-  const dsh = pkg.engines?.dsh ?? pkg.peerDependencies?.['@deepseek-ai/dsh'] ?? pkg.dependencies?.['@deepseek-ai/dsh']
-  if (!exactVersion.test(dsh ?? '')) throw new Error('Package must declare an exact compatible DSH version')
+  const dsh = compatibleDsh(pkg)
   const heading = `## ${pkg.version}`
   const sections = changelog.split(/(?=^## )/m)
   const notes = sections.find((section) => section.split('\n')[0].trim() === heading)

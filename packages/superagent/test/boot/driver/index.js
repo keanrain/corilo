@@ -77,7 +77,7 @@ export function apply(ctx) {
     // Probe researcher preset to confirm read-only toolset
     const probeResearcher = await ctx.get('sessionController').create({ agentPreset: 'superagent-researcher', cwd: process.cwd() });
     const researcherAgent = managed.get(probeResearcher.sessionId);
-    const researcherTools = researcherAgent.ctx.tools.definitions(researcherAgent).map((t) => t.name);
+    const researcherTools = researcherAgent.ctx.tools.getAll(researcherAgent).map((t) => t.name);
     assert.ok(!researcherTools.includes('write'), 'researcher must lack write tool');
     assert.ok(!researcherTools.includes('edit'), 'researcher must lack edit tool');
     assert.ok(!researcherTools.includes('bash'), 'researcher must lack bash tool');
@@ -92,7 +92,7 @@ export function apply(ctx) {
     const masterAgent = managed.get(masterId);
     await masterAgent.whenIdle();
 
-    const masterTools = masterAgent.ctx.tools.definitions(masterAgent).map((t) => t.name);
+    const masterTools = masterAgent.ctx.tools.getAll(masterAgent).map((t) => t.name);
     assert.ok(masterTools.includes('superagent_dispatch'), 'coordinator has superagent_dispatch');
     assert.ok(masterTools.includes('superagent_memory_update'), 'coordinator has superagent_memory_update');
     assert.ok(masterTools.includes('schedule_create'), 'coordinator has native schedule_create');

@@ -4,7 +4,7 @@
 
 ## 当前架构
 
-四个独立插件固定 DSH `0.2.2-rc.5`。源码启动器为新实例组合 Notes 和 Todos Planner v3。`packages/superagent` 与 `packages/learn-anything` 由已有 DSH 用户分别安装，使用独立锁文件、构建、测试与分发。学习导师不提供独立启动器、不创建专用 profile、不修改宿主默认预设或日志。学习主题联动仅对已授权、已绑定的 SuperAgent 主会话开放。
+Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。源码启动器为新实例组合 Notes 和 Todos Planner v3。`packages/superagent` 与 `packages/learn-anything` 由已有 DSH 用户分别安装，使用独立锁文件、构建、测试与分发。学习导师不提供独立启动器、不创建专用 profile、不修改宿主默认预设或日志。学习主题联动仅对已授权、已绑定的 SuperAgent 主会话开放。
 
 先读 [文档索引](docs/README.md)、[产品](docs/PRODUCT.md)、[业务规格](docs/PRODUCT-SPEC.md)、[技术设计](docs/TECHNICAL_DESIGN.md)和[交互设计](docs/DESIGN.md)。以当前交付范围为准。命令见[开发指南](docs/DEVELOPMENT.md)，验收证据按[交接记录](docs/HANDOFF.md)中的提交区分。
 

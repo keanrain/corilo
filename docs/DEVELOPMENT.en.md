@@ -2,7 +2,7 @@
 
 [简体中文](DEVELOPMENT.md) | **English**
 
-Run commands from the repository root with Node.js ≥24.9.0. The four plugins have independent lockfiles and target DSH `0.2.2-rc.5`. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
+Run commands from the repository root with Node.js `^24.22.3 || >=26.13.1`. Each plugin has its own lockfile. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
 
 ## Choose your change
 
@@ -19,7 +19,7 @@ Follow the [three-step setup](../README.md#start-in-three-steps) to run an insta
 
 ## Choose the verification level
 
-- **Docs**. Check relative links, heading anchors, script names and example arguments. Compare the product list with [PRODUCTS](../scripts/prepare-release.mjs) and the [release matrix](../.github/workflows/publish-packages.yml). `check:dsh` currently checks the Notes, Todos and tutor manifests, lockfiles and registered references. Check SuperAgent’s `engines.dsh`, dependencies and lockfile separately.
+- **Docs**. Check relative links, heading anchors, script names and example arguments. Compare the product list with [PRODUCTS](../scripts/prepare-release.mjs) and the [release matrix](../.github/workflows/publish-packages.yml). `check:dsh` currently checks all four manifests, lockfiles, registered references and the tutor market entry.
 - **Host**. Verify real Cordis and DSH loading and tool calls for plugin changes. With pnpm installed, run `npm --prefix packages/superagent run test:boot` or `npm run test:boot:learn-anything`. Set `SUPERAGENT_DSH` or `LEARN_ANYTHING_DSH` to the compatible DSH `lib/bin.js` if needed. Both use a mock model.
 - **Browser**. Install `requirements-dev.txt` and Playwright Chromium, then use the built plugins above. Exercise affected pages after UI and shared-entry changes. Verify live models, physical phones and NAS separately.
 
@@ -28,7 +28,8 @@ Follow the [three-step setup](../README.md#start-in-three-steps) to run an insta
 | Files.md, legacy configuration fallback and locale switching | `npm --prefix plugins/notes run test:browser` |
 | Planner v3 and v1 compatibility | Run `npm run setup:corilo` then `npm --prefix plugins/todos run test:planner:browser` and `npm --prefix plugins/todos run test:browser` |
 | Tutor cards and learning flows | [Tutor CI](../.github/workflows/learn-anything.yml) lists component checks and native Web checks with a mock model separately |
-| SuperAgent | Check the Main Session, dispatch, reports and Decision Inbox in a test profile. Install the tutor to verify learning cards |
+| Notes, Todos and SuperAgent together | Build the three plugins above, install pnpm and Playwright, then run `python3 launcher/test/plugins_browser.py` |
+| SuperAgent | Check the Main Session, dispatch, reports and Decision Inbox in a test profile. |
 
 ## Upgrades and releases
 

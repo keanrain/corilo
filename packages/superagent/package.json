@@ -1,6 +1,6 @@
 {
   "name": "@corilo/superagent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Personal Superagent coordinator for DeepSeek Harness: Main Session + role-routed Workers + Maker-Checker + Playbooks + Forest UI",
   "type": "module",
   "license": "MIT",
@@ -18,8 +18,8 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.19.0",
-    "dsh": "0.2.2-rc.5"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.1"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -27,12 +27,12 @@
     "test:boot": "node test/boot/run.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.19.0"
+    "@deepseek-ai/schemastery": "3.20.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -52,12 +52,14 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-session-data": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.511.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

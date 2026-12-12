@@ -8,6 +8,7 @@ on:
       - 'launcher/**'
       - 'plugins/notes/**'
       - 'plugins/todos/**'
+      - 'packages/superagent/**'
       - 'packages/learn-anything/**'
       - '.github/workflows/repository-checks.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'launcher/**'
       - 'plugins/notes/**'
       - 'plugins/todos/**'
+      - 'packages/superagent/**'
       - 'packages/learn-anything/**'
       - '.github/workflows/repository-checks.yml'
   workflow_dispatch:
@@ -32,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.19.0'
+          node-version: '24.22.3'
       # These checks use Node built-ins; no root or plugin install is needed.
       - run: npm run check:dsh
       - run: npm run test:tooling

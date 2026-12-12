@@ -6,8 +6,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Context } from '@deepseek-ai/cordis';
 import Tools from '@deepseek-ai/dsh-tools';
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
+import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
+import { NativeToolRegistry, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
 import * as todos from '../index.mjs';
 import { TodoStore } from '../storage.mjs';
 
@@ -15,10 +17,13 @@ test('published Cordis pipeline manages personal todos with idempotency, version
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-todos-pipeline-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   const fiber = await ctx.plugin(todos, { root });
-  assert.equal(ctx.tools.definitions().length, 5);
-  const pipeline = new ToolExecutionPipeline(ctx);
+  assert.equal(ctx.tools.getAll().length, 5);
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   let callId = 0;
   const call = async (name, args, signal = new AbortController().signal) => {
     const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal });
@@ -51,7 +56,7 @@ test('published Cordis pipeline manages personal todos with idempotency, version
   const abort = new AbortController(); abort.abort();
   assert.equal((await call('corilo_todos_create', { requestId: randomUUID(), title: '已取消调用' }, abort.signal)).isError, true);
   await fiber.dispose();
-  assert.equal(ctx.tools.definitions().length, 0);
+  assert.equal(ctx.tools.getAll().length, 0);
   assert.equal((await call('corilo_todos_list', {})).isError, true);
   // Unload releases SQLite; a fresh service can read the committed records.
   const reopened = await TodoStore.open(root);

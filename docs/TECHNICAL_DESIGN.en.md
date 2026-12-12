@@ -2,7 +2,7 @@
 
 [简体中文](TECHNICAL_DESIGN.md) | **English**
 
-DSH `0.2.2-rc.5` supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. SuperAgent and Learn Anything use an existing DSH profile.
+Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. SuperAgent and Learn Anything use separate DSH profiles.
 
 ## From UI to storage
 

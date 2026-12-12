@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
 import Tools from '@deepseek-ai/dsh-tools';
+import { ReadonlyArraySessionData, SessionDataService } from '@deepseek-ai/dsh-session-data';
+import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import * as superagent from '../src/host/index.js';
 
 function createMockSessionController(rootCtx) {
@@ -38,8 +41,11 @@ function createMockSessionController(rootCtx) {
     async create(req = {}) {
       const sessionId = req.sessionId || `sess-${++seq}`;
       const agentCtx = new Context();
+      await agentCtx.plugin(SessionDataService);
+      await agentCtx.plugin(SessionProjections);
       await agentCtx.plugin(SystemPrompt);
       await agentCtx.plugin(Tools);
+      agentCtx.tools.setRoot(new NativeToolRegistry());
       const agent = {
         id: sessionId,
         ctx: agentCtx,
@@ -86,8 +92,11 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
 
   const sessionController = createMockSessionController(ctx);
   ctx.provide('sessionController');
@@ -180,7 +189,8 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
 
   // Master tools include memory tools
   const masterEntry = sessionController.get(masterId);
-  const masterTools = masterEntry.agent.ctx.tools.definitions();
+  const masterTools = masterEntry.agent.ctx.tools.getAll();
+  assert.ok(!masterTools.some(tool => tool.name.startsWith('learning_')));
   const memUpdateTool = masterTools.find((tool) => tool.name === 'superagent_memory_update');
   assert.ok(memUpdateTool);
   await memUpdateTool.execute(
@@ -202,7 +212,7 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   assert.equal(overview.value.schedules[0].nextRunAt, '2026-12-09T01:00:00Z');
   const workerTask = overview.value.tasks.find((task) => task.id === dispatched.id);
   const workerEntry = sessionController.get(workerTask.workerSessionId);
-  const reportTool = workerEntry.agent.ctx.tools.definitions().find((tool) => tool.name === 'superagent_report');
+  const reportTool = workerEntry.agent.ctx.tools.getAll().find((tool) => tool.name === 'superagent_report');
 
   await reportTool.execute(
     {
@@ -253,8 +263,11 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
 
   const sessionController = createMockSessionController(ctx);
   ctx.provide('sessionController');
@@ -295,8 +308,15 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
   assert.equal(sessionController.get(resRunning.workerSessionId).agentPreset, 'superagent-researcher');
   assert.deepEqual(sessionController.get(resRunning.workerSessionId).model, { provider: 'deepseek', model: 'deepseek-chat' });
 
+  function emitFirstEvent(id, event) {
+    const data = new ReadonlyArraySessionData({
+      header: { id }, inheritedEventCount: 0, events: [],
+    }, ctx.sessionData);
+    ctx.emit('session/event', { id, readonlyView: () => data }, { seq: 0, ...event });
+  }
+
   // DSH real assistant/message token event triggers budget circuit-breaker at >= 5000 tokens
-  ctx.emit('session/event', { id: resRunning.workerSessionId }, {
+  emitFirstEvent(resRunning.workerSessionId, {
     type: 'assistant/message',
     data: { turn: 1, step: 1, usage: { inputTokens: 4200, outputTokens: 900, totalTokens: 5100 } },
   });
@@ -319,7 +339,7 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
   assert.ok(existsSync(codingRunning.worktreePath));
 
   // Real DSH transient turn/end error shape (event.data.reason.kind === 'error') triggers auto-retry
-  ctx.emit('session/event', { id: codingRunning.workerSessionId }, {
+  emitFirstEvent(codingRunning.workerSessionId, {
     type: 'turn/end',
     data: { turn: 1, reason: { kind: 'error', error: { message: 'HTTP 503 temporarily unavailable' } } },
   });
@@ -342,4 +362,38 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
   // Reviewer approves -> parent reviewStatus becomes 'approved'
   await runtime.handleWorkerReport(reviewTask.id, { kind: 'ready', summary: 'diff 与测试均无问题' });
   assert.equal(store.getTask(codingTask.id).reviewStatus, 'approved');
+});
+
+test('DSH registry exposes learning tools only to the authorized bound agent', async (t) => {
+  const ctx = new Context();
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  const main = { id: 'owner', ctx, session: { id: 'owner' } };
+  const other = { id: 'other', ctx, session: { id: 'other' } };
+  ctx.provide('agents', { list: () => [main], get: () => main });
+  let allowed = true;
+  ctx.provide('learningTopics', { allowsCoordinator: async () => allowed });
+  const store = new superagent.SuperagentStore(':memory:');
+  store.setMasterSessionId(main.id);
+  const runtime = new superagent.SuperagentRuntime(ctx, store);
+  t.after(async () => { runtime.stop(); store.close(); await ctx.fiber.dispose(); });
+  runtime.start();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  const tool = ctx.tools.get('learning_topics_list', main);
+  assert.ok(tool);
+  assert.equal(ctx.tools.get(tool.name, other), undefined);
+  allowed = false;
+  runtime.handleSessionEvent(main.session, { type: 'user/message' });
+  await settle();
+  assert.equal(ctx.tools.get(tool.name, main), undefined);
+  await assert.rejects(tool.execute({}, { agent: main, signal: new AbortController().signal }), /已绑定/);
+  allowed = true;
+  runtime.handleSessionEvent(main.session, { type: 'turn/start' });
+  runtime.setMasterSession(other.id);
+  await settle();
+  assert.equal(ctx.tools.get(tool.name, main), undefined);
 });

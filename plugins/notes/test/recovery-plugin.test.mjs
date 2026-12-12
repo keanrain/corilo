@@ -5,8 +5,10 @@ import path from 'node:path';
 import os from 'node:os';
 import { Context } from '@deepseek-ai/cordis';
 import Tools from '@deepseek-ai/dsh-tools';
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
+import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
+import { NativeToolRegistry, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
 import * as notes from '../index.mjs';
 
 test('current plugin ignores legacy recovery configuration and exposes only core tools', async t => {
@@ -16,10 +18,13 @@ test('current plugin ignores legacy recovery configuration and exposes only core
   await writeFile(path.join(stateRoot, 'keep'), 'existing history stays byte-for-byte');
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(temporary, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   const fiber = await ctx.plugin(notes, { root, stateRoot });
-  assert.equal(ctx.tools.definitions().length, 7);
-  const pipeline = new ToolExecutionPipeline(ctx);
+  assert.equal(ctx.tools.getAll().length, 7);
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   const prepared = await pipeline.prepare({ callId: 'one', name: 'corilo_notes_save', arguments: { path: '普通.md', text: 'only Markdown', expected: null }, signal: new AbortController().signal });
   const result = await pipeline.complete(prepared.exec, prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared);
   assert.equal(result.isError, false);
@@ -27,5 +32,5 @@ test('current plugin ignores legacy recovery configuration and exposes only core
   assert.equal(await readFile(path.join(stateRoot, 'keep'), 'utf8'), 'existing history stays byte-for-byte');
   assert.deepEqual(await readdir(stateRoot), ['keep']);
   await fiber.dispose();
-  assert.equal(ctx.tools.definitions().length, 0);
+  assert.equal(ctx.tools.getAll().length, 0);
 });

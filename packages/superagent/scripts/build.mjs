@@ -18,7 +18,7 @@ const result = await build({
   minify: true,
   loader: { '.css': 'text' },
   define: { 'process.env.NODE_ENV': '"production"' },
-  external: ['react', 'react-dom', 'react/jsx-runtime'],
+  external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
   logLevel: 'warning',
   legalComments: 'none',
   charset: 'utf8',

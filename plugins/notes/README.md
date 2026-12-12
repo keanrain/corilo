@@ -4,7 +4,7 @@
 
 Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
 
-**Version 0.12.0** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
+**Version 0.13.0** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
 
 One plugin supplies the Files.md workspace inside Harness: files, Markdown notes,
 checklists, journals, split editing and media, for reading and editing notes only. The complete pinned upstream
@@ -14,7 +14,7 @@ Telegram service or separate model UI is started.
 
 ## Install and run
 
-Node.js **>=24.9.0**, Harness **0.2.2-rc.5**, fixed dependencies. From this checkout:
+Node.js `^24.22.3 || >=26.13.1`, Harness **0.3.0-rc.1**, fixed dependencies. From this checkout:
 
 ```sh
 npm --prefix plugins/notes ci --ignore-scripts
@@ -27,7 +27,7 @@ For a received tarball, in a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.12.0.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.13.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
