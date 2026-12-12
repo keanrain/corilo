@@ -1,7 +1,9 @@
 // Interactive quizzes: the shared library, the examiner's language section and quiz_show.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { quizLibrary } from '../src/quiz/library.js'
+import { readFileSync } from 'node:fs'
+import { examinerSections } from '../eval/sections.js'
+import { QUESTION_TYPES, quizLibrary } from '../src/quiz/library.js'
 import { checkQuiz, quizLanguageSection, quizShowTool, quizText } from '../src/host/quiz.js'
 import { parseView } from '../src/host/render.js'
 
@@ -55,6 +57,34 @@ test('the examiner section lists the components and the no-answer rule', () => {
   const example = /root = Quiz[\s\S]*?(?=\n\n|\n#|$)/.exec(text.slice(text.indexOf('## Examples')))
   assert.ok(example, 'has an example')
   assert.deepEqual(checkQuiz(example[0]), [])
+})
+
+test('the examiner focuses on four tasks and keeps all optional signatures aligned with the parser', () => {
+  const text = quizLanguageSection()
+  const [primary, extra] = text.split('## 按需选用')
+  assert.equal(primary.match(/^- /gm).length, 4)
+  const { components, root } = quizLibrary().toSpec()
+  const common = ['Scene', 'Choice', 'SpotError', 'Counterexample', 'TransferTask', 'Reason']
+  for (const [name, { signature }] of Object.entries(components)) {
+    if (name === root) continue
+    const defaultPart = common.includes(name)
+    assert.equal(primary.includes(signature), defaultPart, name)
+    assert.equal(extra.includes(signature), !defaultPart, name)
+  }
+  const example = text.slice(text.indexOf('## Examples')).split('\n').slice(1).join('\n')
+  assert.match(quizText(example), /新增成本 12 元[\s\S]*A\. 加印[\s\S]*B\. 不加印/)
+})
+
+test('the compact examiner still defines every question type and machine-readable output section', () => {
+  const prompt = readFileSync(new URL('../prompts/examiner.md', import.meta.url), 'utf8')
+  for (const type of QUESTION_TYPES) assert.ok(prompt.includes('`' + type + '`'), type)
+  const headings = examinerSections(prompt).map(([label]) => label)
+  assert.deepEqual(headings, [
+    '题目', '题型', '玩法', '难度', '标准答案', '判分要点', '依据', '新颖性', '提示', '互动',
+    '判定', '归因', '能否说清规律', '依据', '反馈要点',
+  ])
+  assert.match(prompt, /verdict="deferred"/)
+  assert.match(prompt, /【暂缓判定】/)
 })
 
 test('quiz_show returns a quiz view, unwrapping a copied code fence', async () => {

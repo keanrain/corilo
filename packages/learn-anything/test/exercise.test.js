@@ -41,11 +41,11 @@ test('all four plays render through the standalone interface without the DSH ada
   const practice = renderToStaticMarkup(createElement(module.exports.Exercise, {
     view: { ...PLAY_EXAMPLES[0].view, purpose: 'practice' }, onChange() {}, onAction() {},
   }))
-  assert.match(practice, /class="la-eyebrow">理解练习</)
+  assert.match(practice, /理解练习 · 不计分/)
   assert.match(practice, /class="la-practice-note"/)
   assert.doesNotMatch(practice, /class="la-level"/)
   assert.doesNotMatch(practice, /class="la-conf"/)
   assert.match(practice, />卡住了？</)
-  assert.match(practice, />歇一会儿</)
+  assert.doesNotMatch(practice, /歇一会儿|la-emblem|la-signal|la-answer-progress/)
   assert.doesNotMatch(practice, /class="la-help"/)
 })

@@ -4,6 +4,58 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.4.2
+
+- 练习页用全宽标题和横线答题区。宽屏下两个选项并排，窄屏逐行显示。选中后同时显示勾选标记和颜色变化。
+- 交卷后分行显示问题和回答，保留多行原文。学习路线对齐章节、知识点和复习状态，设置开关靠右对齐。沿用 DSH 0.2.2-rc.5、学习记录和判题规则。
+
+The exercise panel uses full-width headings and a ruled writing area. Two choices appear side by side when space permits, with a check mark on the selection. Answer review pairs prompts with multiline responses. The learning route aligns topic markers and review status, and settings use a shared switch column. Existing records and grading rules carry over on DSH 0.2.2-rc.5.
+
+## 0.3.0-beta.4.1
+
+- 练习面板顶部只留一行。点当前视图名切换路线、我的理解和设置。填写完整后才显示可选的把握度。交卷后保留回答与判定，展开「查看原题」回看题面。
+- 闪卡先显示回忆内容，翻面前的自评可展开。例子、历史、进度与重赛对照按需查看。没有到期复习时，输入框下不再常驻进度。
+- 手机扩大触控区域，宽屏限制正文行长。继续使用 DSH 0.2.2-rc.5，沿用已有学习记录、评分规则与 Decision 配置，无需迁移。
+
+Open the current section name to switch views. Optional confidence appears when an answer is complete. Submitted answers retain the verdict and offer a collapsed question. Flashcard ratings, history, progress and retry comparisons open on demand. The composer only shows a review action when due. Larger touch targets and a capped reading width adapt to phone and desktop layouts. Existing records, grading rules and Decision preferences carry over on DSH 0.2.2-rc.5.
+
+## 0.3.0-beta.4
+
+- 正式题可一次委托独立考官出题并展示。单独出题时显示后直接等作答。快判只扫描一次会话历史，证据或置信度不足仍交考官。
+- 精简教学指令与练习导航，次要操作折叠。切题、提交后可恢复暂存的聊天草稿，刷新页面会清除暂存。
+- 评测记录首题和反馈延迟分布。新增离线统计，分开看首次迁移、独立迁移与七天后复测。兼容原题卡、旧学习记录和 DSH 0.2.2-rc.5，无需迁移。
+
+A single tutor call can now request and display an independent examiner’s question. Standalone questions yield immediately to the learner. Grading reads history in one pass and keeps the existing evidence checks and optional Decision thresholds. Shorter teaching instructions and a quieter practice panel keep the current action visible. Stashed chat drafts survive card changes until reload. Evaluation adds latency percentiles and offline transfer and seven-day retest reports. Existing cards and records work on DSH 0.2.2-rc.5 without migration.
+
+## 0.3.0-beta.3
+
+- 学习路线可选填终局任务和验收标准。锁定后可请求新情境，逐项核对，课程进度不会自动转为终局成绩。
+- 点路线中的知识点可查看误区账本和最近重试，复制 Markdown 时一并导出。公开规律和反例来自原判题，缺失部分不补写。
+- 热身只从已到期的项目中推荐一道，优先复查高把握度错答、反复答错、辅助后答对和迁移不稳的项目。
+- SQL 微实验可切换付费人数和已付订单，用重复付款、取消和游客订单检验查询。两项练习均不计分。
+- DSH 0.2.2-rc.5. Optional final tasks, evidence-backed corrections, due-only warm-ups and a second SQL counting task. No database migration, extra model round trip or change to FSRS due dates. Shared Gemini Decisions remains optional.
+
+## 0.3.0-beta.2
+
+- 考官出题后可用一次性引用展示原题，判题时只传题卡 ID，省去重复生成题面与交互代码。保留完整文字题和旧卡片。
+- 学习设置新增「仅加速判题」。DSH 提供共享 Gemini Decisions 时，一次请求核对高置信正确作答，疑难题交给独立考官。超时或限流后短暂停用，停止作答时取消请求。
+- 当前练习直接显示已保存的判定。题卡复用 OpenUI 流式解析器，移除通用渲染依赖。编辑理解时会撤销旧检查。
+- Requires DSH 0.2.2-rc.5. Optional fast grading needs a host-provided `geminiDecisions` service. The learner database, mastery criteria and FSRS schedule are unchanged.
+
+## 0.3.0-beta.1
+
+- 在对话中运行付费人数 SQL 微实验。只查合成订单，可反复修改和运行。点击「发给导师」才把卡内修改发送到会话，实验不计分。
+- 「我的理解」对照原答和最近重试，支持换题复查。导出时隐藏考官答案和私有诊断。
+- 默认题型围绕判断、找错、迁移和简短说明，保留原题卡兼容。教材检索在进程内复用词频，材料变化后重建。
+- Requires DSH 0.2.2-rc.5. Try the read-only SQL lab, compare attempts and request a fresh question. No change to mastery thresholds, FSRS schedules or learner storage.
+
+## 0.3.0-alpha.1
+
+- 一次性提问可直接答。持续学习按目标组织，三份技能分别负责开始、练习和验证复习。预先声明的应用任务可凭本人做法进入新题验证。
+- 区分提示、直接讲与等待。按同一会话的真实事件核验作答，揭晓后原题退出判分，练习与闪卡均可跳过自评。
+- 「我的理解」和 Markdown 笔记增加错题回看。带辅助重赛不结束复查，可选一道到期热身。保持 SQLite 结构、掌握门槛和 FSRS 排期。
+- Requires DSH 0.2.2-rc.5. Help-aware grading, optional self-ratings, retry history and a single optional warm-up. No automatic migration.
+
 ## 0.2.0
 
 - 新增持久学习主题和原笔记工作区登记。导师会话可以继续或在同一工作区重开，保留课程、材料和验证证据。

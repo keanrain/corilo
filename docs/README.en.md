@@ -1,19 +1,14 @@
-# Corilo documentation index
+# Corilo documentation
 
 [简体中文](README.md) | **English**
 
-Use this index for current setup, product rules, and implementation boundaries. The release guide lists versions and downloads for the three independent plugins.
-
-| Document | Purpose |
+| Goal | Start here |
 |---|---|
-| [Handoff log (Chinese)](HANDOFF.md) | Current state, validation evidence, and archived handoffs |
-| [Root README](../README.md) | Installation, current features, and upgrade boundaries |
-| [Product](PRODUCT.en.md) | Positioning, scope, and tradeoffs |
-| [Specification](PRODUCT-SPEC.en.md) | Current business scope and key constraints |
-| [Interaction](DESIGN.en.md) | Notes, planner, and tutor interaction boundaries |
-| [Architecture](TECHNICAL_DESIGN.en.md) | Runtime, dependencies, and storage compatibility |
-| [Development](DEVELOPMENT.en.md) | Directories, commands, checks, and distribution |
-| [Releases](RELEASING.en.md) | Independent versions, changelogs, and release preparation |
-| [Plugin index](../plugins/README.en.md) | Notes, todos, and the independent tutor |
+| Run from source | [Start Notes + Todos](../README.md#start-in-three-steps) · [Check the instance and configuration](../launcher/README.en.md) |
+| Add plugins to DSH | [Four plugin guides](../plugins/README.en.md) · [Versions, downloads and verification](RELEASING.en.md) |
+| Continue studying from the Main Session | [SuperAgent](../packages/superagent/README.md) · [Register topics and resume a course](../packages/learn-anything/README.en.md#continue-learning-from-superagent) |
+| Check features and backup scope | [Product scope](PRODUCT.en.md) · [Data and behavior](PRODUCT-SPEC.en.md) |
+| Change the UI or integrate DSH | [Interaction design](DESIGN.en.md) · [Architecture](TECHNICAL_DESIGN.en.md) |
+| Develop, verify or release | [Developer commands](DEVELOPMENT.en.md) · [Handoff and evidence (Chinese)](HANDOFF.md) · [Release process](RELEASING.en.md) |
 
-See the [history index](history/README.md) for earlier plans, handoffs, and legacy application guides.
+For past proposals, handoffs and legacy applications, see the [history index](history/README.md).

@@ -3,6 +3,7 @@ import * as jsx from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Exercise } from '../../src/client/exercise.js'
+import { QuizCard } from '../../src/client/quiz.js'
 
 const h = React.createElement
 
@@ -25,6 +26,8 @@ const state = {
         input: '核心线程已满且队列未满',
         output: '新任务进入队列排队',
         statement: '旧版：核心线程忙就扩容。',
+        retrySummary: { retryOf: 'v-original', question: '队列未满时呢？', answer: '直接扩容', status: 'pending',
+          latest: { question: '三个空位时呢？', answer: '先入队等待' } },
         history: [{ text: '初版：任务直接进线程执行。', at: '2026-12-01T08:00:00.000Z' }],
         annotation: '',
         examples: [],
@@ -140,8 +143,7 @@ let rev = 0
 const sentPrompts = []
 let composerDraft = '暂存测试草稿'
 let practiceAnswers = {}
-let stashAnswers = {}
-let stashed = null
+const useSession = (sel) => sel({ sessionId: 's-stage' })
 
 const publish = () => { rev++; listeners.forEach((fn) => fn()) }
 const useInput = (select) => {
@@ -154,7 +156,12 @@ const useConversation = (select) => {
 }
 const inputActions = {
   setDraft(text) { composerDraft = text; publish() },
-  submit() { sentPrompts.push(composerDraft); composerDraft = ''; publish() },
+  submit() {
+    sentPrompts.push(composerDraft)
+    snapshot.views.get('chat').legacy.nodes.push({ kind: 'user', seq: 5 + sentPrompts.length, content: [{ type: 'text', text: composerDraft }] })
+    composerDraft = ''
+    publish()
+  },
 }
 
 const practiceView = {
@@ -169,13 +176,28 @@ const stashView = {
   ui: 'root = Quiz("正式验证", "scenario", [Reason("写下你的判断")], 2)',
 }
 
+const focus = location.search === '?focus'
+if (focus) {
+  composerDraft = ''
+  turn.data.get('learn-anything').views.push({ seq: 3, callId: 'q', view: {
+    view: 'quiz', id: 'focus', question: '新请求先去哪里？',
+    ui: 'root = Quiz("新请求先去哪里？", "predict", [Scene("咖啡店的两位店员都在做咖啡，等候区还有一个空位。只有等候区满了，才会请人帮忙。"), Choice("这时来了一位顾客，应该怎么做？", ["先排队等候", "请人帮忙"]), Reason("说说你的理由")], 3)',
+  } })
+}
+
 function StageHarness() {
   React.useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn) }, () => rev)
   const Learning = slots.get('sidebar.right.pane.tab:@corilo/learn-anything/learning')
+  if (focus) return h('main', { style: { height: '100dvh' } }, h(Learning, {
+    useSession, useInput, useConversation, inputActions,
+    useTabInfo: () => ({ tab: { navigation: { revision: 1, params: {} } } }),
+    useProjection: () => ({ goal: '理解线程池的调度规则', total: 4, mastered: 1, due: 1,
+      current: { id: 'pool', phase: 'verify', title: '线程池任务调度' } }),
+  }))
   return h('div', { style: { maxWidth: '820px', margin: '16px auto', display: 'grid', gap: '20px' } },
     h('section', { id: 'learning-panel' },
       h(Learning, {
-        useSession: (sel) => sel({ sessionId: 's-stage' }),
+        useSession,
         useTabInfo: () => ({ tab: { navigation: { revision: 1, params: {} } } }),
         useConversation,
         useProjection: () => null,
@@ -185,22 +207,7 @@ function StageHarness() {
     h('section', { id: 'practice-exercise' },
       h(Exercise, { view: practiceView, answers: practiceAnswers, onChange: (a) => { practiceAnswers = a; publish() }, status: { closed: null, canSend: true, blocked: '' }, onAction() {} })),
     h('section', { id: 'stash-exercise' },
-      h(Exercise, {
-        view: stashView,
-        answers: stashAnswers,
-        onChange: (a) => { stashAnswers = a; publish() },
-        status: {
-          closed: null,
-          canSend: composerDraft.trim() === '',
-          canStashDraft: Boolean(composerDraft.trim()),
-          hasStashedDraft: Boolean(stashed),
-          blocked: '输入框里有内容，先清空再提交',
-        },
-        onAction(event) {
-          if (event.type === 'stash-draft') { stashed = composerDraft; composerDraft = ''; publish() }
-          if (event.type === 'restore-draft' && stashed) { composerDraft = stashed; stashed = null; publish() }
-        },
-      })),
+      h(QuizCard, { view: stashView, useSession, useInput, useConversation, inputActions })),
     h('pre', { id: 'sent-prompts' }, JSON.stringify(sentPrompts)),
     h('pre', { id: 'composer-draft' }, composerDraft))
 }

@@ -16,7 +16,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     endpoint: 'https://generativelanguage.googleapis.com/v1beta/decisions',
     model: 'gemini-decision-1',
     threshold: 0.85,
-    timeoutMs: 2500,
+    timeoutMs: 1200,
     statementCheck: true,
     materialRerank: true,
     fastGrading: true,

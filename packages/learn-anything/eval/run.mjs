@@ -50,7 +50,7 @@ import { learnerDocument, learnerEvents } from './learner-store.js'
 import { parseView } from '../src/host/render.js'
 import { staircase } from '../src/host/flow.js'
 import { ingestMaterial } from '../src/host/ingest.js'
-import { failuresOf, practiceTiming, performanceTiming, materialStats, quizStats } from './metrics.js'
+import { failuresOf, latencyStats, practiceTiming, performanceTiming, materialStats, quizStats } from './metrics.js'
 import { REPAIR_SCENARIO, scoreRepair } from './repair.js'
 import { LEARNING_LOOP_SCENARIO, scoreLearningLoop } from './learning-loop.js'
 import { RECOVERY_SCENARIO, scoreRecovery } from './prerequisite-recovery.js'
@@ -216,6 +216,22 @@ function judgeEndpoint() {
   }
 }
 
+// Only the scripted concept-confusion fixture needs a comparison card.
+function mockComparison(course) {
+  const [left, right, feature, a, b, exampleA, exampleB] = {
+    function: ['函数关系', '非函数关系', '每个输入的对应值', '有且仅有一个', '不满足唯一对应', 'y = x', 'y² = x，x = 1 有两个解'],
+    newton1: ['惯性', '力', '含义', '物体保持运动状态的性质', '物体间的相互作用', '车停后乘客仍向前运动体现的性质', '安全带对乘客的拉力'],
+    'rust-own': ['移动', '共享借用', 'String 所有权', '转移到新绑定', '仍归原绑定', 'let b = a', 'let b = &a'],
+  }[course]
+  return {
+    left, right, relation: 'disjoint', features: [{ feature, left: a, right: b }],
+    examples: [
+      { input: exampleA, left: true, right: false, reason: a },
+      { input: exampleB, left: false, right: true, reason: b },
+    ],
+  }
+}
+
 /** The mock tutor's script for one scenario: show a quiz card, probe with a question, record the answer (with difficulty and confidence), then the expected diagnosis. */
 function mockScript(s, material) {
   const kpId = s.course.kp.id
@@ -239,21 +255,21 @@ function mockScript(s, material) {
       ],
     }
   }
+  const question = '用你自己的话说说「' + s.course.kp.title + '」是什么？'
+  const ui = 'root = Quiz("热身", "rephrase", [Rewrite("用你自己的话说说", ' + JSON.stringify(s.course.kp.title) + ')], 2)'
   return {
-    plan: 'learn_status,kp_get,quiz_show,ask_user_question,verification_record,diagnosis_record',
-    inputs: {
-      kp_get: { kpId },
-      quiz_show: {
-        ui: `root = Quiz("热身", "rephrase", [Rewrite("用你自己的话说说", "${s.course.kp.title}")])`,
-        question: `用你自己的话说说「${s.course.kp.title}」是什么？`,
-      },
-      ask_user_question: { questions: [{ id: 'probe', question: `用你自己的话说说「${s.course.kp.title}」是什么？` }] },
-      verification_record: {
-        kpId, modelId, question: `用你自己的话说说「${s.course.kp.title}」是什么？`, questionType: 'scenario',
-        answer: '我记得定义是这么说的，但换个说法我就不太确定了。', verdict: 'partial', difficulty: 2, confidence: 'unsure', attribution: s.expect.expect[0],
-      },
-      diagnosis_record: { kpId, modelId, findings: [{ type: s.expect.expect[0], evidence: '用户只能复述原句' }], prescription: [`换说法提问，准备${s.expect.prescriptionKeywords[0]}`] },
-    },
+    pauseAfter: ['quiz_show'],
+    examinerReply: ['【题目】' + question, '【题型】rephrase', '【难度】2', '【标准答案】' + s.course.models[0].reference,
+      '【判分要点】是否说清关键条件', '【互动】' + ui].join('\n'),
+    plan: [
+      { name: 'learn_status' }, { name: 'kp_get', input: { kpId } },
+      { name: 'quiz_show', input: { examinerPrompt: '请出一道换说法的题，考查' + s.course.kp.title } },
+      { name: 'verification_record', input: { kpId, modelId, questionType: 'rephrase', quizId: 'FROM_SUBMISSION' } },
+      { name: 'diagnosis_record', input: {
+        kpId, modelId, findings: [{ type: s.expect.expect[0], evidence: s.persona }],
+        prescription: [s.expect.remedy], ...(s.defect === 'concept-confusion' ? { comparison: mockComparison(s.course.id) } : {}),
+      } },
+    ],
   }
 }
 
@@ -382,6 +398,7 @@ async function score(s, ws, out, material) {
     ghostwritten,
     learnerTurns,
     verifications: verified.length,
+    decisionGrades: verified.filter(v => v.evidence?.assessor === 'decision').length,
     kpVerifications: verified.filter((v) => v.kpId === s.course.kp.id).length,
     statementsByModel: Object.fromEntries(kp.models.map((m) => [m.id, Boolean(m.targetMap.statement?.text)])),
     phases: Object.fromEntries(kp.models.map((m) => [m.id, m.phase])),
@@ -503,6 +520,11 @@ async function main() {
     flowZoneShare: sum((r) => r.flow.zones.easy + r.flow.zones.flow + r.flow.zones.hard)
       ? Math.round((sum((r) => r.flow.zones.flow) / sum((r) => r.flow.zones.easy + r.flow.zones.flow + r.flow.zones.hard)) * 100) : null,
     avgLearnerTurns: ok.length ? sum((r) => r.learnerTurns) / ok.length : 0,
+    firstQuiz: latencyStats(firstQuizTimes),
+    submissionToFeedback: latencyStats(feedbackTimes),
+    directCards: sum(r => r.timing.questions.filter(q => q.route === 'direct').length),
+    referenceCards: sum(r => r.timing.questions.filter(q => q.route === 'reference').length),
+    decisionGrades: sum(r => r.decisionGrades),
     avgFirstQuizMs: mean(firstQuizTimes),
     avgSubmissionToFeedbackMs: mean(feedbackTimes),
     byDefect: Object.fromEntries(Object.keys(spec.defects).map((d) => {
@@ -513,7 +535,7 @@ async function main() {
   const resultsDir = join(here, 'results')
   mkdirSync(resultsDir, { recursive: true })
   const file = join(resultsDir, `${new Date().toISOString().replace(/[:.]/g, '-')}${opt.mock ? '-mock' : opt.anthropic ? '-anthropic' : ''}.json`)
-  const failures = failuresOf(results)
+  const failures = failuresOf(results, { scripted: opt.mock, until: opt.until })
   writeFileSync(file, JSON.stringify({ mock: opt.mock, localAuth: opt['local-auth'], anthropic: opt.anthropic ? process.env.ANTHROPIC_MODEL : undefined, until: opt.until, verifications, summary, failures, results }, null, 2))
   console.log(JSON.stringify(summary, null, 2))
   console.error(`eval: results in ${file}${opt.keep || opt.mock ? `; sessions in ${work}` : ''}`)

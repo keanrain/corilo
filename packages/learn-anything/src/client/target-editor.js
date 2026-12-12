@@ -3,8 +3,8 @@ import { t, useUiLocale } from './locale.js'
 const h = react.createElement
 export const personal = (model) => (model.examples ?? []).filter((e) => e.origin === 'user' && e.tag !== 'v' && !e.checked)
 export const editModels = (view) => view.models.map((m) => ({ id: m.id, statement: m.statement ?? '', annotation: m.annotation ?? '', examples: personal(m).map(({ id, input, output, polarity }) => ({ id, input, output, polarity })) }))
-export async function targetRequest(action, sessionId, args) {
-  const response = await fetch(`/api/learn-anything/target/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, ...args }) })
+export async function targetRequest(action, sessionId, args, signal) {
+  const response = await fetch(`/api/learn-anything/target/${action}`, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, ...args }) })
   let result = null
   try { result = await response.json() } catch {}
   if (!response.ok || !result?.ok) throw new Error(result?.error?.message ?? t('保存失败，草稿已保留。'))
@@ -30,7 +30,14 @@ export function TargetEditor(props) {
 function TargetEditorState({ view, sessionId, onSaved, onNotifySaved, canSendPrompt = true }) {
   useUiLocale()
   const live = react.useRef(false)
-  react.useEffect(() => { live.current = true; return () => { live.current = false } }, [])
+  const checks = react.useRef(new Map())
+  react.useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+      for (const check of checks.current.values()) check.abort()
+    }
+  }, [])
   const [draft, setDraft] = react.useState(null)
   const [revision, setRevision] = react.useState(null)
   const [editingView, setEditingView] = react.useState(view)
@@ -45,7 +52,10 @@ function TargetEditorState({ view, sessionId, onSaved, onNotifySaved, canSendPro
   }
   const change = (id, patch) => {
     setDraft(draft.map((m) => m.id === id ? { ...m, ...patch } : m))
-    if ('statement' in patch) setHealth((prev) => ({ ...prev, [id]: undefined }))
+    if ('statement' in patch) {
+      checks.current.get(id)?.abort()
+      setHealth((prev) => ({ ...prev, [id]: undefined }))
+    }
   }
   const open = async () => {
     setBusy(true); setError(''); setSavedNotice(false); setHealth({})
@@ -61,12 +71,17 @@ function TargetEditorState({ view, sessionId, onSaved, onNotifySaved, canSendPro
   }
   const checkHealth = async (m) => {
     if (!m.statement.trim()) return
+    checks.current.get(m.id)?.abort()
+    const controller = new AbortController()
+    checks.current.set(m.id, controller)
     setHealth((prev) => ({ ...prev, [m.id]: { busy: true } }))
     try {
-      const res = await targetRequest('check', sessionId, { kpId: view.kp.id, modelId: m.id, statement: m.statement })
-      if (live.current) setHealth((prev) => ({ ...prev, [m.id]: res }))
+      const res = await targetRequest('check', sessionId, { kpId: view.kp.id, modelId: m.id, statement: m.statement }, controller.signal)
+      if (!controller.signal.aborted) setHealth((prev) => ({ ...prev, [m.id]: res }))
     } catch (e) {
-      if (live.current) setHealth((prev) => ({ ...prev, [m.id]: { error: e.message } }))
+      if (!controller.signal.aborted) setHealth((prev) => ({ ...prev, [m.id]: { error: e.message } }))
+    } finally {
+      if (checks.current.get(m.id) === controller) checks.current.delete(m.id)
     }
   }
   const onKeyDown = (event) => {

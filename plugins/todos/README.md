@@ -1,119 +1,73 @@
-# Corilo 个人待办 for DeepSeek Harness
+# Todos · 个人待办与日历
 
 **简体中文** | [English](README.en.md)
 
-Corilo 自有界面跟随 DSH 语言设置（中文／English），切换不改变用户内容或草稿。
+`@corilo/dsh-todos` 0.11.1 使用 Node.js ≥24.9.0 和 DSH `0.2.2-rc.5`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
 
-## Planner v3
+## 先确认数据版本
 
-**安装范围：为 0.11.1 指定新的空目录。** 0.10.1 的 Planner v2 数据库与 v3 不兼容，当前没有迁移工具。继续使用已有任务、独立日程和提醒的实例请保留 0.10.1 和原资料目录。试用 v3 时在单独的 DSH 配置中设置 `planner: true` 和新的 `root`。
-
-v3 将日历事项统一为可设起止时间的任务。快速输入支持日期识别；清单支持改名、颜色和删除空清单；任务支持移动、排序、删除与撤销。任务和清单 API、Agent 工具参数及导出格式均有变化。v2 的版本冲突检查和请求回执不适用于 v3。
-
-## v1 兼容模式
-
-以下页面、存储格式及工具说明仅适用于**省略 `planner` 的旧实例**，保留原 0.5.2 模式。新实例默认使用上文 planner v3。安装与分发使用当前 0.11.1 包，不自动升级旧数据库；下方手写 overlay 故意省略 `planner`，仅用于继续运行 v1。
-
-独立个人待办插件，固定支持 Harness **0.2.2-rc.5**，Node.js **>=24.9.0**。使用 Node 自带的 `node:sqlite`，没有额外数据库服务、ORM 或第二个 Agent loop。Node 的 SQLite 接口仍有实验性提示，必须保持所测运行时兼容。当前包版本 0.11.1，目前没有发布到 npm。
-
-页面直接创建、查看、编辑、完成或撤销待办，不需要模型密钥；Agent 工具使用同一持久化服务。个人待办与 Harness 的 Agent 执行计划分开。v1 模式不包含日期、日历、提醒调度或通知，创建待办不代表安排通知。
-
-v1 主流程是回车连续新增、列表直接完成/撤销、点标题直接编辑。已存详情默认在离开编辑区、切换待办或返回列表时保存，无需重复点保存；首次点击会先保存修改再完成目标操作。新待办主要从清单内单行录入，不再提供重复的详细新建表单。
-
-交互参考 [Vikunja](https://github.com/go-vikunja/vikunja) 与 [Super Productivity](https://github.com/super-productivity/super-productivity) 的清单／详情分工：标题自动换行，说明按内容伸缩，导出使用页头轻量按钮。从完成列表新增后回到未完成；新增成功会清除搜索，让新事项可见。清单聚焦时 N 快速录入、/ 查找、上下键移动任务焦点、Enter 打开，详情 Esc 保存后返回。输入与组字不触发导航，错误与未知结果仍保留原请求。
-
-图标复用 **Lucide React 1.70.0**，字段伸缩复用 **react-textarea-autosize 8.5.9**；两者为构建依赖，已打入客户端，沿用宿主 React。构建 peer 通过 override 固定为与宿主一致的 React 18.3.1，React 本身始终 external；独立生产安装不需要这些构建依赖。许可证随包保留。
-
-视觉使用 [Astryx Neutral](https://github.com/meta/astryx) 0.7.11 的 62 个静态设计 token，局部适配原生控件；浅深色与字体继承 Harness，主次按钮、焦点、列表与反馈保持一致。每包 token 子集约 3.6 KB，不载全局 reset 或网络字体。固定 Harness 的 React 实测为 18.3.1，Astryx React 组件要求 >=19，因此本包**没有接入其 React 组件**或另带 React。MIT 与来源哈希随代码记录，原功能和保存保护不变。
+| 你的情况 | 配置与数据目录 |
+|---|---|
+| 首次使用 Planner v3 | 设 `planner: true`，让 `root` 指向新的空目录。源码启动器会为新实例配置此模式 |
+| 已有 Planner v2 数据 | **保留 Todos 0.10.1 和原目录**。v3 无法打开或迁移 v2 数据。另建配置和空目录试用 v3 |
+| 已有 v1 实例 | 继续省略 `planner`，沿用原目录。随包的 `todos.patch.example.yml` 也使用此模式 |
 
 ## 安装与启动
 
-两个插件一起从源码使用时，优先按[根目录上手](https://github.com/keanrain/corilo/blob/main/README.zh-CN.md#三步启动)的 setup/init/start 三步，一个实例目录即可；下面保留独立插件方式。
-
-源码方式，在 Corilo 仓库根目录：
+从源码同时使用笔记和待办，请按[三步启动](https://github.com/keanrain/corilo/blob/main/README.zh-CN.md#三步启动)操作。只安装待办时，从 [GitHub 预发布](https://github.com/keanrain/corilo/releases) 下载并校验归档，在新安装目录执行以下命令。
 
 ```sh
-npm --prefix plugins/todos ci --ignore-scripts
-npm --prefix plugins/todos run build
+npm init -y
+npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz
 ```
 
-按 `todos.patch.example.yml` 创建自己的本地 overlay，把入口和资料目录改为绝对路径。SQLite 使用专用目录，例如 `/absolute/corilo-instance/todos`；不放入 Markdown、笔记历史或 Harness 凭据/会话目录。`notesRoot` 可指定现有知识库，用于拒绝与数据库目录互相嵌套；它不授予额外读写权限。
-
-```sh
-cd plugins/todos
-./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
-```
-
-沿用 Harness 打印的鉴权访问地址，不分享 token。关闭模型密钥引导即可点击侧栏的待办入口直接使用。模型设置和默认工具权限仍由 Harness 提供；root 不是默认 bash 或文件工具的沙箱。
-
-若要与笔记一起使用，在 Harness 的 overlay 中同时插入两包的绝对入口：
+把下面的 **v3 配置**保存到 `todos.patch.yml`，将入口和资料目录换成自己的绝对路径。待办目录应与笔记、历史、凭据和会话目录分开。若已使用 Notes，可在 `config` 中增加 `notesRoot` 指向笔记目录，防止目录嵌套。该设置不会限制宿主其他工具的权限。
 
 ```yaml
 - insert:
-    - id: corilo-notes
-      name: /absolute/corilo-install/node_modules/@corilo/dsh-notes/index.mjs
-      config:
-        root: /absolute/corilo-instance/notes
     - id: corilo-todos
       name: /absolute/corilo-install/node_modules/@corilo/dsh-todos/index.mjs
       config:
-        root: /absolute/corilo-instance/todos
-        notesRoot: /absolute/corilo-instance/notes
+        planner: true
+        root: /absolute/corilo-instance/todos-v3
 ```
 
-使用固定 Harness 原生启动命令加载这份组合配置。源码统一入口 `launcher/corilo.mjs`（原 `scripts/corilo.mjs` 保留兼容转发） 已负责生成组合，无需手写。笔记包的 `corilo-notes` CLI 只接受单笔记 overlay，不用于解析多插件组合。原 Linux 用户服务示例的单笔记启动命令也不会自动加载待办；不要悄悄替换已运行实例的配置。常驻时继续固定 `DSH_HOME`、`DSH_AGENTS_HOME`、工作目录与端口，参考笔记包的 Linux 指南。
-
-## 页面与可靠性
-
-- 清单内只填标题，回车连续新增；成功清空并保持焦点。列表直接完成／撤销，行操作不会覆盖另一事项的未保存输入。
-- 未完成、已完成、全部和搜索直接可见，每页 100 条，支持继续加载。搜索标题／说明，中文逐字匹配，ASCII 英文忽略大小写。
-- 点击标题在桌面侧栏、手机独立视图编辑，详情只有标题和说明。离开编辑区、切换事项或返回列表先保存修改，成功再继续，第一次点击不被 blur 吞掉。Ctrl／⌘S 立即保存，Esc 保存后返回，组字期间不提交。
-- 失败／冲突保留当前输入，结果未知保留同一 UUID 请求，仅明确重试才发送。修改、完成及撤销均检查实际读取版本；详情勾选遇到版本冲突时可查看并明确采用最新记录，再继续操作，不自动重试旧版本；SQLite 将变更和幂等回执放在同一事务，丢响应重试不重复创建。旧页面遇到资料库身份改变时暂停写入。
-- 不提供草稿库、恢复／丢弃、手动模式、笔记关联或取消功能，不访问待办 IndexedDB。输入仅在当前插件会话内保留，未保存／未知请求关闭页面时提醒；不承诺刷新／崩溃恢复。
-- 旧 SQLite 和浏览器草稿不迁移、不删除。旧取消记录不进入当前清单，关联字段不在当前详情或工具返回中展示；完整 JSON 导出仍保留这些原有资料。
-
-## 存储与资料带走
-
-专用目录包含 `todos.sqlite`，运行时可能有 `-wal` 与 `-shm`。SQLite WAL、FULL 同步和事务负责本地持久化及并发，写锁等待最多 2 秒；默认同一主机本地文件系统，不将未经验证的网络共享目录当工作数据库。未知 schema、危险链接、特殊文件或无关目录内容会拒绝打开，不自动迁移/覆盖已有数据库。
-
-当前记录使用 `id`、`title`、`body`、`status`、`version`、`createdAt` 和 `updatedAt`，状态为 open／done。标题去掉首尾空白后 1–200 字符，说明最多 20000 字符。底层原始 v1 格式仍兼容旧 `notePath` 与 cancelled，当前插件不再提供这些操作。`./store` 是原始格式兼容接口；页面和 Agent 工具共用 `core.mjs` 的当前业务边界。请求回执随数据库持久保存，尚未设置自动清理或磁盘配额。
-
-页面导出会先保存当前详情修改；保存失败、版本冲突、未知结果或组字期间不开始下载。未提交的快速录入不自动创建。
-
-页面和 `corilo_todos_export` 可导出公开 `corilo-todos-v1` JSON，含所有状态的业务记录，最多 10000 条/8 MiB；超限报错，不能把部分导出叫完整。JSON 不含凭据、Harness 会话或幂等回执；首版不提供 JSON 导入，不把它称作等价数据库灾备。
-
-需要备份时停止所有使用该目录的 Harness 实例及外部写入，复用 restic 备份**整个待办资料目录**，恢复到新的空目录后校验并用匹配版本重新打开。不要只复制运行中的主数据库而漏掉 WAL。现有笔记备份仅选择 notes/state，**不会自动包含待办**；笔记 `restore.mjs` 只接受 notes/state，也不能处理三目录组合。待办目录属于新增备份边界，NAS/全实例一致性恢复仍需单独验收。
-
-## Agent 工具
-
-| 工具 | 用途 |
-|---|---|
-| `corilo_todos_list` | 筛选、字面搜索、分页列出个人待办 |
-| `corilo_todos_read` | 读取内容和当前版本 |
-| `corilo_todos_create` | 带请求 UUID 新建待办 |
-| `corilo_todos_update` | 检查版本后修改、完成或撤销 |
-| `corilo_todos_export` | 导出版本化 JSON |
-
-在 Agent 对话中使用工具仍涉及模型轮次；直接页面操作没有模型请求。调用只在用户明确要求记录/修改个人事项时使用，不把普通讨论或 Agent 执行步骤自动写成个人待办。
-
-## 独立分发与验证
-
 ```sh
-cd plugins/todos
-npm pack --pack-destination /absolute/existing/output-directory
+./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
 ```
 
-收件人在自己的 npm 安装目录执行 `npm init -y`，再 `npm install --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz`；按示例配置，使用安装目录的 `./node_modules/.bin/dsh` 启动。首次仍需下载固定生产依赖（DSH 宿主为 peer 依赖，npm 会自动装上固定版本；已有同版本 DSH 时直接复用），保留生成的 lockfile；安装包不需要源码或 esbuild。
+打开 Harness 输出的私有鉴权地址，在侧栏打开待办。常驻服务请固定工作目录、端口、`DSH_HOME` 和 `DSH_AGENTS_HOME`。
 
-源码验证：
+## Planner v3
+
+- 快速输入可识别日期。任务支持清单、颜色标识、优先级、时间段、提醒、排序、移动、删除与恢复。只能删除没有未删除任务的清单。
+- 日历显示有起点的任务，支持月、周、日和议程视图。修改日历中的安排会更新同一个任务。全天使用日期，定时使用明确时刻，结束时间不计入区间。
+- 提醒持久保存。网页通知需要用户授权和打开的页面，认领只表示一次尝试。关闭页面后仍可从站内查看记录。
+- Agent 使用 `corilo_todos_list`、`corilo_todos_read`、`corilo_todos_create`、`corilo_todos_update` 和 `corilo_todos_export`。`corilo_calendar_list` 只查询时间范围。v3 移除了旧写入版本检查和请求回执，写入结果未知时应先查询。
+
+## 导出与备份
+
+v3 导出包含 `format: 3`、库身份、时间、清单和任务。完整恢复还需数据库文件。更新前保存输入，停止使用该库的所有服务，备份**整个待办目录**，包括 `todos.sqlite` 及其 WAL 等附属文件。恢复到新目录并用匹配版本验证。Notes 备份不包含待办。
+
+<details>
+<summary>v1 兼容模式与旧数据</summary>
+
+v1 可按标题和正文查找、编辑、完成与恢复任务，无日历或提醒。切换详情前先保存，冲突时保留输入。创建使用请求 UUID，修改检查版本，数据库保存回执。这些规则仅适用于 v1。
+
+`corilo-todos-v1` JSON 导出最多 10,000 条或 8 MiB，含原有取消记录和关联字段，超限会失败。导出不包含凭据、会话或请求回执。旧浏览器草稿应交由原版本读取，更新前勿清除站点数据。
+
+</details>
+
+## 源码验证
+
+从仓库根目录运行。浏览器检查需先安装 `requirements-dev.txt` 和 Playwright Chromium。最后一项覆盖 v1 兼容页面。
 
 ```sh
+npm run setup:corilo
 npm run test:todos
+npm --prefix plugins/todos run test:planner:browser
 npm --prefix plugins/todos run test:browser
 ```
 
-样式共存检查还需已安装、构建 `plugins/notes`；浏览器依赖沿用根目录 `requirements-dev.txt` 和 Chromium。测试使用临时资料与合成凭据，不调用模型。真实模型、物理手机、NAS 与目标设备部署证据分别记录在主技术设计中，不能由工具或 Chromium 测试代替。
-
-## v1 模式更新插件包
-
-升级前先保存当前页面输入，再停止服务并备份整个待办目录。安装 0.11.1 包、保留省略 `planner` 的 v1 配置并沿用现有资料目录并重新启动 Harness；浏览器重新加载客户端。没有数据库迁移或数据清理。旧浏览器草稿只可用旧版本读取，新版不承诺恢复；不要清除站点数据后再寻找旧草稿。取消记录和关联字段仍包含在 JSON 导出中。
+第三方依赖及许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

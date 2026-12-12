@@ -11,6 +11,8 @@ const copy = {
   prerequisites: ['前置 ID（逗号分隔）', 'Prerequisite IDs (comma separated)'], minutes: ['预计分钟', 'Estimated minutes'],
   busy: ['正在保存…', 'Saving…'], saved: ['已保存', 'Saved'], failed: ['保存失败，草稿已保留', 'Save failed; draft retained'],
   loadFailed: ['读取失败，请重试', 'Could not load; try again'],
+  goal: ['设置终局任务（可选）', 'Set a final task (optional)'],
+  task: ['终局任务', 'Final task'], criteria: ['验收标准（每行一条，最多 5 条）', 'Acceptance criteria (one per line, up to 5)'],
   startLearning: ['开始第一个知识点', 'Start first knowledge point'],
 }
 
@@ -48,6 +50,7 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
   const [justLocked, setJustLocked] = react.useState(false)
   const drag = react.useRef(null)
   const update = (fn) => setDraft((prev) => ({ ...prev, view: { ...prev.view, chapters: fn(prev.view.chapters) } }))
+  const setGoal = (patch) => setDraft((prev) => ({ ...prev, view: { ...prev.view, ...patch } }))
   const chapter = (ci, fn) => update((chapters) => chapters.map((ch, i) => i === ci ? fn(ch) : ch))
   const point = (ci, pi, patch) => chapter(ci, (ch) => ({ ...ch, kps: ch.kps.map((kp, i) => i === pi ? { ...kp, ...patch } : kp) }))
   async function open() {
@@ -58,7 +61,12 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
   async function save(status) {
     setBusy(true); setMessage('')
     try {
-      const next = await request(sessionId, 'save', { expected: draft.revision, chapters: draft.view.chapters, status })
+      const { chapters, capstoneTask, acceptanceCriteria } = draft.view
+      const next = await request(sessionId, 'save', { expected: draft.revision, chapters, status,
+        ...(capstoneTask != null || acceptanceCriteria != null ? {
+          capstoneTask: capstoneTask?.trim() ?? '', acceptanceCriteria: acceptanceCriteria?.map(s => s.trim()).filter(Boolean) ?? [],
+        } : {}),
+      })
       if (!live.current) return
       onSaved?.(next.view)
       setDraft(status === 'active' ? null : next); setLockedView(status === 'active' ? view : null); setJustLocked(status === 'active'); setMessage(label('saved'))
@@ -78,6 +86,12 @@ function OutlineEditorState({ sessionId, view, request = outlineRequest, onSaved
   }
   return h('div', { className: 'la-outline-editor' },
     !draft ? button('edit', open, false, 'la-action') : h('fieldset', { disabled: busy },
+      h('details', { className: 'la-goal-editor' },
+        h('summary', null, label('goal')),
+        h('label', null, label('task'), h('textarea', { rows: 2, maxLength: 300, value: draft.view.capstoneTask ?? '',
+          onChange: (e) => setGoal({ capstoneTask: e.target.value }) })),
+        h('label', null, label('criteria'), h('textarea', { rows: 3, value: draft.view.acceptanceCriteria?.join('\n') ?? '',
+          onChange: (e) => setGoal({ acceptanceCriteria: e.target.value.split('\n') }) }))),
       draft.view.chapters.map((ch, ci) => h('section', { key: ci, className: 'la-outline-ch', 'aria-label': `${label('chapter')} ${ci + 1}` },
         h('label', null, label('chapter'), h('input', { value: ch.title, onChange: (e) => chapter(ci, (c) => ({ ...c, title: e.target.value })) })),
         h('div', { className: 'la-outline-row' },

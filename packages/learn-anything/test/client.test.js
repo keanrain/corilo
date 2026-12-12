@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import * as react from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { marker } from '../src/host/render.js'
-import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizHistory } from '../src/quiz/answer.js'
+import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizAnswerExcerpt, quizHistory } from '../src/quiz/answer.js'
 import { playAnswerComplete } from '../src/quiz/play.js'
 
 const require = createRequire(import.meta.url)
@@ -284,7 +284,8 @@ test('the sidebar streaming preview keeps the actual OpenUI renderer locked', ()
   assert.equal(provider.props.value.canSend, false)
   const renderer = provider.props.children.find((child) => child?.props?.response)
   assert.equal(renderer.props.isStreaming, true)
-  renderer.props.onParseResult({ root: null })
+  assert.equal(renderer.type({ ...renderer.props, response: '' }), null)
+  assert.equal(renderer.type({ ...renderer.props, response: 'not a Quiz', isStreaming: false }), renderer.props.fallback)
 })
 
 test('task entries reopen the one learning tab without overwriting composer contents', () => {
@@ -400,9 +401,9 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
   let text, sends = 0
   app.inputActions.setDraft = (value) => { text = value }
   app.inputActions.submit = () => { sends++ }
-  for (const action of ['answer', 'help']) {
+  for (const action of ['answer', 'term', 'reveal']) {
     if (action === 'answer') mount().submit('重试')
-    else mount().help('term', '重试')
+    else mount().help(action, '重试')
     const before = sends
     app.setInput({ phase: 'sending', draft: text, queue: [] })
     assert.equal(mount().canSend, false)
@@ -413,6 +414,7 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
     assert.equal(queued.locked, false, 'queued help must leave the answer editable')
     queued.submit('重试')
     queued.hint('重试')
+    queued.help('reveal', '重试')
     assert.equal(sends, before)
     app.storage.clear()
     assert.equal(mount().canSend, false, 'native queue also protects after cache removal')
@@ -420,8 +422,37 @@ test('host-accepted queued quiz actions cannot be sent twice before their durabl
     assert.equal(mount().canSend, true, 'a removed queue item can be submitted again')
     assert.equal(mount().closed, null)
   }
+  app.setInput({ queue: [{ id: 'reveal', content: [{ type: 'text', text: '直接讲' }] }] })
+  assert.equal(mount().canSend, false, 'a typed reveal is also protected while queued')
   app.setInput({ queue: [{ id: 'unrelated', content: [{ type: 'text', text: '普通消息' }] }] })
   assert.equal(mount().canSend, true, 'other queued messages do not block the quiz')
+})
+
+test('direct explanation preserves work on failure and closes the card only on delivery', () => {
+  const app = client(quizHooks)
+  const row = app.result('quiz_show', quizFixture)
+  const mount = () => quizControls(cards(row())[0])
+  const sent = []
+  mount().set('理由', '先试到这里')
+  app.inputActions.setDraft = (text) => { sent.push(text); app.setInput({ draft: text }) }
+  app.inputActions.submit = () => { throw new Error('offline') }
+  mount().help('reveal', '重试')
+  assert.match(sent[0], /^【学习补给】直接讲：重试/)
+  assert.deepEqual(parseQuizAction(sent[0]), { id: quizFixture.id, action: 'reveal' })
+  assert.equal(mount().closed, null)
+  assert.equal(mount().answers['理由'], '先试到这里')
+  app.inputActions.submit = () => {}
+  mount().help('reveal', '重试')
+  assert.equal(sent[1], sent[0])
+  app.emit('user/message', { content: [{ type: 'text', text: sent[1] }] })
+  app.setInput({ draft: '' })
+  app.storage.clear()
+  assert.equal(mount().closed, 'reveal')
+  assert.match(renderToStaticMarkup(cards(row())[0]), /已请求讲解，本题不计入独立验证/)
+  mount().submit('重试')
+  assert.equal(sent.length, 2)
+  const next = app.result('quiz_show', { ...quizFixture, id: 'fresh' })
+  assert.equal(quizControls(cards(next())[0]).closed, null)
 })
 
 test('learning help preserves drafts, waits for real delivery and marks later answers assisted', () => {
@@ -472,10 +503,13 @@ test('learning help obeys the same read-only, streaming and composer guards as o
   for (const input of [{ draft: '保留草稿' }, { draft: '', attachmentIds: ['file-1'] }, { draft: '', attachmentIds: [], phase: 'submitting' }]) {
     app.setInput({ phase: 'plain', attachmentIds: [], ...input })
     controls().help('term', '原题')
+    controls().help('reveal', '原题')
   }
   app.setInput({ phase: 'plain', draft: '', attachmentIds: [] })
   controls({ inputActions: undefined }).help('term', '原题')
+  controls({ inputActions: undefined }).help('reveal', '原题')
   controls({ isStreaming: true }).help('term', '原题')
+  controls({ isStreaming: true }).help('reveal', '原题')
   controls().help('unknown', '原题')
   app.result('quiz_show', { ...quizFixture, id: 'next-question' })
   controls().help('term', '原题')
@@ -582,7 +616,7 @@ test('failed or cancelled quiz sends preserve drafts and remain retryable until 
   assert.equal(mount().pending, false)
   app.storage.clear() // Another browser / cleared storage still sees the durable answer.
   assert.equal(mount().closed, 'answered')
-  assert.equal(mount().answerText, quizAnswerDisplay(sent))
+  assert.equal(mount().answerText, quizAnswerExcerpt(sent))
 })
 
 test('quiz replay recognises only explicit matching controls and closes older quizzes after a new successful card', () => {
@@ -623,7 +657,7 @@ test('practice submissions and controls preserve the purpose when sent from the 
   exercise.props.onAction({ type: 'submit', title: '观察', answers: [{ prompt: '依据', value: '单路清晰' }] })
   assert.match(sent, /用途：理解练习（不计掌握度）/)
   assert.equal(parseQuizAction(sent).id, card.props.view.id)
-  for (const event of [{ type: 'hint', title: '观察' }, { type: 'help', title: '观察', kind: 'term' }, { type: 'easier', title: '观察' }, { type: 'break', title: '观察' }]) {
+  for (const event of [{ type: 'hint', title: '观察' }, { type: 'help', title: '观察', kind: 'term' }, { type: 'help', title: '观察', kind: 'reveal' }, { type: 'easier', title: '观察' }, { type: 'break', title: '观察' }]) {
     exercise.props.onAction(event)
     assert.match(sent, /\n用途：理解练习（不计掌握度）\n（互动题 /)
     assert.equal(parseQuizAction(sent).id, card.props.view.id)
@@ -647,10 +681,10 @@ function quizComponentHarness(view = quizFixture) {
   return {
     app, provider,
     context,
-    render(name, props) { return elements(renderer.props.library.components[name].component({ props, renderNode: () => null })) },
+    render(name, props) { return elements(renderer.props.components[name]({ props, renderNode: () => null })) },
     submitDisabled(prompt, complete) {
       Object.assign(context, { fields: [{ key: prompt, complete }], canSend: true })
-      const root = renderer.props.library.components.Quiz.component({ props: { title: '测试' }, renderNode: () => null })
+      const root = renderer.props.components.Quiz({ props: { title: '测试' }, renderNode: () => null })
       const footer = elements(root).find((node) => node.props.quiz === context)
       return elements(footer.type(footer.props)).find((node) => node.type === 'button' && node.props.className === 'la-submit').props.disabled
     },
@@ -760,6 +794,33 @@ test('retry quiz context carries its source record but leaves fresh answers empt
 })
 
 
+test('feedback uses evidence, keeps progress collapsed and never infers independent success from a correct answer', () => {
+  const app = client()
+  const result = { view: 'feedback', id: 'v-light', verdict: 'correct', kp: { id: 'kp-1', title: '队列' }, sources: ['m-book#2'],
+    level: { from: 'none', to: 'novice' }, explainedRule: true, difficulty: 2,
+    calibration: { text: '比你以为的更会' }, feedback: '仅考官可见',
+    flow: { last: { difficulty: 2, zone: 'flow' }, next: 3, reason: '难度刚刚好', progress: { target: 'proficient', streak: { have: 1, need: 3 }, missing: ['transfer'] } },
+    retry: { question: '旧情境', answer: '旧推理', currentQuestion: '换壳', currentAnswer: formatQuizAnswer({ id: 'q-1', title: '队列', answers: [{ prompt: '依据', value: '有空位' }], hints: 1 }) },
+  }
+  const render = (extra) => renderToStaticMarkup(cards(app.result('verification_record', { ...result, ...extra })())[0])
+  const guess = render({ confidence: 'guess' })
+  assert.match(guess, /答对了/)
+  assert.match(guess, /自评为猜测 · 不计独立通过/)
+  assert.match(guess, /未确认/)
+  assert.match(guess, /已说明规律/)
+  assert.match(guess, /m-book#2/)
+  assert.match(guess, /<details class="la-feedback-detail">/)
+  assert.match(guess, /还可以练习 一道换个场景用的题/)
+  assert.match(guess, /有空位/)
+  assert.doesNotMatch(guess, /已独立通过|比你以为的更会|难度刚刚好|连对|仅考官可见|【作答】|互动题 q-1|提示：1 次/)
+  const assisted = render({ hintsUsed: 1, retry: { ...result.retry, status: 'assisted' } })
+  assert.match(assisted, /用了 1 次提示 · 不计独立通过/)
+  assert.match(assisted, /辅助后做对/)
+  assert.doesNotMatch(assisted, /已独立通过/)
+  assert.match(render({ retry: { ...result.retry, status: 'independent' } }), /已独立通过一次/)
+  assert.match(render({ verdict: 'wrong', confidence: 'sure', retry: { ...result.retry, status: 'pending' } }), /自评为「稳」[\s\S]*待复查/)
+})
+
 test('feedback shows previous and current reasoning side by side for a retry', () => {
   const app = client()
   const row = app.result('verification_record', { view: 'feedback', id: 'v-new', verdict: 'correct', kp: { id: 'kp-1', title: '队列' }, sources: [], retry: {
@@ -771,12 +832,12 @@ test('feedback shows previous and current reasoning side by side for a retry', (
   for (const text of ['上次情境', '上次错误推理', '这次新情境', '这次完整推理']) assert.ok(nodes.some((node) => node.props.children === text), text)
 })
 
-test('the learning tab shows the overview until an exercise exists, then a collapsed strip above the exercise', () => {
+test('an active exercise has one compact navigation row with its overview behind the switcher', () => {
   const app = client()
   const stats = { goal: 'Java', due: 1, total: 3, mastered: 1, percent: 33, current: { id: 'k', title: '继承', phase: 'build' } }
   const markup = (element) => renderToStaticMarkup(element)
-  assert.match(markup(app.workspace(undefined, { useProjection: () => null })), /开始练习后/, 'no course: the old empty state')
-  assert.match(markup(app.workspace()), /开始练习后/, 'no projection hook: the old empty state')
+  assert.match(markup(app.workspace(undefined, { useProjection: () => null })), /告诉导师你想学什么/, 'no course: a single next step')
+  assert.match(markup(app.workspace()), /告诉导师你想学什么/, 'no projection hook: a single next step')
   const overview = app.workspace(undefined, { useProjection: (key) => key === 'learn-anything/stats' ? stats : undefined })
   const out = markup(overview)
   for (const text of ['Java', '继承', '用自己的话总结', '开始复习']) assert.ok(out.includes(text), text)
@@ -789,54 +850,52 @@ test('the learning tab shows the overview until an exercise exists, then a colla
   assert.equal(overview.props.canStart, true)
   app.setInput({ draft: '正在输入' })
   assert.equal(app.workspace(undefined, { useProjection: () => stats }).props.canStart, false)
-  assert.match(markup(app.workspace(undefined, { useProjection: () => ({ goal: 'Java', due: 0, total: 3, mastered: 1, percent: 33 }) })), /今天没有到期的复习/, 'old-shape stats')
+  assert.doesNotMatch(markup(app.workspace(undefined, { useProjection: () => ({ goal: 'Java', due: 0, total: 3, mastered: 1, percent: 33 }) })), /开始复习|今天没有到期的复习/, 'no empty review panel')
   app.result('quiz_show', { view: 'quiz', id: 'q1', kp: { id: 'k', title: '继承' }, question: '题目？', options: [] })()
   const withTask = markup(app.workspace('q1', { useProjection: () => stats }))
-  assert.match(withTask, /^<div class="la-learning"[^>]*><details class="la-ov-strip">/, 'a collapsed overview strip sits above the exercise')
-  assert.doesNotMatch(withTask, /<details class="la-ov-strip" open/, 'the strip starts collapsed')
+  assert.match(withTask, /class="la-context"><details class="la-stage-bar"><summary.*练习.*继承.*class="la-overview".*开始复习.*<\/details>/s)
+  assert.doesNotMatch(withTask, /la-ov-strip|la-task-nav|tablist/, 'a single question needs no history or second row')
 })
 
-test('QuizCard allows stashing and restoring an unrelated composer draft while keeping canSend false', () => {
-  let stashed = null
-  const hookState = {
-    ...react,
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useRef: (current) => ({ current }),
-    useState: (initial) => [typeof initial === 'function' ? initial() : initial, (v) => { stashed = typeof v === 'function' ? v(stashed) : v }],
+test('QuizCard restores a stashed draft only to an empty composer in the original Session', () => {
+  const app = client(quizHooks)
+  const row = app.result('quiz_show', quizFixture)
+  const mount = (read = row, overrides = {}) => {
+    const card = cards(read())[0]
+    return card.type({ ...card.props, ...overrides }).props
   }
-  const app = client(hookState)
-  const row = app.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
-  app.setInput({ draft: '我要先查个问题' })
   const drafts = []
-  app.inputActions.setDraft = (text) => drafts.push(text)
-
-  const first = cards(row())[0]
-  const ex1 = first.type(first.props)
-  assert.equal(ex1.props.status.canSend, false)
-  assert.equal(ex1.props.status.canStashDraft, true)
-  ex1.props.onAction({ type: 'stash-draft' })
+  app.inputActions.setDraft = (draft) => { drafts.push(draft); app.setInput({ draft }) }
+  app.setInput({ draft: '我要先查个问题' })
+  assert.equal(mount().status.canSend, false)
+  assert.equal(mount(row, { useSession: undefined }).status.canStashDraft, false)
+  const first = mount()
+  assert.equal(first.status.canStashDraft, true)
+  first.onAction({ type: 'stash-draft' })
   assert.deepEqual(drafts, [''])
-  assert.equal(stashed, '我要先查个问题')
-
-  // Simulate cleared composer with stashedDraft already in QuizCard state, plus compact mode.
-  const restoreHook = {
-    ...react,
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useRef: (current) => ({ current }),
-    useState: (initial) => [initial === null ? '我要先查个问题' : (typeof initial === 'function' ? initial() : initial), () => {}],
+  assert.equal(mount().status.hasStashedDraft, true)
+  assert.equal(mount().status.canSend, true)
+  const other = mount(row, { useSession: (select) => select({ sessionId: 'other' }) })
+  assert.equal(other.status.hasStashedDraft, false)
+  other.onAction({ type: 'restore-draft' })
+  for (const input of [{ draft: '新内容' }, { phase: 'sending' }, { attachmentIds: ['a'] }]) {
+    app.setInput({ draft: '', phase: 'plain', attachmentIds: [], ...input })
+    const blocked = mount()
+    assert.equal(blocked.status.canStashDraft, false)
+    assert.equal(blocked.status.canRestoreDraft, false)
+    blocked.onAction({ type: 'stash-draft' })
+    blocked.onAction({ type: 'restore-draft' })
   }
-  const app2 = client(restoreHook)
-  const row2 = app2.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
-  const restoredDrafts = []
-  app2.inputActions.setDraft = (text) => restoredDrafts.push(text)
-  const second = cards(row2())[0]
-  const ex2 = second.type({ ...second.props, compact: true })
-  assert.equal(ex2.props.status.compact, true)
-  assert.equal(ex2.props.status.hasStashedDraft, true)
-  ex2.props.onAction({ type: 'restore-draft' })
-  assert.deepEqual(restoredDrafts, ['我要先查个问题'])
+  assert.deepEqual(drafts, [''])
+  app.setInput({ draft: '', phase: 'plain', attachmentIds: [] })
+  const next = app.result('quiz_show', { ...quizFixture, id: 'next' })
+  const restored = mount(next, { compact: true })
+  assert.equal(restored.status.compact, true)
+  assert.equal(restored.status.hasStashedDraft, true)
+  restored.onAction({ type: 'restore-draft' })
+  assert.deepEqual(drafts, ['', '我要先查个问题'])
+  assert.equal(mount(next).status.hasStashedDraft, false)
+  assert.equal(mount(next).status.canSend, false)
 })
 
 test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard CTA, TargetEditor check, OutlineEditor start CTA', async () => {
@@ -844,7 +903,7 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
   const { OutlineEditor } = await import('../src/client/outline.js')
   const { SettingsPanel } = await import('../src/client/settings.js')
 
-  // 1. LearningTab stage bar renders 4 stage tabs when an exercise exists.
+  // 1. The active section and the three alternatives are still accessible.
   const app = client()
   const stats = { goal: 'Java', due: 0, total: 2, mastered: 1, percent: 50, current: { id: 'kp-1', title: '多态', phase: 'build' } }
   app.result('quiz_show', { view: 'quiz', id: 'q-stage', kp: { id: 'kp-1', title: '多态' }, question: '题目？', options: [] })()
@@ -869,7 +928,8 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
     request: async () => ({ preferences: { decision: {}, ui: { compactQuiz: false } }, decisionStatus: { serviceAvailable: false, active: false } }),
   }))
   assert.match(settingsHtml, /决策模型加速（Gemini Decision 1）/)
-  assert.match(settingsHtml, /精简练习卡（隐藏把握度与心流图）/)
+  assert.match(settingsHtml, /隐藏练习卡的把握度选项/)
+  assert.doesNotMatch(settingsHtml, /测试连接|仅加速判题|加速范围与门槛/, 'no inactive controls for an unavailable service')
 
   const targetHtml = renderToStaticMarkup(react.createElement(TargetEditor, {
     sessionId: 's-ui',
@@ -891,8 +951,8 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
 test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick review, TargetMapCard history + Markdown export', () => {
   const app = client()
   const coldHtml = renderToStaticMarkup(app.workspace(undefined, { useProjection: () => null }))
-  assert.match(coldHtml, /开始练习后/)
-  assert.match(coldHtml, />设置</, 'cold start exposes Settings before a course exists')
+  assert.match(coldHtml, /告诉导师你想学什么/)
+  assert.match(coldHtml, />设置<\/button>/, 'cold start exposes Settings before a course exists')
   assert.equal(typeof app.workspace(undefined, { useProjection: () => null }).props.onStart, 'function')
 
   const outlineRow = app.result('course_get', {
@@ -936,6 +996,7 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
       output: '先进入有界队列',
       statement: '当核心线程全忙且队列未满时，任务先进入队列等待。',
       history: [{ text: '只要核心线程忙就扩容', at: '2026-12-01T10:00:00.000Z' }],
+      retrySummary: { retryOf: 'v-draft', question: '队列未满时会怎样？', answer: '立刻扩容', status: 'pending', latest: { question: '队列已满呢？', answer: '尝试扩容' } },
       examples: [],
       verifications: [],
     }],
@@ -950,6 +1011,11 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
     useTabInfo: () => ({ tab: { navigation: { revision: 2, params: { stage: 'understanding' } } } }),
   }))
   assert.match(stageUnderstanding, /理解演进（2 版）/)
+  assert.match(stageUnderstanding, /错题回看 · 待复查/)
+  assert.match(stageUnderstanding, /最近一次重试.*队列已满呢？.*尝试扩容/)
+  assert.match(stageUnderstanding, /队列未满时会怎样？/)
+  assert.match(stageUnderstanding, /换题复查/)
+  assert.match(stageUnderstanding, /当时的回答 · 立刻扩容/)
   assert.match(stageUnderstanding, /复制 Markdown 知识卡/)
 })
 
@@ -980,7 +1046,7 @@ test('Exercise and QuizCard forward canStashDraft, hasStashedDraft, compact, sta
 
   const initialHtml = render()
   assert.match(initialHtml, /暂存草稿/)
-  assert.match(initialHtml, /有几成把握？/)
+  assert.doesNotMatch(initialHtml, /有几成把握？|歇一会儿|难度 2/, "the initial card focuses on the answer")
 
   assert.equal(mount({ compact: true }).compact, true)
   assert.doesNotMatch(render({ compact: true }), /有几成把握？/)

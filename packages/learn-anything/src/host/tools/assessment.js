@@ -13,7 +13,7 @@ import { str, strArray, ATTRIBUTIONS, gateOf, loadVerifications, saveKp, nextExa
 import { localMinute } from './review.js'
 import { validateComparison, conceptCompareView, CONCEPT_RELATIONS } from '../concept-compare.js'
 import { forgottenExamples, examplePracticeText } from '../review.js'
-import { findPooledQuestion } from '../question-pool.js'
+import { findPooledQuestion, shownExaminerQuestion } from '../question-pool.js'
 
 export const FINDING_TYPES = [
   'memorized-wording', // 记言代学
@@ -35,28 +35,29 @@ export const verificationRecord = {
   // examiner lets the tutor generate the next question while the answer is graded.
   concurrencySafe: true,
   description:
-    'Step ⑤ 验证模型. The host finds the real learner answer to the displayed question and invokes an independent examiner before recording. Tutor-supplied answers, verdicts, difficulty and confidence are not trusted. This recomputes mastery, schedules spaced review once the model passes the gate, ' +
-    'adds the question to the model\'s examples (例习循环), and moves the model to `mastered` when the gate is met, back to `assess` after a wrong answer outside a verify run, a repeated attribution in two consecutive wrong answers, or a wrong answer with confidence `sure` (the first other wrong answer in a verify run stays in `verify`), ' +
-    'and keeps a model already in `verify` there after a correct or partial answer so practice flows straight on (from any other phase it goes to `assess`). Returns the next question\'s difficulty and type (adaptive, keeps the learner in the flow channel). ' +
+    'Grade a real answer to a displayed formal question. The host verifies learner evidence and independently grades it. ' +
+    'Never grade a help request, a practice card or a revealed question. Show a fresh task when the learner wants to continue. ' +
+    'The host updates mastery, review and phase. Difficulty and question type are suggestions. ' +
     'For an information point omit modelId, use questionType "recall", and provide factId when it has more than one fact.',
   parameters: {
     kpId: str('知识点 id', { required: true }),
     modelId: str('模型 id；信息类省略'),
     factId: str('信息类记忆卡 id，见 kp_get；多张卡时必填，单张可省略'),
     retryOf: str('错题重赛的原验证 id，来自 mistakes_get；必须是同一知识点、模型或记忆卡的新场景题'),
-    question: str('题目原文', { required: true }),
+    quizId: str('正式作答消息末尾的互动题 id，用它代替题目原文和来源'),
+    question: str('未使用 quizId 时传完整题目原文'),
     questionType: str('题型', { enum: QUESTION_TYPES, required: true }),
     answer: str('兼容旧调用；宿主从真实会话取作答，不采用本字段'),
     verdict: str('兼容旧调用；宿主独立调用考官，不采用本字段', { enum: ['correct', 'partial', 'wrong'] }),
-    hintsUsed: { type: 'integer', description: '这道题一共给过几次提示或补讲：作答消息里的「提示：N 次」已含卡片补讲，用户打字要的提示和概念补讲也要加上，不重复累计' },
+    hintsUsed: { type: 'integer', description: '兼容旧调用。提示和补讲由宿主从会话核对，不必填写' },
     difficulty: { type: 'integer', description: '考官【难度】：这道题的难度 1～5' },
-    confidence: str('用户作答时说的把握（作答消息里的「把握」）：稳 sure / 有点把握 unsure / 蒙的 guess', { enum: ['sure', 'unsure', 'guess'] }),
+    confidence: str('兼容旧调用。把握度选填，宿主只取学习者自评', { enum: ['sure', 'unsure', 'guess'] }),
     explainedRule: { type: 'boolean', description: '用户是否能说清背后的规律' },
     attribution: str('答错或部分对时的归因', { enum: ATTRIBUTIONS }),
     feedback: str('给用户的反馈要点'),
     novelty: str('examiner 对新颖性的说明：与哪些已有例子不同'),
     sources: strArray('本题实际采用的教材依据：已读取的材料块 id 或已核对的 URL，与出题、判题时一致；无依据时省略'),
-    expected: { type: 'object', additionalProperties: false, description: '作为例子写回靶图', properties: { output: str('正确输出 / 判别结论', { required: true }), polarity: str('正例或反例', { enum: ['pos', 'neg'] }) } },
+    expected: { type: 'object', additionalProperties: false, description: '旧调用兼容。宿主自行核对标准答案，不必传', properties: { output: str('正确输出 / 判别结论', { required: true }), polarity: str('正例或反例', { enum: ['pos', 'neg'] }) } },
   },
   async execute(args, env) {
     if (String(args.answer ?? '').split(/\r?\n/).some((line) => line.trim() === PRACTICE_MARKER)) {
@@ -67,6 +68,15 @@ export const verificationRecord = {
     }
     if (String(args.answer ?? '').trimStart().startsWith(FLASHCARD_PREFIX)) {
       throw new Error('闪卡自评不是独立回忆的验证证据；请另出未揭晓答案的回忆题，收集回答后再记录')
+    }
+    if (args.quizId !== undefined) {
+      const key = shownExaminerQuestion(env.sessionId, args.quizId)
+      const card = key ?? env.displayedQuestion?.(args.quizId)
+      if (!card) throw new Error('题卡引用已失效，请改用原题 question 和原 sources 提交同一条真实作答')
+      if (args.question != null || args.sources != null || (key && args.questionType !== key.questionType)) {
+        throw new Error('使用 quizId 时题型须与原题一致，不可改写原题或来源')
+      }
+      args = { ...args, question: card.question, sources: card.sources ?? [] }
     }
     const p = store.paths(env.cwd)
     const kp = await store.requireKp(env.cwd, args.kpId)
@@ -93,6 +103,7 @@ export const verificationRecord = {
       id: store.newId('v'), kpId: kp.id, modelId: model?.id, factId, question: args.question, questionType: args.questionType,
       answer: args.answer, verdict: args.verdict, sources, hintsUsed: args.hintsUsed ?? 0, explainedRule: args.explainedRule ?? false,
       evidence: args.evidence, novel: args.novel,
+      ...(assessment.correction ? { correction: assessment.correction } : {}),
       ...(retry ? { retryOf: retry.id } : {}),
       difficulty: Number.isInteger(args.difficulty) ? Math.min(MAX_DIFFICULTY, Math.max(MIN_DIFFICULTY, args.difficulty)) : undefined, confidence: args.confidence, attribution: args.attribution, feedback: args.feedback, novelty: args.novelty, at: now.toISOString(),
     }
@@ -149,11 +160,13 @@ export const verificationRecord = {
     if (passed) lines.push(kp.phase === 'mastered' ? '该知识点已达标，可以进入下一个知识点。' : '该模型已达标，继续本知识点的下一个模型。')
     if (flow && !passed) {
       lines.push(`下一题：难度 ${flow.next} 级（${DIFFICULTY[flow.next]}；${flow.reason}），题型建议 ${flow.nextType}。${progressText(flow.progress)}`)
-      if (gentle) lines.push('这次答错不必马上诊断，留在验证阶段：先肯定答对的部分，只用一个反例或更小的追问让用户自己发现缺口，然后按上面已降低的难度继续出下一题；不必重新诊断。若接着又因同一归因答错（都没有归因也算），或用户「稳」却答错，会转入评估学况。')
-      else if (!practising) lines.push(`${repeated ? '同一归因连续答错' : confident ? '「稳」却答错（自信的误解）' : ''}${repeated || confident ? '，' : ''}回到评估学况：${PHASE_GUIDE.assess} 诊断后用一道 ${flow.next} 级的题重新验证（这已经是调整后的难度，不要再降）。`)
-      else if (practising) lines.push('留在验证阶段；若有缺前置或同一缺口反复出现的证据，先按 diagnose 重新检查任务。适合继续时，一两句话点评后，同一轮用预出的题（难度与上面一致）或请考官按建议出下一题，再 quiz_show。')
-      if (env.sessionId && findPooledQuestion(env.sessionId, flow.next)) {
-        lines.push('候选池已有 1 道未展示的同难度新题，可直接沿用并 quiz_show，无需重新请考官出题。')
+      if (gentle) lines.push('这次答错不必马上诊断，留在验证阶段：指出具体差别，按需要给一步提示、反例或示范。')
+      else if (!practising) lines.push(`${repeated ? '同一归因连续答错' : confident ? '「稳」却答错' : ''}${repeated || confident ? '，' : ''}回到评估学况：${PHASE_GUIDE.assess} 愿意继续时用一道 ${flow.next} 级的题重新验证（这已经是调整后的难度，不要再降）。`)
+      else if (practising) lines.push('留在验证阶段；先反馈具体做法。反复卡住可补前置，愿意继续时再出新题。')
+      const next = findPooledQuestion(env.sessionId, flow.next)
+      if (next && next.questionType === flow.nextType) {
+        lines.push('已有同难度同题型候选。仅在用户想继续、目标相同且情境未见过时使用。' +
+          (next.ref ? '对应 examinerRef="' + next.ref + '"。' : ''))
       }
     }
     // The learner's feedback card (verdict, calibration, flow channel, what is left); the examiner's feedback stays with the tutor.
@@ -171,7 +184,7 @@ const NOT_PROBLEMS = new Set(['on-track', 'positive-transfer', 'prefers-examples
 export const diagnosisRecord = {
   name: 'diagnosis_record',
   description:
-    'Step ② 评估学况. Record a diagnosis of how the learner is doing on one model, every finding backed by concrete evidence ' +
+    'Record a diagnosis of how the learner is doing on one model, every finding backed by concrete evidence ' +
     '(a quoted answer or a verification id), plus the prescription you will follow. Moves the model from assess to prescribe.',
   parameters: {
     kpId: str('知识点 id', { required: true }),

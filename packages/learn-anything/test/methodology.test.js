@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createElement } from 'react'
@@ -9,7 +9,11 @@ import * as store from '../src/host/store.js'
 import { validateComparison, conceptCompareView } from '../src/host/concept-compare.js'
 import { ConceptCompareCard } from '../src/client/concept-compare.js'
 import { forgottenExamples, examplePracticeText, grade, emptyReviews } from '../src/host/review.js'
-import { diagnosisRecord, courseSave, kpDefineModels, reviewDue, verificationRecord } from '../src/host/tools.js'
+import { courseGet, courseSave, diagnosisRecord, kpDefineModels, kpSetPhase, learnStatus, reviewDue, verificationRecord } from '../src/host/tools.js'
+import { quizShowTool } from '../src/host/quiz.js'
+import { formatQuizAnswer } from '../src/quiz/answer.js'
+import { readTargetMap, saveTargetMap } from '../src/host/target-edit.js'
+import { editModels } from '../src/client/target-editor.js'
 import { parseView } from '../src/host/render.js'
 import { assessVerification, evidence } from './helpers/assessment.js'
 
@@ -93,20 +97,63 @@ test('a failed scheduled review returns old examples for practice immediately an
   assert.match(due, /正式验证仍须另出实质新情境/)
 }))
 
-test('fast-start prompts: one intake question, skeleton outline, probe card, editor-first statements', async () => {
-  const { readFile } = await import('node:fs/promises')
-  const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
-  const plan = await read('skills/plan-course/SKILL.md')
-  assert.match(plan, /只问一个问题/)
-  assert.match(plan, /前两个知识点写完整/)
-  assert.match(plan, /联网调研（可选/)
-  assert.doesNotMatch(plan, /第二步：确认并锁定/)
-  assert.match(await read('skills/diagnose/SKILL.md'), /一张\*\*理解练习题卡当探针/)
-  const coach = await read('skills/coach-statements/SKILL.md')
-  assert.match(coach, /编辑我的理解/)
-  assert.match(coach, /direct-edit/)
-  const { PHASE_GUIDE } = await import('../src/host/phases.js')
-  assert.match(PHASE_GUIDE.build, /编辑我的理解/)
-  assert.match(PHASE_GUIDE.assess, /探针/)
-  assert.match(await read('prompts/persona.md'), /编辑我的理解/)
+// Exercise the examples the tutor actually reads against the live host tools.
+async function skillExample(name) {
+  const skill = await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+  const sample = skill.match(/```json\n([\s\S]+?)\n```/u)
+  assert.ok(sample, `${name} should include a runnable example`)
+  return JSON.parse(sample[1])
+}
+
+test('kickoff leaves a quick question untracked and activates the skeleton in one confirmation', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'learn-kickoff-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const env = { cwd, now: () => new Date('2026-11-16T08:00:00Z') }
+  const paths = store.paths(cwd)
+  await learnStatus.execute({}, env)
+  assert.equal(await store.readJson(paths.course, null), null)
+  assert.deepEqual(await store.readJsonl(paths.diagnoses), [])
+
+  const draft = await skillExample('kickoff')
+  await courseSave.execute(draft, env)
+  const plan = parseView(await courseGet.execute({}, env))
+  assert.equal(plan.status, 'planning')
+  assert.deepEqual(plan.resources, [])
+  const steps = plan.chapters.flatMap((chapter) => chapter.kps)
+  assert.deepEqual(steps.filter((kp) => kp.estMinutes).map((kp) => kp.id), steps.slice(0, 2).map((kp) => kp.id))
+  const active = parseView(await courseSave.execute({ ...draft, status: 'active' }, env))
+  assert.equal(active.status, 'active')
+  assert.deepEqual(active.chapters, plan.chapters)
+  assert.match(await learnStatus.execute({}, env), new RegExp(steps[0].title, 'u'))
 })
+
+test('the learn-loop probe works without self-report and cannot create a grade', async () => workspace(async (env) => {
+  const quiz = await skillExample('learn-loop')
+  const view = parseView(await quizShowTool.execute(quiz, { agent: { session: { header: { cwd: env.cwd } } } }))
+  assert.equal(view.purpose, 'practice')
+  assert.equal(view.question, quiz.question)
+  const answer = formatQuizAnswer({ id: view.id, purpose: view.purpose, title: '付款人数', answers: [{ prompt: '有几位付款人？', value: '两位' }] })
+  await assert.rejects(verificationRecord.execute({ kpId: 'shape', modelId: 'a', question: view.question,
+    questionType: 'contrast', answer }, env), /理解练习/)
+  assert.deepEqual(await store.readJsonl(store.paths(env.cwd).verifications), [])
+  assert.equal((await store.requireKp(env.cwd, 'shape')).models[0].phase, 'assess')
+}))
+
+test('an explanation goal accepts direct editor notes for verification without crediting mastery', async () => workspace(async (env) => {
+  const target = { kpId: 'shape', modelId: 'a' }
+  await diagnosisRecord.execute({ ...target, findings: [{ type: 'on-track', evidence: '四边相等且四角直角，符合' }] }, env)
+  await kpSetPhase.execute({ ...target, phase: 'build', reason: '核对判别条件' }, env)
+  const verify = { ...target, phase: 'verify', reason: '检验独立辨认' }
+  await assert.rejects(kpSetPhase.execute(verify, env), /编辑我的理解/)
+  const current = await readTargetMap(env.cwd, target.kpId)
+  const models = editModels(current.view)
+  models[0].statement = '四条边等长、四个角都是直角的四边形。'
+  await saveTargetMap(env.cwd, { kpId: target.kpId, expected: current.revision, models })
+  await kpSetPhase.execute(verify, env)
+  const [model] = (await store.requireKp(env.cwd, target.kpId)).models
+  assert.equal(model.targetMap.statement.entry, 'direct-edit')
+  assert.equal(model.targetMap.statement.text, models[0].statement)
+  assert.equal(model.phase, 'verify')
+  assert.equal(model.mastery, 'none')
+  assert.deepEqual(await store.readJsonl(store.paths(env.cwd).verifications), [])
+}))

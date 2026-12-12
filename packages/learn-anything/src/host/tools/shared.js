@@ -43,10 +43,12 @@ export function refreshMastery(kp, verifications, gate) {
 }
 
 /** Recompute information coverage on read too: old multi-fact records may overstate mastery. */
-export async function learningKps(env) {
+export async function learningKps(env, history) {
   const kps = await store.listKps(env.cwd)
-  const verifications = await loadVerifications(env.cwd)
-  for (const kp of kps) refreshMastery(kp, verifications, gateOf(env))
+  // Keep append order within each point. Avoid scanning the full history once
+  // per point on every stats update, without caching across workspace writes.
+  const byPoint = Map.groupBy(history ?? await loadVerifications(env.cwd), (record) => record.kpId)
+  for (const kp of kps) refreshMastery(kp, byPoint.get(kp.id) ?? [], gateOf(env))
   return kps
 }
 

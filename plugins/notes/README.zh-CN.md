@@ -50,7 +50,7 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 旧配置继续加载，始终使用 Files.md 界面。旧 React／CodeMirror 6 笔记页已移除：仍写有 `interface: classic` 的配置可以启动，只记录一条警告并改用 Files.md，请删除该设置。旧 `stateRoot` 可接受但当前插件不使用。旧历史、IndexedDB、SQLite、凭据和会话均不自动迁移或删除；恢复工具仅用于已有资料。
 
-上述包内 CLI 创建单笔记实例。仓库启动器 `npm run init:corilo` 创建 notes＋todos，并启用 planner v2。旧单笔记与双插件配置继续兼容，已有待办数据库不自动迁移。日历、提醒及新目录要求见 [todos 指南](https://github.com/keanrain/corilo/blob/main/plugins/todos/README.md)。以下仅是用户明确选择 Markdown 管理任务后的可选单向导出；导入前停止源和目标服务并备份目录：
+上述包内 CLI 创建单笔记实例。仓库启动器 `npm run init:corilo` 创建 Notes + Todos，为新实例启用 Planner v3。原有 v2 数据库须继续使用 Todos 0.10.1 和原目录，v3 需另建空目录。旧单笔记与 v1 配置继续兼容。日历、提醒及新目录要求见 [todos 指南](https://github.com/keanrain/corilo/blob/main/plugins/todos/README.md)。以下单向导出仅适用于 v1。导入前停止源和目标服务，并备份目录。
 
 ```sh
 # 只读预览，不创建笔记目录。

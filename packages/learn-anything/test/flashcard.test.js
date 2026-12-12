@@ -119,12 +119,24 @@ function elements(tree) {
 function text(tree) { return JSON.stringify(tree) }
 function button(tree, label) { return elements(tree).find((e) => e.type === 'button' && [e.props.children].flat(Infinity).includes(label)) }
 
-test('flashcard conceals answer and sources until recall confidence and reveal; failures preserve retry until history confirms', async () => {
+test('flashcards can be revealed without a rating and send only an explicit self-report', async () => {
+  const app = card()
+  const reveal = button(app.render(), '翻面核对')
+  assert.ok(!reveal.props.disabled)
+  reveal.props.onClick({ detail: 0 })
+  assert.ok(text(app.render()).includes('SECRET_ANSWER'))
+  assert.equal(app.sent, null)
+  await button(app.render(), '记住了').props.onClick()
+  assert.doesNotMatch(app.sent, /翻面前|undefined/)
+  assert.match(app.sent, /核对后：记住了/)
+  assert.equal(flashcardHistory(history([], [node(app.sent)]), view.id).result, '记住了')
+})
+
+test('flashcard conceals answer and sources until reveal and preserves a rating through failures', async () => {
   const app = card()
   let tree = app.render()
   assert.ok(!text(tree).includes('SECRET_ANSWER'))
   assert.ok(!text(tree).includes('m-test#1'))
-  assert.equal(button(tree, '翻面核对').props.disabled, true)
   button(tree, '只记得一部分').props.onClick()
   tree = app.render()
   button(tree, '翻面核对').props.onClick({ detail: 0 })
@@ -142,6 +154,7 @@ test('flashcard conceals answer and sources until recall confidence and reveal; 
   assert.equal(button(app.render(), '重试：再练一次').props.disabled, false)
   app.fail = false
   await button(app.render(), '重试：再练一次').props.onClick()
+  assert.match(app.sent, /翻面前：只记得一部分/)
   assert.ok(text(app.render()).includes('尚未确认发送'))
   app.chat = history(undefined, [node(app.sent)])
   app.storage.clear()

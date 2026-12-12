@@ -32,6 +32,7 @@ import { emptyReviews, kpFreshness } from '../src/host/review.js'
 import { formatQuizAnswer } from '../src/quiz/answer.js'
 import { marker, outlineView, parseView, targetMapView } from '../src/host/render.js'
 import { registerLearningApi } from '../src/host/ui.js'
+import { evidence } from './helpers/assessment.js'
 import { exportTargetMarkdown } from '../src/host/target-edit.js'
 import { readOutline, saveOutline } from '../src/host/tools/course.js'
 import * as store from '../src/host/store.js'
@@ -226,7 +227,12 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
     records: [],
     examples: [],
   }
-  const baseArgs = { question, questionType: 'scenario', difficulty: 2, expected: { output: '不能单独确定，因为存在其他原因' } }
+  const baseArgs = { question, questionType: 'scenario', difficulty: 2 }
+  const ui = 'root = Quiz("新情境", "scenario", [Reason("你的判断")], 2)'
+  const card = rememberGeneratedQuestion('s-fast', ['【题目】' + question, '【题型】scenario', '【难度】2',
+    '【标准答案】不能单独确定，因为存在其他原因', '【互动】' + ui].join('\n'))
+  assert.ok(consumeShownQuestion('s-fast', question, { ref: card.ref, id: 'q-fast', ui }))
+  t.after(() => clearSessionPool('s-fast'))
 
   // 1. High confidence -> bypasses runExaminer cleanly.
   let examinerCalls = 0
@@ -275,8 +281,11 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
   assert.equal(examinerCalls, 0)
   assert.equal(repeatedFast.novel, false)
 
-  // 3. Low confidence, incomplete card, transfer below 0.92, missing expected.output, wrong/partial verdicts, unexplained rule, and HTTP failure all escalate to examiner.
+  // 3. Low confidence, incomplete card, incorrect type, missing type, wrong/partial verdicts, unexplained rule, and HTTP failure all escalate to examiner.
   for (const [argsOverride, mockFetch] of [
+    [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'correct', confidence: '0.99' } }), { status: 200 })],
+    [baseArgs, async () => new Response(fastPayload({ novel: { noul: 0.53, confidence: 0.97 } }), { status: 200 })],
+    [baseArgs, async () => new Response(fastPayload({ explained_rule: { noul: 1.2 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ card_complete: { noul: 0.7 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'correct', confidence: 0.72 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'partial', confidence: 0.96 } }), { status: 200 })],
@@ -479,9 +488,23 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
 
   const kp = await store.requireKp(cwd, 'kp-exp')
   const view = parseView(targetMapView(kp, await store.readJsonl(store.paths(cwd).verifications)))
+  assert.equal(view.models[0].retrySummary.status, 'unconfirmed')
   assert.equal(view.models[0].history.length, 1)
   assert.equal(view.models[0].history[0].text, '初版理解：两次返回状态码相同就算幂等。')
 
+  const log = store.paths(cwd).verifications
+  const check = { kpId: 'kp-exp', modelId: 'm-idem', questionType: 'scenario', novel: true, at: now().toISOString() }
+  await store.appendJsonl(log, { ...check, id: 'mis', verdict: 'wrong', question: '订单是否会重复创建？',
+    answer: '【作答】判别\n· 原因 → 状态码相同 <b>不会</b>\n把握：稳\n提示：0 次\n（互动题 q1）',
+    feedback: 'PRIVATE-EXAMINER-NOTE', evidence: evidence() })
+  await store.appendJsonl(log, { ...check, id: 'assisted', retryOf: 'mis', verdict: 'correct', hintsUsed: 1,
+    question: '新的场景', answer: '有可能', evidence: { ...evidence(), retryOf: 'mis' } })
+  const after = parseView(targetMapView(kp, await store.readJsonl(log)))
+  assert.deepEqual(after.models[0].retrySummary, {
+    retryOf: 'mis', question: '订单是否会重复创建？', answer: '· 原因 → 状态码相同 <b>不会</b>', status: 'assisted',
+    latest: { question: '新的场景', answer: '有可能' },
+  })
+  assert.doesNotMatch(JSON.stringify(after), /PRIVATE-EXAMINER/)
   const exported = await exportTargetMarkdown(cwd, 'kp-exp')
   assert.equal(exported.filename, 'kp-exp.md')
   assert.match(exported.markdown, /# 幂等接口/)
@@ -489,8 +512,12 @@ test('Stage 3B: targetMapView exposes history, exportTargetMarkdown builds notes
   assert.match(exported.markdown, /初版理解：两次返回状态码相同就算幂等。/)
   assert.match(exported.markdown, /新版理解：重复调用对系统资源状态与副作用的结果完全等价。/)
   assert.match(exported.markdown, /正反例整理/)
-  assert.match(exported.markdown, /避坑笔记/)
-  assert.match(exported.markdown, /对比状态改变与响应码/)
+  assert.match(exported.markdown, /错题回看/)
+  assert.match(exported.markdown, /辅助后做对 · 订单是否会重复创建/)
+  assert.match(exported.markdown, /当时的回答 · 原因 → 状态码相同/)
+  assert.doesNotMatch(exported.markdown, /PRIVATE-EXAMINER|<b>|互动题 q1|把握：稳/)
+  assert.match(exported.markdown, /最近一题 · 新的场景\n  - 最近的回答 · 有可能/)
+  assert.doesNotMatch(exported.markdown, /诊断|对比状态改变与响应码|概念混淆|只看状态码/)
   assert.ok(!exported.markdown.includes('PRIVATE-EXAMINER-REFERENCE-DO-NOT-EXPORT'))
 
   // Route test through ui.js

@@ -55,8 +55,18 @@ for backend in ['legacy', 'sqlite']:
                     assert context.request.post(endpoint+'read',data={'sessionId':'tutor','kpId':'demo'}).status == 401
                     assert context.request.post(endpoint+'export',data={'sessionId':'tutor','kpId':'demo'}).status == 401
                     assert context.request.post(origin+'/api/learn-anything/settings/read',data={'sessionId':'tutor'}).status == 401
+                    lab=origin+'/api/learn-anything/sql-lab/run'
+                    query={'sessionId':'tutor','sql':'SELECT COUNT(*) FROM orders'}
+                    assert context.request.post(lab,data=query).status==401
                     page=context.new_page(); page.goto(url)
                     page.wait_for_timeout(600)
+                    for denied in ('child','examiner'):
+                        assert context.request.post(lab,data={**query,'sessionId':denied}).status==403
+                    assert context.request.post(lab,data=query,headers={'origin':'https://example.invalid'}).status==403
+                    assert context.request.post(lab,data={**query,'sql':'SELECT * FROM orders'}).status==400
+                    assert context.request.post(lab,data={**query,'sql':'X'*5000}).status==413
+                    value=context.request.post(lab,data=query).json()['value']
+                    assert not value['passed'] and value['example']['actual']==3 and value['example']['expected']==2
                     def api(action,args):
                         return context.request.post(endpoint+action,headers={'content-type':'application/json'},data=args)
                     current=api('read',{'sessionId':'tutor','kpId':'demo'})
@@ -120,11 +130,9 @@ for backend in ['legacy', 'sqlite']:
                     page.reload()
                     intro=page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'))
                     close=page.get_by_role('button',name=re.compile(r'^(Close|关闭)$'))
-                    page.get_by_role('button',name='Learn Agent',exact=True).wait_for()
-                    page.wait_for_timeout(2000)
-                    if intro.is_visible(): intro.click()
-                    page.wait_for_timeout(500)
-                    if close.is_visible(): close.click()
+                    # DSH onboarding can arrive after the sidebar has mounted.
+                    page.add_locator_handler(intro, lambda: intro.click())
+                    page.add_locator_handler(close, lambda: close.click())
                     # per-conversation override can be reset; the global scope needs no session
                     reset = settings_api('reset', {'sessionId': 'tutor'})
                     assert reset.status == 200 and reset.json()['value']['override'] is False, reset.text()
@@ -146,6 +154,8 @@ for backend in ['legacy', 'sqlite']:
                     # no API key UI or route: credentials belong to the DSH shared service
                     assert page.locator('.la-settings input[type=password]').count() == 0
                     expect(page.locator('.la-settings-key')).to_be_visible()
+                    expect(page.locator('.la-settings-adv')).to_have_count(0)
+                    expect(page.locator('.la-settings').get_by_role('button',name=re.compile(r'^(测试连接|Test connection)$'))).to_have_count(0)
                     assert settings_api('global/read', {}).json()['value']['decisionStatus'].keys() == {'serviceAvailable', 'active'}
                     browser.close()
                 print(backend+' pinned DSH Web API passed: unauthenticated 401, host-auth target read/save/check/export, outline lock, and settings read/save persistence, stale409, examiner/child403, hostile Origin403; no model calls')

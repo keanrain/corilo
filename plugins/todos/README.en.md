@@ -1,119 +1,73 @@
-# Corilo personal tasks for DeepSeek Harness
+# Todos · Personal tasks and calendar
 
 [简体中文](README.md) | **English**
 
-Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
+`@corilo/dsh-todos` 0.11.1 uses Node.js ≥24.9.0 and DSH `0.2.2-rc.5`. Direct UI actions require no model key. Agent tools and the page share one personal task database, separate from DSH execution plans and Markdown checklists.
 
-## Planner v3
+## Check the data version first
 
-**Use a new, empty directory for 0.11.1.** Planner v2 databases from 0.10.1 are incompatible with v3 and there is no migration tool. Keep 0.10.1 and the original directory to continue using existing tasks, independent events and reminders. To try v3, set `planner: true` and a new `root` in a separate DSH configuration.
-
-Calendar entries are tasks with optional start and end times. Quick entry recognizes dates. Lists support renaming, colors and deletion of empty lists. Tasks support moving, sorting, deletion and undo. Task and list APIs, Agent tool arguments and the export format have changed. The v2 version checks and request receipts do not apply to v3.
-
-## v1 compatibility mode
-
-The page, storage, and tool descriptions below apply only to **existing instances that omit `planner`**, retaining the original 0.5.2 mode. New instances default to planner v3 above. Install and distribute the current 0.11.1 package; it does not upgrade old databases automatically. The handwritten overlay below deliberately omits `planner` to continue running v1.
-
-This independent personal-task plugin supports pinned Harness **0.2.2-rc.5** and Node.js **>=24.9.0**. It uses Node's built-in `node:sqlite`, with no separate database service, ORM, or second Agent loop. Node's SQLite API still emits an experimental notice; keep the tested runtime compatible. Package version 0.8.3 has not been published to npm.
-
-The page creates, reads, edits, completes, and reopens tasks without a model key. Agent tools share the same persistence service. Personal tasks are separate from Harness Agent execution plans. v1 has no dates, calendar, reminder scheduling, or notifications; creating a task does not schedule a notification.
-
-The main v1 flow is repeated Enter-to-add, direct completion/reopening in the list, and editing by clicking a title. Stored details save on leaving the editor, switching tasks, or returning to the list; the first click saves changes before continuing the requested operation. New tasks primarily use inline title entry, without a duplicate detailed creation form.
-
-The list/details split draws on [Vikunja](https://github.com/go-vikunja/vikunja) and [Super Productivity](https://github.com/super-productivity/super-productivity): titles wrap, descriptions grow to fit, and export uses a lightweight header button. Adding from the completed list returns to open tasks; successful creation clears search so the new item is visible. When the list has focus, N opens quick entry, / searches, arrow keys move task focus, and Enter opens a task. Esc in details saves and returns. Typing and IME composition do not navigate; errors and unknown results retain the original request.
-
-Icons use **Lucide React 1.70.0** and text fields use **react-textarea-autosize 8.5.9**. Both are build dependencies bundled into the client, using the host's React. A peer override fixes React to the host-compatible 18.3.1; React itself is always external. Independent production installs do not need build dependencies. Licenses are included.
-
-The visual layer uses 62 static tokens from [Astryx Neutral](https://github.com/meta/astryx) 0.7.11, locally adapting native controls. Light/dark colors and fonts inherit Harness; buttons, focus, lists, and feedback share the same treatment. Each token subset is about 3.6 KB, without a global reset or network fonts. Tested Harness React is 18.3.1, while Astryx React components require >=19, so this package **does not use Astryx React components** or bundle another React. MIT notices and source hashes are recorded; existing behavior and save protection remain.
+| Situation | Configuration and data directory |
+|---|---|
+| First Planner v3 instance | Set `planner: true` and point `root` to a new, empty directory. New source-launcher instances select this mode |
+| Existing Planner v2 data | **Keep Todos 0.10.1 and the original directory.** v3 cannot open or migrate v2 data. Try v3 in a separate configuration with an empty directory |
+| Existing v1 instance | Continue to omit `planner` and use the original directory. The bundled `todos.patch.example.yml` also selects this mode |
 
 ## Installation and startup
 
-To use both plugins from source, prefer the [root quick start](https://github.com/keanrain/corilo#start-in-three-steps): setup/init/start with one instance directory. The independent-plugin route remains below.
-
-From the Corilo repository root:
+For Notes and Todos together from source, follow the [three-step setup](https://github.com/keanrain/corilo#start-in-three-steps). For Todos alone, download and verify the archive from [GitHub Releases](https://github.com/keanrain/corilo/releases) and run these commands in a new installation directory.
 
 ```sh
-npm --prefix plugins/todos ci --ignore-scripts
-npm --prefix plugins/todos run build
+npm init -y
+npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz
 ```
 
-Create a local overlay from `todos.patch.example.yml`, replacing entry and data locations with absolute paths. SQLite needs a dedicated directory, such as `/absolute/corilo-instance/todos`; do not put it in Markdown, note-history, or Harness credentials/session directories. `notesRoot` can identify an existing knowledge library to reject nested database/library directories; it does not grant additional file access.
-
-```sh
-cd plugins/todos
-./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
-```
-
-Use the authenticated URL printed by Harness and never share its token. Dismiss model-key setup to use the task sidebar entry directly. Harness still provides model settings and default tool permissions; root is not a sandbox for the default bash or file tools.
-
-To combine it with notes, insert both packages' absolute entry paths into the Harness overlay:
+Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths for the entry and data directory. Keep task storage separate from notes, history, credentials and session directories. With Notes, add `notesRoot` under `config` to reject overlapping paths. This setting does not restrict other host tools.
 
 ```yaml
 - insert:
-    - id: corilo-notes
-      name: /absolute/corilo-install/node_modules/@corilo/dsh-notes/index.mjs
-      config:
-        root: /absolute/corilo-instance/notes
     - id: corilo-todos
       name: /absolute/corilo-install/node_modules/@corilo/dsh-todos/index.mjs
       config:
-        root: /absolute/corilo-instance/todos
-        notesRoot: /absolute/corilo-instance/notes
+        planner: true
+        root: /absolute/corilo-instance/todos-v3
 ```
 
-Load this combination with the pinned Harness native launcher. The source launcher `launcher/corilo.mjs` generates the combination already; `scripts/corilo.mjs` remains a compatibility forwarder, so manual configuration is unnecessary. The notes package's `corilo-notes` CLI accepts only a single-notes overlay, not a multi-plugin composition. The old Linux user-service example's notes-only command does not automatically load tasks. Do not silently replace a running instance's configuration. For a persistent service, keep `DSH_HOME`, `DSH_AGENTS_HOME`, working directory, and port stable; see the notes Linux guide.
-
-## Page behavior and reliability
-
-- Enter only a title in the list and press Enter repeatedly to add tasks. Success clears the input and retains focus. Direct completion/reopening does not overwrite another task's unsaved input.
-- Open, completed, all, and search are directly available, with 100 items per page and more-page loading. Search covers title/body, matches Chinese literally, and ignores ASCII English case.
-- Click a title to edit in a desktop side panel or a separate mobile view. Details contain title and body. Leaving, switching tasks, or returning to the list first saves changes and proceeds only on success; blur does not consume the first click. Ctrl/⌘S saves immediately; Esc saves and returns; IME composition does not submit.
-- Failure/conflict retains input; unknown results retain the same UUID request and resend only on an explicit retry. Edits, completion, and reopening check the version actually read. After a detail-toggle conflict, users can view and explicitly adopt the latest record before proceeding; stale versions are not retried automatically. SQLite commits changes and idempotency receipts together, so retries after lost responses do not duplicate creation. Old pages pause writes if the library identity changes.
-- There is no draft library, restore/discard mode, manual mode, note association, or cancellation UI, and no access to task IndexedDB. Input lives only in the current plugin session. Leaving with unsaved/unknown requests warns, but refresh/crash recovery is not promised.
-- Old SQLite and browser drafts are neither migrated nor deleted. Old cancelled records are excluded from current lists, and associations are not shown in current details/tools; full JSON export still preserves them.
-
-## Storage and taking data with you
-
-The dedicated directory contains `todos.sqlite`, potentially accompanied by `-wal` and `-shm` while running. SQLite WAL, FULL synchronization, and transactions provide local persistence/concurrency, with up to two seconds waiting for a write lock. Use a local filesystem on the same host; unverified network shares are not supported working databases. Unknown schemas, unsafe links, special files, and unrelated directory contents are rejected. Existing databases are not automatically migrated or overwritten.
-
-Current records use `id`, `title`, `body`, `status`, `version`, `createdAt`, and `updatedAt`; status is open/done. Trimmed titles contain 1–200 characters, bodies at most 20000. The raw v1 format retains old `notePath` and cancelled compatibility, but current plugin operations do not expose them. `./store` is the raw-format compatibility interface; page and Agent tools share current business rules in `core.mjs`. Request receipts persist with the database; there is no automatic cleanup or disk quota yet.
-
-Page export first saves current detail edits. A failed save, conflict, unknown result, or ongoing composition prevents download. Unsubmitted quick entry is not created automatically.
-
-The page and `corilo_todos_export` export public `corilo-todos-v1` JSON containing all business statuses, limited to 10000 records/8 MiB. Exceeding the limit fails rather than claiming a partial export is complete. JSON excludes credentials, Harness sessions, and idempotency receipts. There is no JSON import in this version, and JSON export is not equivalent database disaster recovery.
-
-For backup, stop all Harness instances and external writers using the directory, back up the **entire task data directory** with restic, restore to a new empty directory, verify, and reopen with a matching version. Do not copy only the live main database and omit WAL. Existing notes backup selects only notes/state and **does not automatically include tasks**. Notes `restore.mjs` accepts only notes/state and cannot restore a three-directory combination. Task storage is an additional backup boundary; NAS and consistent full-instance recovery require separate validation.
-
-## Agent tools
-
-| Tool | Purpose |
-|---|---|
-| `corilo_todos_list` | Filter, literally search, and page through personal tasks |
-| `corilo_todos_read` | Read content and the current version |
-| `corilo_todos_create` | Create a task with a request UUID |
-| `corilo_todos_update` | Edit, complete, or reopen after a version check |
-| `corilo_todos_export` | Export versioned JSON |
-
-Agent conversation tools involve model turns; direct page operations do not. Use these tools only when the user explicitly asks to record/change personal tasks, not to turn ordinary discussion or Agent execution steps automatically into tasks.
-
-## Independent distribution and validation
-
 ```sh
-cd plugins/todos
-npm pack --pack-destination /absolute/existing/output-directory
+./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
 ```
 
-Recipients run `npm init -y` in their installation directory, then `npm install --ignore-scripts /absolute/corilo-dsh-todos-0.11.1.tgz`. Configure from the example and launch using that directory's `./node_modules/.bin/dsh`. The first installation still downloads pinned production dependencies (DSH is a peer dependency: npm installs the pinned host, or reuses an existing DSH of the same version); retain its lockfile. A packaged installation needs neither source nor esbuild.
+Open the private authenticated URL printed by Harness and select Tasks in the sidebar. For a persistent service keep the working directory, port, `DSH_HOME` and `DSH_AGENTS_HOME` stable.
 
-Source validation:
+## Planner v3
+
+- Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list.
+- Month, week, day and agenda views display tasks with a start. Rescheduling on the calendar updates the same task. All-day entries use dates and timed entries use explicit instants. Ends are exclusive.
+- Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. In-app notifications remain available after closing the page.
+- Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 removed the old write-version checks and request receipts. Check existing records when a write outcome is uncertain.
+
+## Export and backup
+
+The v3 export contains `format: 3`, database identity, export time, lists and tasks. Full recovery requires the database as well. Save pending edits and stop all writers before an upgrade. Back up the **entire task directory**, including `todos.sqlite` and WAL sidecars. Restore into a fresh directory and check it with the matching version. Notes backups exclude Todos.
+
+<details>
+<summary>v1 compatibility and old data</summary>
+
+v1 supports searching titles and bodies, editing, completing and reopening tasks. It has no calendar or reminders. Save before changing details and preserve input on conflicts. Only v1 uses request UUIDs for creation, version checks for updates and persistent receipts.
+
+The `corilo-todos-v1` JSON export retains cancelled records and old links. It fails above 10,000 items or 8 MiB and excludes credentials, sessions and receipts. Use the original version to read old browser drafts. Preserve site data before upgrading.
+
+</details>
+
+## Source verification
+
+Run from the repository root. Browser checks require `requirements-dev.txt` and Playwright Chromium. The last command covers v1 compatibility.
 
 ```sh
+npm run setup:corilo
 npm run test:todos
+npm --prefix plugins/todos run test:planner:browser
 npm --prefix plugins/todos run test:browser
 ```
 
-Style coexistence checks also need `plugins/notes` installed and built. Browser dependencies use root `requirements-dev.txt` and Chromium. Tests use temporary data and synthetic credentials, never models. Evidence for live models, physical phones, NAS, and target-device deployment is tracked separately in the main technical documentation; tool/Chromium tests do not substitute for it.
-
-## Updating the package in v1 mode
-
-Save current input, stop the service, and back up the entire task directory before upgrading. Install package 0.11.1, retain the v1 configuration that omits `planner`, reuse the existing data directory, and restart Harness; reload the browser client. No database migration or cleanup occurs. Old browser drafts are readable only by the old version; recovery is not promised by the new version. Do not clear site data and then expect to find old drafts. Cancelled records and associations remain in JSON exports.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependencies and licenses.

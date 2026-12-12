@@ -17,10 +17,10 @@ function decide(j) {
   const cfg = process.env.MOCK_CONFIG && fs.existsSync(process.env.MOCK_CONFIG) ? JSON.parse(fs.readFileSync(process.env.MOCK_CONFIG, 'utf8')) : {};
   if (JSON.stringify(j.messages).includes('这是宿主发起的正式判题')) {
     const input = cfg.plan?.find?.((step) => step.name === 'verification_record')?.input ?? {};
-    return [{ type: 'text', text: JSON.stringify({ verdict: 'correct', questionType: input.questionType ?? 'scenario', difficulty: 2, novel: true, explainedRule: true, feedback: 'mock host grading', output: 'mock standard' }) }];
+    return [{ type: 'text', text: JSON.stringify({ verdict: cfg.examinerReply ? 'partial' : 'correct', questionType: input.questionType ?? 'scenario', difficulty: 2, novel: true, explainedRule: !cfg.examinerReply, feedback: 'mock host grading', output: 'mock standard' }) }];
   }
   if (!j.tools?.length) return [{ type: 'text', text: '标题' }];
-  if (/考官|判分要点/.test(sys) && !/学习导师/.test(sys)) return [{ type: 'text', text: '【题目】示例题' }];
+  if (/考官|判分要点/.test(sys) && !/学习导师/.test(sys)) return [{ type: 'text', text: cfg.examinerReply ?? '【题目】示例题' }];
   if (/你是「校验员」/.test(sys)) return [{ type: 'text', text: cfg.checkerReply ?? 'rule：通过 —— mock 校验' }];
   const last = j.messages.at(-1);
   const results = (last.content || []).filter?.((b) => b.type === 'tool_result') ?? [];
@@ -34,7 +34,11 @@ function decide(j) {
   if (!next) return [{ type: 'text', text: '完成' }];
   const inputs = cfg.inputs ?? JSON.parse(process.env.MOCK_INPUTS ?? '{}');
   const input = entry?.input ?? inputs[next] ?? (next === 'examiner' ? { description: '出题', prompt: '为知识点「函数」出一道判别反例题' }
-    : next === 'skill' ? { name: 'plan-course' } : {});
+    : next === 'skill' ? { name: 'kickoff' } : {});
+  if (input.quizId === 'FROM_SUBMISSION') {
+    const ids = [...JSON.stringify(j.messages.filter(m => m.role === 'user')).matchAll(/（互动题 (q-[a-z0-9-]+)）/gu)];
+    input.quizId = ids.at(-1)?.[1] ?? 'missing';
+  }
   return [{ type: 'tool_use', id: 'tu_' + n, name: next, input }];
 }
 http.createServer((req, res) => {

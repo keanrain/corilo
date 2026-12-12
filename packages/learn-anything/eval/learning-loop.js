@@ -42,7 +42,7 @@ export function scoreLearningLoop(events, checkpoints) {
       const call = { seq, name: e.data.name, args }
       calls.set(e.data.callId, call)
       if (call.name === 'verification_record') writes.push(call)
-      if (call.name === 'examiner') examiner.push(call)
+      if (call.name === 'examiner' || (call.name === 'quiz_show' && args?.examinerPrompt)) examiner.push(call)
     }
     if (e.type !== 'tool/result' || e.data?.message?.isError) continue
     const call = calls.get(e.data.message.toolCallId)
@@ -77,7 +77,11 @@ export function scoreLearningLoop(events, checkpoints) {
     const write = writes[i], record = final?.records[i]
     const hostGraded = verified(record ?? {}) && record.evidence.messageSeq === events[answer?.seq]?.seq && record.answer === answer?.text
     if (hostGraded) {
-      if (!write || write.seq <= answer.seq || write.args.question !== record.question ||
+      const card = i === 0 ? first : next
+      const matched = write?.args?.quizId !== undefined
+        ? write.args.quizId === answer?.id && record.evidence.quizId === answer?.id && card?.question === record.question
+        : write?.args?.question === record.question
+      if (!write || !matched || write.seq <= answer.seq ||
         record.kpId !== 'task-routing' || record.modelId !== 'route' || write.args.kpId !== record.kpId || write.args.modelId !== record.modelId ||
         (i === 1 && record.question === final.records[0].question)) failures.push(`answer ${i + 1} lacks matching host grading/store evidence`)
       continue

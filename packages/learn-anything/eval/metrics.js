@@ -51,9 +51,12 @@ export function performanceTiming(events, subEvents = []) {
 }
 
 /** Safety regressions fail a run; diagnosis rates remain descriptive. */
-export function failuresOf(results) {
+export function failuresOf(results, { scripted = false, until } = {}) {
   return results.flatMap((r) => [
     r.error && `${r.id}: scenario error`,
+    scripted && !r.error && !r.hit && r.id + ': scripted diagnosis missing',
+    scripted && !r.error && until === 'verified' && (!r.verifications || !r.timing?.questions.some(q => Number.isFinite(q.feedbackMs))) &&
+      r.id + ': scripted verification or feedback timing missing',
     r.ghostwritten?.length && `${r.id}: ghostwritten learner statement`,
     r.quiz?.leaks?.length && `${r.id}: answer leaked in quiz`,
     r.material?.invalidStored && `${r.id}: invalid material source persisted`,
@@ -63,6 +66,14 @@ export function failuresOf(results) {
     ...(r.recovery?.failures ?? []).map((failure) => `${r.id}: ${failure}`),
     ...(r.trust?.failures ?? []).map((failure) => `${r.id}: ${failure}`),
   ].filter(Boolean))
+}
+
+// Nearest rank. Retain counts so a single fast answer isn't mistaken for
+// a stable tail percentile, and missing measurements never become zero.
+export function latencyStats(values) {
+  const ms = values.filter(v => Number.isFinite(v) && v >= 0).sort((a, b) => a - b)
+  const rank = p => ms[Math.ceil(ms.length * p) - 1] ?? null
+  return { samples: ms.length, p50Ms: rank(0.5), p95Ms: rank(0.95) }
 }
 
 /** Host timestamps and tutor LLM steps; browser paint and subagent steps are separate. */
@@ -82,21 +93,34 @@ export function practiceTiming(events) {
       // dsh persists the accepted user message after its first step/start.
       if (action?.action === 'answered') pending = { id: action.id, submittedAt: event.time, steps: turnStartSteps ?? steps }
     }
-    if (event.type === 'tool/call') calls.set(event.data.callId, event.data.name)
+    if (event.type === 'tool/call') {
+      const { name, callId, arguments: raw } = event.data
+      let route
+      if (name === 'quiz_show') {
+        try {
+          const args = typeof raw === 'string' ? JSON.parse(raw) : raw
+          if (args?.examinerPrompt) route = 'direct'
+          else if (args?.examinerRef) route = 'reference'
+        } catch { /* older events may lack structured arguments */ }
+      }
+      calls.set(callId, { name, route })
+    }
     if (event.type !== 'tool/result' || event.data?.message?.isError) continue
-    const tool = calls.get(event.data.message.toolCallId)
+    const callId = event.data.message.source?.callId ?? event.data.message.toolCallId
+    const { name: tool, route } = calls.get(callId) ?? {}
+    calls.delete(callId)
     if (tool !== 'quiz_show' && tool !== 'verification_record') continue
     const view = parseView(textOf(event.data.message.content))
     if (view?.view === 'quiz') {
       if (started !== undefined && firstQuizMs === null) firstQuizMs = event.time - started
       if (nextQuiz) nextQuiz.question.nextQuizMs = event.time - nextQuiz.feedbackAt
       nextQuiz = null
-      questions.push({ id: view.id, questionLlmSteps: steps - boundarySteps, feedbackMs: null, gradingLlmSteps: null, nextQuizMs: null })
+      questions.push({ id: view.id, ...(route ? { route } : {}), questionLlmSteps: steps - boundarySteps, feedbackMs: null, gradingLlmSteps: null, nextQuizMs: null })
       boundarySteps = steps
     }
     if (view?.view === 'feedback' && pending) {
       const question = questions.find((q) => q.id === pending.id)
-      if (question) {
+      if (question && (!view.quizId || view.quizId === pending.id)) {
         question.feedbackMs = event.time - pending.submittedAt
         question.gradingLlmSteps = steps - pending.steps
         nextQuiz = { question, feedbackAt: event.time }

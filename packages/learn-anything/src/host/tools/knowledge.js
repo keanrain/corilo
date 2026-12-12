@@ -26,7 +26,7 @@ export const kpGet = {
   name: 'kp_get',
   description:
     'Show one knowledge point\'s 渐构靶图 (target map): each model\'s user statement (upper layer) and its examples and recent verifications (lower layer). ' +
-    'The learner sees it as a card. Also returns the reference rules you defined, which you must not reveal before the learner states the rule themselves.',
+    'The learner sees it as a card. Also returns the reference rules you defined, for private use. On request, teach a worked example in your own words.',
   parameters: { kpId: str('知识点 id', { required: true }) },
   readOnly: true,
   async execute(args, env) {
@@ -34,18 +34,19 @@ export const kpGet = {
     const verifications = await loadVerifications(env.cwd)
     refreshMastery(kp, verifications, gateOf(env))
     const view = targetMapView(kp, verifications)
+    const task = kp.applicationTask ? '应用任务与标准：' + kp.applicationTask + '\n' : ''
     const refs = kp.models.map((m) => `- ${m.id} ${describeModel(m)}：${m.reference}`).join('\n')
     const factLevels = factMasteries(verifications.filter((v) => v.kpId === kp.id), gateOf(env), factsWithIds(kp))
     const facts = kp.facts?.length ? '\n\n记忆卡：\n' + factsWithIds(kp).map((f, i) => `- ${f.id}: ${f.prompt} → ${f.answer}（${LEVEL_LABEL[factLevels[i]]}）`).join('\n') : ''
-    return `${view}\n\n[仅供导师参考，在用户自己写出前不要直接告诉用户]\n${refs || '（尚未定义模型）'}${facts}`
+    return `${view}\n\n${task}[仅供导师参考，不转发内部答案或判据；用户要求直接讲时用自己的话完整示范]\n${refs || '（尚未定义模型）'}${facts}`
   },
 }
 
 export const kpDefineModels = {
   name: 'kp_define_models',
   description:
-    'Step ① 描述知识. For a knowledge point, define its models: usually an input-concept discriminative model, an output-concept discriminative model, ' +
-    'and an input→output associative model. `reference` is YOUR description of the rule, used by the examiner and checker; the learner\'s own statement is recorded separately. ' +
+    'Define only the models needed for the task: a discriminative model for a concept, ' +
+    'or an associative model for a relationship. `reference` is YOUR description of the rule, used by the examiner and checker; the learner\'s own statement is recorded separately. ' +
     'For an information point, give `facts` (flashcards) instead. Reusing a model id keeps progress only for an unchanged definition; after any answer, a changed definition needs a new id.',
   parameters: {
     kpId: str('知识点 id', { required: true }),
@@ -134,10 +135,14 @@ export const kpSetPhase = {
     kpId: str('知识点 id', { required: true }),
     modelId: str('模型 id；信息类知识点省略'),
     phase: str('目标阶段', { enum: ['describe', 'assess', 'prescribe', 'build', 'verify', 'memorize'], required: true }),
+    appliedWork: str('仅已声明 applicationTask 的 build → verify 试点。核对任务标准后传最近一条普通消息中本人做法的完整原文，禁止仅传结果或猜测'),
     reason: str('为什么切换', { required: true }),
   },
   async execute(args, env) {
     const kp = await store.requireKp(env.cwd, args.kpId)
+    if (args.appliedWork !== undefined && (!kp.applicationTask || kp.kind !== 'knowledge' || args.phase !== 'verify')) {
+      throw new Error('appliedWork requires a predeclared applicationTask and a move to verify')
+    }
     if (kp.kind === 'information') {
       const error = transitionError('information', kp.phase, args.phase)
       if (error) throw new Error(error)
@@ -149,9 +154,19 @@ export const kpSetPhase = {
     const model = store.findModel(kp, args.modelId)
     const error = transitionError('knowledge', model.phase, args.phase)
     if (error) throw new Error(error)
-    // Formal questions count toward mastery, so the learner states the rule in their own words first.
+    // This opt-in changes only readiness to try a fresh task. Neither the work
+    // nor the tutor's interpretation becomes a statement or mastery evidence.
+    if (args.appliedWork !== undefined) {
+      const work = args.appliedWork
+      if (model.phase !== 'build' || typeof work !== 'string' || !work.trim() ||
+          work !== env.latestLearnerText?.() || !/\p{L}/u.test(work) ||
+          /^(?:我?[猜蒙]|可能是|答案[是为：:]|结果[是为：:]|I guess\b)/iu.test(work.trim())) {
+        throw new Error('appliedWork requires the latest exact learner message showing their work during build')
+      }
+      assertUserWords(work, env)
+    }
     const statement = model.targetMap?.statement
-    if (args.phase === 'verify' && model.phase !== 'verify' && !(statement?.source === 'user' && String(statement.text ?? '').trim())) {
+    if (args.phase === 'verify' && model.phase !== 'verify' && args.appliedWork === undefined && !(statement?.source === 'user' && String(statement.text ?? '').trim())) {
       throw new Error(`${kp.id}/${model.id} has no rule stated by the learner yet; stay in build: have them write it with "编辑我的理解" on the My understanding card, or record their exact words with target_map_update, then move to verify`)
     }
     model.phase = args.phase

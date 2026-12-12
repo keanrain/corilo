@@ -22,6 +22,6 @@ test('generated files are up to date (run `npm run build`)', () => {
 
 test('the client bundle keeps zod and the devtools out', () => {
   const client = readFileSync(new URL('src/client/index.js', root), 'utf8')
-  assert.ok(client.length < 225_000, `client bundle is ${client.length} bytes`)
+  assert.ok(client.length < 195_000, `client bundle is ${client.length} UTF-16 code units`)
   assert.doesNotMatch(client, /OpenUIDevtools|posthog/i)
 })

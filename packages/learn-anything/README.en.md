@@ -1,56 +1,57 @@
-# learn-anything
+# Learn Anything
 
 [简体中文](README.md) | **English**
 
-Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts. The English copy is not in the client bundle: it is fetched once from the Host (`GET /api/learn-anything/locale/en`) when the UI is in English, and Chinese shows until it arrives or if the request fails (retried after 30 seconds). Teaching materials, prompts, and answer protocols retain their original language.
+`@corilo/learn-anything` is a DSH tutor. Ask a one-off question or work toward an independent task and test your understanding on a new one. Use it independently or [resume a topic from SuperAgent](#continue-learning-from-superagent).
 
-A personal learning-tutor plugin for DeepSeek Harness (dsh), using the 渐构 (incremental construction) method for route planning, diagnosis, learning materials, verification in new situations, and spaced review.
-
-This project lives at `packages/learn-anything/` in the [Corilo monorepo](../../README.md), distributed independently as `@corilo/learn-anything`, with versions maintained separately from notes/todos.
-
-For source development, run `npm run setup:learn-anything` at the repository root. The package keeps its own dependency lock, separate from notes/todos. Then run `npm test`, `npm run build`, `npm run test:boot`, and evaluation commands from this directory, or root `npm run test:learn-anything`, `npm run build:learn-anything`, and `npm run pack:learn-anything`. The root pack command writes the `.tgz` to the repository root; `npm pack` here writes it to this directory. Release only this subproject, never the monorepo root package.
-
-The original source, tests, prompts, skills, research, and market index were migrated together. `PROMPT.md` and `research/` retain design history. The market index is now at `packages/learn-anything/market/index.json`. The tutor runs as an independent DSH plugin; see the repository overview for other product status.
+[SQL lab](#sql-lab) · [Exercises](#interactive-exercises) · [Study notes and route](#editable-notes-and-route) · [Materials](#material-retrieval-and-citations) · [Storage and migration](#learner-storage-and-migration) · [Development](#development)
 
 ## Installation
 
-Supports **existing DSH users only**. Requires Node.js ≥24.9, DSH `0.2.2-rc.5`, and pnpm for DSH plugin management.
-
-Build a distribution package from the repository root:
+Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-npm run setup:learn-anything
-npm run build:learn-anything
-npm run pack:learn-anything
-```
-
-Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
-
-```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.2.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
 
 The plugin adds teaching presets, tools, and UI only. It does not create a dedicated profile, switch workspaces automatically, or change the host's default preset, session-log, or plugin-inventory settings. Use normal DSH startup, model configuration, and plugin-update workflows.
 
-The DSH plugin market index is in `market/index.json`. GitHub prereleases provide the `.tgz` archive used above. Standalone-launcher plans in `PROMPT.md` and `research/` are historical only.
-
 ## Continue learning from Superagent
 
-With both plugins loaded in the same DSH Web profile, bind the Superagent Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) in the same DSH Web profile and bind its Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
 
 A host operator can register an existing workspace in the `learn-anything-ui` profile patch with `config.existingTopics`. Each entry takes a `name`, an absolute `cwd`, and an optional existing tutor `sessionId`. The course and materials stay in place. The production root is `/var/lib/deepseek-harness/corilo/instance/learning/`, writable by the DSH service account. New topics get a stable `<topicId>/` directory. Renaming a topic changes its display name in the registry. An isolated test instance can override the root with `topicsRoot`. Keep the topic registry and its referenced workspaces when rolling back the two plugins.
 
 The summary reports due reviews. To move an existing daily reminder, ask the bound Main Session explicitly. DSH edits the existing task in place, preserves paused status, and leaves deleted tasks deleted. A due or running delivery defers the move. Opening a new tutor or viewing a summary leaves reminders alone.
 
+## SQL lab
+
+Ask the Learning Tutor to practice counting paying customers with SQL. With interactive cards enabled, try this in the lab editor.
+
+```sql
+SELECT COUNT(*) FROM orders WHERE status = 'paid'
+```
+
+Select **Run query** or press Ctrl / Cmd + Enter. When a customer pays twice, the query returns three orders for two customers. Edit the query and try again to find the first example that still differs.
+
+Select **Count orders** to include all paid orders. Try replacing COUNT(*) with COUNT(customer_id) and check the result for a guest order. Each task keeps its own draft and result while the card is open.
+
+- The table `orders(order_id, customer_id, status)` contains synthetic orders. The editor accepts one `COUNT` aggregate with optional `DISTINCT` and an optional equality filter on `status` using `'paid'` or `'cancelled'`. The limit is 512 UTF-16 code units.
+- The host translates the supported subset to fixed queries in a read-only, in-memory SQLite database. No shell or workspace database is exposed. It stops at the first mismatch, with at most five cases of four rows each. The host checks a 100 ms budget after each aggregate.
+- Edits run on the DSH host. **Send to tutor** shares the query in chat for a fresh check with `sql_lab`. Reloading discards unsent changes.
+- Passing the examples covers only those inputs. Formal assessment uses a fresh task. Lab runs do not change grades or review schedules.
+
 ## Interactive exercises
 
-The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and calls an independent examiner internally. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.
+The tutor defaults to a prediction or decision, a correction or counterexample, a transfer task, or a short explanation. Other formats and historical cards remain available.
+
+The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and grades it independently. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.
 
 Route selection prioritizes `prerequisites` and rejects dependency cycles. Explicit skip/restore requests use `kp_skip`; skipping does not imply mastery. Difficulty 1 still requires a substantively new situation. Questions without examiner-confirmed novelty do not count as independent mastery.
 
-Cards (route, target map, progress, and grading feedback) appear in reading order alongside text in the **final response**. The grading feedback card is the exception: it also shows on the `verification_record` tool row as soon as grading returns, so the learner does not wait for the next question; the final-response reference keeps it once the turn folds. When the reply shares a step with a question, quiz or flashcard (for example a route followed by a probe question), references in that reply also render as cards; any reference that cannot become a card stays as its title text, never a dead link. The tutor places the display tool's `[title](learn-card:...)` reference unchanged on its own paragraph, with blank lines around it. References correspond to actual tool results from that turn, not copied card JSON or private tutor references. Questions and flip cards remain in the native right-hand Learning workspace, with an opening link in the response. The Learning workspace also keeps a learning overview: with no exercise it shows the goal and mastered progress, the current knowledge point and step, what is left before the next level, and today's due reviews with a one-click start; during an exercise it shows a one-line expandable summary above the card. It reads the existing stats projection, with no extra tool calls and no `.learn/` change. Drafts survive collapsing or asking for help; old exercises can be revisited. Narrow layouts use the native fullscreen presentation.
+Cards (route, target map, progress, and grading feedback) appear in reading order alongside text in the **final response**. The grading feedback card is the exception: it also shows on the `verification_record` tool row as soon as grading returns, so the learner does not wait for the next question; the final-response reference keeps it once the turn folds. When the reply shares a step with a question, quiz or flashcard (for example a route followed by a probe question), references in that reply also render as cards; any reference that cannot become a card stays as its title text, never a dead link. The tutor places the display tool's `[title](learn-card:...)` reference unchanged on its own paragraph, with blank lines around it. References correspond to actual tool results from that turn, not copied card JSON or private tutor references. Questions and flip cards remain in the native right-hand Learning workspace, with an opening link in the response. When idle, the workspace shows the current topic and step. Open **View progress** for mastery and remaining requirements. During an exercise, open **Practice** at the top left for progress and due reviews. It reads the existing stats projection, with no extra tool calls and no `.learn/` change. Drafts survive collapsing or asking for help; old exercises can be revisited. Narrow layouts use the native fullscreen presentation.
 
 Diagnosis, explanation, and induction also favor cards for case judgments, comparisons, predictions, and ordering. `quiz_show(purpose="practice")` is a comprehension exercise; submission continues feedback and follow-up without writing verification records or raising mastery. Formal verification uses the default flow. Short checks and complete learner-written generalizations still happen in prose.
 
@@ -81,28 +82,41 @@ Questions distinguishing execution from waiting can explicitly call `quiz_show({
 
 `TaskDemo({config, disabled, onAction})` in `src/client/task-demo.js` depends only on React. It accepts scene text and emits `mode / place / inspect / reset / return` events; it sends no messages, saves no records, and does not grade. Its two execution slots and waiting area illustrate only “running / not yet started.” Expansion, rejection, and handoff follow the actual question. Standalone use injects `TASK_DEMO_CSS`. When mounted in `Exercise`, pass `helpDemo: TASK_DEMO_SCENE`; after confirming assistance, the caller sets `status.demoReady: true`, and actions arrive as `{type:'demo', title, event}`.
 
-Verification is a continuous practice sequence based on flow theory:
+### Help and retries
 
-- **Difficulty follows ability:** each model has levels 1–5. Two consecutive unhinted correct responses move up a level; an incorrect answer moves down; otherwise the level stays. This two-up/one-down staircase tends toward roughly 70% accuracy. The tutor passes level requirements to the examiner, and the card title shows difficulty dots.
-- **Immediate, informative feedback:** the grading card appears as soon as grading returns, while the tutor has the examiner pre-generate the next question in parallel (discarded after a wrong answer or a difficulty change); it shows correctness, confidence calibration, a difficulty × my-level plot, whether the question was just right/too hard/too easy, the next difficulty and reason, and requirements for the next mastery level. Wrong answers show whether the rule, the examples or the basics broke. The interface uses everyday wording ("My understanding", "Fails when reworded", "Difficulty N/5"); methodology terms stay in the tutor prompts. Private examiner guidance to the tutor is not shown to the learner.
-- **Continuity:** correct or partially correct answers remain in verification and the tutor presents the next question in the same turn. A wrong answer lowers the difficulty and breaks the streak but stays in verification: the tutor uses one counterexample or follow-up, then continues. Only two consecutive wrong answers with the same attribution (including none), a confident ("sure") wrong answer, or a wrong answer outside a verification run return to diagnosis. The mastery gate is unchanged.
-- **Control:** learners select confidence (sure/somewhat sure/guessing; lucky guesses do not advance mastery), request two prewritten directional hints, ask for an easier/harder question, or take a break.
+| Request | What happens |
+|---|---|
+| Give me a hint | The tutor offers one step. Your draft stays open and the answer counts as assisted. |
+| Show me the solution | The tutor demonstrates the method and grading closes for that question. The action is also under “Need help?”. |
+| Don’t tell me | The tutor waits. Pauses, requests for help and changes of question never count as answers. |
+
+Confidence is optional. A lucky guess cannot count as an independent pass. Difficulty still adapts across five levels. Feedback shows the result, help used and a retry comparison. You decide when to continue.
+
+Within one DSH session, reloading or reissuing the same question under a new ID preserves the help record. Matching question text cannot reliably detect paraphrases across sessions or unsolicited answer disclosures. The examiner assesses novelty using the evidence available.
+
+Select a knowledge point under **Route** to open **My understanding**. **Mistakes and corrections** shows up to five entries per point, with unresolved confident mistakes first. Expand an entry to compare the original response with the latest attempt. The examiner may include a short rule and a different example. Missing evidence stays blank. Markdown exports include the same entries with excerpts for long answers.
+
+**Retry with a new question** requests a fresh situation for the selected mistake. An assisted answer, an independent pass and stable mastery are tracked separately. For an optional warm-up, `review_due({warmup:true})` recommends one due item. Confident errors, repeated misses, assisted answers and unresolved transfer tasks take priority. FSRS due dates stay unchanged.
+
+Only knowledge points created with a specific `applicationTask` are eligible for the pilot. The tutor checks the work against the task and the host checks `appliedWork` against the latest learner message. This lets the learner try a fresh task without rewriting the rule. It neither writes personal notes nor awards mastery. Explanation goals still require the learner’s own words.
 
 Learners can also request:
 
 - **The four formats:** counterexample, minimal change, dual prediction, or transfer task, as listed above.
-- **Flip cards:** information knowledge points ask for recall confidence before revealing a fact answer. “Practice again” schedules a later reappearance. Self-assessment alone does not raise mastery; formal recall is verified separately.
+- **Flip cards:** rate recall first or flip directly. “Practice again” schedules a later reappearance. Self-assessment alone does not raise mastery; formal recall is verified separately.
 - **Spot and repair:** identify a problematic line and write a correction, useful for misconceptions and code defects.
 - **Step ordering:** select shuffled steps in sequence, with undo/reordering, to reason through execution.
-- **Mistake rematches:** choose a weakness from still-relevant mistakes, generate a new situation for the same learning objective, and compare both responses in feedback. Correct rematches stop recommending the corresponding old question.
+- **Mistake rematches** compare answers on different situations for the same goal. Only an independent pass closes a retry. Formal retries require a displayed card bound to `retryOf`. If the card fails, use text for practice.
 
 Spot/repair and ordering reuse submission, retry, history restoration, and source citations. Cards contain only the question; the examiner independently determines correctness. Flip cards reveal known fact answers for self-testing and remain separate from formal verification.
 
-The composer status chip shows the learning streak 🔥. Evaluations report rendering success, answer leakage, the fraction of verifications with recorded difficulty, and the fraction of responses in the flow zone (`quizParseRate`, `quizLeaks`, `difficultyRecordedRate`, `flowZoneShare`). Disable interactive cards by setting `interactiveQuiz: false` for `@corilo/learn-anything/tools` in the tutor preset.
+Due reviews appear below the composer. The progress view shows the learning streak. Evaluations report rendering success, answer leakage, the fraction of verifications with recorded difficulty, and the fraction of responses in the flow zone (`quizParseRate`, `quizLeaks`, `difficultyRecordedRate`, `flowZoneShare`). Disable interactive cards by setting `interactiveQuiz: false` for `@corilo/learn-anything/tools` in the tutor preset.
 
 ## Editable notes and route
 
 Target-map cards support direct editing of learner statements, personal examples and annotations through DSH's authenticated connection. Chat duplication is unnecessary. Failed saves and version conflicts retain drafts. Personal edits cannot assign verified-example tags or change grades/mastery; formal verification records remain historical evidence.
+
+Under **Edit route**, you can set a final task and one to five acceptance criteria, one per line. For example, decide whether to take a new order, identify which expenses change and explain the decision. After locking the route, select **Try the final task** for a fresh situation. The tutor checks each criterion in conversation after your independent attempt. Completing a course or meeting its knowledge goals grants no automatic final grade. Existing courses work without these fields.
 
 Planning outlines support direct add/edit/delete, skipping, drag ordering and confirmation to active. The host checks revisions, structure and prerequisites; skipping does not grant mastery.
 
@@ -113,6 +127,8 @@ Examiner context focuses on the current knowledge point/model while global exact
 `quiz_show.helpDemo` accepts validated variable/state/transition configurations alongside the compatible `execution-waiting` preset. It executes no arbitrary scripts. Demos count as assistance, preserve the original answer draft and never grant mastery.
 
 ## Material retrieval and citations
+
+On repeated searches the host checks files and contents before reusing term counts keyed by path, revision and digest. The in-memory cache is capped at 16 materials, four million characters and 200,000 entries. Larger materials remain searchable. Run `node eval/material-search.mjs` in this package to verify the top ten results and measure first and repeated searches across 2,000 synthetic blocks.
 
 Local repository ingestion extracts directories, documentation and line-linked JS/TS, Python, Rust and Go declaration summaries. This bounded heuristic is not full semantic analysis. Credential-free HTTPS Git URLs support default-branch shallow snapshots with actual commit provenance; no recursive submodules or repository-code execution. Downloads have a 60-second timeout and a monitored 64 MiB limit (polling can briefly overshoot). Branch/subdirectory selection is not implemented.
 
@@ -170,6 +186,16 @@ Exports and migration backups are not whole-instance backups: they exclude origi
 
 ## Development
 
+Build the `.tgz` from the repository root with the commands below. Run the subsequent development and evaluation commands inside `packages/learn-anything/`.
+
+```sh
+npm run setup:learn-anything
+npm run build:learn-anything
+npm run pack:learn-anything
+```
+
+Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts. The English copy is not in the client bundle: it is fetched once from the Host (`GET /api/learn-anything/locale/en`) when the UI is in English, and Chinese shows until it arrives or if the request fails (retried after 30 seconds). Teaching materials, prompts, and answer protocols retain their original language.
+
 `src/client/index.js` (Web client) and `src/vendor/openui-lang-core.js` (host OpenUI parser) are generated by `npm run build` and committed. Users need not build or install OpenUI packages. Rebuild after modifying `src/client/` or `src/quiz/`; `npm test` checks generated files are current.
 
 - `npm test`: tool, material, card-state, and package regression checks.
@@ -197,14 +223,39 @@ Run focused browser regressions with `python3 test/browser/target_editor_browser
 
 Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the same runtime requirements as the native API test. A local deterministic mock model exercises the real UI, question/grading tools, evidence, default proficiency gate and due review. Review time advances only in a disposable fixture; this does not establish live-model teaching quality.
 
-## Workspace Enhancements & Optional Decision Layer (`gemini-decision-1`)
+### Feedback latency and learning outcomes
 
-- **Four-Stage Learning Workspace**: Switch between `Practice` (`Overview` at cold start), `Understanding`, `Route`, and `Settings` from the right Learning tab (Settings is accessible even before creating a course). Adds keyboard shortcuts (`1–9` choices, `Space` / `1–3` flashcards, `Alt + ←/→` exercise navigation), grading-wait status indicators, and explicit `Stash draft` / `Restore draft` controls that keep existing `canSend` composer guards intact.
-- **Practice Separation & Scaffolding**: `purpose="practice"` cards hide difficulty bars and confidence pickers; footer actions collapse into a `Stuck?` drawer plus `Take a break`. Locked routes and saved understanding maps expose one-click continuation prompts, while `TargetEditor` adds a rule starter template and statement health check (automatically falling back to local heuristics when no key is configured).
-- **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
-- **Optional Decision Model Acceleration (`gemini-decision-1`)**: Uses the DSH shared `geminiDecisions` service (`ctx.geminiDecisions.decide`); there is no API key to configure and the tutor stores none. Without that service, acceleration stays off and the normal flow runs. Enables real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
+`npm run eval:mock -- --until verified` reports sample counts, P50 and P95 for the first message to the first card and for submission to feedback. It also counts direct questions, references and Decision verdicts. These timings use host events. The browser checks below measure visible results. Scripted timings are for regression testing.
 
+`npm run eval:outcomes` runs a synthetic example. For a local, redacted export, use `npm run eval:outcomes -- redacted.jsonl --as-of 2026-12-12T00:00:00Z` with one verification per line. Preserve evidence fields and a stable anonymous `questionHash`. Set a distinct `scope` per learner, workspace and course. The report runs offline and needs no raw answers.
+
+The first novel transfer per target counts assisted attempts and guesses as opportunities. Only independent successes pass. The first independent transfer starts a 168-hour interval. The first independent new knowledge question after that interval supplies the retest, excluding fact recall. The report lists coverage and missing observations separately. Missing observations stay out of the pass-rate denominator. Empty rates are `null`. Results describe the supplied sample.
+
+### Workspace shortcuts
+
+Select the section name at the top left of Learning to switch between Practice, My understanding, Route and Settings. Press `Esc` to close the menu. Phones use the native DSH full-screen panel.
+
+- **Answering** Use `1–9` or a matching letter to choose, `Ctrl/⌘ + Enter` to submit and `Alt + ←/→` to browse. Optional confidence appears when a formal answer is complete. Use **Review question** after submitting.
+- **Help** Open **Need help?** for a hint or solution. Expand **More help or change question** to change the difficulty or pause. One stashed chat draft per session survives card changes and submission. Reloading clears the stash.
+- **Review** Reveal a flashcard directly or expand its optional confidence rating first. With the flashcard focused, press Space to reveal or `1–3` to rate recall. Fading and due topics on the route offer a 30-second check.
+
+## Faster questions and grading
+
+Open the section menu at the top left of Learning and choose Settings. When the shared service is available, select **Fast grading only** and save. This preset keeps statement checks and material ranking local. Expand **Features and threshold** to set each option. Acceleration is opt-in and requires the shared DSH `geminiDecisions` service. A stock DSH install may lack it. After enabling acceleration, **Test connection** sends a single arithmetic probe. DSH manages credentials and transport.
+
+Grading sends the task, learner response, reference, answer key and relevant teaching and question history to the service. Optional statement checks send the draft and reference rule. Editing cancels a pending check. Optional reranking sends the query and candidate excerpts.
+
+One `quiz_show({examinerPrompt})` call asks the independent examiner for a formal question, validates the card and displays it. The host keeps the answer key private. A standalone question immediately yields to the learner. For prefetching, call `examiner` and display its single-use `quiz_show({examinerRef})` reference within 30 minutes in the same session. `verification_record` retrieves the card by the `quizId` in the answer. If the private key expires, the examiner can still grade the original card. The exercise displays the committed verdict.
+
+One decision request can confirm a correct, explained knowledge answer against the examiner key. Novelty requires complete history. The default threshold is 85%, with a minimum of 92% for transfer and original examples. Fact recall checks the saved answer without requiring a rationale. Incorrect, partial, ambiguous, oversized or unkeyed knowledge work goes to the examiner. Timeouts default to 1.2 seconds unless configured. Timeouts and server errors pause automatic calls for five seconds, rate limits for thirty. Manual probes remain available. Hints, guesses, repeated tasks and mastery requirements follow the same rules.
+
+Set `LEARN_ANYTHING_DSH` to the pinned DSH `lib/bin.js` and run the following from this package. Both runs use temporary workspaces, real DSH Web and scripted local models. Timings cover request to visible card and submission to visible verdict. One confident mistake and three correct answers exercise retry, reference and legacy cards. With the mock Decision service the second run confirms one fast verdict and one low-confidence escalation, saving one generative grading call across four answers.
+
+```sh
+python3 test/browser/tutor_flow_browser.py
+FLOW_DECISION=1 python3 test/browser/tutor_flow_browser.py
+```
 
 ### Learn Agent global settings
 
-Open Learn Agent in the sidebar to configure global preferences and the API key. Global preferences live in `corilo-learn-anything/preferences.json` under the current DSH home, respecting `DSH_HOME`; `LEARN_ANYTHING_HOME` overrides the directory. Settings in the learning panel override these values for the current workspace and offer reset to global defaults. Existing `.learn/preferences.json` remains a workspace override. API keys use the shared DSH credential store.
+Open Learn Agent in the sidebar to configure global preferences. Global preferences live in `corilo-learn-anything/preferences.json` under the current DSH home, respecting `DSH_HOME`; `LEARN_ANYTHING_HOME` overrides the directory. Settings in the learning panel override these values for the current workspace and offer reset to global defaults. Existing `.learn/preferences.json` remains a workspace override. API keys use the shared DSH credential store.

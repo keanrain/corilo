@@ -90,19 +90,19 @@ export function changeReason(last) {
 
 /**
  * How sure the learner said they were against how it went. A confident wrong answer is
- * the most useful signal (an illusion of knowing); an unsure correct one shows more skill than felt.
+ * a reason to revisit the step. A single answer cannot establish a misconception.
  * @param confidence 'sure' | 'unsure' | 'guess' | undefined
  */
 export function calibration(confidence, verdict) {
   if (!confidence) return null
   if (verdict === 'correct') {
     if (confidence === 'sure') return { kind: 'match', text: '有把握，也答对了' }
-    if (confidence === 'unsure') return { kind: 'under', text: '你没把握，但答对了：比你以为的更会' }
+    if (confidence === 'unsure') return { kind: 'under', text: '这次选了有点把握，答对了' }
     return { kind: 'guess', text: '蒙对的不计入熟练进度，下一题再确认一次' }
   }
   if (confidence === 'sure' && verdict === 'partial') return { kind: 'over', text: '很有把握但只对了一部分：缺的那一步正好补上' }
-  if (confidence === 'sure') return { kind: 'over', text: '很有把握却没答对：这里藏着一个误解，正好找出来' }
-  return { kind: 'match', text: '你也觉得没把握：说明你清楚自己卡在哪' }
+  if (confidence === 'sure') return { kind: 'over', text: '这次选了稳，结果没答对。可以核对关键一步' }
+  return { kind: 'match', text: '这次没选稳，可以回看依据' }
 }
 
 /**

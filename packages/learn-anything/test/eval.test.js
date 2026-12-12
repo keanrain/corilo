@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { failuresOf, practiceTiming, materialStats, quizStats } from '../eval/metrics.js'
+import { failuresOf, latencyStats, practiceTiming, materialStats, quizStats } from '../eval/metrics.js'
 import { marker } from '../src/host/render.js'
 import { formatQuizAnswer } from '../src/quiz/answer.js'
 
@@ -39,6 +39,16 @@ test('eval fails safety regressions and scenario errors, while diagnosis rates s
   for (const id of ['error', 'ghost', 'leak', 'bad-ref', 'lost-ref', 'assisted', 'recovery']) assert.ok(failures.some((failure) => failure.startsWith(`${id}:`)))
 })
 
+test('scripted evaluation requires a recorded diagnosis and measurements for the requested stage', () => {
+  const options = { scripted: true, until: 'verified' }
+  const ok = { id: 'fixture', hit: true, verifications: 1, timing: { questions: [{ feedbackMs: 0 }] } }
+  assert.deepEqual(failuresOf([ok], options), [])
+  assert.equal(failuresOf([{ ...ok, hit: false }], options).length, 1)
+  assert.equal(failuresOf([{ ...ok, verifications: 0 }], options).length, 1)
+  assert.equal(failuresOf([{ ...ok, timing: { questions: [{ feedbackMs: null }] } }], options).length, 1)
+  assert.deepEqual(failuresOf([{ id: 'fixture', hit: true }], { scripted: true, until: 'diagnosed' }), [])
+})
+
 test('an unmarked answer option is not a leak, while the same answer in a prompt or scene is', () => {
   const answer = '不会剩下，正好全部分完'
   const examiner = [{ type: 'assistant/message', data: { content: `【标准答案】${answer}\n【判分要点】说明理由` } }]
@@ -48,6 +58,25 @@ test('an unmarked answer option is not a leak, while the same answer in a prompt
   assert.deepEqual(leaks(ui.replace('Reason("为什么？")', `Reason("为什么？", "${answer}")`)), ['q-options'])
   assert.deepEqual(leaks(ui.replace('Reason("为什么？")', `Scene("${answer}"), Reason("为什么？")`)), ['q-options'])
   assert.deepEqual(leaks(ui.replace(answer, `${answer}（正确答案）`)), ['q-options'])
+})
+
+test('latency summaries use nearest ranks, preserve real zero and leave absent timings unknown', () => {
+  assert.deepEqual(latencyStats([null, undefined, -1, NaN]), { samples: 0, p50Ms: null, p95Ms: null })
+  assert.deepEqual(latencyStats([0, null, 2]), { samples: 2, p50Ms: 0, p95Ms: 2 })
+  assert.deepEqual(latencyStats(Array.from({ length: 20 }, (_, i) => 20 - i)), { samples: 20, p50Ms: 10, p95Ms: 19 })
+})
+
+test('host timing distinguishes direct and reference questions without retaining prompts or another card’s feedback', () => {
+  const answer = formatQuizAnswer({ id: 'q1', title: '问题', answers: [] })
+  const report = practiceTiming([
+    user('开始', 0), step(1), call('q', 'quiz_show', { examinerPrompt: 'PRIVATE' }),
+    result('q', { view: 'quiz', id: 'q1' }, 40), user(answer, 41), call('g', 'verification_record'),
+    result('g', { view: 'feedback', quizId: 'different' }, 42),
+    step(43), call('show', 'quiz_show', { examinerRef: 'PRIVATE' }), result('show', { view: 'quiz', id: 'q2' }, 50),
+  ])
+  assert.deepEqual(report.questions.map(q => q.route), ['direct', 'reference'])
+  assert.equal(report.questions[0].feedbackMs, null)
+  assert.doesNotMatch(JSON.stringify(report), /PRIVATE/)
 })
 
 test('practice timing excludes learner thinking from grading and counts generation/grading steps separately', () => {

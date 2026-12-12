@@ -50,7 +50,7 @@ async function workspace(t) {
   }
   await call('course_save', { goal: '闭包', status: 'active', chapters: [{ title: '函数', kps: [{ id: 'closure', title: '闭包', kind: 'knowledge' }] }] })
   await call('kp_define_models', { kpId: 'closure', models: [{ id: 'm', type: 'discriminative', concept: '闭包', reference: '函数与词法环境的组合' }] })
-  return { ...app, cwd, call }
+  return { ...app, cwd, call, events }
 }
 
 test('card-generated text is excluded from new and previously cached learner-word evidence', async (t) => {
@@ -61,7 +61,7 @@ test('card-generated text is excluded from new and previously cached learner-wor
   const card = `【作答】${rule}\n· 选一个 → A. 是\n提示：0 次\n（互动题 q-test）`
   let state = projection.init()
   const help = `【学习补给】这个词不懂：${rule}（互动题 q-test）`
-  for (const text of [card, ` 【求提示】${rule}`, `【换题】${rule}`, `【歇一会儿】${rule}`, `【闪卡自评】${rule}`, help]) state = projection.apply(state, message(text))
+  for (const text of ['直接讲', '给个方向', '先别讲', 'just explain', card, ` 【求提示】${rule}`, `【换题】${rule}`, `【歇一会儿】${rule}`, `【闪卡自评】${rule}`, help]) state = projection.apply(state, message(text))
   assert.deepEqual(state, [])
   state = projection.apply(state, message(rule, 'tool'))
   assert.deepEqual(state, [])
@@ -160,4 +160,39 @@ test('examiner and verification_record share one parallel pool; other writers st
   const parallel = (name) => tools.get(name).isConcurrencySafe?.(calls[name]) === true
   assert.deepEqual(['examiner', 'verification_record', 'kp_get'].map(parallel), [true, true, true])
   assert.deepEqual(['checker', 'target_map_update', 'course_save', 'diagnosis_record'].map(parallel), [false, false, false, false])
+})
+
+test('only a predeclared application task can use the latest learner work to try verification', async (t) => {
+  const { cwd, call, events } = await workspace(t)
+  const item = { id: 'count', title: '计数', kind: 'knowledge' }
+  const applicationTask = '查询付款人数，同一人多次付款只算一次'
+  const save = (point) => call('course_save', { goal: '核对账单', status: 'active', chapters: [{ title: '统计', kps: [point] }] })
+  await assert.rejects(save({ ...item, id: 'closure', applicationTask }), /cannot be retrofitted/)
+  await assert.rejects(save({ ...item, kind: 'information', applicationTask }), /applicationTask/)
+  await save({ ...item, applicationTask })
+  await save(item)
+  assert.equal((await requireKp(cwd, 'count')).applicationTask, applicationTask)
+  await assert.rejects(save({ ...item, applicationTask: '解释概念' }), /cannot be retrofitted/)
+  const target = { kpId: 'count', modelId: 'm' }
+  await call('kp_define_models', { kpId: 'count', models: [{ id: 'm', type: 'associative', input: '订单', output: '独立人数', reference: '按用户去重' }] })
+  const phase = (phase, extra = {}, texts = []) => call('kp_set_phase', { ...target, phase, reason: 'test', ...extra }, texts)
+  await phase('prescribe')
+  await phase('build')
+  const work = 'SELECT count(DISTINCT user_id) FROM paid_orders'
+  const attempt = (text, appliedWork = text) => {
+    events.push({ type: 'user/message', data: { source: { kind: 'user' }, content: text } })
+    return phase('verify', { appliedWork }, [work, text])
+  }
+  await assert.rejects(phase('verify'), /no rule stated/)
+  await assert.rejects(attempt('直接讲', work), /latest exact/)
+  await assert.rejects(attempt('我猜是两个人'), /latest exact/)
+  await assert.rejects(attempt('12345'), /latest exact/)
+  await assert.rejects(attempt(work, 'SELECT count(*) FROM paid_orders'), /latest exact/)
+  await assert.rejects(phase('verify', { kpId: 'closure', appliedWork: work }, [work]), /applicationTask/)
+  await attempt(work)
+  const kp = await requireKp(cwd, 'count')
+  assert.equal(kp.models[0].phase, 'verify')
+  assert.equal(kp.models[0].targetMap.statement, null)
+  assert.equal(kp.mastery, 'none')
+  assert.deepEqual(await readJsonl(paths(cwd).verifications), [])
 })

@@ -10,7 +10,8 @@
  * @module learn-anything
  */
 import { readFileSync } from 'node:fs'
-import { assessAnswer } from './assessment.js'
+import { classifyHelp } from './help.js'
+import { assessAnswer, displayedQuestion } from './assessment.js'
 import { isAbsolute, relative, resolve } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
@@ -24,6 +25,7 @@ import { titleAfterGoal } from './title.js'
 import { DELEGATES, delegateTool } from './delegates.js'
 import { ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, quizLanguageSection, quizShowTool } from './quiz.js'
 import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
+import { sqlLabTool } from './tools/sql-lab.js'
 import { flashcardShowTool } from './flashcard.js'
 import { withCardReference } from './render.js'
 
@@ -68,7 +70,19 @@ function textOf(content) {
 }
 
 // Card messages mix the learner's answers with AI-written titles and options.
-const isLearnerText = (text) => ![ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, '【闪卡自评】'].some((prefix) => text.trimStart().startsWith(prefix))
+const isLearnerText = (text) => !classifyHelp(text) && ![ANSWER_PREFIX, HINT_PREFIX, HELP_PREFIX, PACE_PREFIX, BREAK_PREFIX, '【闪卡自评】', '【复查请求】', '【终局任务】', '【SQL 练习】'].some((prefix) => text.trimStart().startsWith(prefix))
+
+// A control following otherwise valid work must not let the tutor reuse stale
+// work to waive a statement. The learner-word projection omits controls.
+function latestLearnerText(session) {
+  if (typeof session?.eventAt !== 'function') return
+  for (let i = session.seq - 1; i >= 0; i--) {
+    const event = session.eventAt(i)
+    if (event?.type !== 'user/message' || event.data?.source?.kind !== 'user') continue
+    const text = textOf(event.data.content)
+    return isLearnerText(text) ? text : undefined
+  }
+}
 
 export async function apply(ctx, config) {
   const gate = { streak: config.streak, requiredTypes: config.requiredTypes, recallStreak: config.recallStreak }
@@ -91,7 +105,7 @@ export async function apply(ctx, config) {
       const next = [...state, text]
       return next.length > MAX_TEXTS ? next.slice(-MAX_TEXTS) : next
     },
-    stateVersion: 4,
+    stateVersion: 6,
   })
 
   await ctx.sessionProjections.register({
@@ -145,6 +159,8 @@ export async function apply(ctx, config) {
           sessionId: session?.id,
           now: () => new Date(),
           gate,
+          displayedQuestion: id => displayedQuestion(session, id),
+          latestLearnerText: () => latestLearnerText(session),
           userTexts: () => (session ? userTexts.stateOf(session)?.filter(isLearnerText) ?? null : null),
           signal: exec.signal,
           assessVerification: async (args, context) => {
@@ -179,8 +195,9 @@ export async function apply(ctx, config) {
   if (config.readOnly) return
 
   if (config.interactiveQuiz) {
-    register(ctx, quizShowTool)
+    register(ctx, { ...quizShowTool, execute: (args, exec) => quizShowTool.execute(args, exec, examiner) })
     register(ctx, flashcardShowTool)
+    register(ctx, sqlLabTool)
   }
 
   ctx.inject(['subagents'], (sctx) => {

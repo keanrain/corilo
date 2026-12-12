@@ -28,6 +28,9 @@ with tempfile.TemporaryFile(mode='w+') as log:
             page.goto(url)
             page.get_by_role('button',name='编辑路线',exact=True).click()
             page.get_by_label('章节',exact=True).fill('我的路线')
+            page.get_by_text('设置终局任务（可选）').click()
+            page.get_by_label('终局任务',exact=True).fill('独立判断是否追加订单')
+            page.get_by_label('验收标准').fill(' 比较边际成本 \n\n说明约束')
             point=page.get_by_label('知识点',exact=True).filter(visible=True)
             page.locator('input[value="知识点一"]').fill('我的新标题')
             page.get_by_role('checkbox').first.check()
@@ -36,6 +39,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
             expect(page.get_by_role('status')).to_contain_text('草稿已保留')
             expect(page.get_by_label('章节',exact=True)).to_have_value('我的路线')
             page.evaluate('switchLanguage()')
+            expect(page.get_by_role('textbox',name='Final task',exact=True)).to_have_value('独立判断是否追加订单')
             expect(page.get_by_role('button',name='Save draft',exact=True)).to_be_visible()
             expect(page.get_by_label('Chapter',exact=True)).to_have_value('我的路线')
             page.evaluate('window.failSave=false')
@@ -44,6 +48,7 @@ with tempfile.TemporaryFile(mode='w+') as log:
             assert page.evaluate('calls.at(-1).data.chapters[0].kps[0].skipped') is True
             page.get_by_role('button',name='Confirm and lock',exact=True).click()
             expect(page.get_by_role('button',name='Edit route',exact=True)).to_have_count(0)
+            assert page.evaluate('calls.at(-1).data.acceptanceCriteria') == ['比较边际成本', '说明约束']
             assert page.evaluate('calls.at(-1).data.status')=='active'
             page.evaluate('window.replanOutline()')
             expect(page.get_by_role('button', name='Edit route', exact=True)).to_be_visible()

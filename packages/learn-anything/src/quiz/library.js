@@ -43,7 +43,7 @@ export function quizLibrary(renderers = {}) {
     options: z.array(z.string()).describe('2～5 个选项，不标对错'),
     multi: z.boolean().optional().describe('可多选时为 true'),
   }))
-  const Reason = def('Reason', '理由框：请学习者用自己的话写出判断依据或举例。几乎每道题都要有，判分要看「能否说清规律」。', z.object({
+  const Reason = def('Reason', '理由框：请学习者用自己的话写出判断依据或举例。需要核对依据且其他组件尚未收集时使用。', z.object({
     prompt: z.string().describe('如「为什么？用你自己的话说说依据」'),
     placeholder: z.string().optional().describe('输入框里的提示，不能暗示答案'),
   }))

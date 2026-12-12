@@ -42,6 +42,97 @@
       },
       "versions": [
         {
+          "version": "0.3.0-beta.4.2",
+          "publishTimestamp": 1797074666,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "13b3e12313bc1cee2072602999d06c9e3f1642d7",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-beta.4.1",
+          "publishTimestamp": 1797067775,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "9b933f9cbc32aee6d84ce8da90a7c0059eee4a87",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-beta.4",
+          "publishTimestamp": 1797066617,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "76948477c267fc6bfad4a3168dcda6d0f909d758",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-beta.3",
+          "publishTimestamp": 1797064805,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "9a5dc800f7dcc67392c54fc12d1c7e205b3d9150",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-beta.2",
+          "publishTimestamp": 1797063375,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "2de87668c38f2158c4805377770301292b2cd53c",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-beta.1",
+          "publishTimestamp": 1797059640,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "dd7ad3b0092c23652abe828faeaa9a16aece7ea5",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
+          "version": "0.3.0-alpha.1",
+          "publishTimestamp": 1797055108,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "d4d8eae954d78d70eba4df95f4a57264b78dfa1e",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
           "version": "0.2.0",
           "publishTimestamp": 1797007829,
           "source": {
