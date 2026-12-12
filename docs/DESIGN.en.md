@@ -1,41 +1,33 @@
-# Corilo interaction overview
+# Corilo interaction design
 
 [简体中文](DESIGN.md) | **English**
 
-2026-11-15. This describes current entry points and interaction boundaries. Original layouts remain in the [v0.34 interaction proposal (Chinese)](history/v0.34/DESIGN.md); rules are in the [specification](PRODUCT-SPEC.en.md).
+## Navigation and visual design
 
-## Forest visual language
+Open enabled plugins from the DSH sidebar. Switching locale or theme preserves content and drafts. Forest uses a grey-green shell, cards with 10px corners and forest green actions. Dark mode deepens card backgrounds. Numbers use tabular figures. Desktop controls use a 32px baseline and primary actions on narrow screens have 44px touch targets.
 
-The three plugins use a grey-green shell, content cards with 10px corners, and forest green for actions and selection. Subtle grain sits on the shell. Spacing groups navigation controls, and fine rules separate rows inside cards. In dark mode, the cards are darker than the shell and primary buttons use dark text on green. Numbers use tabular figures. Desktop controls use a 32px baseline and primary controls on narrow screens have 44px touch targets.
+The [shared styles](../design/forest.css) draw on [Mayoi’s MIT-licensed theme](https://github.com/sorrycc/Mayoi). SuperAgent has its own [panel tokens](../packages/superagent/src/client/forest-tokens.css).
 
-The Notes file tree occupies the shell beside the editor card. Todos keeps the view title, lists and filters on the shell and puts the list, calendar and editor on cards. The tutor uses the same hierarchy for its learning workspace and retains text and graphic indicators for grading. All three follow the DSH theme.
+## Notes
 
-Each plugin includes the [shared visual tokens](../design/forest.css) in its build. The supplied Forest reference credits [Mayoi’s MIT-licensed theme](https://github.com/sorrycc/Mayoi) for its palette.
+The file tree sits beside the editor. Restore the last note, fall back to the most recently edited note or offer to create one. Select the placeholder title for immediate naming. Keep search, rename, move, archive, split panes, links, journals and checklist menus. Access the Agent through the host conversation.
 
-## Notes workspace
+Save before changing panels and preserve the iframe editor state on return. Surface errors near the editor. Keep input on conflicts so the user can verify the file or save a separate copy.
 
-Open the Files.md notes panel within DSH. It is for reading and editing notes: retain the file tree, editing, search, renaming, moving, archiving, split panes, journals, and checklists, with no capture page and no Agent button. The workspace opens the last note read, else the most recently changed note, and offers to create one when the library is empty. Files.md interface text follows the host language while note names and contents are never translated. New notes select their placeholder title so typing names them. Save before switching to another host panel; returning retains the iframe editor state. Save conflicts preserve input without silently overwriting external changes.
+## Todos
 
-## Tasks and calendars
+Planner v3 offers Today, Future, Inbox, All, Calendar, Reminders, Completed, Trash and custom lists. On narrow screens the sidebar becomes a drawer. Quick entry recognizes dates. Edit the time, list, priority and reminder in task details.
 
-New instances enable todos planner. A left sidebar lists Today, Future, Inbox and All with open-task counts, Calendar, Reminders, and every named list with its count; on narrow screens it becomes a drawer. The + button opens a composer with a title and multiline description. Inbox includes all open tasks without a named list. Search, filters, and pagination are supported. Today distinguishes overdue, today, and previously planned items, and lists the day's events and task time blocks above them. Tasks added from Today, Future or a list filter are prefilled with that date or list. Dates use the device time zone. In Calendar, the + button creates an event.
+Month, week, day and agenda views display scheduled tasks. Drag an unscheduled item onto the calendar or edit its details. Multi-day tasks appear on the dates they span. Restore deleted tasks from Trash. Keep in-app reminders and request browser notification permission separately.
 
-Creation and details support dates, deadlines, priorities, and lists. Date deadlines and exact instants use distinct inputs. Exact deadlines, reminders and timed event bounds use date + time controls in the record's zone; daylight-saving gaps and overlaps list candidates with explicit offsets for the person to choose. Reminders offer shortcuts and flag times that have passed. Task creation uses explicit submission and existing task edits autosave. Unknown request outcomes are checked through receipts rather than immediately resubmitted.
+## SuperAgent
 
-Calendar views include month, week, day, and agenda, supporting independent events, all-day events, and task time blocks. Dragging or resizing first restores the current display and opens a pending form; confirmation commits the change. Forms provide equivalent operations. Valid start changes preserve duration; end times are exclusive.
+**Open Main Session** returns to the coordinator. Overview shows the queue, dependencies and pending decisions. Chat cards display progress and results. Open the associated Worker to inspect its work. Playbooks, personal memory and settings have separate tabs.
 
-Reminders retain an in-app history. Browser notifications require explicit authorization; closing the page disables delivery. Do not describe a notification claim as guaranteed receipt.
+## Learn Anything
 
-Planner uses grouped task rows, collapsible filters, and a consistent calendar. Wide screens place details beside the list. Narrow layouts open details from the bottom. Theme and language follow the host. Native controls retain visible keyboard focus, and errors or unknown results appear beside the detail fields.
+Select the tutor preset or choose **Enter learning** from the bound SuperAgent Main Session. The right pane provides practice, personal understanding, the learning route and settings. Exercises and flashcards support drafts and shortcuts. Formal verification uses visual and text feedback. Editing a personal note leaves grades unchanged.
 
-Conflict previews show all editable task/event fields and cleared values, and remain accessible while editing. Review the entire form before keeping local input; adopting the server version clears the conflict. Save and receipt checks release the controls after the list refresh finishes or times out. New input is preserved.
+## Verification
 
-## Learning tutor
-
-After installation, users select the learning tutor preset in an existing DSH workspace. The plugin does not force directory navigation or change default presets. Route, target-map, progress, and feedback cards appear with responses. Planning routes and target maps support direct editing through host authentication and revision checks; personal notes do not grant verification credit. Interactive exercises and flashcards use the native right learning pane. See the [tutor guide](../packages/learn-anything/README.en.md).
-
-## Compatibility and acceptance
-
-Existing `interface: classic` configurations open Files.md. Todos v1 retains its own interface. Unimplemented note-source links, recurrence, and external notifications must not appear as usable features.
-
-Record browser coverage separately for Files.md, planner, legacy compatibility pages, and the tutor. Narrow-screen Chromium tests are not physical-phone acceptance. See the [handoff log (Chinese)](HANDOFF.md) for executed checks.
+Check Files.md, Planner v3, legacy compatibility views, the coordinator panel and tutor workspace separately. For integration tests, enter a topic from the Main Session and return within the same profile. Record physical phone testing separately from narrow browser tests. See [development](DEVELOPMENT.en.md) and the [handoff (Chinese)](HANDOFF.md).

@@ -1,30 +1,14 @@
-# learn-anything
+# Learn Anything · 学习导师
 
 **简体中文** | [English](README.en.md)
 
-Corilo 自有界面跟随 DSH 语言设置（中文／English），切换不改变用户内容或草稿。英文文案不打进客户端包，切到英文时才从宿主的 `GET /api/learn-anything/locale/en` 取一次；取到之前或取失败时先显示中文，30 秒后可再试。教学材料、提示词和作答协议保持原有语言。
+`@corilo/learn-anything` 是 DSH 的个人学习插件，按渐构方法规划路线、诊断理解、提供材料、验证迁移能力并安排间隔复习。可单独使用，也可[从 SuperAgent 进入学习主题](#从个人助理继续学习)。
 
-学习导师：DeepSeek Harness (dsh) 的个人学习插件包，按渐构方法规划路线、诊断、出材料、新情况验证、间隔复习。
-
-本项目位于 [Corilo 大仓](../../README.zh-CN.md) 的 `packages/learn-anything/`，独立以 `@corilo/learn-anything` 分发，版本与 notes／todos 分开维护。
-
-源码开发时在大仓根目录运行 `npm run setup:learn-anything`，依赖锁保留在子项目内，与 notes／todos 分开维护。随后可在本目录运行原有的 `npm test`、`npm run build`、`npm run test:boot` 和评测命令，也可从根目录运行 `npm run test:learn-anything`、`npm run build:learn-anything`、`npm run pack:learn-anything`。根目录打包命令将 `.tgz` 写到大仓根目录；在本目录执行 `npm pack` 则写到本目录。发布只针对此子项目，不发布大仓根包。
-
-原项目的源码、测试、提示词、skills、研究资料及市场索引一并迁入；`PROMPT.md` 和 `research/` 保留项目设计历史。市场索引的仓库路径现为 `packages/learn-anything/market/index.json`。导师以独立 DSH 插件运行；知识助手的实现状态见大仓说明。
+[互动题](#互动题) · [学习笔记与路线](#可编辑学习笔记与路线) · [教材检索](#教材检索与引用) · [存储与迁移](#学习记录存储与迁移) · [开发](#开发)
 
 ## 安装
 
-仅支持**已有 DSH 用户**。需要 Node.js ≥ 24.9、DSH `0.2.2-rc.5`，以及 DSH 插件管理所需的 pnpm。
-
-在大仓根目录构建分发包：
-
-```sh
-npm run setup:learn-anything
-npm run build:learn-anything
-npm run pack:learn-anything
-```
-
-将生成的 `.tgz` 安装到已有 Web profile（把 `web` 换成你实际使用的 profile 名称）：
+需要已有 DSH `0.2.2-rc.5` Web profile、Node.js ≥24.9.0 和 pnpm。从 [GitHub 预发布](https://github.com/keanrain/corilo/releases) 下载并校验归档。将 `web` 和绝对路径换成实际值。
 
 ```sh
 dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
@@ -34,11 +18,9 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
 
 插件只添加教学预设、工具与界面，不创建专用 profile，不自动切换工作区，不改变宿主默认预设、会话日志或插件清单设置。宿主启动、模型配置与插件更新均使用 DSH 原有流程。
 
-DSH 插件市场索引见 `market/index.json`。GitHub 预发布提供上面的 `.tgz` 安装包。
-
 ## 从个人助理继续学习
 
-在同一个 DSH Web profile 加载学习导师和 Superagent，并绑定个人助理的主会话。在主会话中可以说「建立一个统计学学习主题」「继续统计学」「用一个新导师会话继续统计学」或「统计学学到哪了」。点击工具结果上的「进入学习」打开导师。从 Superagent 面板的「打开主会话」返回个人助理。手动新建学习导师会话仍可照常使用。
+在同一个 DSH Web profile 加载学习导师和 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent)，并绑定个人助理的主会话。在主会话中可以说「建立一个统计学学习主题」「继续统计学」「用一个新导师会话继续统计学」或「统计学学到哪了」。点击工具结果上的「进入学习」打开导师。从 Superagent 面板的「打开主 Session」返回个人助理。手动新建学习导师会话仍可照常使用。
 
 已有课程可由管理员在 Web profile 的 patch 中登记。示例把原笔记库登记为一个主题，保留目录、数据库和材料。可填已有导师会话 ID 以便首次「继续」尝试恢复它；后续以登记中最近打开的会话为准。
 
@@ -197,6 +179,16 @@ npm run store -- recover --workspace /absolute/learning-workspace --apply
 
 ## 开发
 
+在仓库根目录运行下列命令可生成 `.tgz`。以下开发和评测命令均在 `packages/learn-anything/` 内运行。
+
+```sh
+npm run setup:learn-anything
+npm run build:learn-anything
+npm run pack:learn-anything
+```
+
+Corilo 自有界面跟随 DSH 语言设置（中文／English），切换不改变用户内容或草稿。英文文案不打进客户端包，切到英文时才从宿主的 `GET /api/learn-anything/locale/en` 取一次；取到之前或取失败时先显示中文，30 秒后可再试。教学材料、提示词和作答协议保持原有语言。
+
 `src/client/index.js`（Web 端）和 `src/vendor/openui-lang-core.js`（宿主端用的 OpenUI 解析器）是
 `npm run build` 生成并提交的文件，用户安装时不需要构建，也不会装 OpenUI 的包；改了 `src/client/`、
 `src/quiz/` 后重新构建，`npm test` 会检查生成文件是否最新。
@@ -233,7 +225,6 @@ npm run store -- recover --workspace /absolute/learning-workspace --apply
 - **练学分轨与脚手架**：`purpose="practice"` 练习卡隐藏难度条与把握度，底部操作收束为「卡住了？」抽屉与「歇一会儿」；路线锁定和靶图保存后提供一键继续按钮；靶图编辑器提供「套用参考句式」与「快速体检」，无 Key 时自动回退本地启发式检查。
 - **记忆保鲜度、演进史与导出**：路线卡片按 FSRS 到期区间显示「记忆稳定 / 快淡忘 / 待保鲜」徽章，淡忘与到期知识点提供「30秒快检」入口；我的理解卡片折叠展示表述演进历史，并通过只读路线 `POST /api/learn-anything/target/export` 提供「复制 Markdown 知识卡」（汇总个人表述、正反例与错因避坑，不泄露考官 `reference`）。
 - **可选决策模型加速（`gemini-decision-1`）**：通过 DSH 共享的 `geminiDecisions` 服务调用（`ctx.geminiDecisions.decide`），无需也不再提供 API Key 配置；凭据与传输完全由 DSH 管理，导师不保存任何密钥。DSH 未提供该服务时自动关闭加速并回退。可在「设置」页启用并一键「测试连接」。启用后用于靶图实时体检（`target/check`）、`material_search` 语义重排以及「答对且说清规律且高于门槛」的高置信快速判题；答错、未说清规律、高阶开放题（`transfer` / `own-examples` 提高门槛至 `0.92`）或任何异常均无感升级交回考官精讲。
-
 
 ### Learn Agent 全局设置
 

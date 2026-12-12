@@ -4,17 +4,18 @@
 
 The notes plugin integrates the complete Files.md frontend with Harness. One plugin handles notes, Markdown checklists, and journals (reading and editing only) while retaining native menus and features. Files live in an ordinary host directory; Git, a Corilo account, and a model key are not required.
 
-## Three steps from source
+## Start Notes only
 
-Install Node.js ≥24.9.0. From the repository root:
+Use Node.js ≥24.9.0 from the repository root with a new absolute instance directory outside the checkout. To include Todos, follow the [combined launcher guide](https://github.com/keanrain/corilo#start-in-three-steps) with a separate instance instead.
 
 ```sh
-npm run setup:corilo
-npm run init:corilo -- --directory /absolute/corilo-instance
-npm run start:corilo -- --directory /absolute/corilo-instance
+npm --prefix plugins/notes ci --ignore-scripts
+npm --prefix plugins/notes run build
+node plugins/notes/cli.mjs init --directory /absolute/corilo-instance
+node plugins/notes/cli.mjs start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-Replace the directory with an absolute path outside the checkout. Initialization creates configuration without overwriting an existing instance. Open the authenticated URL printed by Harness and never share its token. Dismiss model setup and select Notes. New repository-launcher instances load notes plus todos planner; the standalone notes CLI below creates a notes-only instance.
+Open the private URL printed by Harness, dismiss model setup and select Notes.
 
 ## Installing a standalone package
 
@@ -41,6 +42,6 @@ Use the native file tree, creation, search, title rename, split panes, and check
 
 Conflicts and unknown save results retain input. Verify the file or explicitly save a separate copy; do not automatically resend. Leaving an unsaved page prompts a warning; refresh/crash recovery is not promised.
 
-Existing dual-plugin instances do not automatically change configuration or migrate SQLite. Keep the independent task plugin and its original database. Only after explicitly choosing Markdown to manage those tasks should you follow the [optional import guide](README.md#existing-installations-and-sqlite-todos): stop services, back up, preview, then explicitly import. Removing the old entry is not the default recommendation. The old classic notes page was removed; `interface: classic` in an existing config logs a warning and opens Files.md.
+Keep the existing task configuration and database. To export v1 tasks to Markdown, [follow the guide](README.md#existing-installations-and-sqlite-todos) to stop services, back up and preview first. Legacy `interface: classic` opens Files.md with a warning.
 
 For a persistent Linux service, see the [Linux guide (Chinese)](LINUX.zh-CN.md). Target devices, remote access, autostart, and NAS still require actual validation; examples do not install a service automatically.

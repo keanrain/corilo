@@ -1,19 +1,14 @@
-# Corilo 可里设计索引
+# Corilo 文档
 
 **简体中文** | [English](README.en.md)
 
-当前实例入口、产品规则和实现边界见下表。三个独立插件的版本与下载方式见分发指南。
-
-| 文档 | 职责 |
+| 我要… | 从这里开始 |
 |---|---|
-| [接手快照](HANDOFF.md) | 当前状态、验收证据和历史交接入口 |
-| [根 README](../README.zh-CN.md) | 安装启动、当前功能与升级边界 |
-| [产品](PRODUCT.md) | 定位、范围与取舍 |
-| [业务规格](PRODUCT-SPEC.md) | 当前业务范围与关键约束 |
-| [交互设计](DESIGN.md) | 笔记、planner 与导师的当前交互边界 |
-| [技术设计](TECHNICAL_DESIGN.md) | 当前架构、依赖与存储兼容边界 |
-| [开发指南](DEVELOPMENT.md) | 目录、命令、检查和分发 |
-| [分发指南](RELEASING.md) | 三个产品的独立版本、变更记录与发版准备 |
-| [插件导航](../plugins/README.md) | 笔记、待办与独立学习导师 |
+| 第一次运行 | [三步启动 Notes + Todos](../README.zh-CN.md#三步启动) · [检查实例和配置](../launcher/README.md) |
+| 为已有 DSH 选装插件 | [四个插件的安装入口](../plugins/README.md) · [版本、下载与校验](RELEASING.md) |
+| 从主会话继续学习 | [SuperAgent](../packages/superagent/README.md) · [登记学习主题与继续课程](../packages/learn-anything/README.md#从个人助理继续学习) |
+| 确认能做什么、哪些数据要备份 | [产品范围](PRODUCT.md) · [数据与业务规则](PRODUCT-SPEC.md) |
+| 改界面或接入 DSH | [交互设计](DESIGN.md) · [技术设计](TECHNICAL_DESIGN.md) |
+| 开发、验证或发版 | [开发命令](DEVELOPMENT.md) · [交接与验证记录](HANDOFF.md) · [分发流程](RELEASING.md) |
 
-早期产品方案、交接快照和旧应用说明见 [历史档案](history/README.md)。
+查找旧版方案、交接和保留应用时，请看[历史档案](history/README.md)。

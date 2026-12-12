@@ -1,30 +1,14 @@
-# learn-anything
+# Learn Anything
 
 [简体中文](README.md) | **English**
 
-Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts. The English copy is not in the client bundle: it is fetched once from the Host (`GET /api/learn-anything/locale/en`) when the UI is in English, and Chinese shows until it arrives or if the request fails (retried after 30 seconds). Teaching materials, prompts, and answer protocols retain their original language.
+`@corilo/learn-anything` is a DSH tutor for course planning, diagnosis, learning materials, transfer exercises and spaced review. Use it independently or [resume a topic from SuperAgent](#continue-learning-from-superagent).
 
-A personal learning-tutor plugin for DeepSeek Harness (dsh), using the 渐构 (incremental construction) method for route planning, diagnosis, learning materials, verification in new situations, and spaced review.
-
-This project lives at `packages/learn-anything/` in the [Corilo monorepo](../../README.md), distributed independently as `@corilo/learn-anything`, with versions maintained separately from notes/todos.
-
-For source development, run `npm run setup:learn-anything` at the repository root. The package keeps its own dependency lock, separate from notes/todos. Then run `npm test`, `npm run build`, `npm run test:boot`, and evaluation commands from this directory, or root `npm run test:learn-anything`, `npm run build:learn-anything`, and `npm run pack:learn-anything`. The root pack command writes the `.tgz` to the repository root; `npm pack` here writes it to this directory. Release only this subproject, never the monorepo root package.
-
-The original source, tests, prompts, skills, research, and market index were migrated together. `PROMPT.md` and `research/` retain design history. The market index is now at `packages/learn-anything/market/index.json`. The tutor runs as an independent DSH plugin; see the repository overview for other product status.
+[Exercises](#interactive-exercises) · [Study notes and route](#editable-notes-and-route) · [Materials](#material-retrieval-and-citations) · [Storage and migration](#learner-storage-and-migration) · [Development](#development)
 
 ## Installation
 
-Supports **existing DSH users only**. Requires Node.js ≥24.9, DSH `0.2.2-rc.5`, and pnpm for DSH plugin management.
-
-Build a distribution package from the repository root:
-
-```sh
-npm run setup:learn-anything
-npm run build:learn-anything
-npm run pack:learn-anything
-```
-
-Install the resulting `.tgz` into an existing Web profile, replacing `web` with the profile you actually use:
+Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. Download and verify the archive from [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
 dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.2.0.tgz
@@ -34,11 +18,9 @@ Restart that DSH instance, create a session in an existing workspace, and select
 
 The plugin adds teaching presets, tools, and UI only. It does not create a dedicated profile, switch workspaces automatically, or change the host's default preset, session-log, or plugin-inventory settings. Use normal DSH startup, model configuration, and plugin-update workflows.
 
-The DSH plugin market index is in `market/index.json`. GitHub prereleases provide the `.tgz` archive used above. Standalone-launcher plans in `PROMPT.md` and `research/` are historical only.
-
 ## Continue learning from Superagent
 
-With both plugins loaded in the same DSH Web profile, bind the Superagent Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) in the same DSH Web profile and bind its Main Session. Ask it to create a topic, continue an existing topic, start a fresh tutor conversation, or summarize progress. Select **Enter learning** to open the tutor and **Open Main Session** in Superagent to return.
 
 A host operator can register an existing workspace in the `learn-anything-ui` profile patch with `config.existingTopics`. Each entry takes a `name`, an absolute `cwd`, and an optional existing tutor `sessionId`. The course and materials stay in place. The production root is `/var/lib/deepseek-harness/corilo/instance/learning/`, writable by the DSH service account. New topics get a stable `<topicId>/` directory. Renaming a topic changes its display name in the registry. An isolated test instance can override the root with `topicsRoot`. Keep the topic registry and its referenced workspaces when rolling back the two plugins.
 
@@ -170,6 +152,16 @@ Exports and migration backups are not whole-instance backups: they exclude origi
 
 ## Development
 
+Build the `.tgz` from the repository root with the commands below. Run the subsequent development and evaluation commands inside `packages/learn-anything/`.
+
+```sh
+npm run setup:learn-anything
+npm run build:learn-anything
+npm run pack:learn-anything
+```
+
+Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts. The English copy is not in the client bundle: it is fetched once from the Host (`GET /api/learn-anything/locale/en`) when the UI is in English, and Chinese shows until it arrives or if the request fails (retried after 30 seconds). Teaching materials, prompts, and answer protocols retain their original language.
+
 `src/client/index.js` (Web client) and `src/vendor/openui-lang-core.js` (host OpenUI parser) are generated by `npm run build` and committed. Users need not build or install OpenUI packages. Rebuild after modifying `src/client/` or `src/quiz/`; `npm test` checks generated files are current.
 
 - `npm test`: tool, material, card-state, and package regression checks.
@@ -203,7 +195,6 @@ Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the sam
 - **Practice Separation & Scaffolding**: `purpose="practice"` cards hide difficulty bars and confidence pickers; footer actions collapse into a `Stuck?` drawer plus `Take a break`. Locked routes and saved understanding maps expose one-click continuation prompts, while `TargetEditor` adds a rule starter template and statement health check (automatically falling back to local heuristics when no key is configured).
 - **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
 - **Optional Decision Model Acceleration (`gemini-decision-1`)**: Uses the DSH shared `geminiDecisions` service (`ctx.geminiDecisions.decide`); there is no API key to configure and the tutor stores none. Without that service, acceleration stays off and the normal flow runs. Enables real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
-
 
 ### Learn Agent global settings
 

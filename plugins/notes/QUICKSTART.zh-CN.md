@@ -4,17 +4,18 @@
 
 笔记插件将 Files.md 完整前端接入 Harness，一个插件处理笔记、Markdown 待办与日记，只用于查看和编辑笔记。先保留原生菜单和功能。资料保存在主机普通目录，不需要 Git、Corilo 账号或模型密钥。
 
-## 源码三步
+## 仅启动笔记
 
-准备 Node.js ≥24.9.0。在仓库根目录：
+使用 Node.js ≥24.9.0。从仓库根运行以下命令，实例目录使用仓库外的新绝对路径。需要同时启用 Todos 时，另按[组合启动指南](https://github.com/keanrain/corilo/blob/main/README.zh-CN.md#三步启动)在独立目录初始化。
 
 ```sh
-npm run setup:corilo
-npm run init:corilo -- --directory /absolute/corilo-instance
-npm run start:corilo -- --directory /absolute/corilo-instance
+npm --prefix plugins/notes ci --ignore-scripts
+npm --prefix plugins/notes run build
+node plugins/notes/cli.mjs init --directory /absolute/corilo-instance
+node plugins/notes/cli.mjs start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-目录换成仓库外的绝对路径。初始化只创建配置，不覆盖已有实例。使用 Harness 打印的鉴权地址，不分享 token；关闭模型引导后点击“笔记”。仓库启动器的新实例加载 notes＋todos planner；下方独立 notes CLI 才创建单笔记实例。
+打开 Harness 打印的私有鉴权地址，关闭模型引导后选择笔记。
 
 ## 收到独立包
 
@@ -41,6 +42,6 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 冲突和未知保存结果保留输入，先核对文件或明确保存副本，不自动重发。关闭未保存页面时提醒；刷新／崩溃恢复不作承诺。
 
-旧双插件实例不自动改配置或迁移 SQLite。v0.34 已恢复独立任务／日程方向；保留待办插件和原库。只有明确选择以后用 Markdown 管理这些事项时，才按[可选导入说明](README.md#existing-installations-and-sqlite-todos)停服、备份、预览及显式导入；不再默认建议移除旧入口。旧笔记页已移除；现有配置中的 interface: classic 会记录一条警告并改用 Files.md。
+保留原有待办配置和数据库。如需把 v1 任务单向导出为 Markdown，先[按指南](README.zh-CN.md#已有安装与-sqlite-待办)停服、备份并预览。`interface: classic` 配置会提示并打开 Files.md。
 
 Linux 常驻参考 [Linux 指南](LINUX.zh-CN.md)。目标设备、远程访问、自启与 NAS 仍需实际验收，示例不会自动安装服务。

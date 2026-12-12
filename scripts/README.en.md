@@ -2,12 +2,13 @@
 
 [简体中文](README.md) | **English**
 
-Current product packages live in [plugins/](../plugins/README.en.md), and the source launcher in [launcher/](../launcher/README.en.md). The main launcher implementation is not duplicated here.
+The [plugin directory](../plugins/README.en.md) covers all four packages under `plugins/` and `packages/`. The [source launcher](../launcher/README.en.md) loads Notes and Todos.
 
 | File | Purpose |
 |---|---|
-| `check-dsh-versions.mjs` | Read-only DSH compatibility checks across three manifests, lockfiles, registered source references, and the tutor market entry |
+| `check-dsh-versions.mjs` | Checks DSH pins for Notes, Todos and Learn Anything, their lockfiles, registered references and the tutor market entry. Check SuperAgent separately |
 | `prepare-release.mjs` | Independently build, test, and pack one product with checksums and release notes; never publish to npm |
+| `assemble-package-release.mjs` | Assemble validated archives and checksums for all four products |
 | `test/` | Regression tests for development/release tooling without root runtime dependencies |
 | `corilo.mjs` | Compatibility forwarder to launcher/corilo.mjs using the same instance configuration |
 | `vendor-astryx.mjs` | Extract selected design tokens from a pinned Astryx CSS archive verified by SHA-256, without network or React installation |

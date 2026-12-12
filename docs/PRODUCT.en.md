@@ -1,31 +1,28 @@
-# Corilo product overview
+# What Corilo does
 
 [简体中文](PRODUCT.md) | **English**
 
-Corilo consists of three DSH plugins with independent maintenance, installation, and distribution. See the [product specification](PRODUCT-SPEC.en.md) for rules and the [development guide](DEVELOPMENT.en.md) for commands.
+Corilo brings personal files, scheduling, learning and delegated work into DSH. Choose the plugins you need. DSH handles sessions, models, sign-in and permissions. The [source launcher](../launcher/README.en.md) includes Notes and Todos by default.
 
-| Product | Purpose |
-|---|---|
-| notes | Files.md notes, files, journals, and Markdown checklists |
-| todos | Tasks, dates and deadlines, calendars, task time blocks, and persistent in-app reminders |
-| Learning tutor | Learning routes, diagnosis, interactive practice, examiner verification, and spaced review |
+## Choose by use case
 
-The source launcher configures notes + todos planner for new instances. The learning tutor is installed separately by existing DSH users and is not included in the default composition. Users choose a workspace and teaching preset after installation. All three plugins reuse DSH authentication, sessions, models, and permissions.
+| Goal | Where to start | Where the result lives |
+|---|---|---|
+| Record research and compare two notes side by side | [Notes](../plugins/notes/README.md) in Files.md | Markdown, journals and attachments on the host |
+| Schedule an experiment and adjust its time on the calendar | [Todos](../plugins/todos/README.en.md) in Planner v3 | A dedicated SQLite database |
+| Delegate research and bring decisions back to the Main Session | [SuperAgent](../packages/superagent/README.md) coordinator preset | Tasks, reports and queued messages in the coordinator database, personal memory in Markdown |
+| Study a topic and return to the course days later | [Learn Anything](../packages/learn-anything/README.en.md) tutor preset | Workspace `.learn/` data and a separate topic registry |
 
-## Current experience
+Direct note and task editing works without a model. Markdown checklists, personal tasks and Agent work queues have independent state. Checking “Review statistics” in a journal leaves the calendar task open and the tutor’s mastery record unchanged.
 
-Everyday note and task operations require no model. Notes and attachments are ordinary files on the host; tasks and calendars live in the todos SQLite database. Markdown checkboxes remain document content and are not synchronized automatically with the task database.
+## Using the optional plugins together
 
-Planner provides the Today, Future, Inbox, and All task views, search and pagination, planned dates, deadlines, priorities, and lists. The calendar offers month/week/day/agenda views, independent events, all-day events, and task time blocks. In-app reminders are persistent. Browser notifications require explicit permission and do not deliver when the page is closed.
+Enable SuperAgent and Learn Anything in the same DSH Web profile. Ask the bound Main Session for progress and reviews due on a topic, then choose **Enter learning** to resume. A fresh tutor conversation can reuse the same materials and progress. Moving an existing daily review reminder requires an explicit request.
 
-The learning tutor stores records in `.learn/` in the session workspace and uses native DSH conversations and interactive UI. See the [tutor guide](../packages/learn-anything/README.en.md).
+## Limits
 
-## Support and unimplemented scope
+- Start with a browser and local storage on the host. Phones use the DSH web page. Verify the specific device, remote access and NAS setup separately.
+- Browser alerts require permission and an open page. Recurring tasks, CalDAV/ICS, background push and automatic note links remain unavailable.
+- Back up DSH and each installed plugin before upgrading. Keep Todos 0.10.1 for existing Planner v2 data. Give v3 its own empty directory.
 
-The runtime is pinned to DSH 0.2.2-rc.5 and requires Node.js ≥24.9.0. The initial deployment target is an always-on Linux host with browser access. Local tests do not establish acceptance on physical phones, NAS hardware, or the target deployment.
-
-Existing notes-only and todos v1 configurations remain supported. Planner v2 requires a new directory; there is no v1 upgrade tool or automatic configuration/database migration.
-
-Recurring tasks, note-source links, CalDAV/ICS, email, and other external notifications are not implemented. A notes backup is not a whole-instance backup; todos and tutor data need separate inclusion.
-
-Original v0.34 long-term plans remain in the [historical product proposal (Chinese)](history/v0.34/PRODUCT.md), not as current delivery promises. Executed checks and limitations are recorded in the [handoff log (Chinese)](HANDOFF.md).
+[Data and behavior](PRODUCT-SPEC.en.md) · [Installation and compatibility](../plugins/README.en.md) · [Verification records (Chinese)](HANDOFF.md)
