@@ -6,12 +6,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 19)) {
-  console.error(`boot: requires Node.js >= 22.19.0, found ${process.versions.node}`);
-  process.exit(2);
-}
-
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
 const repoRoot = resolve(root, '../..');
@@ -42,10 +36,11 @@ function run(args, opts = {}) {
   if (r.status !== 0) {
     throw new Error(`dsh ${args.join(' ')} failed:\n${r.stdout}\n${r.stderr}`);
   }
-  return r.stderr;
+  return opts.stdout ? r.stdout : r.stderr;
 }
 
 try {
+  assert.equal(run(['--version'], { stdout: true }).trim(), pkg.engines.dsh, 'Unexpected DSH host version');
   run(['--profile', 'boot', '--from-default-profile', 'headless', '--dump-config']);
   run(['plugin', '--profile', 'boot', 'add', root]);
   run(['plugin', '--profile', 'boot', 'add', join(here, 'driver')]);

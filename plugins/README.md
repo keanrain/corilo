@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-四个插件分别安装和构建，均适配 DSH `0.2.2-rc.5`。按目标选择入口。
+四个插件分别安装和构建。Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。按目标选择入口。
 
 | 插件 | 源码与使用指南 | 启用方式 |
 |---|---|---|

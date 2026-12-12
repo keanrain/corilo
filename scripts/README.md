@@ -6,7 +6,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `check-dsh-versions.mjs` | 检查 Notes、Todos、学习导师的 DSH 声明、锁文件、登记引用和导师市场索引。SuperAgent 需另查 |
+| `check-dsh-versions.mjs` | 检查 Notes、Todos、SuperAgent、学习导师的 DSH 声明、锁文件、登记引用和导师市场索引 |
 | `prepare-release.mjs` | 独立构建、测试并打包指定产品，输出校验和与版本说明；不发布 npm |
 | `assemble-package-release.mjs` | 汇总四个包的构建结果和校验和，生成发布附件 |
 | `test/` | 开发检查与发版准备脚本的回归测试，不依赖根运行包 |

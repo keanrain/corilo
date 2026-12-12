@@ -6,7 +6,7 @@
 
 ## 仅启动笔记
 
-使用 Node.js ≥24.9.0。从仓库根运行以下命令，实例目录使用仓库外的新绝对路径。需要同时启用 Todos 时，另按[组合启动指南](https://github.com/keanrain/corilo/blob/main/README.zh-CN.md#三步启动)在独立目录初始化。
+使用 Node.js `^24.22.3 || >=26.13.1`。从仓库根运行以下命令，实例目录使用仓库外的新绝对路径。需要同时启用 Todos 时，另按[组合启动指南](https://github.com/keanrain/corilo/blob/main/README.zh-CN.md#三步启动)在独立目录初始化。
 
 ```sh
 npm --prefix plugins/notes ci --ignore-scripts
@@ -23,14 +23,14 @@ node plugins/notes/cli.mjs start --config /absolute/corilo-instance/notes.patch.
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.12.0.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.13.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-已有 DSH 可按包内 notes.patch.example.yml 加载入口，指定主机 root。包升级后重启服务并刷新浏览器。固定 Harness 0.2.2-rc.5，不独立升级宿主猜兼容。
+已有 DSH 可按包内 notes.patch.example.yml 加载入口，指定主机 root。包升级后重启服务并刷新浏览器。固定 Harness 0.3.0-rc.1，不独立升级宿主猜兼容。
 
-若 DSH 由实例自己的 package.json 管理，依赖必须写为 `"@deepseek-ai/dsh": "0.2.2-rc.5"`，不要保留 npm 默认生成的 `^0.2.2-rc.5`。后续安装插件可能重新解析该范围并升级宿主；安装前后都用 `npm ls @deepseek-ai/dsh` 核对实际版本。新建隔离安装时使用 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5`。已有不同版本的实例先备份并另建验证安装，不直接降级或改写真实实例。
+若 DSH 由实例自己的 package.json 管理，依赖必须写为 `"@deepseek-ai/dsh": "0.3.0-rc.1"`，不要保留 npm 默认生成的 `^0.3.0-rc.1`。后续安装插件可能重新解析该范围并升级宿主；安装前后都用 `npm ls @deepseek-ai/dsh` 核对实际版本。新建隔离安装时使用 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1`。已有不同版本的实例先备份并另建验证安装，不直接降级或改写真实实例。
 
 ## Agent 工作区与管家守则
 

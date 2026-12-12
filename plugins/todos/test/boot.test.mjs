@@ -26,7 +26,7 @@ test('published Harness Web loads the todo plugin and persists real pipeline mut
           if(n>100)throw new Error('Personal todo tools did not activate');
           await new Promise(resolve=>setTimeout(resolve,50));
         }
-        const pipeline=new ToolExecutionPipeline(ctx);let id=0;
+        const pipeline=new ToolExecutionPipeline(ctx, ctx.tools);let id=0;
         const call=async(name,args)=>{
           const p=await pipeline.prepare({callId:String(++id),name,arguments:args,signal:new AbortController().signal});
           const result=await pipeline.complete(p.exec,p.kind==='dispatch'?await pipeline.dispatch(p.exec):p);

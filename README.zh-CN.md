@@ -11,11 +11,11 @@ Corilo 为 **DeepSeek Harness（DSH）** 提供四个独立插件。DSH 管理�
 | 从主会话分派工作、审查结果、处理待决定事项 | [SuperAgent](packages/superagent/README.md) · `@corilo/superagent` | 另装到已有 DSH |
 | 规划学习路线、练习、核验理解、间隔复习 | [Learn Anything](packages/learn-anything/README.md) · `@corilo/learn-anything` | 另装到已有 DSH |
 
-已有 DSH 实例可直接从 [GitHub 预发布](https://github.com/keanrain/corilo/releases) 选择所需安装包，按[分发指南](docs/RELEASING.md)核对校验和，再按各插件指南启用。在同一 Web profile 加载 SuperAgent 和 Learn Anything 后，可以在绑定的主会话里问「统计学学到哪了」，再点「进入学习」继续原课程。
+已有 DSH 实例可直接从 [GitHub 预发布](https://github.com/keanrain/corilo/releases) 选择所需安装包，按[分发指南](docs/RELEASING.md)核对校验和，再按各插件指南启用。Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。
 
 ## 三步启动
 
-从源码体验 **Notes + Todos**，使用 Node.js ≥24.9.0 和各包锁定的 DSH `0.2.2-rc.5`。在仓库根目录执行，实例路径换成仓库之外的新绝对路径。
+从源码体验 **Notes + Todos**，使用 Node.js `^24.22.3 || >=26.13.1` 和各包锁定的 DSH `0.3.0-rc.1`。在仓库根目录执行，实例路径换成仓库之外的新绝对路径。
 
 **已有 Planner v2 数据的用户请保留 Todos 0.10.1 和原目录。** v3 需要新的空数据目录，暂无 v2 迁移工具。省略 `planner` 的旧配置继续使用 v1。详见[版本兼容说明](plugins/todos/README.md)。
 

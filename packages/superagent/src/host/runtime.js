@@ -1,3 +1,4 @@
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -58,6 +59,7 @@ export class SuperagentRuntime {
     this.masterPreset = options.masterPreset || 'superagent-coordinator';
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
+    this.learningChecks = new Map();
     this.bindings = new Map(); // Agent -> (() => void)[]
     this.reportedInTurn = new Set(); // taskId -> reported during current turn
     this.inMemoryContent = '';
@@ -75,12 +77,7 @@ export class SuperagentRuntime {
       this.logger.info?.(`Recovered ${recovered} interrupted superagent task(s) after restart`);
     }
 
-    const existing = this.ctx.get?.('agents');
-    if (existing && typeof existing.values === 'function') {
-      for (const agent of existing.values()) {
-        this.decorateAgent(agent);
-      }
-    }
+    for (const agent of this.ctx.get('agents')?.list() ?? []) this.decorateAgent(agent);
 
     this.timer = setInterval(() => {
       void this.pumpEffects();
@@ -199,8 +196,22 @@ export class SuperagentRuntime {
 
     const disposers = [];
     if (isMaster) {
-      for (const def of createLearningTools(this)) {
-        disposers.push(scope.tools.register(def, { when: ({ agent, signal }) => this.canUseLearning(agent, signal) }));
+      if (this.learningTopics) {
+        const registry = new AgentToolRegistry();
+        const tools = createLearningTools(this);
+        for (const tool of tools) disposers.push(registry.register(tool));
+        disposers.push(scope.tools.include(registry));
+        // A late permission check must never re-enable tools after a rebind or disposal.
+        let generation = 0;
+        const refresh = async () => {
+          const current = ++generation;
+          registry.set(agent, []);
+          const allowed = await this.canUseLearning(agent, this.abort.signal).catch(() => false);
+          if (allowed && current === generation) registry.set(agent, tools.map(tool => tool.name));
+        };
+        this.learningChecks.set(agent, refresh);
+        disposers.unshift(() => { generation++; this.learningChecks.delete(agent); });
+        void refresh();
       }
       for (const def of createMasterTools(this)) {
         disposers.push(scope.tools.register(def));
@@ -299,6 +310,10 @@ export class SuperagentRuntime {
 
   handleSessionEvent(session, event) {
     if (this.stopped || !session?.id || !event?.type) return;
+    if (['user/message', 'turn/start', 'agent-preset/selected'].includes(event.type)) {
+      const agent = this.ctx.get('agents')?.get(session.id);
+      if (agent) void this.learningChecks.get(agent)?.();
+    }
     if (event.type === 'agent-preset/selected' && event.data?.agentPreset === this.masterPreset) {
       const liveAgent = this.ctx.get?.('agents')?.get?.(session.id);
       if (liveAgent) this.decorateAgent(liveAgent);
@@ -426,7 +441,7 @@ export class SuperagentRuntime {
     };
     const created = await sc.create(createReq);
     masterId = created.sessionId;
-    this.store.setMasterSessionId(masterId);
+    this.setMasterSession(masterId);
 
     const resolved = await sc.resolveAgent(masterId);
     if (resolved?.agent) this.decorateAgent(resolved.agent);
@@ -437,11 +452,16 @@ export class SuperagentRuntime {
     return { sessionId: masterId, created: true };
   }
 
+  setMasterSession(sessionId) {
+    this.store.setMasterSessionId(sessionId);
+    for (const refresh of this.learningChecks.values()) void refresh();
+  }
+
   async bindMasterSession(sessionId) {
     if (!sessionId || typeof sessionId !== 'string') throw fail('Session ID 无效');
     const resolved = await this.sessionController?.resolveAgent(sessionId);
     if (resolved?.error) throw fail(resolved.error.message || '目标 Session 不存在', 404);
-    this.store.setMasterSessionId(sessionId);
+    this.setMasterSession(sessionId);
     if (resolved?.agent) this.decorateAgent(resolved.agent);
     return { sessionId };
   }

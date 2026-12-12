@@ -5,18 +5,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
 import Tools from '@deepseek-ai/dsh-tools';
+import { SessionDataService } from '@deepseek-ai/dsh-session-data';
+import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
+import { NativeToolRegistry, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
 import * as notes from '../index.mjs';
 
 test('published Cordis and Harness pipeline load notes tools, validate calls and unload registrations', async t => {
   const root=await mkdtemp(path.join(os.tmpdir(),'corilo-plugin-'));
   const ctx=new Context();
   t.after(async()=>{await ctx.fiber.dispose();await rm(root,{recursive:true,force:true});});
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   const fiber=await ctx.plugin(notes,{root});
-  assert.equal(ctx.tools.definitions().length,7);
-  const pipeline=new ToolExecutionPipeline(ctx);
+  assert.equal(ctx.tools.getAll().length,7);
+  const pipeline=new ToolExecutionPipeline(ctx, ctx.tools);
   let callId=0;
   const call=async(name,args,signal=new AbortController().signal)=>{
     const prepared=await pipeline.prepare({callId:String(++callId),name,arguments:args,signal});
@@ -38,7 +43,7 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   const conflict=await call('corilo_notes_save',{path:read.value.path,text:'不能覆盖',expected:read.value.version});
   assert.equal(conflict.isError,true);
   assert.equal(await readFile(path.join(root,read.value.path),'utf8'),'更新');
-  assert.ok(!ctx.tools.definitions().some(x=>x.name==='corilo_notes_capture'));
+  assert.ok(!ctx.tools.getAll().some(x=>x.name==='corilo_notes_capture'));
   assert.equal((await call('corilo_notes_read',{path:123})).isError,true);
   assert.equal((await call('corilo_notes_read',{path:'../private.md'})).isError,true);
   const abort=new AbortController();abort.abort();
@@ -62,7 +67,7 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   const final=await call('corilo_notes_list',{});
   assert.equal(final.value.items.length,3);
   await fiber.dispose();
-  assert.equal(ctx.tools.definitions().length,0,'unloading cleans up real registry effects');
+  assert.equal(ctx.tools.getAll().length,0,'unloading cleans up real registry effects');
   assert.equal((await call('corilo_notes_list',{})).isError,true);
 });
 
@@ -74,7 +79,10 @@ const bootWithWorkspaceController = async (t, controller, extra = {}) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-workspace-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   if (controller) ctx.provide('workspaceController', controller);
   await ctx.plugin(notes, { root, ...extra });
   return { ctx, root };
@@ -85,7 +93,7 @@ test('registers the notes root as a DSH workspace through the optional workspace
   const { ctx, root } = await bootWithWorkspaceController(t, { create: async request => { calls.push(request); return { workspace: { id: 'w' }, created: true }; } });
   await waitFor(() => calls.length > 0, 'workspace create');
   assert.deepEqual(calls, [{ path: root }]);
-  assert.equal(ctx.tools.definitions().length, 7);
+  assert.equal(ctx.tools.getAll().length, 7);
 });
 
 test('registers the workspace when a legacy classic interface is configured', async t => {
@@ -96,7 +104,7 @@ test('registers the workspace when a legacy classic interface is configured', as
 
 test('works unchanged when workspaceController is absent', async t => {
   const { ctx } = await bootWithWorkspaceController(t, null);
-  assert.equal(ctx.tools.definitions().length, 7);
+  assert.equal(ctx.tools.getAll().length, 7);
 });
 
 test('a failing workspace registration only warns and keeps the tools', async t => {
@@ -104,9 +112,9 @@ test('a failing workspace registration only warns and keeps the tools', async t 
   const { ctx } = await bootWithWorkspaceController(t, { create: async () => { attempted++; throw new Error('boom'); } });
   await waitFor(() => attempted > 0, 'workspace create attempt');
   await new Promise(resolve => setTimeout(resolve, 50));
-  assert.equal(ctx.tools.definitions().length, 7);
+  assert.equal(ctx.tools.getAll().length, 7);
   const sync = await bootWithWorkspaceController(t, { create() { throw new Error('sync boom'); } });
-  assert.equal(sync.ctx.tools.definitions().length, 7);
+  assert.equal(sync.ctx.tools.getAll().length, 7);
 });
 
 test('interface: classic is accepted, logs one warning and serves Files.md', async t => {
@@ -115,11 +123,14 @@ test('interface: classic is accepted, logs one warning and serves Files.md', asy
   const ctx = new Context();
   ctx.logger.exporters.set('test', { export: message => messages.push(message) });
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
   const routes = new Map();
   ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
   await ctx.plugin(notes, { root, interface: 'classic' });
-  assert.equal(ctx.tools.definitions().length, 7);
+  assert.equal(ctx.tools.getAll().length, 7);
   const classic = messages.filter(message => message.type === 'warn' && /classic was removed/.test(message.args.join(' ')));
   assert.equal(classic.length, 1);
   await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');

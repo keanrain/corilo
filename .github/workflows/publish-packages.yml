@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.19.0'
+          node-version: '24.22.3'
       - run: npm run check:dsh
       - run: npm run test:tooling
 
@@ -54,7 +54,7 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.19.0'
+          node-version: '24.22.3'
       - name: Install selected package dependencies
         run: |
           case "$RELEASE_PRODUCT" in
@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.19.0'
+          node-version: '24.22.3'
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/prepared

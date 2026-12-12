@@ -15,9 +15,9 @@ Corilo brings personal files, scheduling, learning and delegated work into DSH. 
 
 Direct note and task editing works without a model. Markdown checklists, personal tasks and Agent work queues have independent state. Checking “Review statistics” in a journal leaves the calendar task open and the tutor’s mastery record unchanged.
 
-## Using the optional plugins together
+## Optional plugin versions
 
-Enable SuperAgent and Learn Anything in the same DSH Web profile. Ask the bound Main Session for progress and reviews due on a topic, then choose **Enter learning** to resume. A fresh tutor conversation can reuse the same materials and progress. Moving an existing daily review reminder requires an explicit request.
+Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation.
 
 ## Limits
 

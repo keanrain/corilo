@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { initialize, initializeDirectory, inspect, maintain, rebind } from '../cli.mjs';
+import { supportedNode, initialize, initializeDirectory, inspect, maintain, rebind } from '../cli.mjs';
 import { NotesStore } from '../storage.mjs';
 import { unusedVendorFiles } from '../workspace-api.mjs';
 
@@ -27,6 +27,11 @@ after(async () => {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
   await rm(nativeHomes, { recursive: true, force: true });
+});
+
+test('Node versions match the DSH release engine range', () => {
+  for (const version of ['24.22.3', '24.23.0', '26.13.1', '27.0.0']) assert.ok(supportedNode(version), version);
+  for (const version of ['24.22.2', '25.0.0', '26.13.0', '26.13.1-rc.1']) assert.ok(!supportedNode(version), version);
 });
 
 test('CLI creates a private reviewable overlay without touching notes and rejects unsafe/rebound configuration', async t => {
@@ -135,7 +140,7 @@ test('npm tarball installs outside the checkout with production dependencies and
   await exec('npm', ['install', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline', path.join(base, report.filename)], { cwd: installRoot, env, maxBuffer: 8 * 1024 * 1024, timeout: 120000 });
   const cli = path.join(installRoot, 'node_modules/@corilo/dsh-notes/cli.mjs');
   const installed = JSON.parse(await readFile(path.join(installRoot, 'node_modules/@corilo/dsh-notes/package.json'), 'utf8'));
-  assert.equal(installed.peerDependencies['@deepseek-ai/dsh'], '0.2.2-rc.5');
+  assert.equal(installed.peerDependencies['@deepseek-ai/dsh'], '0.3.0-rc.1');
   assert.equal(installed.dependencies['@deepseek-ai/dsh'], undefined);
   assert.equal(installed.license, 'MIT');
   const restoreExport = await exec(process.execPath, ['--input-type=module', '-e', `
@@ -148,7 +153,7 @@ test('npm tarball installs outside the checkout with production dependencies and
   const root = path.join(base, 'notes'), state = path.join(base, 'state'), config = path.join(base, 'notes.patch.json');
   await exec(process.execPath, [cli, 'init', '--root', root, '--state-root', state, '--config', config], { cwd: installRoot, env });
   const checked = await exec(process.execPath, [cli, 'check', '--config', config], { cwd: installRoot, env });
-  assert.equal(JSON.parse(checked.stdout).harness, '0.2.2-rc.5');
+  assert.equal(JSON.parse(checked.stdout).harness, '0.3.0-rc.1');
   // Simulate a side-by-side upgrade: an earlier installation keeps its own
   // overlay; the installed tarball generates a separate overlay for shared data.
   const previousConfig = path.join(base, 'previous-install.patch.json');

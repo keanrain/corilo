@@ -2,14 +2,14 @@
 
 [简体中文](RELEASING.md) | **English**
 
-Choose a prerelease on [GitHub Releases](https://github.com/keanrain/corilo/releases). Download each required `.tgz` and the matching `SHA256SUMS`. The four packages have independent versions and target DSH `0.2.2-rc.5`. This table describes the source tree. For older releases check their own `release-manifest.json`.
+Choose a prerelease on [GitHub Releases](https://github.com/keanrain/corilo/releases). Download each required `.tgz` and the matching `SHA256SUMS`. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation. This table describes the source tree. For older releases check their own `release-manifest.json`.
 
 | Product selector | Directory and installation guide | Version | Before installing |
 |---|---|---|---|
-| `notes` | [plugins/notes](../plugins/notes/README.md) | 0.12.0 | The package CLI creates a Notes-only instance |
-| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.11.1 | Give Planner v3 a new directory and keep 0.10.1 for existing v2 data |
-| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.4.0 | Requires an existing DSH profile |
-| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.3.0-beta.4.2 | Can share a Web profile with SuperAgent |
+| `notes` | [plugins/notes](../plugins/notes/README.md) | 0.13.0 | The package CLI creates a Notes-only instance |
+| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.12.0 | Give Planner v3 a new directory and keep 0.10.1 for existing v2 data |
+| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.5.0 | Requires an existing DSH profile |
+| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.3.0-beta.4.2 | Requires its own DSH installation |
 
 ## Verify and install
 
@@ -17,7 +17,7 @@ Run `sha256sum -c SHA256SUMS` in the download directory if you have all the asse
 
 ## Prepare one package locally
 
-Use Node.js ≥24.9.0 from the repository root. Install from the selected directory’s lockfile, then pass its product selector. For example, to prepare SuperAgent run the following commands.
+Use Node.js `^24.22.3 || >=26.13.1` from the repository root. Install from the selected directory’s lockfile, then pass its product selector. For example, to prepare SuperAgent run the following commands.
 
 ```sh
 npm --prefix packages/superagent ci --ignore-scripts

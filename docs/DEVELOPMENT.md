@@ -2,7 +2,7 @@
 
 **简体中文** | [English](DEVELOPMENT.en.md)
 
-在仓库根使用 Node.js ≥24.9.0。四个插件各有锁文件，共用 DSH `0.2.2-rc.5` 兼容版本。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
+在仓库根使用 Node.js `^24.22.3 || >=26.13.1`。四个插件各有锁文件。Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
 
 ## 选择工作范围
 
@@ -19,7 +19,7 @@
 
 ## 选择验证层次
 
-- **文档**。检查相对路径、标题锚点、脚本名和示例参数。产品清单对照 [PRODUCTS](../scripts/prepare-release.mjs) 与[发布矩阵](../.github/workflows/publish-packages.yml)。`check:dsh` 当前覆盖 Notes、Todos 和导师的清单、锁文件及登记项。SuperAgent 还需单独核对 `engines.dsh`、依赖与锁文件。
+- **文档**。检查相对路径、标题锚点、脚本名和示例参数。产品清单对照 [PRODUCTS](../scripts/prepare-release.mjs) 与[发布矩阵](../.github/workflows/publish-packages.yml)。`check:dsh` 覆盖四个插件的清单、锁文件、登记项及导师市场索引。
 - **宿主**。插件变动需验证真实 Cordis 与 DSH 加载和工具调用。安装 pnpm 后执行 `npm --prefix packages/superagent run test:boot` 或 `npm run test:boot:learn-anything`。可用 `SUPERAGENT_DSH` 或 `LEARN_ANYTHING_DSH` 指向兼容 DSH 的 `lib/bin.js`。这两项使用模拟模型。
 - **浏览器**。安装 `requirements-dev.txt` 和 Playwright Chromium，使用上表已构建的插件。变更共用入口或界面时核对对应真实页面。真实模型、物理手机和 NAS 另行验证。
 
@@ -28,7 +28,8 @@
 | Files.md、旧配置回退及语言切换 | `npm --prefix plugins/notes run test:browser` |
 | Planner v3 与 v1 兼容界面 | 先 `npm run setup:corilo`，再分别运行 `npm --prefix plugins/todos run test:planner:browser` 和 `npm --prefix plugins/todos run test:browser` |
 | 导师互动卡与 DSH 学习流程 | [学习导师 CI](../.github/workflows/learn-anything.yml) 分开列出组件检查和模拟模型下的原生 Web 流程 |
-| SuperAgent | 在测试 profile 中检查主会话、派发、汇报与决策收件箱。加装导师后验证学习卡片 |
+| Notes、Todos 和 SuperAgent 联合验证 | 按上表构建三个插件，安装 pnpm 和 Playwright 后运行 `python3 launcher/test/plugins_browser.py` |
+| SuperAgent | 在测试 profile 中检查主会话、派发、汇报与决策收件箱 |
 
 ## 升级与发行
 

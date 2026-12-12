@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.0
+
+- 仅支持 DSH `0.3.0-rc.1` 和宿主提供的 React 19。需要 Node.js `^24.22.3 || >=26.13.1`。
+  Requires DSH `0.3.0-rc.1`, host-provided React 19 and Node.js `^24.22.3 || >=26.13.1`.
+
 ## 0.12.0
 
 - 编辑页默认在 `inbox/` 新建笔记，文件夹菜单仍在所选目录新建。重新打开知识库时恢复主编辑器的笔记、光标和滚动位置。手机文件列表在笔记成功打开后收起。
