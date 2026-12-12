@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { performance } from 'node:perf_hooks'
 import { runSqlLab, SQL_SAMPLE } from '../src/host/sql-lab.js'
+import { SQL_SAMPLES } from '../src/quiz/sql-lab.js'
 
 const correct = "SELECT COUNT(DISTINCT customer_id) FROM orders WHERE status = 'paid'"
 
@@ -50,6 +51,33 @@ test('the first differing row set distinguishes duplicate orders from unpaid cus
   }
 })
 
+test('counting orders changes the unit and includes payments with a NULL customer ID', async () => {
+  assert.equal(SQL_SAMPLES.customers, SQL_SAMPLE)
+  assert.deepEqual(SQL_SAMPLES.orders[2], { order_id: 3, customer_id: null, status: 'paid' })
+  assert.throws(() => { SQL_SAMPLES.orders[2].customer_id = '小夏' }, TypeError)
+  for (const field of ['*', 'order_id', 'distinct order_id']) {
+    const query = "select count(" + field + ") from orders where status='paid'"
+    assert.deepEqual(await runSqlLab(query, 'orders'), {
+      passed: true, checked: 5,
+      example: { scenario: 'mixed', rows: SQL_SAMPLES.orders, actual: 3, expected: 3 },
+    })
+    assert.equal((await runSqlLab(query)).passed, false)
+  }
+  const guest = await runSqlLab("SELECT count(o.customer_id) FROM orders o WHERE o.status='paid'", 'orders')
+  assert.deepEqual(guest, {
+    passed: false, checked: 3,
+    example: { scenario: 'guest', rows: SQL_SAMPLES.orders.slice(0, 3), actual: 2, expected: 3 },
+  })
+  const people = await runSqlLab(correct, 'orders')
+  assert.equal(people.example.scenario, 'repeat')
+  assert.equal(people.example.expected, 3)
+  assert.equal(people.example.actual, 2)
+  const all = await runSqlLab('SELECT count(*) FROM orders', 'orders')
+  assert.equal(all.example.scenario, 'cancel')
+  assert.equal(all.example.expected, 2)
+  assert.equal(all.example.actual, 3)
+})
+
 test('unsupported input never reaches SQLite and cannot turn into an incorrect grade', async (t) => {
   const prepare = t.mock.method(DatabaseSync.prototype, 'prepare')
   const sql = 'select count(*) from orders'
@@ -63,7 +91,12 @@ test('unsupported input never reaches SQLite and cannot turn into an incorrect g
     'SELECT COUNT(*) FROM sqlite_master', 'SELECT COUNT(1) FROM orders', 'SELECT * FROM orders',
     'SELECT COUNT(upper(customer_id)) FROM orders', 'SELECT COUNT(*), count(*) FROM orders',
     'WITH data AS (SELECT 1) ' + sql, 'PRAGMA database_list', "ATTACH 'private.db' AS other",
-  ]) await assert.rejects(runSqlLab(input), { code: 'SQL_LAB_UNSUPPORTED' })
+  ]) {
+    for (const task of ['customers', 'orders']) await assert.rejects(runSqlLab(input, task), { code: 'SQL_LAB_UNSUPPORTED' })
+  }
+  for (const task of ['', null, 'constructor', '__proto__', ['orders'], {}, 'unknown']) {
+    await assert.rejects(runSqlLab(correct, task), { code: 'SQL_LAB_UNSUPPORTED' })
+  }
   await assert.rejects(runSqlLab(correct.padEnd(513)), { code: 'SQL_LAB_LIMIT' })
   assert.equal(prepare.mock.callCount(), 0)
 })

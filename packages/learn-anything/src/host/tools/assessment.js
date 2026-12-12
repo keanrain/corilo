@@ -103,6 +103,7 @@ export const verificationRecord = {
       id: store.newId('v'), kpId: kp.id, modelId: model?.id, factId, question: args.question, questionType: args.questionType,
       answer: args.answer, verdict: args.verdict, sources, hintsUsed: args.hintsUsed ?? 0, explainedRule: args.explainedRule ?? false,
       evidence: args.evidence, novel: args.novel,
+      ...(assessment.correction ? { correction: assessment.correction } : {}),
       ...(retry ? { retryOf: retry.id } : {}),
       difficulty: Number.isInteger(args.difficulty) ? Math.min(MAX_DIFFICULTY, Math.max(MIN_DIFFICULTY, args.difficulty)) : undefined, confidence: args.confidence, attribution: args.attribution, feedback: args.feedback, novelty: args.novelty, at: now.toISOString(),
     }

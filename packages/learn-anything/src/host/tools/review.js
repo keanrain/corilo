@@ -1,10 +1,12 @@
 // Due reviews, progress cards, and the Web composer's learning statistics.
 import * as store from '../store.js'
-import { meetsGate } from '../mastery.js'
+import { meetsGate, verified } from '../mastery.js'
 import { gateProgress } from '../flow.js'
 import { due, emptyReviews, activeReviews, forgottenExamples, examplePracticeText } from '../review.js'
 import { progressView } from '../render.js'
-import { listMistakes, retryChains } from '../retry.js'
+import { listMistakeChains, retryChains } from '../retry.js'
+import { nextPractice } from '../next-practice.js'
+import { quizAnswerExcerpt } from '../../quiz/answer.js'
 import { str, ATTRIBUTION_LABEL, loadVerifications, learningKps, currentKp, describeModel } from './shared.js'
 
 /** `YYYY-MM-DD HH:mm` in the host's local time zone (the learner's machine). */
@@ -45,28 +47,15 @@ export function streakOf(verifications, now) {
   return { streak, today }
 }
 
-/** Keep FSRS order among equally eligible cards, including when there is no priority mistake. */
-function warmup(items, records, course, kps) {
-  const key = ({ kpId, modelId }) => `${kpId}/${modelId ?? ''}`
-  const priority = new Map()
-  for (const { original, highConfidence, status } of retryChains(records, course, kps)) {
-    if (!highConfidence || status === 'independent') continue
-    const id = key(original)
-    if (!priority.has(id)) priority.set(id, original)
-  }
-  const item = items.find((entry) => priority.has(key(entry))) ?? items[0]
-  return { item, retry: priority.get(key(item)) }
-}
-
 export const reviewDue = {
   name: 'review_due',
   description:
     'List spaced-review items that are due. For a knowledge model, review means a NEW situation question from the examiner (never repeat an old one); ' +
     'for an information point, ask for unaided recall. Record formal answers with verification_record. ' +
-    'Pass warmup=true only for a warm-up: return one due item, prioritizing unresolved high-confidence errors.',
+    'Pass warmup=true only for a warm-up: return one due item, prioritizing unresolved confident misses, repeated errors, assisted retries and unconfirmed transfer.',
   parameters: {
     limit: { type: 'integer', description: '最多返回几项，默认 10' },
-    warmup: { type: 'boolean', description: '仅需热身时设为 true，只选一道已到期的题，优先复查曾选「稳」却答错的题' },
+    warmup: { type: 'boolean', description: '热身只选一道已到期的题，优先复查选「稳」却答错、反复错、借助提示做对或迁移尚未独立通过的目标' },
   },
   readOnly: true,
   async execute(args, env) {
@@ -79,7 +68,7 @@ export const reviewDue = {
     const warm = args.warmup === true
     const dueItems = warm ? queue : queue.slice(0, args.limit ?? 10)
     if (!dueItems.length) return '今天没有到期的复习。'
-    const pick = warm ? warmup(dueItems, records, course, kps) : null
+    const pick = warm ? nextPractice(retryChains(records, course, kps), dueItems) : null
     const items = pick ? [pick.item] : dueItems
     // The tutor has no clock of its own: give it the time of each item's last answer so it
     // does not guess (「昨天那道」 for a question asked minutes ago).
@@ -95,9 +84,10 @@ export const reviewDue = {
         ? `- ${kp.title} / ${model.id} ${describeModel(model)}${when}：请 examiner 出一道新情况题`
         : `- ${kp.title}（信息）${when}：用记忆卡提问`)
       if (pick) {
-        const retry = pick.retry
-        lines.push(`热身只出一道，${model ? '用新情境' : '先让学习者独立回忆，再揭晓答案'}。`)
-        if (retry) lines.push(`复查曾选「稳」却答错的题。quiz_show 和 verification_record 都传 retryOf=${retry.id}，目标 kpId=${retry.kpId}、${model ? 'modelId=' + retry.modelId : 'factId=' + retry.factId}。`)
+        const retry = pick.chain?.original
+        lines.push(retry ? '热身只出一道。' + pick.advice :
+          '按到期顺序热身，只出一道。' + (model ? '' : '先让学习者独立回忆，再揭晓答案。'))
+        if (retry) lines.push(`quiz_show 和 verification_record 都传 retryOf=${retry.id}，目标 kpId=${retry.kpId}、${model ? 'modelId=' + retry.modelId : 'factId=' + retry.factId}。`)
         continue
       }
       if (model) {
@@ -186,8 +176,18 @@ export const mistakesGet = {
   parameters: { kpId: str('仅查看此知识点，可省略'), retryOf: str('复查请求中的原记录 id，只查这条，已独立通过则不再出题'), limit: { type: 'integer', description: '最多返回几项，默认 10，上限 30' } },
   readOnly: true,
   async execute(args, env) {
-    const items = await listMistakes(env.cwd, args)
-    if (args.retryOf !== undefined && !items.length) return '这条记录已通过复查或不在当前学习范围内。请刷新我的理解，不要换用其他错题。'
-    return items.length ? JSON.stringify(items, null, 2) + '\n同一模型换新情境，同一记忆卡换成未揭晓的独立回忆题。quiz_show 和 verification_record 都传同一个 retryOf，值为原记录 id。辅助后做对或猜中仍需独立复查。' : '目前没有可重赛的未解决错题。'
+    const chains = await listMistakeChains(env.cwd, args)
+    if (args.retryOf !== undefined && !chains.length) return '这条记录已通过复查或不在当前学习范围内。请刷新我的理解，不要换用其他错题。'
+    if (!chains.length) return '目前没有可重赛的未解决错题。'
+    const pick = nextPractice(chains)
+    const items = chains.map(({ original, status }) => {
+      const { id, kpId, modelId, factId, questionType, question, verdict } = original
+      return { id, kpId, modelId, factId, questionType, question, verdict, status,
+        ...(verified(original) ? { answer: quizAnswerExcerpt(original.answer) } : {}) }
+    })
+    const lines = [JSON.stringify(items)]
+    if (pick) lines.push(`建议复查 ${pick.chain.original.id}。${pick.advice}`)
+    lines.push('同一模型换新情境，同一记忆卡换成未揭晓的独立回忆题。quiz_show 和 verification_record 都传同一个 retryOf，值为原记录 id。辅助后做对或猜中仍需独立复查。')
+    return lines.join('\n')
   },
 }

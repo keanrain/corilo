@@ -97,13 +97,16 @@ export async function loadRetry(cwd, id, target) {
 }
 
 /** Keep the original IDs stable across attempts. Only a verified independent retry closes a chain. */
-export async function listMistakes(cwd, { kpId, retryOf, limit = 10 } = {}) {
+export async function listMistakeChains(cwd, { kpId, retryOf, limit = 10 } = {}) {
   const { course, kps, records } = await context(cwd)
   if (!course) return []
   return retryChains(records, course, kps)
     .filter(({ original, status }) => status !== 'independent' && (!kpId || original.kpId === kpId) && (retryOf === undefined || original.id === retryOf))
     .slice(0, Number.isInteger(limit) ? Math.min(30, Math.max(1, limit)) : 10)
-    .map(({ original }) => original)
+}
+
+export async function listMistakes(cwd, options) {
+  return (await listMistakeChains(cwd, options)).map(({ original }) => original)
 }
 
 export function sameQuestion(a, b) {

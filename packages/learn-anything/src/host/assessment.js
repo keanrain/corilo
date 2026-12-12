@@ -4,10 +4,11 @@ import { parseView } from './render.js'
 import { parseQuizAction, PRACTICE_MARKER } from '../quiz/answer.js'
 import { fastAssessWithDecision } from './decision.js'
 import { shownExaminerQuestion } from './question-pool.js'
+import { examinerCorrection } from './correction.js'
 import { classifyHelp } from './help.js'
 
 export const textOf = (content) => typeof content === 'string' ? content : (content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('\n')
-const CONTROL_TEXT = /^\s*(?:【(?:作答|学习补给|求提示|换题|歇一会儿|闪卡自评|复查请求|SQL 练习)】|\[SCHEDULE REMINDER BATCH\]|<system-reminder>|Current runtime context\.)/u
+const CONTROL_TEXT = /^\s*(?:【(?:作答|学习补给|求提示|换题|歇一会儿|闪卡自评|复查请求|终局任务|SQL 练习)】|\[SCHEDULE REMINDER BATCH\]|<system-reminder>|Current runtime context\.)/u
 // Punctuation may vary, but operators are part of the learner's rule.
 const normalizeWords = (text) => text.replace(/[\s\p{P}\p{S}]/gu, (char) => /[\p{Sm}*/!&|^%~-]/u.test(char) ? char : '')
 const statementParts = (text) => text.split(/[。！；;\n]+|!(?!=|[A-Za-z_(])/u)
@@ -82,7 +83,7 @@ export function examinerHistory(session, questionSeq, target = {}) {
     }
     if (e?.type === 'assistant/message') teaching.push({ seq, kpId: activeKp, text: textOf(d.message?.content ?? d.content) })
     if (producer === 'sql_lab' && view?.view === 'sql-lab') {
-      questions.push({ question: '统计 orders 表中付过款的不同顾客人数（重复付款、取消订单及新增顾客）' })
+      questions.push({ question: view.task === 'orders' ? '统计 orders 表中已付款的订单笔数（含游客与重复顾客）' : '统计 orders 表中付过款的不同顾客人数（重复付款、取消订单及新增顾客）' })
     }
     if (producer === 'quiz_show' && view?.view === 'quiz' && (!target.kpId || !activeKp || activeKp === target.kpId)) {
       questions.push({ question: view.question, ui: view.ui })
@@ -237,6 +238,7 @@ export async function assessAnswer(session, args, context, runExaminer, options 
     '先核验题目是否完整、能否检验目标规律，再核验答案。知识题与历史情境只换数字或名字不算新情况。',
     '本次使用宿主协议：只输出一个 JSON 对象，不使用常规【判定】格式。',
     '字段：verdict="correct"|"partial"|"wrong"|"deferred"；questionType（实际题型）；difficulty（1～5）；novel（知识题是否实质新情境）；explainedRule（boolean）；feedback（string）；output（标准答案 string）；attribution 可省略，否则仅从数据中允许的归因值选取，并在 feedback 引用学习者原话。',
+    '仅 wrong 或 partial 可附公开 correction={rule,counterexample}。各一句短纯文本，写适用规律和能看出差别的另一个例子。不推测学习者怎么想，不抄原题答案、参考原文或私有反馈。无可靠依据就省略。',
     '无法判断或题目有缺陷用 deferred。任何难度都不能把原题或换皮题标为 novel。信息类使用 recall。',
     JSON.stringify({ target: context.target, reference: context.reference, visible: input.visible,
       learnerAnswer: input.answer, allowedAttributions: context.attributions ?? [], priorTeaching: input.priorTeaching, sessionQuestions: input.priorQuestions, historyComplete, priorExamples: historyComplete ? history.examples : [], priorQuestions: historyComplete ? history.questions : [] }),
@@ -248,7 +250,8 @@ export async function assessAnswer(session, args, context, runExaminer, options 
   if (!['correct', 'partial', 'wrong'].includes(grade.verdict) || typeof grade.novel !== 'boolean' ||
     typeof grade.explainedRule !== 'boolean' || typeof grade.feedback !== 'string' || !grade.feedback.trim() || typeof grade.output !== 'string' || !grade.output.trim() ||
     !Number.isInteger(grade.difficulty) || grade.difficulty < 1 || grade.difficulty > 5) throw new Error('考官判题字段不完整；未写入验证记录')
-  return { ...input, verdict: grade.verdict, questionType: grade.questionType, difficulty: grade.difficulty,
+  const correction = examinerCorrection(grade, context.reference)
+  return { ...input, ...(correction ? { correction } : {}), verdict: grade.verdict, questionType: grade.questionType, difficulty: grade.difficulty,
     novel: grade.novel && !repeated && historyComplete, explainedRule: grade.explainedRule, feedback: grade.feedback, expected: { output: grade.output },
     attribution: (context.attributions ?? []).includes(grade.attribution) ? grade.attribution : undefined,
     novelty: grade.novel && !repeated && historyComplete ? '考官核验为实质新情境' : historyComplete ? '考官未确认新情境，不计独立掌握' : '历史证据超出判题预算，无法确认新情境，不计独立掌握',

@@ -4,7 +4,7 @@ import { lstat } from 'node:fs/promises'
 import * as store from './store.js'
 import { saveKp } from './tools/shared.js'
 import { RETRY_LABEL } from './retry.js'
-import { publicExamples, targetMapView, retrySummaries, parseView } from './render.js'
+import { publicExamples, targetMapView, correctionLedger, parseView } from './render.js'
 import { checkStatementHealth } from './decision.js'
 import { LEVEL_LABEL } from './mastery.js'
 
@@ -48,19 +48,25 @@ async function exportTargetMarkdownSnapshot(cwd, kpId) {
   const p = store.paths(cwd)
   const kp = await store.requireKp(cwd, kpId)
   const verifications = (await store.readJsonl(p.verifications)).filter((v) => v.kpId === kp.id)
-  const reviews = retrySummaries(kp, verifications)
+  const { ledger } = correctionLedger(kp, verifications)
   const byModel = Map.groupBy(verifications, (v) => v.modelId)
   const lines = [`# ${kp.title}`, '', `- 掌握度：${LEVEL_LABEL[kp.mastery ?? 'none'] ?? kp.mastery ?? 'none'} · 阶段：${kp.phase}`]
   if (kp.sources?.length) lines.push(`- 参考资料：${kp.sources.join('、')}`)
   // Learner answers are untrusted Markdown. Render them literally, including
   // in exported files subsequently opened in a Markdown viewer.
   const literal = (value) => String(value ?? '').replace(/[\r\n]+/gu, ' ').replace(/[\\\u0060*_[\]<>()!|#]/gu, '\\$&')
-  const addReviews = (items) => {
-    if (!items?.length) return
-    lines.push('', '### 错题回看')
-    for (const item of items) {
+  if (ledger.length) {
+    lines.push('', '## 误区账本 · 错题回看')
+    for (const item of ledger) {
       lines.push('- ' + RETRY_LABEL[item.status] + ' · ' + literal(item.question))
+      const model = kp.models?.find((m) => m.id === item.modelId)
+      const label = model?.concept || (model?.input && model.output ? `${model.input} → ${model.output}` : '')
+      const target = item.kind === 'information' ? '记忆卡' : ['知识', literal(label)].filter(Boolean).join(' · ')
+      lines.push('  - ' + target + (item.highConfidence ? ' · 曾选「稳」却答错' : ''))
       if (item.answer) lines.push('  - 当时的回答 · ' + literal(item.answer.replace(/^· /u, '')))
+      if (item.correction) {
+        lines.push('  - 规律 · ' + literal(item.correction.rule), '  - 反例 · ' + literal(item.correction.counterexample))
+      }
       if (item.latest) {
         lines.push('  - 最近一题 · ' + literal(item.latest.question))
         if (item.latest.answer) lines.push('  - 最近的回答 · ' + literal(item.latest.answer.replace(/^· /u, '')))
@@ -68,16 +74,15 @@ async function exportTargetMarkdownSnapshot(cwd, kpId) {
     }
   }
   if (kp.kind === 'information') {
-    lines.push('', '## 记忆卡要点')
-    for (const fact of kp.facts ?? []) lines.push('- ' + literal(fact.prompt ?? fact.id))
-    addReviews(reviews.get(undefined))
+    const shown = new Set(ledger.flatMap((item) => [item.question, item.latest?.question]))
+    const prompts = (kp.facts ?? []).map((fact) => fact.prompt ?? fact.id).filter((prompt) => !shown.has(prompt))
+    if (prompts.length) lines.push('', '## 记忆卡要点', ...prompts.map((prompt) => '- ' + literal(prompt)))
   }
   for (const model of kp.models ?? []) {
     const title = model.type === 'discriminative' ? `判别「${model.concept}」` : `联结「${model.input}」→「${model.output}」`
     lines.push('', `## ${title}（${LEVEL_LABEL[model.mastery ?? 'none'] ?? model.mastery ?? 'none'}）`)
     lines.push('', `**我的理解**：${model.targetMap.statement?.text ?? '（暂未填写）'}`)
     if (model.targetMap.annotation) lines.push('', `**个人批注**：${model.targetMap.annotation}`)
-    addReviews(reviews.get(model.id))
     const history = model.targetMap.statement?.history ?? []
     if (history.length) {
       lines.push('', '### 理解演进史')

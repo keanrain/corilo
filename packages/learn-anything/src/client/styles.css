@@ -45,6 +45,11 @@ details[open]>summary>.la-chevron{transform:rotate(90deg)}
 .la-sources code{font:11px var(--mn);padding:1px 6px;border-radius:5px;background:var(--u)}.la-sources a{color:var(--a);text-decoration:underline;text-underline-offset:3px}
 
 /* Route & chapters */
+.la-capstone,.la-ledger,.la-goal-editor{margin-bottom:14px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.la-capstone{border-left:3px solid var(--a);padding:2px 12px}.la-outline:has(.la-outline-editor>fieldset) .la-capstone{display:none}
+.la-capstone strong{display:block}.la-capstone ul{list-style:disc;padding-left:16px;margin:6px 0;color:var(--m)}
+.la-goal-editor summary:before{content:"+ ";font-weight:600}.la-goal-editor[open] summary:before{content:"− "}
+.la-goal-editor summary,button.la-stop-title{cursor:pointer;color:var(--a);text-align:start}button.la-stop-title:hover{text-decoration:underline}
 .la-route-meta{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid var(--l2);color:var(--m);font-size:12px}.la-route-meta strong{font-size:17px;font-weight:650;color:var(--i);margin-right:4px}
 .la-chapters{position:relative}.la-chapters::before{content:'';position:absolute;top:22px;bottom:22px;left:16px;width:1px;background:var(--l2)}.la-chapter{position:relative;margin-top:6px}
 .la-chapter summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;border-radius:9px;padding:6px}
@@ -124,6 +129,9 @@ details[open]>summary>.la-chevron{transform:rotate(90deg)}
 .la-fb-head{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}.la-fb :is(.la-sub,.la-sources){margin:0}
 .la-fb-verdict{color:var(--a);font-size:16px;font-weight:650;letter-spacing:-.015em;margin:0;line-height:1.4}
 .la-feedback-detail{border-top:1px solid var(--l2);padding-top:8px}.la-feedback-detail .la-sub,.la-retry-columns .la-sub{margin-top:5px}
+.la-ledger .la-retry-summary>summary{margin:0;list-style:none}.la-ledger summary .la-chevron{float:right;margin-top:4px}.la-ledger summary span{display:block;white-space:pre-wrap;color:var(--i);margin-top:4px}
+.la-ledger details:not([open])>summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.la-ledger summary small{margin-left:8px;color:var(--la-gold)}.la-ledger p{margin:6px 0 0}
 .la-retry-summary .la-sub{white-space:pre-wrap;overflow-wrap:anywhere}
 .la-retry-summary button{margin-top:8px}
 .la-retry-summary summary{margin-top:8px;color:var(--a);cursor:pointer}

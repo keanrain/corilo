@@ -11,7 +11,7 @@ installLocale({getSnapshot:()=>({active:language}),register:()=>()=>{},subscribe
 window.switchLanguage=()=>{language='en';listeners.forEach(f=>f())};
 let current={revision:'r1',view:{view:'outline',status:'planning',goal:'测试',chapters:[{title:'章节一',kps:[{id:'one',title:'知识点一',kind:'knowledge',prerequisites:[]},{id:'two',title:'知识点二',kind:'information',prerequisites:[]}]}]}};
 window.calls=[]; window.failSave=false;
-async function request(s,op,data){window.calls.push({s,op,data});if(op==='read')return structuredClone(current); if(window.holdSave)await new Promise(resolve=>{window.releaseSave=resolve}); if(window.failSave)throw Error('conflict');current={revision:'r2',view:{...current.view,chapters:data.chapters,status:data.status}};return structuredClone(current)}
+async function request(s,op,data){window.calls.push({s,op,data});if(op==='read')return structuredClone(current); if(window.holdSave)await new Promise(resolve=>{window.releaseSave=resolve}); if(window.failSave)throw Error('conflict');current={revision:'r2',view:{...current.view,capstoneTask:data.capstoneTask,acceptanceCriteria:data.acceptanceCriteria,chapters:data.chapters,status:data.status}};return structuredClone(current)}
 const root=createRoot(document.getElementById('root')); let session='synthetic-session'; window.outlineReceipts=[];
 window.renderOutline=(nextSession=session)=>{session=nextSession; root.render(React.createElement(OutlineEditor,{sessionId:session,view:current.view,request,onSaved:next=>window.outlineReceipts.push({sessionId:nextSession,next})}))};
 window.replanOutline=()=>{current={...current,view:{...current.view,status:'planning'}}; window.renderOutline()};

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answerEvidence, assessAnswer, assertUserWords, isRuleStatement } from '../src/host/assessment.js'
+import { examinerCorrection } from '../src/host/correction.js'
 import { marker } from '../src/host/render.js'
 import { formatQuizAnswer } from '../src/quiz/answer.js'
 import * as tools from '../src/host/tools.js'
@@ -36,6 +37,19 @@ const kpScope = (kpId) => {
 }
 const grade = { verdict: 'wrong', questionType: 'scenario', difficulty: 2, novel: true, explainedRule: false, feedback: '结论不能唯一推出原因', output: '还需要排除其他原因' }
 
+const correction = { rule: '先排除同样能解释现象的其他因素。', counterexample: '地上有水，也可能是刚浇过花。' }
+
+test('examiner can supply a public rule and another example only for an error', () => {
+  const attempt = { ...grade, correction: { ...correction, notes: 'Internal only' } }
+  assert.deepEqual(examinerCorrection(attempt), correction)
+  assert.deepEqual(examinerCorrection({ ...attempt, verdict: 'partial' }), correction)
+  assert.equal(examinerCorrection({ ...attempt, verdict: 'correct' }), undefined)
+  for (const rule of [grade.feedback, '正确的是 ' + grade.output + '！', '参考答案原文', '【作答】', 'A'.repeat(161),
+    '[link](https://example.test)', '<img src=x>', 'learn-card:payload', '  ', correction.counterexample, null]) {
+    assert.equal(examinerCorrection({ ...grade, correction: { ...correction, rule } }, { answer: '参考答案 原文' }), undefined)
+  }
+})
+
 test('grading uses the actual shown card and learner event, not the tutor supplied answer/verdict', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'learn-assess-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
@@ -43,15 +57,17 @@ test('grading uses the actual shown card and learner event, not the tutor suppli
   const env = { cwd, now: () => new Date(), assessVerification: (args, context) => assessAnswer(session(events), args, context, async ({ prompt }) => {
     assert.equal(JSON.parse(prompt.slice(prompt.lastIndexOf('\n\n') + 2)).learnerAnswer, answer)
     assert.ok(!prompt.includes('导师虚构的正确回答'))
-    return JSON.stringify(grade)
+    assert.match(prompt, /correction/)
+    return JSON.stringify({ ...grade, correction })
   }) }
   await tools.courseSave.execute({ goal: '辨因果', status: 'active', chapters: [{ title: '规律', kps: [{ id: 'cause', title: '因果', kind: 'knowledge' }] }] }, env)
   await tools.kpDefineModels.execute({ kpId: 'cause', models: [{ id: 'm', type: 'discriminative', concept: '充分证据', reference: '一个结果可能有多个原因' }] }, env)
-  const args = { kpId: 'cause', modelId: 'm', question, questionType: 'transfer', answer: '导师虚构的正确回答', verdict: 'correct', hintsUsed: 0, confidence: 'sure' }
+  const args = { kpId: 'cause', modelId: 'm', question, questionType: 'transfer', correction: { rule: '导师虚构', counterexample: '未经核验' }, answer: '导师虚构的正确回答', verdict: 'correct', hintsUsed: 0, confidence: 'sure' }
   await tools.verificationRecord.execute(args, env)
   const records = await store.readJsonl(store.paths(cwd).verifications)
   assert.equal(records[0].answer, answer)
   assert.equal(records[0].verdict, 'wrong')
+  assert.deepEqual(records[0].correction, correction)
   assert.equal(records[0].questionType, 'scenario')
   assert.equal(records[0].confidence, 'guess')
   assert.equal(records[0].hintsUsed, 1)
@@ -63,7 +79,7 @@ test('grading uses the actual shown card and learner event, not the tutor suppli
 })
 
 test('practice, missing messages, controls, different cards and invented questions fail closed', () => {
-  for (const events of [[], [shown()], [user(answer)], [shown('practice'), user(answer)],
+  for (const events of [[], [shown(), user('【终局任务】请核对当前路线')], [shown()], [user(answer)], [shown('practice'), user(answer)],
     [shown(), user('【求提示】真实问题\n（互动题 q-auth）')], [shown(), user(answer.replace('q-auth', 'q-other'))]]) {
     assert.throws(() => answerEvidence(session(events), question))
   }

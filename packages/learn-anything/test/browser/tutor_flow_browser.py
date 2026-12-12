@@ -17,13 +17,26 @@ config = {
  'grade':[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':question,'questionType':'scenario'}},{'name':'progress_get','args':{}}],
  'lab':[{'name':'sql_lab','args':{'action':'open'}}],
  'labCheck':[{'name':'sql_lab','args':{'action':'check'}}],
+ 'finalTask':[{'name':'learn_status','args':{}}],
  'review':[{'name':'review_due','args':{}}],
  'quiz4':[{'name':'quiz_show','args':{'question':reveal_question,'ui':'root = Quiz("加印决策", "scenario", [Scene('+json.dumps(reveal_question,ensure_ascii=False)+'), Reason("你的方案与理由")])'}}],
 }
 questions=[question,'有人说：已付月租越高，就越应追加亏损的一批货。这个判据对吗？为什么？','换一种说法解释：为什么选择追加生产时，要比较因这一步而变化的收入与支出？']
+missed='加急配送多收 9 元，另付骑手 12 元。是否接单？'
+questions.extend([None, None, missed])
 config['questions']=questions
+config['quiz5']=[{'name':'quiz_show','args':{'question':missed,'ui':'root = Quiz("加急配送", "scenario", [Scene("'+missed+'"), Reason("你的方案与理由")])'}}]
+config['grade5']=[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':missed,'questionType':'scenario'}}]
+config['retry']=[{'name':'mistakes_get','args':{}}]
 config['quiz0']=config.pop('quiz')
 config['grade0']=config.pop('grade')
+# A confident error returns this model to assess. Revisit the missing cost
+# using the original answer before presenting an independent new situation.
+config['quiz5'].insert(0,config['quiz0'][0])
+config['retry'].extend([
+ {'name':'diagnosis_record','args':{'kpId':'margin','modelId':'map','findings':[{'type':'upper-layer-loss','evidence':'只要有收入就接单'}],'prescription':['对照临时雇人的支出和开店收入']}},
+ {'name':'kp_set_phase','args':{'kpId':'margin','modelId':'map','phase':'build','reason':'已经对照原答和周末开店的例子'}},
+])
 for index,kind in [(1,'discriminate-neg'),(2,'rephrase')]:
  ui=('root = Quiz("复诊 '+str(index)+'", "'+kind+'", ['+ ('Choice("这个判据对吗？", ["对", "不对"]), Reason("你的方案与理由")' if index==1 else 'Rewrite("你的方案与理由", "新增决策的判断依据")')+'])')
  config['quiz'+str(index)]=[{'name':'quiz_show','args':{'question':questions[index],'ui':ui}}]
@@ -140,11 +153,16 @@ export async function prepareCoordinator(ctx) {
     page.get_by_text('Ungrouped',exact=True).click()
     page.get_by_text('Native tutor flow',exact=True).first.click(); page.wait_for_timeout(1500)
     page.get_by_role('button',name='Edit route',exact=True).click()
+    page.get_by_text('Set a final task (optional)',exact=True).click()
+    page.get_by_role('textbox',name='Final task',exact=True).fill('判断新订单是否值得接受')
+    page.get_by_role('textbox',name='Acceptance criteria').fill('列出发生变化的支出\n给出决策')
     with page.expect_response(lambda r:'/api/learn-anything/outline/save' in r.url) as locked:
      page.get_by_role('button',name='Confirm and lock',exact=True).click()
     assert locked.value.status==200, locked.value.text()
     expect(page.get_by_role('button',name='Edit route',exact=True)).to_have_count(0)
     assert read_document('course')['status']=='active'
+    assert read_document('course')['acceptanceCriteria']==['列出发生变化的支出','给出决策']
+    expect(page.locator('.la-capstone').first).to_contain_text('判断新订单是否值得接受')
     def send(text):
      editor=page.locator('[contenteditable=true]').first
      editor.fill(text); editor.press('Enter')
@@ -171,6 +189,18 @@ export async function prepareCoordinator(ctx) {
       el.style.maxWidth=old
       return fits
     }''')
+    lab.get_by_role('button',name='Count orders',exact=True).click()
+    expect(sql).to_have_value('')
+    guest_query="SELECT COUNT(customer_id) FROM orders WHERE status='paid'"
+    sql.fill(guest_query)
+    run.click()
+    expect(lab.get_by_role('status')).to_contain_text('Query returned 2 · Paid orders 3')
+    sql.fill("SELECT COUNT(*) FROM orders WHERE status='paid'")
+    run.click()
+    expect(lab.get_by_role('status')).to_contain_text('All 5 cases passed')
+    lab.get_by_role('button',name='Count customers',exact=True).click()
+    expect(sql).to_have_value("SELECT COUNT(*) FROM orders WHERE status='paid'")
+    expect(lab.get_by_role('status')).to_contain_text('Query returned 3 · Paying customers 2')
     sql.fill('SELECT COUNT(DISTINCT customer_id) FROM orders')
     expect(lab.get_by_role('status')).to_be_empty()
     run.click()
@@ -189,6 +219,7 @@ export async function prepareCoordinator(ctx) {
     shared=page.locator('.la-lab').nth(1)
     expect(shared.get_by_role('status')).to_contain_text('All 5 cases passed',timeout=30000)
     expect(shared.get_by_role('textbox')).to_have_value(fixed)
+    assert guest_query not in (base/'requests.jsonl').read_text()
     assert not read_verifications()
     send('FLOW_LEARN：请教我这个知识点，我还没有归纳规则。')
     expect(page.get_by_role('button',name='Edit my understanding',exact=True)).to_be_visible(timeout=30000)
@@ -221,6 +252,37 @@ export async function prepareCoordinator(ctx) {
     expect(quiz.locator('.la-done')).to_contain_text('Solution requested')
     expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_count(0)
     assert not read_verifications()
+    send('FLOW_QUIZ_5')
+    expect(quiz.get_by_role('heading',name='加急配送',exact=True)).to_be_visible(timeout=30000)
+    quiz.get_by_label('你的方案与理由',exact=True).fill('只要有收入就接单')
+    quiz.get_by_role('button',name='Confident',exact=True).click()
+    quiz.get_by_role('button',name='Submit answer',exact=True).click()
+    expect(page.get_by_text('grade5 完成。',exact=False)).to_be_visible(timeout=30000)
+    wrong,=read_verifications()
+    assert read_document('kp/margin')['models'][0]['phase']=='assess'
+    assert wrong['verdict']=='wrong' and wrong['confidence']=='sure'
+    assert wrong['correction']['rule']=='比较这一步带来的收益和支出。'
+    page.get_by_role('tab',name='Route',exact=True).click()
+    route=page.locator('.la-learning .la-outline')
+    expect(route.get_by_role('button',name='Try the final task')).to_be_visible()
+    route.get_by_role('button',name='增量决策',exact=True).click()
+    ledger=page.locator('.la-learning .la-ledger')
+    for text in ['Confident mistake','Needs review','只要有收入就接单',*wrong['correction'].values()]:
+     expect(ledger).to_contain_text(text)
+    expect(ledger).not_to_contain_text('应拒绝这次加急配送')
+    expect(ledger).not_to_contain_text('遗漏了临时配送的支出')
+    with page.expect_response(lambda r:'/api/learn-anything/target/export' in r.url) as exported:
+     page.locator('.la-learning .la-target').get_by_role('button',name=re.compile('Markdown')).click()
+    note=exported.value.json()['value']['markdown']
+    assert '误区账本' in note and '只要有收入就接单' in note and wrong['correction']['rule'] in note
+    assert '应拒绝这次加急配送' not in note
+    retry=ledger.get_by_role('button',name='Retry with a new question')
+    composer.fill('keep this draft')
+    expect(retry).to_be_disabled()
+    composer.fill('')
+    retry.click()
+    expect(page.get_by_text('retry 完成。',exact=False)).to_be_visible(timeout=30000)
+    page.get_by_role('tab',name='Practice',exact=True).click()
     latencies=[]
     for index in range(3):
      started=time.perf_counter()
@@ -246,12 +308,18 @@ export async function prepareCoordinator(ctx) {
      latencies.append([first_ms,round((time.perf_counter()-submitted)*1000)])
      expect(page.get_by_text('grade'+str(index)+' 完成。',exact=False)).to_be_visible(timeout=30000)
      records=read_verifications()
-     assert len(records)==index+1, records
+     assert len(records)==index+2, records
      assert records[-1]['evidence']['sessionId']=='tutor-flow'
      assert records[-1]['evidence']['examinerDigest']
      assert (records[-1]['evidence'].get('assessor')=='decision') == (with_decision and index==0),records[-1]['evidence']
      assert records[-1]['verdict']=='correct' and records[-1]['novel']
-     if index==0: assert not records[-1].get('confidence')
+     if index==0:
+      assert not records[-1].get('confidence')
+      assert records[-1]['retryOf']==wrong['id']
+      page.get_by_role('tab',name='My understanding',exact=True).click()
+      expect(ledger).to_contain_text('Passed independently once')
+      expect(retry).to_have_count(0)
+      page.get_by_role('tab',name='Practice',exact=True).click()
     for name in ['course.json','reviews.json','reminder.json','verifications.jsonl','diagnoses.jsonl']:
      assert not (workspace/'.learn'/name).exists(), 'SQLite must remain the sole learner authority'
     assert not (workspace/'.learn/kp').exists(), 'knowledge points belong in SQLite'
@@ -263,6 +331,12 @@ export async function prepareCoordinator(ctx) {
     move_review_time(reviews)
     send('FLOW_REVIEW：现在有哪些到期复习？')
     expect(page.get_by_text('到期复习 1 项：',exact=False)).to_be_visible(timeout=30000)
+    before_final=read_verifications()
+    page.get_by_role('tab',name='Route',exact=True).click()
+    route.get_by_role('button',name='Try the final task').click()
+    expect(page.get_by_text('finalTask 完成。',exact=False)).to_be_visible(timeout=30000)
+    assert before_final==read_verifications()
+    page.get_by_role('tab',name='Practice',exact=True).click()
     if with_topics:
      send('FLOW_QUIZ_3')
      quiz=page.locator('.la-quiz').last
@@ -382,14 +456,14 @@ export async function prepareCoordinator(ctx) {
     if with_topics:
      migrated=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and '"changed":true' in str(block) and '"status":"active"' in str(block)]
      assert migrated, 'The existing native reminder must be updated in place'
-    assert sum('这是宿主发起的正式判题' in json.dumps(request['messages'],ensure_ascii=False) for request in requests)==(2 if with_decision else 3)
+    assert sum('这是宿主发起的正式判题' in json.dumps(request['messages'],ensure_ascii=False) for request in requests)==(3 if with_decision else 4)
     if with_decision:
      calls=[json.loads(line) for line in (base/'decision.jsonl').read_text().splitlines()]
      assert [call['question'] for call in calls]==questions[:2] and '30 元' in calls[0]['key']
      assert all(sorted(call['checks'])==['card_complete','explained_rule','novel','verdict'] for call in calls)
     print('Browser [request → card, submit → feedback] ms (scripted local providers):',latencies,'mock Decision:',with_decision)
     assert not errors, errors
-    print('Pinned DSH Web tutoring flow passed: real outline lock, model/diagnosis tools, inline target save, 3 browser answers with independent grading evidence, SQLite evidence/mastery/FSRS scheduling and due review; synthetic local model, no live-model quality claim')
+    print('Pinned DSH Web tutoring flow passed: real outline lock, model/diagnosis tools, inline target save, one confident mistake and 3 correct browser answers with independent grading evidence, SQLite evidence/mastery/FSRS scheduling and due review; synthetic local model, no live-model quality claim')
     browser.close()
   except Exception:
    print('HOST LOG', re.sub(r'\?token=[^\s]+','', (base/'host.log').read_text()))

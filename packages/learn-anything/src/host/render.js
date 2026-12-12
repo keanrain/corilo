@@ -3,8 +3,9 @@
  * user) followed by one machine-readable marker the Web client renders as a card.
  * @module learn-anything/render
  */
-import { LEVEL_LABEL, verified } from './mastery.js'
+import { LEVEL_LABEL, factsWithIds, verified } from './mastery.js'
 import { retryChains, retryStatus, RETRY_LABEL } from './retry.js'
+import { examinerCorrection } from './correction.js'
 import { quizAnswerExcerpt } from '../quiz/answer.js'
 
 export const VIEW_MARKER = 'learn-anything:view'
@@ -45,24 +46,48 @@ function attempt(record) {
   return { question: excerpt(record.question), answer: verified(record) ? excerpt(quizAnswerExcerpt(record.answer)) : '' }
 }
 
-// retryChains already orders by recency. Show the most recent actionable
-// correction first, then unconfirmed history, then independent passes.
-const priority = { pending: 0, assisted: 0, unconfirmed: 1, independent: 2 }
-export function retrySummaries(kp, verifications, limit = 5) {
+// The explanation belongs to the original mistake. Never fill it from later
+// retries, diagnoses or a private answer key. Recheck imported records too.
+function correctionFor(kp, original) {
+  if (!original.correction || !verified(original)) return
+  const fact = kp.kind === 'information' ? factsWithIds(kp).find((f) => f.id === original.factId) : undefined
+  const model = kp.models?.find((m) => m.id === original.modelId)
+  const key = model?.targetMap?.examples?.find((e) => e.verificationId === original.id)?.output
+  return examinerCorrection({
+    verdict: original.verdict, correction: original.correction, feedback: original.feedback,
+    output: key ?? original.expected?.output ?? original.output,
+  }, fact ?? model?.reference)
+}
+
+function priority({ status, highConfidence }) {
+  if (status === 'independent') return 3
+  if (status === 'unconfirmed') return 2
+  return highConfidence ? 0 : 1
+}
+
+// Retain the old one-per-model summaries for historical clients. The new
+// ledger has one shared budget across the point, including all fact cards.
+export function correctionLedger(kp, verifications) {
+  const summaries = new Map(), ledger = [], shown = new Set()
   const chains = retryChains(verifications, undefined, [kp])
-  const groups = new Map()
-  for (const { original, latest, status } of chains.sort((a, b) => priority[a.status] - priority[b.status])) {
-    // All fact cards share the information point's single summary.
+  // Preserve recency within each group. Keep a high-confidence error visible
+  // even if several newer, less urgent mistakes have accumulated.
+  for (const { original, latest, status, highConfidence } of chains.sort((a, b) => priority(a) - priority(b))) {
     const key = kp.kind === 'information' ? undefined : original.modelId
-    if (!groups.has(key)) groups.set(key, [])
-    const group = groups.get(key)
-    if (group.length >= limit) continue
+    const inLedger = ledger.length < 5 && (verified(original) || verified(latest))
+    if (!inLedger && summaries.has(key)) continue
     const summary = { ...attempt(original), status }
-    if (['pending', 'assisted'].includes(status) && /^[\w-][\w.-]{0,79}$/u.test(original.id)) summary.retryOf = original.id
+    if (['pending', 'assisted'].includes(status) && typeof original.id === 'string' && /^[\w-][\w.-]{0,79}$/u.test(original.id)) summary.retryOf = original.id
     if (latest.id !== original.id && verified(latest)) summary.latest = attempt(latest)
-    group.push(summary)
+    if (!summaries.has(key)) summaries.set(key, summary)
+    if (!inLedger) continue
+    const target = key ? { kind: 'knowledge', modelId: key } : { kind: 'information', factId: original.factId }
+    const correction = correctionFor(kp, original)
+    ledger.push({ ...target, ...summary, highConfidence, ...(correction ? { correction } : {}) })
+    shown.add(original.id)
+    if (summary.latest) shown.add(latest.id)
   }
-  return groups
+  return { summaries, ledger, shown }
 }
 
 // Verification examples in storage contain the examiner's answer key. Only
@@ -86,10 +111,10 @@ export function publicExamples(model, records) {
 
 export function targetMapView(kp, verifications) {
   const own = verifications.filter((v) => v.kpId === kp.id)
-  const summaries = retrySummaries(kp, own, 1)
+  const { summaries, ledger, shown } = correctionLedger(kp, own)
   const byModel = Map.groupBy(own, (v) => v.modelId)
   const models = (kp.models ?? []).map((model) => {
-    const review = summaries.get(model.id)?.[0]
+    const review = summaries.get(model.id)
     const records = (byModel.get(model.id) ?? []).slice(-5)
     return {
       id: model.id,
@@ -104,15 +129,20 @@ export function targetMapView(kp, verifications) {
       ...(model.targetMap.statement?.history?.length ? { history: model.targetMap.statement.history.slice(-6) } : {}),
       annotation: model.targetMap.annotation ?? '',
       examples: publicExamples(model, records),
-      verifications: records.map((v) => ({ question: excerpt(v.question), verdict: v.verdict, sources: v.sources ?? [] })),
+      verifications: records.filter((v) => !shown.has(v.id) || v.sources?.length)
+        .map((v) => ({ question: excerpt(v.question), verdict: v.verdict, sources: v.sources ?? [] })),
     }
   })
   const lines = [`## 渐构靶图：${kp.title}`, `阶段 ${kp.phase} · 掌握度 ${LEVEL_LABEL[kp.mastery ?? 'none']}`]
   if (kp.sources?.length) lines.push(`参考资料：${kp.sources.join('、')}`)
+  if (ledger.length) {
+    lines.push('', '### 误区账本')
+    for (const item of ledger) lines.push(`- ${RETRY_LABEL[item.status]} · ${cell(item.question)}${item.highConfidence ? '（曾选「稳」却答错）' : ''}`)
+  }
   for (const m of models) {
     lines.push('', `### ${modelHeading(m)}（${LEVEL_LABEL[m.mastery]}，${m.phase}）`)
     lines.push(`**上层（用户表述的${m.type === 'discriminative' ? '内涵' : '映射规律'}）**：${m.statement ?? '（待用户写出）'}`)
-    if (m.retrySummary) lines.push('错题回看 · ' + RETRY_LABEL[m.retrySummary.status] + ' · ' + cell(m.retrySummary.question))
+    if (!ledger.length && m.retrySummary) lines.push('错题回看 · ' + RETRY_LABEL[m.retrySummary.status] + ' · ' + cell(m.retrySummary.question))
     lines.push('', '**下层（例子与验证）**')
     if (m.examples.length === 0) lines.push('（暂无例子）')
     else {
@@ -127,10 +157,11 @@ export function targetMapView(kp, verifications) {
   if (kp.kind === 'information') lines.push('', '（信息类知识点：走记忆与闪卡复习，不建模型）')
   else if (models.length === 0) lines.push('', '（还没有模型）')
   const data = { view: 'target-map', kp: { id: kp.id, title: kp.title, kind: kp.kind, phase: kp.phase, mastery: kp.mastery ?? 'none' }, sources: kp.sources ?? [], models }
-  const recall = summaries.get(undefined)?.[0]
+  if (ledger.length) data.ledger = ledger
+  const recall = summaries.get(undefined)
   if (recall) {
     data.retrySummary = recall
-    lines.push('错题回看 · ' + RETRY_LABEL[recall.status] + ' · ' + cell(recall.question))
+    if (!ledger.length) lines.push('错题回看 · ' + RETRY_LABEL[recall.status] + ' · ' + cell(recall.question))
   }
   return lines.join('\n') + marker(data)
 }
@@ -142,11 +173,19 @@ export function outlineView(course, kps, freshness = null) {
     title: ch.title,
     kps: ch.kpIds.map((id) => byId.get(id)).filter(Boolean).map((kp) => ({
       id: kp.id, title: kp.title, kind: kp.kind, phase: kp.phase, mastery: kp.mastery ?? 'none',
-      estMinutes: kp.estMinutes, prerequisites: kp.prerequisites,
+      estMinutes: kp.estMinutes, prerequisites: kp.prerequisites, ...(kp.skipped ? { skipped: true } : {}),
       ...(freshness?.get(kp.id) ? { freshness: freshness.get(kp.id) } : {}),
     })),
   }))
   const lines = [`## 学习路线：${course.goal}`, `状态：${course.status === 'planning' ? '规划中（待确认）' : course.status === 'done' ? '已完成' : '学习中'}`]
+  const data = { view: 'outline', goal: course.goal, status: course.status, chapters, resources: course.resources ?? [] }
+  const { capstoneTask, acceptanceCriteria } = course
+  if (typeof capstoneTask === 'string' && capstoneTask.trim() && Array.isArray(acceptanceCriteria) &&
+      acceptanceCriteria.length && acceptanceCriteria.every((entry) => typeof entry === 'string' && entry.trim())) {
+    data.capstoneTask = capstoneTask
+    data.acceptanceCriteria = acceptanceCriteria
+    lines.push('', '终局任务 · ' + cell(capstoneTask), '', '### 验收标准', ...acceptanceCriteria.map((entry) => '- ' + cell(entry)))
+  }
   chapters.forEach((ch, i) => {
     lines.push('', `### ${i + 1}. ${ch.title}`)
     for (const kp of ch.kps) {
@@ -162,7 +201,6 @@ export function outlineView(course, kps, freshness = null) {
       lines.push(`- ${ref}${r.note ? ` — ${r.note}` : ''}`)
     }
   }
-  const data = { view: 'outline', goal: course.goal, status: course.status, chapters, resources: course.resources ?? [] }
   return lines.join('\n') + marker(data)
 }
 

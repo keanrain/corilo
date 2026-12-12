@@ -15,6 +15,12 @@ http.createServer((req, res) => {
     let content
     const generation = messages.find((m) => m.role === 'user' && /FLOW_GENERATE_[01]/.test(JSON.stringify(m.content)) && !JSON.stringify(m.content).includes('tool_result'))
     if (generation) content = [{ type: 'text', text: config.generated[Number(/FLOW_GENERATE_([01])/.exec(JSON.stringify(generation.content))[1])] }]
+    else if (examiner && JSON.stringify(input.messages).includes('只要有收入就接单')) {
+      const grade = { verdict: 'wrong', questionType: 'scenario', difficulty: 1, novel: true, explainedRule: false,
+        output: '应拒绝这次加急配送。', feedback: '遗漏了临时配送的支出。',
+        correction: { rule: '比较这一步带来的收益和支出。', counterexample: '周末开店多收八十元，临时雇人却要一百元。' } }
+      content = [{ type: 'text', text: JSON.stringify(grade) }]
+    }
     else if (examiner) content = [{ type: 'text', text: JSON.stringify({ verdict: 'correct', questionType: JSON.stringify(input.messages).includes(config.questions[2]) ? 'rephrase' : JSON.stringify(input.messages).includes(config.questions[1]) ? 'discriminate-neg' : 'scenario', difficulty: 1, novel: true, explainedRule: true, feedback: '能把规则用于新情境。', output: '新增净收益 30 元，应该追加。' }) }]
     else {
       let userIndex = -1, userText = ''
@@ -29,7 +35,8 @@ http.createServer((req, res) => {
       const quizIndex = shownCard?.examinerRef ? Number([...text.matchAll(/【题目】([^\n]+)/g)].at(-1)?.[1] === config.questions[1]) : config.questions.indexOf(shownCard?.question)
       const scheduledTopic = /调用 learning_summary 读取主题 ([a-f0-9-]+)/.exec(userText)?.[1]
       const topicCommand = /FLOW_TOPIC ([a-z0-9_]+)(?: ([a-f0-9-]+))?/.exec(userText)
-      const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_LAB') ? 'lab' : userText.includes('【SQL 练习】') ? 'labCheck' : userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
+      const retryId = [...JSON.stringify(messages).matchAll(/retryOf=([\w.-]+)/g)].at(-1)?.[1]
+      const stage = userText.includes('【终局任务】') ? 'finalTask' : userText.includes('【复查请求】') ? 'retry' : (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_LAB') ? 'lab' : userText.includes('【SQL 练习】') ? 'labCheck' : userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
       const done = messages.slice(userIndex + 1).flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use').length
       const step = config[stage]?.[done]
       if (/【学习补给】直接讲：加印决策。[^\n]*（互动题 q-[^）]+）/u.test(userText)) {
@@ -37,6 +44,7 @@ http.createServer((req, res) => {
       } else if (step) {
         const topicId = scheduledTopic ?? topicCommand?.[2]
         const args = { ...step.args, ...(topicId ? { topic_id: topicId } : {}) }
+        if (step.name === 'mistakes_get' || (stage === 'grade0' && step.name === 'verification_record') || (stage === 'quiz0' && step.name === 'quiz_show')) args.retryOf = retryId
         if (args.examinerRef) args.examinerRef = [...text.matchAll(/examinerRef:"([a-f0-9]+)"/g)].at(-1)?.[1]
         if (args.quizId) args.quizId = /（互动题 ([^）]+)）/.exec(userText)?.[1] ?? 'missing-quiz-id'
         content = [{ type: 'tool_use', id: `flow-${++serial}`, name: step.name, input: args }]

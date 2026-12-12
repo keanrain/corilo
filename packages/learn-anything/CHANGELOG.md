@@ -4,6 +4,14 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.3
+
+- 学习路线可选填终局任务和验收标准。锁定后可请求新情境，逐项核对，课程进度不会自动转为终局成绩。
+- 点路线中的知识点可查看误区账本和最近重试，复制 Markdown 时一并导出。公开规律和反例来自原判题，缺失部分不补写。
+- 热身只从已到期的项目中推荐一道，优先复查高把握度错答、反复答错、辅助后答对和迁移不稳的项目。
+- SQL 微实验可切换付费人数和已付订单，用重复付款、取消和游客订单检验查询。两项练习均不计分。
+- DSH 0.2.2-rc.5. Optional final tasks, evidence-backed corrections, due-only warm-ups and a second SQL counting task. No database migration, extra model round trip or change to FSRS due dates. Shared Gemini Decisions remains optional.
+
 ## 0.3.0-beta.2
 
 - 考官出题后可用一次性引用展示原题，判题时只传题卡 ID，省去重复生成题面与交互代码。保留完整文字题和旧卡片。

@@ -3,19 +3,40 @@ import * as store from '../store.js'
 import { createHash } from 'node:crypto'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseView } from '../render.js'
+import { outlineView, parseView } from '../render.js'
 import { PHASE_GUIDE } from '../phases.js'
-import { verified, LEVEL_LABEL } from '../mastery.js'
+import { verified, LEVEL_LABEL, meetsGate } from '../mastery.js'
 import { flowState, DIFFICULTY } from '../flow.js'
 import { due, emptyReviews, activeReviews, kpFreshness } from '../review.js'
-import { outlineView } from '../render.js'
 import { validateSources } from '../ingest.js'
 import { str, strArray, gateOf, loadVerifications, saveKp, learningKps, currentKp, describeModel, progressText } from './shared.js'
+
+const outlineError = (message, status = 400) => Object.assign(new Error(message), { status })
+
+function capstoneFields({ goal, capstoneTask, acceptanceCriteria }, previous) {
+  // Older clients resend only the outline on activation. A different goal starts fresh.
+  if (capstoneTask === undefined && acceptanceCriteria === undefined) {
+    return previous?.goal === goal && previous?.capstoneTask
+      ? { capstoneTask: previous.capstoneTask, acceptanceCriteria: previous.acceptanceCriteria }
+      : {}
+  }
+  if (capstoneTask === '' && Array.isArray(acceptanceCriteria) && !acceptanceCriteria.length) return {}
+  if (typeof capstoneTask !== 'string' || !capstoneTask.trim() || capstoneTask.length > 300) {
+    throw outlineError('Provide a capstoneTask of 1–300 characters with acceptanceCriteria')
+  }
+  if (!Array.isArray(acceptanceCriteria) || !acceptanceCriteria.length || acceptanceCriteria.length > 5 ||
+      acceptanceCriteria.some((item) => typeof item !== 'string' || !item.trim() || item.length > 200)) {
+    throw outlineError('Provide 1–5 acceptanceCriteria of 1–200 characters each')
+  }
+  const criteria = acceptanceCriteria.map((item) => item.trim())
+  if (new Set(criteria).size !== criteria.length) throw outlineError('Duplicate acceptanceCriteria')
+  return { capstoneTask: capstoneTask.trim(), acceptanceCriteria: criteria }
+}
 
 export const learnStatus = {
   name: 'learn_status',
   description:
-    'Snapshot of the learner\'s course in this workspace: goal, current knowledge point and model, teaching phase with what to do in it, ' +
+    'Snapshot of the learner\'s course in this workspace: goal, optional capstone and criteria, current knowledge point and model, teaching phase, ' +
     'latest diagnosis, and due reviews. Use when resuming a course or when the learner asks about progress. A one-off question needs no course.',
   parameters: {},
   readOnly: true,
@@ -31,6 +52,17 @@ export const learnStatus = {
     const dueCards = due(activeReviews(reviews, course, kps), env.now())
     const diagnoses = await store.readJsonl(p.diagnoses)
     const lines = [`目标：${course.goal}`, `课程状态：${course.status}`]
+    const { capstoneTask, acceptanceCriteria } = course
+    const hasCapstone = typeof capstoneTask === 'string' && capstoneTask.trim() && Array.isArray(acceptanceCriteria) &&
+      acceptanceCriteria.length && acceptanceCriteria.every((item) => typeof item === 'string' && item.trim())
+    if (hasCapstone) {
+      const route = new Set(course.chapters.flatMap((ch) => ch.kpIds))
+      const points = kps.filter((point) => route.has(point.id))
+      const passed = points.filter((point) => !point.skipped && meetsGate(point.mastery)).length
+      const skipped = points.filter((point) => point.skipped).length
+      lines.push(`终局任务：${capstoneTask}`, '验收标准：', ...acceptanceCriteria.map((item) => '- ' + item),
+        `知识点达标 ${passed}/${route.size}，跳过 ${skipped} 项。终局验收需在会话中按用户独立完成的结果逐项核对，课程状态和知识点进度不作凭据。`)
+    }
     if (history.some((v) => !verified(v))) lines.push('历史中有未核验来源的旧成绩：保留供回看，不计掌握度；需要重新验证。')
     if (course.learner && Object.keys(course.learner).length) lines.push(`学习者：${JSON.stringify(course.learner)}`)
     if (course.status === 'planning') {
@@ -52,7 +84,9 @@ export const learnStatus = {
       const last = diagnoses.filter((d) => d.kpId === kp.id).at(-1)
       if (last) lines.push(`最近诊断：${last.findings.map((f) => f.type).join('、')} → 处方：${last.prescription.join('；')}`)
     } else if (course.status !== 'planning') {
-      lines.push('', '大纲中的知识点都已达标或跳过。可以复习、拓展或设定新目标。')
+      lines.push('', hasCapstone
+        ? '用户愿意时，给一个新情境让其独立完成终局任务，缺少证据的标准保留待验证。'
+        : '大纲中的知识点都已达标或跳过。可以复习、拓展或设定新目标。')
     }
     if (dueCards.length) lines.push('', `待复习 ${dueCards.length} 项：用户愿意热身时可用 review_due({warmup:true}) 选一道，无需打断当前任务。`)
     return lines.join('\n')
@@ -66,7 +100,9 @@ export const courseSave = {
     'Existing knowledge points keep their progress when their id is reused. Save with status "planning" until the learner confirms the outline, then "active".',
   parameters: {
     goal: str('用用户的话说明学完要独立做成的事', { required: true }),
-    status: str('planning 待确认 / active 已确认 / done 完成', { enum: ['planning', 'active', 'done'], required: true }),
+    capstoneTask: str('可选的真实终局任务，1–300 字，与 acceptanceCriteria 一起填写。同一目标省略二者会保留原值'),
+    acceptanceCriteria: strArray('终局任务可独立核对的标准，1–5 条，每条 1–200 字，不重复'),
+    status: str('planning 待确认 / active 已确认 / done 课程结束，不能代替终局验收', { enum: ['planning', 'active', 'done'], required: true }),
     learner: {
       type: 'object',
       additionalProperties: true,
@@ -119,6 +155,7 @@ export const courseSave = {
   async execute(args, env) {
     const p = store.paths(env.cwd)
     const prev = await store.readJson(p.course, null)
+    const capstone = capstoneFields(args, prev)
     const ids = new Set()
     const sources = new Map()
     const pending = []
@@ -175,6 +212,7 @@ export const courseSave = {
     const course = {
       version: 1,
       goal: args.goal,
+      ...capstone,
       status: args.status,
       learner: { ...(prev?.learner ?? {}), ...(args.learner ?? {}) },
       chapters: args.chapters.map((ch, i) => ({ id: `ch${i + 1}`, title: ch.title, kpIds: ch.kps.map((k) => k.id) })),
@@ -191,7 +229,7 @@ export const courseSave = {
 
 export const courseGet = {
   name: 'course_get',
-  description: 'Show the course outline (chapters, knowledge points, mastery, resources) as a card the learner can see.',
+  description: 'Show the course outline (optional capstone and criteria, chapters, knowledge points, mastery, resources) as a card the learner can see.',
   parameters: {},
   readOnly: true,
   async execute(_args, env) {
@@ -221,7 +259,6 @@ export const kpSkip = {
 
 // Authenticated UI routes call these inside the same workspace write queue as tools.
 // The revision covers knowledge records too: a stale card must not overwrite progress.
-const outlineError = (message, status = 400) => Object.assign(new Error(message), { status })
 async function checkOutlinePaths(cwd, ids = []) {
   await store.validateStorePaths(cwd)
   for (const id of ids) store.safeId(id)
@@ -297,7 +334,12 @@ async function saveOutlineSnapshot(cwd, args, now) {
   // courseSave renders progress from this log after writing. Validate it first
   // so malformed evidence cannot turn an accepted edit into a failed receipt.
   await store.readJsonl(store.paths(cwd).verifications)
-  try { await courseSave.execute({ goal: course.goal, status: args.status, chapters, learner: course.learner, resources: course.resources }, { cwd, now }) } catch (error) {
+  try {
+    await courseSave.execute({
+      goal: course.goal, status: args.status, chapters, learner: course.learner, resources: course.resources,
+      capstoneTask: args.capstoneTask, acceptanceCriteria: args.acceptanceCriteria,
+    }, { cwd, now })
+  } catch (error) {
     if (/duplicate knowledge|unknown prerequisites|cyclic prerequisites|already has learning content|invalid id|source/i.test(error.message)) error.status = 400
     throw error
   }

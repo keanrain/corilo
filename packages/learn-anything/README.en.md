@@ -11,7 +11,7 @@
 Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.2.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.3.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -35,6 +35,8 @@ SELECT COUNT(*) FROM orders WHERE status = 'paid'
 ```
 
 Select **Run query** or press Ctrl / Cmd + Enter. When a customer pays twice, the query returns three orders for two customers. Edit the query and try again to find the first example that still differs.
+
+Select **Count orders** to include all paid orders. Try replacing COUNT(*) with COUNT(customer_id) and check the result for a guest order. Each task keeps its own draft and result while the card is open.
 
 - The table `orders(order_id, customer_id, status)` contains synthetic orders. The editor accepts one `COUNT` aggregate with optional `DISTINCT` and an optional equality filter on `status` using `'paid'` or `'cancelled'`. The limit is 512 UTF-16 code units.
 - The host translates the supported subset to fixed queries in a read-only, in-memory SQLite database. No shell or workspace database is exposed. It stops at the first mismatch, with at most five cases of four rows each. The host checks a 100 ms budget after each aggregate.
@@ -92,7 +94,9 @@ Confidence is optional. A lucky guess cannot count as an independent pass. Diffi
 
 Within one DSH session, reloading or reissuing the same question under a new ID preserves the help record. Matching question text cannot reliably detect paraphrases across sessions or unsolicited answer disclosures. The examiner assesses novelty using the evidence available.
 
-Understanding prioritizes outstanding mistakes. Expand **Latest retry** to compare verified attempts. **Retry with a new question** requests a fresh situation for that mistake. Markdown exports include up to five entries per model or fact group, with excerpts for long answers. Private examiner keys and internal diagnoses stay out of the export. Older records with insufficient evidence remain unconfirmed. For an optional warm-up, `review_due({warmup:true})` picks one due item, prioritizing unresolved confident errors. FSRS due dates stay unchanged.
+Select a knowledge point under **Route** to open **My understanding**. **Mistakes and corrections** shows up to five entries per point, with unresolved confident mistakes first. Expand an entry to compare the original response with the latest attempt. The examiner may include a short rule and a different example. Missing evidence stays blank. Markdown exports include the same entries with excerpts for long answers.
+
+**Retry with a new question** requests a fresh situation for the selected mistake. An assisted answer, an independent pass and stable mastery are tracked separately. For an optional warm-up, `review_due({warmup:true})` recommends one due item. Confident errors, repeated misses, assisted answers and unresolved transfer tasks take priority. FSRS due dates stay unchanged.
 
 Only knowledge points created with a specific `applicationTask` are eligible for the pilot. The tutor checks the work against the task and the host checks `appliedWork` against the latest learner message. This lets the learner try a fresh task without rewriting the rule. It neither writes personal notes nor awards mastery. Explanation goals still require the learner’s own words.
 
@@ -111,6 +115,8 @@ The composer status chip shows the learning streak 🔥. Evaluations report rend
 ## Editable notes and route
 
 Target-map cards support direct editing of learner statements, personal examples and annotations through DSH's authenticated connection. Chat duplication is unnecessary. Failed saves and version conflicts retain drafts. Personal edits cannot assign verified-example tags or change grades/mastery; formal verification records remain historical evidence.
+
+Under **Edit route**, you can set a final task and one to five acceptance criteria, one per line. For example, decide whether to take a new order, identify which expenses change and explain the decision. After locking the route, select **Try the final task** for a fresh situation. The tutor checks each criterion in conversation after your independent attempt. Completing a course or meeting its knowledge goals grants no automatic final grade. Existing courses work without these fields.
 
 Planning outlines support direct add/edit/delete, skipping, drag ordering and confirmation to active. The host checks revisions, structure and prerequisites; skipping does not grant mastery.
 

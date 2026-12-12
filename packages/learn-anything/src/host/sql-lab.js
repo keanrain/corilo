@@ -1,20 +1,18 @@
-// One exercise: count people who paid, changing one fact at a time.
+// Count paying customers or paid orders, changing one fact at a time.
 import { DatabaseSync } from 'node:sqlite'
 import { performance } from 'node:perf_hooks'
+import { sqlSample, SQL_SAMPLES } from '../quiz/sql-lab.js'
 
 const MAX_LENGTH = 512
 const TIME_BUDGET_MS = 100
-const repeat = ['小夏', 'paid']
-const cancelled = ['小林', 'cancelled']
-function sample(...extras) {
-  return Object.freeze([repeat, ['小陈', 'paid'], ...extras].map(([customer_id, status], i) =>
-    Object.freeze({ order_id: i + 1, customer_id, status })))
+export const SQL_SAMPLE = SQL_SAMPLES.customers
+const base = ['base', sqlSample()]
+const repeat = ['repeat', sqlSample(['小夏', 'paid'])]
+const cancel = ['cancel', sqlSample(['小林', 'cancelled'])]
+const cases = {
+  customers: [base, repeat, cancel, ['both', SQL_SAMPLE], ['new', sqlSample(['小林', 'paid'])]],
+  orders: [base, repeat, ['guest', sqlSample([null, 'paid'])], cancel, ['mixed', SQL_SAMPLES.orders]],
 }
-export const SQL_SAMPLE = sample(repeat, cancelled)
-const cases = [
-  ['base', sample()], ['repeat', sample(repeat)], ['cancel', sample(cancelled)],
-  ['both', SQL_SAMPLE], ['new', sample(['小林', 'paid'])],
-]
 
 const failure = (code, message) => Object.assign(new Error(message), { code })
 const unsupported = () => failure('SQL_LAB_UNSUPPORTED', "未执行。仅支持从 orders 做一次 COUNT 统计，可用 WHERE status = 'paid' 或 'cancelled' 过滤。")
@@ -85,10 +83,11 @@ function parseCount(sql) {
 
 // Per call, the only variable SQL fragments are selected from fixed tokens
 // above. Each read scans at most four synthetic rows and returns one number.
-function check(db, { field, distinct, status }, deadline) {
+function check(db, { field, distinct, status }, task, deadline) {
   let example
-  for (const [index, [scenario, rows]] of cases.entries()) {
-    const expected = new Set(rows.filter((r) => r.status === 'paid').map((r) => r.customer_id)).size
+  for (const [index, [scenario, rows]] of cases[task].entries()) {
+    const paid = rows.filter((r) => r.status === 'paid')
+    const expected = task === 'orders' ? paid.length : new Set(paid.map((r) => r.customer_id)).size
     const values = rows.map(() => '(?, ?, ?)').join(', ')
     const bindings = rows.flatMap((r) => [r.order_id, r.customer_id, r.status])
     if (status) bindings.push(status)
@@ -99,19 +98,20 @@ function check(db, { field, distinct, status }, deadline) {
     ).get(...bindings)
     if (performance.now() >= deadline) throw failure('SQL_LAB_TIMEOUT', '实验超时。未完成核对，请稍后重试。')
     if (actual !== expected) return { passed: false, checked: index + 1, example: { scenario, rows, actual, expected } }
-    if (scenario === 'both') example = { scenario, rows, actual, expected }
+    if (rows === SQL_SAMPLES[task]) example = { scenario, rows, actual, expected }
   }
-  return { passed: true, checked: cases.length, example }
+  return { passed: true, checked: cases[task].length, example }
 }
 
-export async function runSqlLab(sql) {
+export async function runSqlLab(sql, task = 'customers') {
   const deadline = performance.now() + TIME_BUDGET_MS
+  if (typeof task !== 'string' || !Object.hasOwn(cases, task)) throw unsupported()
   const plan = parseCount(sql)
   try {
     const db = new DatabaseSync(':memory:', { readOnly: true, allowExtension: false })
     try {
       db.exec('PRAGMA temp_store = MEMORY; PRAGMA query_only = ON')
-      return check(db, plan, deadline)
+      return check(db, plan, task, deadline)
     } finally {
       db.close()
     }

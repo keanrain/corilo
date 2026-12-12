@@ -26,7 +26,7 @@ export const Config = z.object({
 })
 export function registerLearningApi(ctx, outline) {
   const actions = {
-    'sql-lab/run': (_, { sql }) => runSqlLab(sql),
+    'sql-lab/run': (_, { sql, task }) => runSqlLab(sql, task),
     'status/read': (cwd) => learnStats(cwd, new Date(), DEFAULT_GATE),
     'target/read': (cwd, args) => readTargetMap(cwd, args.kpId),
     'target/save': (cwd, args) => saveTargetMap(cwd, args),
