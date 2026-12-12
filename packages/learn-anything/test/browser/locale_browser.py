@@ -72,7 +72,10 @@ with fixture_url() as url, sync_playwright() as p:
     expect(quiz.locator('h3')).to_have_text(title)
     expect(quiz.get_by_role('button', name='Confident', exact=True)).to_have_attribute('aria-pressed', 'true')
     quiz.get_by_role('button', name='Submit answer', exact=True).click()
-    expect(quiz.locator('.la-done')).to_have_text('Answer submitted')
+    expect(quiz.locator('.la-grading-wait')).to_have_text('Tutor is reviewing your answer…')
+    expect(quiz.locator('.la-done')).to_have_count(0)
+    expect(quiz.locator('.la-pre')).to_contain_text('中文答案保持原样')
+    expect(quiz.get_by_text('Review question', exact=True)).to_be_visible()
     messages = page.get_by_label('已发送消息').text_content()
     assert '【作答】' in messages and '中文答案保持原样' in messages
     assert 'Submit answer' not in messages
@@ -98,6 +101,8 @@ with fixture_url() as url, sync_playwright() as p:
     page.get_by_role('button', name='翻面闪卡', exact=True).click()
     card = page.locator('.la-flash')
     expect(card.get_by_role('button', name='Reveal answer', exact=True)).to_be_enabled()
+    expect(card.get_by_role('button')).to_have_count(1)
+    card.locator('summary').click()
     card.get_by_role('button', name='I can recall it independently', exact=True).click()
     card.get_by_role('button', name='Reveal answer', exact=True).click()
     answer = card.locator('.la-flash-answer p').inner_text()

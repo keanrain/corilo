@@ -7,7 +7,7 @@ import * as react from 'react'
 import { Exercise, QUIZ_CSS } from './exercise.js'
 import { validateDemo } from '../quiz/demo.js'
 import { TASK_DEMO_SCENE } from './task-demo.js'
-import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizHistory, HELP_PREFIX, PRACTICE_MARKER } from '../quiz/answer.js'
+import { formatQuizAnswer, parseQuizAction, quizAnswerExcerpt, quizHistory, HELP_PREFIX, PRACTICE_MARKER } from '../quiz/answer.js'
 
 export { QUIZ_CSS }
 
@@ -65,7 +65,7 @@ function loadSubmitted(id) {
  * supplied by the learning sidebar; without them (no composer) the card is
  * read-only.
  */
-export function QuizCard({ view, useInput, useConversation, useSession, inputActions, isStreaming = false, compact = false }) {
+export function QuizCard({ view, useInput, useConversation, useSession, inputActions, isStreaming = false, compact = false, grading = false }) {
   useUiLocale()
   const sessionId = useSession?.((s) => s.sessionId)
   let helpDemo = null
@@ -178,8 +178,8 @@ export function QuizCard({ view, useInput, useConversation, useSession, inputAct
     confidence,
     onConfidenceChange,
     status: {
-      closed,
-      answerText: typeof history.answerText === 'string' && history.answerText ? quizAnswerDisplay(history.answerText) : null,
+      closed, grading,
+      answerText: typeof history.answerText === 'string' && history.answerText ? quizAnswerExcerpt(history.answerText) : null,
       hints,
       pending: Boolean(pending),
       sending: Boolean(pending && busy),

@@ -273,7 +273,12 @@ export async function prepareCoordinator(ctx) {
     assert read_document('kp/margin')['models'][0]['phase']=='assess'
     assert wrong['verdict']=='wrong' and wrong['confidence']=='sure'
     assert wrong['correction']['rule']=='比较这一步带来的收益和支出。'
-    page.get_by_role('tab',name='Route',exact=True).click()
+    def switch(label):
+     menu=page.locator('.la-learning .la-stage-bar')
+     menu.locator('summary').first.click()
+     menu.get_by_role('button',name=label,exact=True).click()
+     expect(menu.get_by_role('navigation')).to_be_hidden()
+    switch('Route')
     route=page.locator('.la-learning .la-outline')
     expect(route.get_by_role('button',name='Try the final task')).to_be_visible()
     route.get_by_role('button',name='增量决策',exact=True).click()
@@ -295,7 +300,7 @@ export async function prepareCoordinator(ctx) {
     expect(retry).to_be_enabled()
     retry.click()
     expect(page.get_by_text('retry 完成。',exact=False)).to_be_visible(timeout=30000)
-    page.get_by_role('tab',name='Practice',exact=True).click()
+    switch('Practice')
     latencies=[]
     for index in range(3):
      started=time.perf_counter()
@@ -308,17 +313,23 @@ export async function prepareCoordinator(ctx) {
       expect(quiz).to_have_css('background-color','rgb(255, 255, 255)')
       learning=page.locator('.la-learning')
       nav=learning.get_by_role('navigation',name='Exercise navigation')
-      expect(nav.get_by_role('button',name='Next',exact=True)).to_be_disabled()
+      expect(nav.get_by_role('button',name='Next',exact=True)).to_have_count(0)
       nav.get_by_role('button',name='Previous',exact=True).click()
       expect(quiz.get_by_role('heading',name='加急配送',exact=True)).to_be_visible()
       learning.get_by_role('button',name='Return to the current exercise').click()
       expect(quiz.get_by_role('heading',name='新增一批饮料',exact=True)).to_be_visible()
-      for width in [320, 420]:
+      expect(quiz.locator('.la-conf')).to_have_count(0)
+      for width in [280, 320, 390, 420, 768]:
        learning.evaluate('(el,width)=>el.style.width=width+"px"',width)
        assert learning.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
        assert learning.locator('.la-context').evaluate('el=>el.clientHeight<50')
        assert quiz.locator('.la-submit').evaluate('el=>el.clientHeight<48 && el.scrollWidth<=el.clientWidth+1')
       learning.evaluate('el=>el.style.removeProperty("width")')
+      page.set_viewport_size({'width':390, 'height':844})
+      expect(quiz.get_by_label('你的方案与理由',exact=True)).to_be_in_viewport()
+      expect(learning).to_have_attribute('aria-label','Learning workspace')
+      assert learning.evaluate('el=>el.getBoundingClientRect().right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1')
+      page.set_viewport_size({'width':1440,'height':1100})
       page.emulate_media(color_scheme='dark')
       expect(page.locator('.la-learning')).to_have_css('background-color','rgb(36, 38, 36)')
       expect(quiz).to_have_css('background-color','rgb(25, 27, 26)')
@@ -332,6 +343,9 @@ export async function prepareCoordinator(ctx) {
      quiz.get_by_role('button',name='Submit answer',exact=True).click()
      expect(page.locator('.la-grading-wait[data-grade="correct"]')).to_be_visible(timeout=30000)
      latencies.append([first_ms,round((time.perf_counter()-submitted)*1000)])
+     expect(quiz.locator('.la-done')).to_have_count(0)
+     expect(quiz.locator('.la-pre')).not_to_contain_text('提示：0 次')
+     expect(quiz.locator('.la-original')).not_to_have_attribute('open','')
      expect(page.get_by_text('grade'+str(index)+' 完成。',exact=False)).to_be_visible(timeout=30000)
      records=read_verifications()
      assert len(records)==index+2, records
@@ -342,10 +356,10 @@ export async function prepareCoordinator(ctx) {
      if index==0:
       assert not records[-1].get('confidence')
       assert records[-1]['retryOf']==wrong['id']
-      page.get_by_role('tab',name='My understanding',exact=True).click()
+      switch('My understanding')
       expect(ledger).to_contain_text('Passed independently once')
       expect(retry).to_have_count(0)
-      page.get_by_role('tab',name='Practice',exact=True).click()
+      switch('Practice')
     for name in ['course.json','reviews.json','reminder.json','verifications.jsonl','diagnoses.jsonl']:
      assert not (workspace/'.learn'/name).exists(), 'SQLite must remain the sole learner authority'
     assert not (workspace/'.learn/kp').exists(), 'knowledge points belong in SQLite'
@@ -358,11 +372,11 @@ export async function prepareCoordinator(ctx) {
     send('FLOW_REVIEW：现在有哪些到期复习？')
     expect(page.get_by_text('到期复习 1 项：',exact=False)).to_be_visible(timeout=30000)
     before_final=read_verifications()
-    page.get_by_role('tab',name='Route',exact=True).click()
+    switch('Route')
     route.get_by_role('button',name='Try the final task').click()
     expect(page.get_by_text('finalTask 完成。',exact=False)).to_be_visible(timeout=30000)
     assert before_final==read_verifications()
-    page.get_by_role('tab',name='Practice',exact=True).click()
+    switch('Practice')
     if with_topics:
      send('FLOW_QUIZ_3')
      quiz=page.locator('.la-quiz').last

@@ -17,27 +17,37 @@ import schema from 'virtual:quiz-schema'
 const h = react.createElement
 
 const CONFIDENCE = [['sure', '稳'], ['unsure', '有点把握'], ['guess', '蒙的']]
-const TYPE_LABEL = labels({
-  scenario: '情境题', predict: '预测结果', 'discriminate-pos': '是不是', 'discriminate-neg': '是不是',
-  contrast: '比一比', rephrase: '换个问法', 'own-examples': '自己举例', transfer: '换个场景用', recall: '回想',
-})
 const LETTERS = 'ABCDEFGHIJ'
 
 export const QUIZ_CSS = `
 .la-quiz{--ql:var(--l2,var(--la-line));--qt:var(--t,var(--la-soft));--qu:var(--u,var(--la-soft));--qm:var(--forest-motion,150ms ease);--qmn:var(--forest-mono,ui-monospace,monospace)}
-.la-quiz-head{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--ql);background:var(--la-paper)}.la-quiz-head>.la-emblem{background:var(--qt)}.la-quiz-title{font-weight:650;font-size:17px;letter-spacing:-.018em;line-height:1.38;margin:0}.la-quiz-body{display:flex;flex-direction:column;gap:20px;padding:20px 22px}.la-quiz-body>div{min-width:0}.la-level{display:flex;flex-direction:column;gap:4px;align-items:flex-end;color:var(--la-muted);font-size:11px;white-space:nowrap}.la-level-bars{display:flex;align-items:flex-end;gap:3px;height:14px}.la-level-bars i{width:4px;border-radius:2px;background:var(--la-line)}.la-level-bars i[data-on=true]{background:var(--la-accent)}
-.la-scene{padding:14px 16px;border-left:2.5px solid var(--la-accent);border-radius:0 8px 8px 0;background:var(--qu);font-size:13px}.la-scene-who{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--la-accent);margin-bottom:8px;letter-spacing:.03em}.la-scene-who .la-icon{width:13px;height:13px}.la-scene-role{margin-left:auto;color:var(--la-muted);font-weight:500}.la-q{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:14px;font-weight:600;margin:0 0 11px;line-height:1.65}.la-q-secondary{font-size:12px;font-weight:550;margin-bottom:8px}.la-q small{flex:none;font-weight:500;font-size:11px;color:var(--la-accent)}.la-q .la-muted{font-size:11px}
+.la-quiz-head{padding:24px 24px 0}.la-quiz-title{font-size:20px;font-weight:650;line-height:1.4;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.la-quiz-body{display:flex;flex-direction:column;gap:20px;padding:16px 24px 20px}.la-quiz-body>div{min-width:0}
+.la-practice-note,.la-retry-note,.la-scene-role{font-size:12px;font-weight:550;color:var(--la-accent);margin:0 0 5px}
+.la-scene{font-size:15px}.la-quiz-head+.la-quiz-foot{padding-block:10px}.la-original{padding-bottom:10px}.la-original>summary{cursor:pointer;display:flex;align-items:center;gap:6px;padding:10px 24px;color:var(--la-muted);font-size:13px}.la-original .la-icon{width:14px}
+.la-q{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:14px;font-weight:600;margin:0 0 11px;line-height:1.65}.la-q-secondary{font-size:12px;font-weight:550;margin-bottom:8px}.la-q small{flex:none;font-weight:500;font-size:11px;color:var(--la-accent)}.la-q .la-muted{font-size:11px}
 .la-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.la-pick,.la-option,.la-code-line,.la-step{position:relative;text-align:left;font:inherit;color:inherit;border:1px solid var(--la-line);border-radius:8px;background:var(--la-paper);cursor:pointer;transition:all var(--qm)}.la-pick{padding:14px;min-height:102px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}.la-pick-title{font-weight:600;font-size:13px;padding-right:16px}.la-pick-detail{font-size:12px;color:var(--la-muted);line-height:1.55}.la-pick[aria-pressed=true],.la-option[aria-pressed=true]{border-color:var(--la-accent);background:var(--la-soft);box-shadow:inset 0 0 0 .5px var(--la-accent)}.la-pick[aria-pressed=true]::after{content:'✓';position:absolute;top:13px;right:13px;color:var(--la-accent);font-weight:600}.la-pick:disabled,.la-option:disabled,.la-code-line:disabled,.la-step:disabled{cursor:default}
-.la-options{display:flex;flex-direction:column;gap:8px}.la-option{display:flex;align-items:center;gap:12px;min-height:46px;padding:9px 14px;font-size:13px}.la-option::after{content:'';width:16px;height:16px;flex:none;margin-left:auto;border:1.5px solid var(--la-line);border-radius:50%;font-size:11px;line-height:13px;text-align:center}.la-option[aria-pressed=true]::after{content:'✓';background:var(--la-accent);border-color:var(--la-accent);color:var(--forest-check-text,var(--la-paper))}.la-letter{display:grid;place-items:center;flex:none;width:24px;height:24px;font:11px var(--qmn);color:var(--la-muted);border:1px solid var(--la-line);border-radius:6px}.la-option[aria-pressed=true] .la-letter,.la-pick[aria-pressed=true] .la-letter{color:var(--la-accent);border-color:color-mix(in srgb,var(--la-accent) 28%,var(--la-line));background:var(--la-paper)}
-.la-reason{box-sizing:border-box;width:100%;min-height:84px;resize:vertical;font:inherit;font-size:13px;line-height:1.65;color:inherit;background:var(--qu);border:1px solid var(--la-line);border-radius:8px;padding:11px 13px;transition:all var(--qm)}.la-reason::placeholder{color:var(--la-muted);opacity:.72}.la-reason:focus{border-color:var(--la-accent);background:var(--la-paper)}.la-reason[readonly]{background:var(--la-soft)}.la-boss{padding:16px;border-left:2.5px solid var(--la-gold);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--la-gold) 9%,var(--la-paper))}.la-boss-name{display:flex;align-items:center;gap:8px;color:var(--la-gold);font-weight:600;font-size:12px;margin-bottom:8px}
+.la-options{display:flex;flex-direction:column;gap:8px}.la-option{display:flex;align-items:center;gap:12px;min-height:46px;padding:9px 14px;font-size:13px}.la-option[aria-pressed=true]{font-weight:600}
+.la-letter{display:grid;place-items:center;flex:none;width:24px;height:24px;font:12px var(--qmn);color:var(--la-muted);background:var(--qu);border-radius:6px}.la-option[aria-pressed=true] .la-letter,.la-pick[aria-pressed=true] .la-letter{color:var(--forest-fill-text,var(--la-paper));background:var(--forest-fill,var(--la-accent))}
+.la-reason{box-sizing:border-box;width:100%;min-height:96px;resize:vertical;font:inherit;font-size:15px;line-height:1.65;color:inherit;background:var(--qu);border:1px solid var(--la-line);border-radius:8px;padding:11px 13px;transition:all var(--qm)}.la-reason::placeholder{color:var(--la-muted);opacity:.72}.la-reason:focus{border-color:var(--la-accent);background:var(--la-paper)}.la-reason[readonly]{background:var(--la-soft)}.la-boss{padding:16px;border-left:2.5px solid var(--la-gold);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--la-gold) 9%,var(--la-paper))}.la-boss-name{display:flex;align-items:center;gap:8px;color:var(--la-gold);font-weight:600;font-size:12px;margin-bottom:8px}
 .la-slider{display:flex;flex-direction:column;gap:9px}.la-slider input{width:100%;accent-color:var(--la-accent);height:24px}.la-slider-value{align-self:center;font-size:28px;font-weight:650;color:var(--la-accent);letter-spacing:-.04em}.la-slider-value[data-unset=true]{font-size:12px;font-weight:400;color:var(--la-muted);letter-spacing:0}.la-slider-ends{display:flex;justify-content:space-between;font-size:11px;color:var(--la-muted)}.la-sort,.la-slots,.la-code-lines,.la-step-pool{display:flex;flex-direction:column;gap:8px}.la-sort-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--ql);border-radius:8px;padding:11px 12px;font-size:12px}.la-sort-row[data-done=true]{background:var(--qt);border-color:color-mix(in srgb,var(--la-accent) 24%,var(--la-line))}.la-bins{display:flex;gap:6px;flex-wrap:wrap}.la-bin,.la-conf-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;font:inherit;font-size:12px;font-weight:500;color:var(--la-ink);border:1px solid var(--la-line);border-radius:7px;background:var(--la-paper);padding:5px 11px;cursor:pointer;transition:all var(--qm)}.la-bin[aria-pressed=true],.la-conf-chip[aria-pressed=true]{border-color:var(--la-accent);color:var(--la-accent);background:var(--la-soft)}.la-bin:disabled{cursor:default;opacity:.55}.la-bubble{border-left:2.5px solid var(--la-line);padding:11px 14px;margin:0 0 12px;background:var(--qu);border-radius:0 8px 8px 0;font-size:12px}.la-slot-name{font-size:11px;font-weight:550;color:var(--la-muted);margin-bottom:5px}.la-slot .la-reason{min-height:68px}
-.la-answer-progress{display:flex;align-items:center;gap:10px;margin:0 22px 14px;font-size:11px;color:var(--la-muted)}.la-answer-track{display:flex;gap:4px;flex:1}.la-answer-track i{height:4px;flex:1;border-radius:999px;background:var(--la-line)}.la-answer-track i[data-done=true]{background:var(--la-accent)}.la-conf{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 22px 0;border-top:1px solid var(--ql);font-size:12px;color:var(--la-muted)}.la-confidence-options{display:flex;gap:6px;flex-wrap:wrap}.la-conf-chip{color:var(--la-muted);border-radius:999px;min-height:30px}.la-conf-chip[aria-pressed=true]{font-weight:550}.la-signal{display:inline-flex;align-items:flex-end;gap:2px;height:11px}.la-signal i{display:block;width:2.5px;background:currentColor;border-radius:1px}.la-signal i[data-on=false]{opacity:.2}
-.la-quiz-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:15px 22px}.la-quiz-hint{flex:1;min-width:120px;color:var(--la-muted);font-size:12px}.la-submit,.la-ctl{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:7px}.la-submit{min-height:32px;font-weight:550;padding:6px 14px;background:var(--forest-fill,var(--la-accent));color:var(--forest-fill-text,var(--la-paper));transition:all var(--qm)}.la-submit .la-icon{width:15px;height:15px}.la-submit:disabled{background:var(--la-line);color:var(--la-muted);cursor:default;opacity:.75}.la-controls{display:flex;gap:2px;flex-wrap:wrap}.la-quiz-foot .la-submit{margin-left:auto}.la-ctl{color:var(--la-muted);background:none;padding:5px 9px;min-height:28px}.la-ctl .la-icon{width:14px;height:14px}.la-ctl:disabled{cursor:default;opacity:.45}.la-done{display:flex;align-items:center;gap:8px;color:var(--la-accent);font-size:13px;font-weight:600}.la-done .la-icon{width:18px;height:18px}
+.la-conf{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:0 24px 16px;color:var(--la-muted);font-size:12px}
+.la-confidence-options{display:flex;max-width:100%;gap:2px;padding:3px;background:var(--qu);border-radius:9px}
+.la-conf-chip{flex:auto;min-width:0;padding:4px 10px;border-color:transparent;background:transparent;color:var(--la-muted);font-weight:500}
+.la-conf-chip[aria-pressed=true]{background:var(--la-paper);border-color:var(--la-line);font-weight:600}
+.la-quiz-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 24px 22px}.la-quiz-hint{flex-basis:100%;color:var(--la-muted);font-size:12px}.la-submit,.la-ctl{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:7px}.la-submit{min-height:40px;font-size:14px;font-weight:600;padding:8px 18px;background:var(--forest-fill,var(--la-accent));color:var(--forest-fill-text,var(--la-paper));transition:all var(--qm)}.la-submit .la-icon{width:15px;height:15px}.la-submit:disabled{background:var(--qu);color:var(--la-muted);cursor:default}.la-controls{display:flex;gap:2px;flex-wrap:wrap}.la-quiz-foot .la-submit{margin-left:auto}.la-quiz-foot>.la-ctl{padding-inline:0;font-size:13px;min-height:40px}.la-ctl{color:var(--la-muted);background:none;padding:5px 9px;min-height:28px}.la-ctl .la-icon{width:14px;height:14px}.la-ctl:disabled{cursor:default;opacity:.45}.la-done{display:flex;align-items:center;gap:8px;color:var(--la-accent);font-size:13px;font-weight:600}.la-quiz-foot .la-pre{margin:8px 0 0;font-size:14px}
 .la-code-line,.la-step{display:flex;align-items:baseline;gap:12px;width:100%;font-size:12px;padding:10px 12px}.la-code-line code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--qmn)}.la-line-no{flex:none;min-width:22px;font:11px var(--qmn);color:var(--la-muted)}.la-code-line[aria-pressed=true]{border-color:var(--la-gold);background:color-mix(in srgb,var(--la-gold) 8%,var(--la-paper))}.la-repair{display:block;margin-top:12px}.la-repair>span{display:block;font-size:12px;color:var(--la-muted);margin-bottom:6px}.la-step-path{display:flex;gap:6px;flex-wrap:wrap;padding:12px;margin:0 0 12px;list-style:none;background:var(--qu);border-radius:8px;min-height:36px}.la-step-path li{display:flex;gap:6px;align-items:center;font-size:12px;overflow-wrap:anywhere}.la-step-path li:not(:last-child)::after{content:'→';color:var(--la-muted);margin-left:4px}.la-step-path b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--la-accent);color:var(--forest-check-text,var(--la-paper));font:10px var(--qmn)}.la-step[aria-pressed=true]{color:var(--la-muted);background:var(--la-soft)}.la-step-tools{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.la-code-line:focus-visible,.la-step:focus-visible{outline:2px solid var(--la-accent);outline-offset:2px}
-@container learning (max-width:420px){.la-quiz-head{padding:16px 17px;gap:10px}.la-quiz-title{font-size:15px}.la-quiz-head>.la-emblem{width:32px;height:32px}.la-quiz-body{padding:16px 17px;gap:18px}.la-conf{padding:13px 17px 0;gap:9px}.la-quiz-foot{padding:14px 17px}.la-answer-progress{margin:0 17px 12px}.la-cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.la-conf-chip{padding:5px 9px}.la-quiz-foot .la-ctl{padding-inline:4px}}
-@container learning (max-width:350px){.la-conf-chip .la-signal{display:none}.la-confidence-options{width:100%;gap:4px}.la-conf-chip{flex:auto;padding-inline:6px}.la-quiz-foot{gap:6px}.la-quiz-foot .la-submit{flex:1 0 auto;white-space:nowrap;padding-inline:8px}}
+@container learning (max-width:460px){
+ .la-quiz-head{padding:18px 16px 0}.la-quiz-title{font-size:18px}.la-quiz-body{padding:12px 16px 16px;gap:16px}
+ .la-original>summary{padding-inline:16px}.la-conf{padding:0 16px 14px;gap:5px}.la-confidence-options{width:100%}.la-conf-chip{padding-inline:5px}
+ .la-quiz-foot{padding:0 16px 16px}.la-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+ .la-submit{font-size:13px;padding-inline:12px}.la-quiz-foot .la-submit{min-width:48%}
+}
+@container learning (max-width:280px){.la-submit{padding-inline:8px}.la-submit .la-icon{display:none}.la-conf-chip{padding-inline:2px}}
 @media(hover:hover) and (pointer:fine){.la-pick:hover:not(:disabled),.la-option:hover:not(:disabled),.la-bin:hover:not(:disabled),.la-conf-chip:hover:not(:disabled){background:var(--qt);border-color:var(--la-accent)}.la-ctl:hover:not(:disabled){color:var(--la-ink);background:var(--qt)}.la-submit:hover:not(:disabled){background:var(--forest-fill-hover,var(--la-accent))}}
-.la-help{padding:15px 22px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.la-help{padding:16px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-group,.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.la-help-actions{margin-top:8px;justify-content:space-between}
+.la-help-more{font-size:13px;color:var(--la-muted)}.la-help-more summary{cursor:pointer;list-style:none;padding:8px 0}.la-help-more summary:before{content:"+ "}.la-help-more[open] summary:before{content:"− "}.la-help-more .la-controls{gap:6px}.la-help-more[open]{width:100%}
+@media(pointer:coarse){.la-quiz :is(button,summary,.la-ctl){min-height:44px}.la-quiz textarea{font-size:16px}}
 ` + QUESTION_TEXT_CSS + PLAY_CSS + TASK_DEMO_CSS
 
 /** Collects the answers of one quiz. */
@@ -75,26 +85,20 @@ function QuizRoot({ props, renderNode }) {
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey ||
         event.defaultPrevented || composing(event) || !quiz?.actionable) return
     event.preventDefault()
-    if (!event.repeat && !event.target?.closest?.('.la-controls,.la-help')) quiz.submit(props.title)
+    if (!event.repeat && !event.target?.closest?.('.la-help,.la-quiz-foot button:not(.la-submit)')) quiz.submit(props.title)
   }
+  const body = h('div', { className: 'la-quiz-body' }, renderNode(props.body))
+  const footer = quiz && h(QuizFooter, { quiz, title: props.title })
   return h('div', { className: 'la-quiz', 'data-quiz': quiz?.id, 'data-purpose': quiz?.purpose ?? 'verify', 'aria-busy': quiz?.isStreaming, onKeyDown },
-    h('div', { className: 'la-quiz-head' },
-      h('span', { className: 'la-emblem' }, h(Icon, { name: 'target' })),
-      h('div', { className: 'la-grow' },
-        h('p', { className: 'la-eyebrow' }, isPractice ? h('span', { className: 'la-practice-note' }, t('理解练习 · 不计分')) : quiz?.retry ? h('span', { className: 'la-retry-note', title: t('换个情境，独立再试一次。') }, t('错题重赛')) : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
-        h('h3', { className: 'la-quiz-title' }, props.title)),
-      !isPractice && props.level ? h(Level, { level: props.level }) : null),
-    h('div', { className: 'la-quiz-body' }, renderNode(props.body)),
-    quiz ? h(QuizFooter, { quiz, title: props.title }) : null)
-}
-
-/** Five steps show the challenge before the learner starts. */
-function Level(props) {
-  useUiLocale()
-  const level = Math.min(5, Math.max(1, Math.round(props.level)))
-  return h('span', { className: 'la-level', title: t('本题难度 {level}/5', { level }) },
-    h('span', { className: 'la-level-bars', 'aria-hidden': true }, Array.from({ length: 5 }, (_, i) => h('i', { key: i, 'data-on': i < level, style: { height: `${5 + i * 2.5}px` } }))),
-    h('span', null, t('难度 {level}/5', { level })))
+    h('header', { className: 'la-quiz-head' },
+      quiz?.grading || (isPractice || quiz?.retry ? h('p', { className: isPractice ? 'la-practice-note' : 'la-retry-note' },
+        isPractice ? t('理解练习 · 不计分') : t('错题重赛')) : null),
+      h('h3', { className: 'la-quiz-title' }, props.title)),
+    quiz?.closed && quiz.answerText
+      ? h(react.Fragment, null, footer,
+        h('details', { className: 'la-original' },
+          h('summary', null, t('查看原题'), h(Icon, { name: 'chevron', className: 'la-chevron' })), body))
+      : h(react.Fragment, null, body, footer))
 }
 
 const CLOSED_TEXT = labels({ answered: '已提交作答', reveal: '已请求讲解，本题不计入独立验证', easier: '已请求换一道简单点的', harder: '已请求换一道难一点的', break: '已暂停', superseded: '本题已结束，请在最新题卡作答' })
@@ -118,8 +122,8 @@ function QuizFooter({ quiz, title }) {
   const restore = quiz.hasStashedDraft ? h('button', {
     type: 'button', className: 'la-ctl', disabled: !quiz.canRestoreDraft, onClick: quiz.restoreDraft,
   }, t('恢复原草稿')) : null
-  if (quiz.closed !== null) return h('div', { className: 'la-quiz-foot', role: 'status' }, h('div', null,
-    h('span', { className: 'la-done' }, h(Icon, { name: quiz.closed === 'break' ? 'pause' : 'check' }), CLOSED_TEXT[quiz.closed] ?? CLOSED_TEXT.answered),
+  if (quiz.closed !== null) return h('div', { className: 'la-quiz-foot', role: quiz.grading ? undefined : 'status' }, h('div', null,
+    !quiz.grading ? h('span', { className: 'la-done' }, CLOSED_TEXT[quiz.closed] ?? CLOSED_TEXT.answered) : null,
     typeof quiz.answerText === 'string' && quiz.answerText ? h('p', { className: 'la-pre' }, quiz.answerText) : null,
     quiz.closed === 'answered' ? h(Sources, { sources: quiz.sources, label: t('教材依据') }) : null,
     restore && quiz.error ? t(quiz.error) : null,
@@ -130,32 +134,28 @@ function QuizFooter({ quiz, title }) {
       : !quiz.actionable ? quiz.blocked
         : quiz.pending ? t('提交尚未确认，可以重试')
           : !quiz.fields.length ? t('题目还没有可作答的内容')
-            : missing && quiz.fields.length > 1 ? t('还有 {count} 处没答', { count: missing }) : '')
-  const showConf = quiz.purpose !== 'practice' && !quiz.compact && !quiz.readOnly
+            : missing && missing < quiz.fields.length ? t('还有 {count} 处没答', { count: missing }) : '')
+  const showConf = quiz.purpose !== 'practice' && !quiz.compact && quiz.canSetConfidence && quiz.fields.length && !missing
   const helpAction = (kind, label) => h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable,
     onClick: () => quiz.help(kind, title) }, label)
   const paceAction = (kind, label) => h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable,
     onClick: () => quiz.close(kind, title) }, label)
   return h(react.Fragment, null,
-    quiz.fields.length > 1 ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
-      h('span', { className: 'la-answer-track', 'aria-hidden': true }, quiz.fields.map((field) => h('i', { key: field.key, 'data-done': fieldComplete(field, quiz.answers[field.key]) })))) : null,
-    showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握（选填）') }, h('span', null, t('有几成把握？（选填）')),
-      h('div', { className: 'la-confidence-options' }, CONFIDENCE.map(([key, text], i) => h('button', {
+    showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握（选填）') },
+      h('span', null, t('有几成把握？（选填）')),
+      h('div', { className: 'la-confidence-options' }, CONFIDENCE.map(([key, text]) => h('button', {
         key, type: 'button', className: 'la-conf-chip', 'aria-pressed': quiz.confidence === key,
-        disabled: !quiz.canSetConfidence,
         onClick: () => quiz.setConfidence(quiz.confidence === key ? null : key),
-      }, h('span', { className: 'la-signal', 'aria-hidden': true }, [0, 1, 2].map((bar) => h('i', { key: bar, 'data-on': bar < 3 - i, style: { height: `${5 + bar * 3}px` } }))), t(text))))) : null,
+      }, t(text))))) : null,
     h('div', { className: 'la-quiz-foot' },
       status ? h('span', { className: 'la-quiz-hint', role: 'status' }, status) : null,
       quiz.canStashDraft ? h('button', { type: 'button', className: 'la-bin', onClick: quiz.stashDraft }, t('暂存草稿')) : null,
       restore,
-      !quiz.readOnly ? h('div', { className: 'la-controls' },
-        h('button', { ref: helpButton, type: 'button', className: 'la-ctl', disabled: !quiz.actionable, 'aria-expanded': helpOpen,
-          onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'bulb' }), t('卡住了？'), quiz.hints ? ` (${quiz.hints})` : null),
-        paceAction('break', t('歇一会儿'))) : null,
-      h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0,
+      !quiz.readOnly ? h('button', { ref: helpButton, type: 'button', className: 'la-ctl', disabled: !quiz.actionable, 'aria-expanded': helpOpen,
+        onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'bulb' }), t('卡住了？'), quiz.hints ? ` (${quiz.hints})` : null) : null,
+      !quiz.readOnly ? h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0,
         'aria-keyshortcuts': 'Control+Enter Meta+Enter', title: t('快捷键：Ctrl/⌘ + Enter'), onClick: () => quiz.submit(title) },
-      quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' }))),
+      quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' })) : null),
     helpOpen ? h('div', { className: 'la-help', role: 'group', 'aria-label': t('学习补给') },
       demoOpen && quiz.demoReady && quiz.helpDemo ? h(TaskDemo, {
         config: quiz.helpDemo, disabled: quiz.locked,
@@ -174,7 +174,7 @@ function QuizFooter({ quiz, title }) {
         h('details', { className: 'la-help-more' },
           h('summary', null, t('其他帮助与换题')),
           h('div', { className: 'la-controls' }, helpAction('term', t('这个词不懂')), helpAction('approach', t('不知道从哪开始')),
-            paceAction('easier', t('太难了')), paceAction('harder', t('太简单')))),
+            paceAction('easier', t('太难了')), paceAction('harder', t('太简单')), paceAction('break', t('歇一会儿')))),
         h('button', { type: 'button', className: 'la-ctl', onClick: returnToQuestion }, t('回到题目'))),
       demoOpen && !quiz.demoReady ? h('p', { className: 'la-help-note', role: 'status' }, t('确认补给请求后会打开演示；未确认时可以重试。')) : null)) : null)
 }
@@ -194,8 +194,7 @@ function fieldComplete(field, value) {
 function Scene({ props }) {
   useUiLocale()
   return h('div', { className: 'la-scene' },
-    h('div', { className: 'la-scene-who' }, h(Icon, { name: 'book' }), t('情境'),
-      props.who ? h('span', { className: 'la-scene-role' }, props.who) : null),
+    props.who ? h('div', { className: 'la-scene-role' }, props.who) : null,
     h(QuestionText, { text: props.text }))
 }
 
@@ -463,6 +462,7 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     pending,
     error,
     answerText,
+    grading: status.grading,
     confidence,
     canSend,
     canStashDraft: Boolean(status.canStashDraft),
@@ -511,9 +511,9 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     },
     stashDraft: () => { if (!locked && status.canStashDraft) onAction?.({ type: 'stash-draft' }) },
     restoreDraft: () => { if (status.hasStashedDraft && status.canRestoreDraft !== false) onAction?.({ type: 'restore-draft' }) },
-  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.canRestoreDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
+  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, status.grading, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.canRestoreDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
 
-  const fallback = h('div', { className: 'la-card' }, h('p', { className: 'la-title' }, view?.purpose === 'practice' ? t('理解练习') : t('验证题')), h(QuestionText, { text: view?.question }))
+  const fallback = h('div', { className: 'la-card' }, status.grading, h('p', { className: 'la-title' }, view?.purpose === 'practice' ? t('理解练习') : t('验证题')), h(QuestionText, { text: view?.question }))
   return h(Fallback, { key: isStreaming ? 'preview' : view?.id, fallback },
     h(QuizContext.Provider, { value: quiz },
       isStreaming ? h('div', { className: 'la-row', role: 'status' }, t('正在生成互动题…')) : null,

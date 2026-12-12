@@ -4,6 +4,14 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.4.1
+
+- 练习面板顶部只留一行。点当前视图名切换路线、我的理解和设置。填写完整后才显示可选的把握度。交卷后保留回答与判定，展开「查看原题」回看题面。
+- 闪卡先显示回忆内容，翻面前的自评可展开。例子、历史、进度与重赛对照按需查看。没有到期复习时，输入框下不再常驻进度。
+- 手机扩大触控区域，宽屏限制正文行长。继续使用 DSH 0.2.2-rc.5，沿用已有学习记录、评分规则与 Decision 配置，无需迁移。
+
+Open the current section name to switch views. Optional confidence appears when an answer is complete. Submitted answers retain the verdict and offer a collapsed question. Flashcard ratings, history, progress and retry comparisons open on demand. The composer only shows a review action when due. Larger touch targets and a capped reading width adapt to phone and desktop layouts. Existing records, grading rules and Decision preferences carry over on DSH 0.2.2-rc.5.
+
 ## 0.3.0-beta.4
 
 - 正式题可一次委托独立考官出题并展示。单独出题时显示后直接等作答。快判只扫描一次会话历史，证据或置信度不足仍交考官。

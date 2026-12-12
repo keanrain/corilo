@@ -10,9 +10,9 @@ function load(id) { try { return JSON.parse(localStorage.getItem(key(id)) ?? '{}
 function save(id, value) { try { localStorage.setItem(key(id), JSON.stringify(value)) } catch {} }
 
 export const FLASHCARD_CSS = `
-.la-flash-head{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--l2)}
-.la-flash-head h3{margin:2px 0 0;font-size:16px;font-weight:650;letter-spacing:-.015em}.la-flash-head .la-icon{width:20px;height:20px;color:var(--a)}
-.la-flash-tag{margin-left:auto;padding:2px 8px;border-radius:999px;background:var(--t);font-size:11px;font-weight:550;color:var(--a);white-space:nowrap}.la-flash-body{padding:22px}
+.la-flash-body{padding:24px}.la-flash-body .la-eyebrow{margin:0 0 10px}
+.la-flash-body summary{cursor:pointer;display:flex;align-items:center;gap:5px;list-style:none;font-size:13px;color:var(--m)}
+.la-flash-body .la-submit{margin-left:auto}.la-flash-body details{margin-bottom:12px}
 .la-flash-question{margin:0 0 20px;white-space:pre-wrap;font-size:18px;font-weight:550;line-height:1.6;letter-spacing:-.02em}
 .la-flash-choices{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}.la-flash-choice{font:inherit;font-size:12px;font-weight:500;min-height:34px;padding:6px 12px;border:1px solid var(--l);border-radius:7px;background:var(--p);color:var(--i);cursor:pointer;transition:background var(--mo),border-color var(--mo),color var(--mo)}
 .la-flash-choice[aria-pressed=true]{border-color:var(--a);color:var(--a);background:var(--s);font-weight:550}
@@ -21,7 +21,7 @@ export const FLASHCARD_CSS = `
 .la-flash button:disabled{cursor:default;opacity:.55}
 @keyframes la-flash-reveal{from{opacity:0;transform:rotateX(-7deg) translateY(4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.la-flash-answer{animation:none}}
-@container learning (max-width:420px){.la-flash-head,.la-flash-body{padding:17px}.la-flash-question{font-size:16px}.la-flash-tag{display:none}}
+@container learning (max-width:420px){.la-flash-body{padding:16px}.la-flash-question{font-size:17px}}
 @media(hover:hover) and (pointer:fine){.la-flash-choice:hover:not(:disabled){border-color:var(--a);background:var(--t);color:var(--a)}}
 `
 
@@ -52,11 +52,11 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
   const status = history.result ? t('已告诉导师：{result}', { result: t(history.result) })
     : closed ? t('本卡已结束，请继续最新练习')
     : t(error) || (busy ? t('正在发送…') : draft.pending ? t('尚未确认发送，可以重试')
-      : !revealed ? t('先回忆，再揭晓。') : !inputActions ? t('这里不能发送自评')
-      : !available ? t('输入框里有内容，先处理后再发送自评') : t('核对后，告诉导师下一步怎么练。'))
+      : !revealed ? '' : !inputActions ? t('这里不能发送自评')
+      : !available ? t('输入框里有内容，先处理后再发送自评') : '')
   const onKeyDown = (event) => {
-    if (closed || revealed || event.metaKey || event.ctrlKey || event.altKey) return
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return
+    if (closed || revealed || event.repeat || event.nativeEvent?.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+    if (['INPUT', 'TEXTAREA', 'SELECT', 'SUMMARY'].includes(event.target?.tagName)) return
     const keys = Object.keys(FLASHCARD_CONFIDENCE)
     const idx = Number(event.key) - 1
     if (Number.isInteger(idx) && idx >= 0 && idx < keys.length) {
@@ -69,24 +69,23 @@ export function FlashcardCard({ view, useInput, useConversation, inputActions })
     }
   }
   return h('section', { className: 'la-flash', 'data-flashcard': view.id, 'aria-label': t('回忆闪卡'), onKeyDown },
-    h('header', { className: 'la-flash-head' }, h(Icon, { name: 'book' }),
-      h('div', { className: 'la-grow' }, h('p', { className: 'la-eyebrow' }, t('回忆 · 核对 · 再练')), h('h3', null, view.kp.title)),
-      h('span', { className: 'la-flash-tag' }, t('自测练习'))),
     h('div', { className: 'la-flash-body' },
+      h('p', { className: 'la-eyebrow' }, view.kp.title),
       h('p', { className: 'la-flash-question' }, view.fact.prompt),
       !revealed && !closed ? h(react.Fragment, null,
-        h('p', { className: 'la-flash-note' }, t('翻面前的把握（选填）')),
+        h('details', null,
+        h('summary', null, draft.confidence ? t(FLASHCARD_CONFIDENCE[draft.confidence]) : t('翻面前的把握（选填）'), h(Icon, { name: 'chevron', className: 'la-chevron' })),
         h('div', { className: 'la-flash-choices', role: 'group', 'aria-label': t('翻面前的把握（选填）') }, Object.entries(FLASHCARD_CONFIDENCE).map(([value, label]) => h('button', {
           key: value, type: 'button', className: 'la-flash-choice', 'aria-pressed': draft.confidence === value,
           onClick: () => patch({ confidence: draft.confidence === value ? null : value }),
-        }, t(label)))),
+        }, t(label))))),
         h('button', { type: 'button', className: 'la-submit', onClick: (event) => { setKeyboardReveal(event.detail === 0); patch({ revealed: true }) } }, t('翻面核对'), h(Icon, { name: 'arrow' }))) : null,
       revealed ? h('div', { className: 'la-flash-answer', style: keyboardReveal ? { animation: 'none' } : undefined },
         h('span', { className: 'la-eyebrow' }, t('参考答案')), h('p', null, view.fact.answer), h(Sources, { sources: view.sources, label: t('教材依据') })) : null,
-      h('p', { className: 'la-flash-note' }, t('翻面和自评不会增加掌握度，后续独立回忆才算验证。')),
+      revealed && !closed ? h('p', { className: 'la-flash-note' }, t('翻面和自评不会增加掌握度，后续独立回忆才算验证。')) : null,
       revealed && !closed ? h('div', { className: 'la-flash-actions' }, Object.entries(FLASHCARD_RESULT).map(([value, label]) => h('button', {
         key: value, type: 'button', className: value === 'remembered' ? 'la-submit' : 'la-flash-choice', disabled: !available || !inputActions,
         onClick: () => send(value),
       }, draft.pending && draft.result === value ? t('重试：{label}', { label: t(label) }) : t(label)))) : null,
-      h('div', { className: 'la-flash-status', role: 'status' }, status)))
+      status ? h('div', { className: 'la-flash-status', role: 'status' }, status) : null))
 }

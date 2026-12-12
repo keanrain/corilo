@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as react from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Overview, OverviewStrip, gateText } from '../src/client/overview.js'
+import { Overview, gateText } from '../src/client/overview.js'
 import { readFileSync } from 'node:fs'
 import { installLocale, provideEnglish } from '../src/client/locale.js'
 
@@ -26,7 +26,7 @@ const current = {
 
 test('overview shows goal, progress, current point, step, what is left and due reviews (zh)', () => {
   const out = html({ ...base, current })
-  for (const text of ['理解闭包', '已掌握 1/4 个知识点 · 25%', '闭包', '新情境检验', '第 5/5 步', '离「熟练」还差：再连续答对 2 题（无提示、不是蒙的）、一道判断反例的题、一道换个问法的题', '今日复习 2 项', '开始复习', '🔥 3 天']) {
+  for (const text of ['理解闭包', '已掌握 1/4 个知识点 · 25%', '闭包', '新情境检验', '第 5/5 步', '离「熟练」还差：再连续答对 2 题（无提示、不是蒙的）、一道判断反例的题、一道换个问法的题', '今日复习 2 项', '开始复习', '连续学习 3 天']) {
     assert.ok(out.includes(text), text)
   }
   assert.ok(out.includes('width:25%'))
@@ -34,7 +34,7 @@ test('overview shows goal, progress, current point, step, what is left and due r
 
 test('overview is localised (en) with the agreed step names', () => {
   const out = inEnglish(() => html({ ...base, current }))
-  for (const text of ['理解闭包', '1 of 4 knowledge points mastered · 25%', 'Try new situations', 'Step 5 of 5', 'Still needed for Proficient: 2 more correct in a row (no hints, no guesses), a spot-the-counterexample question, a reworded question', 'Reviews due today: 2', 'Start review', '🔥 3 days']) {
+  for (const text of ['理解闭包', '1 of 4 knowledge points mastered · 25%', 'Try new situations', 'Step 5 of 5', 'Still needed for Proficient: 2 more correct in a row (no hints, no guesses), a spot-the-counterexample question, a reworded question', 'Reviews due today: 2', 'Start review', 'Learning streak: 3 days']) {
     assert.ok(out.includes(text), text)
   }
   const names = ['describe', 'assess', 'prescribe', 'build', 'verify', 'memorize', 'mastered']
@@ -62,7 +62,7 @@ test('due reviews start through the composer prompt; no reviews, no button', () 
   assert.ok(html({ ...base, current }, { canStart: false }).includes('disabled'))
   assert.ok(!html({ ...base, current }).includes('disabled'))
   const none = html({ ...base, due: 0, current })
-  assert.ok(none.includes('今天没有到期的复习') && !none.includes('<button'))
+  assert.ok(!none.includes('la-review-panel') && !none.includes('<button'))
 })
 
 test('no course keeps the empty state; old-shape stats and finished or empty routes still render', () => {
@@ -77,11 +77,10 @@ test('no course keeps the empty state; old-shape stats and finished or empty rou
   assert.ok(noPoints.includes('路线里还没有知识点') && !noPoints.includes('都已达标'))
 })
 
-test('the overview strip keeps the topic and due count visible and expands to the full progress', () => {
-  const out = renderToStaticMarkup(h(OverviewStrip, { stats: { ...base, current }, canStart: true, onStart() {} }))
-  assert.ok(out.startsWith('<details class="la-ov-strip">'))
-  for (const text of ['学习概览', '闭包 · 今日复习 2 项', '离「熟练」还差']) assert.ok(out.includes(text), text)
-  assert.equal(renderToStaticMarkup(h(OverviewStrip, { stats: null })), '')
-  const en = inEnglish(() => renderToStaticMarkup(h(OverviewStrip, { stats: { ...base, due: 0, current: null } })))
-  assert.ok(en.includes('Learning overview') && en.includes('理解闭包') && en.includes('1 of 4 knowledge points mastered'), en)
+test('the current topic precedes details, and the open navigation has no nested progress toggle', () => {
+  const out = html({ ...base, current })
+  assert.match(out, /<h3 class="la-title">闭包<\/h3>.*新情境检验.*<details class="la-ov-more">.*离「熟练」还差/s)
+  const menu = html({ ...base, current }, { inStrip: true })
+  assert.ok(menu.includes('今日复习 2 项') && menu.includes('离「熟练」还差'))
+  assert.doesNotMatch(menu, /<details|la-learning/)
 })

@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import * as react from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { marker } from '../src/host/render.js'
-import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizHistory } from '../src/quiz/answer.js'
+import { formatQuizAnswer, parseQuizAction, quizAnswerDisplay, quizAnswerExcerpt, quizHistory } from '../src/quiz/answer.js'
 import { playAnswerComplete } from '../src/quiz/play.js'
 
 const require = createRequire(import.meta.url)
@@ -616,7 +616,7 @@ test('failed or cancelled quiz sends preserve drafts and remain retryable until 
   assert.equal(mount().pending, false)
   app.storage.clear() // Another browser / cleared storage still sees the durable answer.
   assert.equal(mount().closed, 'answered')
-  assert.equal(mount().answerText, quizAnswerDisplay(sent))
+  assert.equal(mount().answerText, quizAnswerExcerpt(sent))
 })
 
 test('quiz replay recognises only explicit matching controls and closes older quizzes after a new successful card', () => {
@@ -832,12 +832,12 @@ test('feedback shows previous and current reasoning side by side for a retry', (
   for (const text of ['上次情境', '上次错误推理', '这次新情境', '这次完整推理']) assert.ok(nodes.some((node) => node.props.children === text), text)
 })
 
-test('the learning tab shows the overview until an exercise exists, then a collapsed strip above the exercise', () => {
+test('an active exercise has one compact navigation row with its overview behind the switcher', () => {
   const app = client()
   const stats = { goal: 'Java', due: 1, total: 3, mastered: 1, percent: 33, current: { id: 'k', title: '继承', phase: 'build' } }
   const markup = (element) => renderToStaticMarkup(element)
-  assert.match(markup(app.workspace(undefined, { useProjection: () => null })), /开始练习后/, 'no course: the old empty state')
-  assert.match(markup(app.workspace()), /开始练习后/, 'no projection hook: the old empty state')
+  assert.match(markup(app.workspace(undefined, { useProjection: () => null })), /告诉导师你想学什么/, 'no course: a single next step')
+  assert.match(markup(app.workspace()), /告诉导师你想学什么/, 'no projection hook: a single next step')
   const overview = app.workspace(undefined, { useProjection: (key) => key === 'learn-anything/stats' ? stats : undefined })
   const out = markup(overview)
   for (const text of ['Java', '继承', '用自己的话总结', '开始复习']) assert.ok(out.includes(text), text)
@@ -850,11 +850,11 @@ test('the learning tab shows the overview until an exercise exists, then a colla
   assert.equal(overview.props.canStart, true)
   app.setInput({ draft: '正在输入' })
   assert.equal(app.workspace(undefined, { useProjection: () => stats }).props.canStart, false)
-  assert.match(markup(app.workspace(undefined, { useProjection: () => ({ goal: 'Java', due: 0, total: 3, mastered: 1, percent: 33 }) })), /今天没有到期的复习/, 'old-shape stats')
+  assert.doesNotMatch(markup(app.workspace(undefined, { useProjection: () => ({ goal: 'Java', due: 0, total: 3, mastered: 1, percent: 33 }) })), /开始复习|今天没有到期的复习/, 'no empty review panel')
   app.result('quiz_show', { view: 'quiz', id: 'q1', kp: { id: 'k', title: '继承' }, question: '题目？', options: [] })()
   const withTask = markup(app.workspace('q1', { useProjection: () => stats }))
-  assert.match(withTask, /class="la-stage-bar".*class="la-context"><details class="la-ov-strip">/s, 'a collapsed overview shares the context row below the tabs')
-  assert.doesNotMatch(withTask, /<details class="la-ov-strip" open/, 'the strip starts collapsed')
+  assert.match(withTask, /class="la-context"><details class="la-stage-bar"><summary.*练习.*继承.*class="la-overview".*开始复习.*<\/details>/s)
+  assert.doesNotMatch(withTask, /la-ov-strip|la-task-nav|tablist/, 'a single question needs no history or second row')
 })
 
 test('QuizCard restores a stashed draft only to an empty composer in the original Session', () => {
@@ -903,7 +903,7 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
   const { OutlineEditor } = await import('../src/client/outline.js')
   const { SettingsPanel } = await import('../src/client/settings.js')
 
-  // 1. LearningTab stage bar renders 4 stage tabs when an exercise exists.
+  // 1. The active section and the three alternatives are still accessible.
   const app = client()
   const stats = { goal: 'Java', due: 0, total: 2, mastered: 1, percent: 50, current: { id: 'kp-1', title: '多态', phase: 'build' } }
   app.result('quiz_show', { view: 'quiz', id: 'q-stage', kp: { id: 'kp-1', title: '多态' }, question: '题目？', options: [] })()
@@ -929,6 +929,7 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
   }))
   assert.match(settingsHtml, /决策模型加速（Gemini Decision 1）/)
   assert.match(settingsHtml, /隐藏练习卡的把握度选项/)
+  assert.doesNotMatch(settingsHtml, /测试连接|仅加速判题|加速范围与门槛/, 'no inactive controls for an unavailable service')
 
   const targetHtml = renderToStaticMarkup(react.createElement(TargetEditor, {
     sessionId: 's-ui',
@@ -950,8 +951,8 @@ test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard C
 test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick review, TargetMapCard history + Markdown export', () => {
   const app = client()
   const coldHtml = renderToStaticMarkup(app.workspace(undefined, { useProjection: () => null }))
-  assert.match(coldHtml, /开始练习后/)
-  assert.match(coldHtml, /aria-label="设置"/, 'cold start exposes Settings before a course exists')
+  assert.match(coldHtml, /告诉导师你想学什么/)
+  assert.match(coldHtml, />设置<\/button>/, 'cold start exposes Settings before a course exists')
   assert.equal(typeof app.workspace(undefined, { useProjection: () => null }).props.onStart, 'function')
 
   const outlineRow = app.result('course_get', {
@@ -1045,7 +1046,7 @@ test('Exercise and QuizCard forward canStashDraft, hasStashedDraft, compact, sta
 
   const initialHtml = render()
   assert.match(initialHtml, /暂存草稿/)
-  assert.match(initialHtml, /有几成把握？（选填）/)
+  assert.doesNotMatch(initialHtml, /有几成把握？|歇一会儿|难度 2/, "the initial card focuses on the answer")
 
   assert.equal(mount({ compact: true }).compact, true)
   assert.doesNotMatch(render({ compact: true }), /有几成把握？/)

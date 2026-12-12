@@ -27,9 +27,20 @@ try:
         page.goto(url)
 
         panel = page.locator('#learning-panel')
+        menu = panel.locator('.la-stage-bar')
+        def switch(label):
+            menu.locator('summary').first.click()
+            menu.get_by_role('button', name=label, exact=True).click()
+            expect(menu).not_to_have_attribute('open', '')
+        expect(menu.get_by_role('navigation')).to_be_hidden()
+        menu.locator('summary').first.click()
+        expect(menu.get_by_role('navigation')).to_be_visible()
+        menu.locator('summary').first.press('Escape')
+        expect(menu.get_by_role('navigation')).to_be_hidden()
         # 1. Cold-start settings access before any course/stats exist
-        panel.get_by_role('tab', name='设置').click()
+        switch('设置')
         expect(panel.locator('.la-settings-key')).to_contain_text('DSH 决策服务可用')
+        expect(panel.locator('.la-settings-adv')).to_have_count(0)
         panel.get_by_role('button', name='仅加速判题').click()
         expect(panel.get_by_label('启用决策模型加速')).to_be_checked()
         panel.get_by_text('加速范围与门槛',exact=True).click()
@@ -45,12 +56,14 @@ try:
         expect(panel.get_by_role('status')).to_contain_text('连接成功 · 120 ms')
 
         # 2. Route stage: memory freshness pill + 30s quick review prompt
-        panel.get_by_role('tab', name='路线').click()
+        switch('路线')
         expect(panel.locator('.la-fresh[data-fresh="due"]')).to_have_text('待保鲜')
         expect(panel.locator('.la-fresh[data-fresh="fresh"]')).to_have_text('记忆稳定')
         stash = page.locator('#stash-exercise')
         reason = stash.get_by_role('textbox', name='写下你的判断')
+        expect(stash.locator('.la-conf')).to_have_count(0)
         reason.fill('先进入等待队列')
+        expect(stash.locator('.la-conf')).to_be_visible()
         reason.press('Control+Enter')
         expect(page.locator('#composer-draft')).to_have_text('暂存测试草稿')
         expect(stash.get_by_role('button', name='提交作答')).to_be_disabled()
@@ -61,7 +74,7 @@ try:
         expect(page.locator('#sent-prompts')).to_contain_text('30 秒新情境快检题')
 
         # 3. Understanding stage: evolution timeline + Markdown export + template + Decision health check + post-save CTA
-        panel.get_by_role('tab', name='我的理解').click()
+        switch('我的理解')
         expect(panel.locator('.la-retry-summary')).to_contain_text('错题回看 · 待复查')
         panel.get_by_text('最近一次重试',exact=True).click()
         expect(panel.get_by_text('这一次 · 先入队等待',exact=True)).to_be_visible()
@@ -119,7 +132,7 @@ try:
         expect(prac.get_by_role('button', name='要个提示')).to_be_visible()
         expect(prac.get_by_text('太难了', exact=True)).to_be_hidden()
         prac.get_by_text('其他帮助与换题', exact=True).click()
-        for action in ('这个词不懂', '不知道从哪开始', '太难了', '太简单'):
+        for action in ('这个词不懂', '不知道从哪开始', '太难了', '太简单', '歇一会儿'):
             expect(prac.get_by_role('button', name=action)).to_be_visible()
         prac.get_by_role('button', name='回到题目').click()
         expect(prac.locator('.la-help')).to_have_count(0)
@@ -136,12 +149,58 @@ try:
         expect(prompts).not_to_contain_text('【作答】')
         reason.press('Control+Enter')
         expect(stash.locator('.la-done')).to_have_text('已提交作答')
+        expect(reason).to_be_hidden()
+        stash.get_by_text('查看原题', exact=True).click()
+        expect(reason).to_have_attribute('readonly', '')
         reason.press('Control+Enter')
         assert prompts.inner_text().count('【作答】') == 1
         expect(prompts).not_to_contain_text('把握：')
         stash.get_by_role('button', name='恢复原草稿').click()
         expect(page.locator('#composer-draft')).to_have_text('暂存测试草稿')
 
+        # Exercise the built sidebar at real CSS viewport sizes with touch emulation.
+        phone = browser.new_page(viewport={'width': 320, 'height': 640}, is_mobile=True, has_touch=True)
+        phone.on('pageerror', lambda err: errors.append(str(err)))
+        phone.goto(url + '?focus')
+        card = phone.locator('.la-quiz')
+        expect(card).to_be_visible()
+        def fits():
+            assert phone.evaluate('innerWidth') == phone.viewport_size['width']
+            for scope in [phone.locator('.la-learning'), phone.locator('.la-learning > :last-child')]:
+                assert scope.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        def go(label):
+            phone.locator('.la-stage-bar > summary').tap()
+            phone.locator('.la-stage-bar').get_by_role('button', name=label, exact=True).tap()
+        fits()
+        expect(card.locator('.la-conf')).to_be_hidden()
+        expect(card.get_by_role('button', name='歇一会儿')).to_have_count(0)
+        expect(phone.locator('.la-task-nav')).to_have_count(0)
+        for button in card.get_by_role('button').all():
+            assert button.bounding_box()['height'] >= 44
+        card.locator('.la-option').first.tap()
+        reason = card.get_by_role('textbox')
+        expect(reason).to_have_css('font-size', '16px')
+        reason.fill('等候区还有空位。')
+        card.get_by_role('button', name='稳', exact=True).tap()
+        expect(card.locator('.la-submit')).to_be_enabled()
+        for width in [280, 320, 390, 430, 768, 1100]:
+            phone.set_viewport_size({'width': width, 'height': 700})
+            fits()
+            assert card.bounding_box()['width'] <= 704
+        phone.set_viewport_size({'width': 320, 'height': 568})
+        for label, selector in [('设置', '.la-settings'), ('路线', '.la-outline'), ('我的理解', '.la-target'), ('练习', '.la-quiz')]:
+            go(label)
+            expect(phone.locator(selector)).to_be_visible()
+            fits()
+        expect(reason).to_have_value('等候区还有空位。')
+        expect(card.get_by_role('button', name='稳', exact=True)).to_have_attribute('aria-pressed', 'true')
+        card.locator('.la-submit').tap()
+        expect(phone.locator('.la-grading-wait')).to_be_visible()
+        expect(card.locator('.la-done')).to_have_count(0)
+        expect(card.locator('.la-pre')).to_contain_text('等候区还有空位。')
+        expect(card.locator('.la-submit')).to_have_count(0)
+        expect(reason).to_be_hidden()
+        phone.close()
         assert not errors, f'Unexpected page errors: {errors}'
         browser.close()
     print('Stage 1+2+3 Chromium suite passed: cold-start settings, freshness, quick review, timeline, export, health check, help drawer, and draft stash.')

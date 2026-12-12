@@ -176,9 +176,24 @@ const stashView = {
   ui: 'root = Quiz("正式验证", "scenario", [Reason("写下你的判断")], 2)',
 }
 
+const focus = location.search === '?focus'
+if (focus) {
+  composerDraft = ''
+  turn.data.get('learn-anything').views.push({ seq: 3, callId: 'q', view: {
+    view: 'quiz', id: 'focus', question: '新请求先去哪里？',
+    ui: 'root = Quiz("新请求先去哪里？", "predict", [Scene("咖啡店的两位店员都在做咖啡，等候区还有一个空位。只有等候区满了，才会请人帮忙。"), Choice("这时来了一位顾客，应该怎么做？", ["先排队等候", "请人帮忙"]), Reason("说说你的理由")], 3)',
+  } })
+}
+
 function StageHarness() {
   React.useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn) }, () => rev)
   const Learning = slots.get('sidebar.right.pane.tab:@corilo/learn-anything/learning')
+  if (focus) return h('main', { style: { height: '100dvh' } }, h(Learning, {
+    useSession, useInput, useConversation, inputActions,
+    useTabInfo: () => ({ tab: { navigation: { revision: 1, params: {} } } }),
+    useProjection: () => ({ goal: '理解线程池的调度规则', total: 4, mastered: 1, due: 1,
+      current: { id: 'pool', phase: 'verify', title: '线程池任务调度' } }),
+  }))
   return h('div', { style: { maxWidth: '820px', margin: '16px auto', display: 'grid', gap: '20px' } },
     h('section', { id: 'learning-panel' },
       h(Learning, {

@@ -16,7 +16,7 @@ import { Sources } from './sources.js'
 import { TargetEditor, targetRequest } from './target-editor.js'
 import { OutlineEditor, outlineRequest } from './outline.js'
 import { ConceptCompareCard } from './concept-compare.js'
-import { Overview, OverviewStrip, startReview, STATS_KEY as OVERVIEW_STATS_KEY } from './overview.js'
+import { Overview, reviewPanel, startReview, STATS_KEY, STEP_LABEL as PHASE_LABEL, NEED_LABEL as NEED_TEXT } from './overview.js'
 import { SettingsPanel, useUiPrefs, setUiPrefs, settingsRequest } from './settings.js'
 import { quizHistory, quizAnswerDisplay, quizAnswerExcerpt } from '../quiz/answer.js'
 import { flashcardHistory } from '../quiz/flashcard.js'
@@ -31,10 +31,6 @@ const h = react.createElement
 
 const VIEW_MARKER = 'learn-anything:view'
 const LEVEL_LABEL = labels({ none: '未入门', novice: '入门', proficient: '熟练', expert: '精通' })
-const PHASE_LABEL = labels({
-  describe: '认识要点', assess: '找出卡点', prescribe: '准备材料', build: '用自己的话总结',
-  verify: '新情境检验', memorize: '记忆', mastered: '已掌握',
-})
 const TAG_LABEL = labels({ d: '规律', e: '例子', t: '迁移', v: '验证' })
 const VERDICT_TEXT = labels({ correct: '✓ 答对了', partial: '△ 对了一部分', wrong: '✗ 还没答对' })
 const RETRY_STATUS = labels({ pending: '待复查', assisted: '辅助后做对', independent: '已独立通过一次', unconfirmed: '未确认' })
@@ -79,14 +75,12 @@ function Badge({ level }) {
   return h('span', { className: 'la-badge', 'data-level': level ?? 'none' }, LEVEL_LABEL[level ?? 'none'] ?? level)
 }
 
-function CardHeader({ icon, label, title, subtitle, status, isStreaming }) {
+function CardHeader({ label, title, status, isStreaming }) {
   useUiLocale()
   return h('div', { className: 'la-header' },
-    h('span', { className: 'la-emblem' }, h(Icon, { name: icon })),
     h('div', { className: 'la-header-copy' },
       h('p', { className: 'la-eyebrow' }, label),
-      h('h3', { className: 'la-title' }, title),
-      subtitle ? h('p', { className: 'la-sub' }, subtitle) : null),
+      h('h3', { className: 'la-title' }, title)),
     status ? h('span', { className: 'la-status', 'data-streaming': isStreaming }, status) : null)
 }
 
@@ -102,12 +96,11 @@ function OutlineCard({ view: initialView, isStreaming = false, useSession, useIn
   const draftEmpty = useInput?.((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
   const canSendPrompt = Boolean(draftEmpty && inputActions)
   const points = view.chapters.flatMap((ch) => ch.kps)
-  const minutes = points.reduce((n, kp) => n + (kp.estMinutes ?? 0), 0)
   const next = !isStreaming && view.status === 'active' ? points.find((kp) => !kp.skipped && !mastered(kp))?.id : undefined
   const titles = new Map(points.map((kp) => [kp.id, kp.title]))
   const status = isStreaming ? t('正在生成') : view.status === 'planning' ? t('待确认') : view.status === 'done' ? t('已完成') : t('进行中')
   return h('section', { className: 'la-card la-outline', 'aria-busy': isStreaming, 'aria-label': t('学习路线') },
-    h(CardHeader, { icon: 'route', label: t('学习路线'), title: view.goal, status, isStreaming }),
+    h(CardHeader, { label: t('学习路线'), title: view.goal, status, isStreaming }),
     view.capstoneTask && !isStreaming ? h('section', { className: 'la-capstone' },
       h('small', null, t('终局任务')),
       h('strong', null, view.capstoneTask),
@@ -120,11 +113,6 @@ function OutlineCard({ view: initialView, isStreaming = false, useSession, useIn
       onStartLearning: inputActions && useInput ? () => sendPrompt(inputActions, '路线我确认好了，开始第一个知识点吧。') : undefined,
       canSendPrompt,
     }) : null,
-    h('div', { className: 'la-route-meta' },
-      h('span', null, h('strong', null, view.chapters.length), t('章节')),
-      h('span', null, h('strong', null, points.length), t('知识点')),
-      minutes ? h('span', null, h('strong', null, Math.round(minutes / 6) / 10), t('预计小时')) : null,
-      !isStreaming ? h('span', null, h('strong', null, points.filter(mastered).length), t('已掌握')) : null),
     h('div', { className: 'la-chapters' }, view.chapters.map((ch, i) => {
       const current = ch.kps.some((kp) => kp.id === next)
       const done = ch.kps.length > 0 && ch.kps.every(mastered)
@@ -188,12 +176,13 @@ function ModelSection({ model, request, hasLedger }) {
   const examples = model.examples ?? []
   const retry = hasLedger ? null : model.retrySummary
   const [filter, setFilter] = react.useState('all')
-  const filtered = filter === 'all' ? examples : examples.filter((e) => e.polarity === filter)
+  const choices = [['all', t('全部')], ['pos', t('正例')], ['neg', t('反例')]]
+    .filter(([key]) => key === 'all' || (examples.some(e => e.polarity === key) && examples.some(e => e.polarity !== key)))
+  const filtered = filter === 'all' || !choices.some(([key]) => key === filter) ? examples : examples.filter((e) => e.polarity === filter)
   return h('section', { className: 'la-model', 'aria-label': modelHeading(model) },
-    h('div', { className: 'la-model-top' }, h('span', null, [model.type === 'discriminative' ? t('辨清概念边界') : t('连接输入与结果'), PHASE_LABEL[model.phase] ?? model.phase].filter(Boolean).join(' · ')), h(Badge, { level: model.mastery })),
-    h('div', { className: 'la-link-map' },
-      h('div', { className: 'la-map-node' }, h('small', null, model.type === 'discriminative' ? t('概念') : t('遇到这样的情况')), h('strong', null, model.type === 'discriminative' ? model.concept : model.input)),
-      model.type !== 'discriminative' ? h(react.Fragment, null, h(Icon, { name: 'arrow', className: 'la-map-arrow' }), h('div', { className: 'la-map-node' }, h('small', null, t('会得到什么结果')), h('strong', null, model.output))) : null),
+    h('div', { className: 'la-model-top' },
+      h('strong', null, model.type === 'discriminative' ? model.concept : [model.input, model.output].filter(Boolean).join(' → ')),
+      model.mastery && model.mastery !== 'none' ? h(Badge, { level: model.mastery }) : null),
     h('blockquote', { className: 'la-statement', 'data-empty': !model.statement }, h('small', null, t('你的解释')),
       model.statement ?? (model.type === 'discriminative' ? t('等你用自己的话补上这个概念的内涵。') : t('等你用自己的话补上这条规律。'))),
     h(RetrySummary, { retry, request }),
@@ -203,21 +192,24 @@ function ModelSection({ model, request, hasLedger }) {
         ...model.history.map((item, idx) => h('li', { key: idx }, item.at ? h('small', null, item.at.slice(0, 10), ' ') : null, item.text)),
         model.statement ? h('li', { key: 'cur' }, h('strong', null, t('当前版本'), '：'), model.statement) : null)) : null,
     model.annotation ? h('p', { className: 'la-annotation' }, model.annotation) : null,
-    examples.length ? h(react.Fragment, null,
-      h('div', { className: 'la-example-head' }, h('strong', null, t('用例子检验规律')),
-        h('div', { className: 'la-filters', role: 'group', 'aria-label': t('筛选例子') }, [['all', t('全部')], ['pos', t('正例')], ['neg', t('反例')]].map(([key, label]) => h('button', {
+    examples.length ? h('details', { className: 'la-model-more' },
+      h('summary', null, t('用例子检验规律'), h(Icon, { name: 'chevron', className: 'la-chevron' })),
+      choices.length > 1 ? h('div', { className: 'la-example-head' },
+        h('div', { className: 'la-filters', role: 'group', 'aria-label': t('筛选例子') }, choices.map(([key, label]) => h('button', {
           key, type: 'button', className: 'la-filter', 'aria-pressed': filter === key, onClick: () => setFilter(key),
-        }, label, ' ', key === 'all' ? examples.length : examples.filter((e) => e.polarity === key).length)))),
+        }, label, ' ', key === 'all' ? examples.length : examples.filter((e) => e.polarity === key).length)))) : null,
       h('div', { className: 'la-examples' }, filtered.length ? filtered.map((e) => h('article', { key: e.id, className: 'la-example', 'data-polarity': e.polarity },
         h('div', { className: 'la-example-meta' },
           h('span', { className: 'la-example-type' }, e.polarity === 'neg' ? t('反例 · 看清边界') : e.polarity === 'pos' ? t('正例 · 印证规律') : TAG_LABEL[e.tag] ?? e.tag),
           h('span', null, `${ORIGIN_LABEL[e.origin] ?? e.origin}${e.checked && e.origin !== 'verification' ? t(' · 已校验') : ''}`)),
         h('div', { className: 'la-example-pair' }, h('span', null, e.input ?? ''), h(Icon, { name: 'arrow' }), h('span', null, e.output ?? '')),
         h(Sources, { sources: e.sources }))) : h('p', { className: 'la-empty' }, t('还没有这一类例子。')))) : null,
-    model.verifications?.length ? h('ul', { className: 'la-history' }, model.verifications.map((v, i) => h('li', { key: i },
+    model.verifications?.length ? h('details', { className: 'la-model-more' },
+      h('summary', null, t('作答记录'), h(Icon, { name: 'chevron', className: 'la-chevron' })),
+      h('ul', { className: 'la-history' }, model.verifications.map((v, i) => h('li', { key: i },
       h('span', null, VERDICT_TEXT[v.verdict] ?? v.verdict),
       h('span', { className: 'la-grow' }, v.question,
-        h(Sources, { sources: v.sources, label: t('判题依据') }))))) : null)
+        h(Sources, { sources: v.sources, label: t('判题依据') })))))) : null)
 }
 
 function TargetMapCard({ view: initialView, useSession, useInput, inputActions }) {
@@ -245,27 +237,27 @@ function TargetMapCard({ view: initialView, useSession, useInput, inputActions }
     }
   }
   return h('section', { className: 'la-card la-target', 'aria-label': t('我的理解') },
-    h(CardHeader, { icon: 'target', label: t('我的理解'), title: kp.title, subtitle: t('把你理解的规律，连接到具体的例子。'), status: PHASE_LABEL[kp.phase] ?? kp.phase }),
-    h(Sources, { sources: view.sources, label: t('参考资料') }),
+    h(CardHeader, { label: t('我的理解'), title: kp.title, status: PHASE_LABEL[kp.phase] ?? kp.phase }),
     view.ledger?.length ? h('section', { className: 'la-ledger', 'aria-label': t('误区账本') },
       h('strong', null, t('误区账本')),
       view.ledger.map((retry, index) => h(RetrySummary, { key: retry.retryOf ?? retry.question + index, retry, request, index }))) : null,
+    !view.ledger?.length ? h(RetrySummary, { retry: view.retrySummary, request }) : null,
+    kp.kind === 'information'
+      ? h('p', { className: 'la-empty' }, t('信息类知识点：用记忆卡和间隔复习来记住。'))
+      : view.models.length
+        ? view.models.map((m) => h(ModelSection, { key: m.id, model: m, request, hasLedger: view.ledger?.length }))
+        : h('p', { className: 'la-empty' }, t('这里将长出你的知识模型。先和导师一起，把这个知识点拆开。')),
+    h(Sources, { sources: view.sources, label: t('参考资料') }),
     kp.kind !== 'information' && view.models.length ? h(TargetEditor, {
       view, sessionId, onSaved: saveEdited,
       onNotifySaved: inputActions && useInput ? () => sendPrompt(inputActions, '我把自己的理解写好并保存了，请帮我看看。') : undefined,
       canSendPrompt,
     }) : null,
     sessionId ? h('div', { className: 'la-inline-cta' },
-      h('button', { type: 'button', className: 'la-btn', disabled: exportState?.busy, onClick: onExport }, exportState?.busy ? t('导出中…') : t('复制 Markdown 知识卡')),
+      h('button', { type: 'button', className: 'la-ctl', disabled: exportState?.busy, onClick: onExport }, exportState?.busy ? t('导出中…') : t('复制 Markdown 知识卡')),
       exportState?.ok ? h('span', { role: 'status', className: 'la-muted' }, exportState.copied ? t('已复制 Markdown 知识卡') : t('已生成 Markdown（请手动复制）')) : null,
       exportState?.error ? h('span', { role: 'alert', className: 'la-sub' }, exportState.error) : null) : null,
-    exportState?.ok && !exportState.copied ? h('textarea', { readOnly: true, className: 'la-export-box', rows: 6, value: exportState.markdown, 'aria-label': t('复制 Markdown 知识卡') }) : null,
-    !view.ledger?.length ? h(RetrySummary, { retry: view.retrySummary, request }) : null,
-    kp.kind === 'information'
-      ? h('p', { className: 'la-empty' }, t('信息类知识点：用记忆卡和间隔复习来记住。'))
-      : view.models.length
-        ? view.models.map((m) => h(ModelSection, { key: m.id, model: m, request, hasLedger: view.ledger?.length }))
-        : h('p', { className: 'la-empty' }, t('这里将长出你的知识模型。先和导师一起，把这个知识点拆开。')))
+    exportState?.ok && !exportState.copied ? h('textarea', { readOnly: true, className: 'la-export-box', rows: 6, value: exportState.markdown, 'aria-label': t('复制 Markdown 知识卡') }) : null)
 }
 
 const LEVEL_COLOR = {
@@ -280,25 +272,18 @@ function ProgressCard({ view, useInput, inputActions }) {
   const percent = total ? Math.round(done / total * 100) : 0
   const draftEmpty = useInput ? useInput((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0) : false
   return h('section', { className: 'la-card la-progress', 'aria-label': t('学习进度') },
-    h(CardHeader, { icon: 'chart', label: t('成长记录'), title: view.goal }),
+    h(CardHeader, { label: t('成长记录'), title: view.goal }),
     h('div', { className: 'la-progress-main' },
-      h('div', { className: 'la-orbit', style: { '--la-progress': `${percent}%` }, role: 'img', 'aria-label': t('已掌握 {percent}%，{done}/{total} 个知识点', { percent, done, total }) },
-        h('div', { className: 'la-orbit-inner' }, h('strong', null, `${percent}%`), h('small', null, t('已掌握')))),
-      h('div', { className: 'la-progress-copy' }, h('strong', null, t('{done} / {total} 个知识点', { done, total })), h('p', null, t('从见过，到真正会用。')),
-        h('div', { className: 'la-bar', 'aria-hidden': true }, Object.keys(LEVEL_LABEL).map((k) => h('span', { key: k, style: { width: `${((counts[k] ?? 0) / (total || 1)) * 100}%`, background: LEVEL_COLOR[k] } }))),
+      h('div', { role: 'img', 'aria-label': t('已掌握 {percent}%，{done}/{total} 个知识点', { percent, done, total }) },
+        h('div', { className: 'la-bar' }, Object.keys(LEVEL_LABEL).map((k) => h('span', { key: k, style: { width: `${((counts[k] ?? 0) / (total || 1)) * 100}%`, background: LEVEL_COLOR[k] } })))),
+      h('details', { className: 'la-ov-more' },
+        h('summary', null, t('已掌握 {mastered}/{total} 个知识点 · {percent}%', { mastered: done, total, percent }), h(Icon, { name: 'chevron', className: 'la-chevron' })),
         h('div', { className: 'la-legend' }, Object.keys(LEVEL_LABEL).map((k) => h('span', { key: k }, h('i', { style: { background: LEVEL_COLOR[k] }, 'aria-hidden': true }), LEVEL_LABEL[k], h('b', null, counts[k] ?? 0)))))),
-    h('div', { className: 'la-review-panel' }, h(Icon, { name: 'book' }),
-      h('div', { className: 'la-grow' }, h('strong', null, view.due ? t('今天，回看 {count} 项', { count: view.due }) : t('今天没有到期复习')), h('small', null, view.due ? t('趁记忆还热，把理解留住。') : t('可以继续探索下一个知识点。'))),
-      view.due > 0 ? h('button', { type: 'button', className: 'la-action', disabled: !inputActions || !draftEmpty, title: !draftEmpty ? t('先发送或清空输入框里的内容') : undefined, onClick: () => { inputActions.setDraft(REVIEW_PROMPT); inputActions.submit() } }, t('开始复习'), h(Icon, { name: 'arrow' })) : null),
+    reviewPanel({ due: view.due, canStart: inputActions && draftEmpty, onStart: () => startReview(inputActions) }),
     view.weak?.length ? h(react.Fragment, null,
       h('p', { className: 'la-h' }, t('下一步，优先补这里')),
       h('ul', { className: 'la-weak' }, view.weak.map((w, i) => h('li', { key: i }, h('span', { className: 'la-weak-no' }, String(i + 1).padStart(2, '0')), h('span', null, w.title, h('small', null, w.reason)))))) : null)
 }
-
-const NEED_TEXT = labels({
-  'discriminate-neg': '一道判断反例的题', rephrase: '一道换个问法的题', transfer: '一道换个场景用的题',
-  'own-pos': '自己举一个正例', 'own-neg': '自己举一个反例',
-})
 
 function FeedbackCard({ view, openUnderstanding, useSession }) {
   const sessionId = useSession?.((s) => s.sessionId)
@@ -319,8 +304,8 @@ function FeedbackCard({ view, openUnderstanding, useSession }) {
       h('span', { className: 'la-sub' }, [view.kp.title, view.model].filter(Boolean).join(' · '))),
     notes.length ? h('div', { className: 'la-sub' }, notes.join(' · ')) : null,
     h(Sources, { sources: view.sources, label: t('判题依据') }),
-    retry ? h('section', { className: 'la-retry-compare', 'aria-label': t('重赛前后对照') },
-      h('strong', { className: 'la-retry-heading' }, RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed),
+    retry ? h('details', { className: 'la-retry-compare', 'aria-label': t('重赛前后对照') },
+      h('summary', { className: 'la-retry-heading' }, RETRY_STATUS[retry.status] ?? RETRY_STATUS.unconfirmed, h(Icon, { name: 'chevron', className: 'la-chevron' })),
       h('div', { className: 'la-retry-columns' },
         h('div', null, h('span', { className: 'la-eyebrow' }, t('上一次')), h('p', { className: 'la-sub' }, retry.question), h('blockquote', null, quizAnswerExcerpt(retry.answer))),
         h('div', null, h('span', { className: 'la-eyebrow' }, t('这一次')), h('p', { className: 'la-sub' }, retry.currentQuestion), h('blockquote', null, quizAnswerExcerpt(retry.currentAnswer))))) : null,
@@ -546,7 +531,7 @@ function LearningTab(props) {
   })
   const side = react.useMemo(() => JSON.parse(sideData), [sideData])
   const { tasks } = side
-  const stats = useSavedStats(sessionId, props.useProjection?.(OVERVIEW_STATS_KEY))
+  const stats = useSavedStats(sessionId, props.useProjection?.(STATS_KEY))
   const current = tasks.at(-1)
   const requested = info.tab.navigation.params?.id
   const requestedStage = info.tab.navigation.params?.stage
@@ -596,11 +581,28 @@ function LearningTab(props) {
   const canSendPrompt = Boolean(draftEmpty && props.inputActions)
   const targetView = (fetchedTarget?.sessionId === sessionId && fetchedTarget?.kpId === activeKpId ? fetchedTarget.view : null) ?? (side.targetView?.kp?.id === activeKpId ? side.targetView : null)
   const routeView = (fetchedRoute?.sessionId === sessionId ? fetchedRoute.view : null) ?? side.outlineView
-  const renderStageBar = (primaryLabel) => h('div', { className: 'la-stage-bar', role: 'tablist', 'aria-label': t('学习阶段') },
-    [['practice', primaryLabel], ['understanding', t('我的理解')], ['route', t('路线')], ['settings', t('设置')]].map(([id, label]) =>
-      h('button', { key: id, type: 'button', role: 'tab', 'aria-selected': stage === id, className: 'la-stage-tab',
-        ...(id === 'settings' ? { title: label, 'aria-label': label } : {}), onClick: () => setStage(id) },
-      id === 'settings' ? h(Icon, { name: 'settings' }) : label)))
+  const sections = { practice: selected ? t('练习') : t('概览'), understanding: t('我的理解'), route: t('路线'), settings: t('设置') }
+  const showTask = stage === 'practice' && selected
+  const topic = showTask && (selected.view.kp?.title || (selected === current && stats?.current?.title))
+  const closeMenu = (menu) => {
+    menu.open = false
+    menu.querySelector('summary').focus()
+  }
+  const menu = h('details', { className: 'la-stage-bar', key: sessionId + ':' + revision + ':' + current?.view.id,
+    onKeyDown: e => { if (e.key === 'Escape' && e.currentTarget.open) { e.stopPropagation(); closeMenu(e.currentTarget) } },
+  },
+    h('summary', { title: t('学习阶段') },
+      sections[stage], h(Icon, { name: 'chevron', className: 'la-chevron' }),
+      topic ? h('span', null, topic) : null),
+    h('nav', { 'aria-label': t('学习阶段') }, Object.entries(sections).map(([id, label]) =>
+      id === stage ? null : h('button', { key: id, type: 'button', className: 'la-stage-tab', onClick: e => {
+        closeMenu(e.currentTarget.closest('details'))
+        setStage(id)
+      } }, h(Icon, { name: { practice: 'book', understanding: 'target', route: 'route', settings: 'settings' }[id] }), label))),
+    showTask && stats ? h(Overview, { stats, inStrip: true, canStart: canSendPrompt, onStart: e => {
+      closeMenu(e.currentTarget.closest('.la-stage-bar'))
+      startReview(props.inputActions)
+    } }) : null)
   const stagePanel = stage === 'settings'
     ? h(SettingsPanel, { sessionId, request: settingsRequest })
     : stage === 'understanding'
@@ -616,11 +618,11 @@ function LearningTab(props) {
             : h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'route' }), h('p', null, t('规划学习路线后，章节进度会留在这里。'))))
         : null
   if (!selected) {
-    const empty = h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'book' }), h('p', null, t('开始练习后，题目会留在这里。')))
+    const empty = h('div', { className: 'la-learning-empty' }, h(Icon, { name: 'book' }), h('p', null, t('告诉导师你想学什么，第一道题会出现在这里。')))
     const showStageTools = Boolean(sessionId)
     return h(Overview, {
       stats, empty, canStart: canSendPrompt, onStart: () => startReview(props.inputActions),
-      toolbar: showStageTools ? renderStageBar(t('概览')) : undefined,
+      toolbar: showStageTools ? menu : undefined,
       panel: showStageTools && stage !== 'practice' ? stagePanel : undefined,
     })
   }
@@ -638,31 +640,24 @@ function LearningTab(props) {
       if (e.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < tasks.length - 1) { e.preventDefault(); jump(selectedIndex + 1) }
     },
   },
-    renderStageBar(t('练习')),
+    h('div', { className: 'la-context' }, menu,
+      showTask && tasks.length > 1 ? h('nav', { className: 'la-task-nav', 'aria-label': t('练习切换') },
+        selectedIndex > 0 ? h('button', { type: 'button', title: t('上一题'), 'aria-label': t('上一题'), 'aria-keyshortcuts': 'Alt+ArrowLeft',
+          onClick: () => jump(selectedIndex - 1) }, h(Icon, { name: 'chevron', className: 'la-prev' })) : null,
+        h('span', { title: t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length }) }, selectedIndex + 1, ' / ', tasks.length),
+        selectedIndex < tasks.length - 2 ? h('button', { type: 'button', title: t('下一题'), 'aria-label': t('下一题'), 'aria-keyshortcuts': 'Alt+ArrowRight',
+          onClick: () => jump(selectedIndex + 1) }, h(Icon, { name: 'chevron' })) : null,
+        selected !== current ? h('button', { type: 'button', title: t('回到当前练习'), 'aria-label': t('回到当前练习'),
+          onClick: () => select(null) }, h(Icon, { name: 'return' })) : null) : null),
     stage === 'practice' ? [
-      h('div', { key: 'context', className: 'la-context' },
-        h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }),
-        tasks.length > 1 ? h('nav', { className: 'la-task-nav', 'aria-label': t('练习切换') },
-          h('button', { type: 'button', title: t('上一题'), 'aria-label': t('上一题'), 'aria-keyshortcuts': 'Alt+ArrowLeft',
-            disabled: selectedIndex <= 0, onClick: () => jump(selectedIndex - 1) }, h(Icon, { name: 'chevron' })),
-          h('span', { className: 'la-muted', title: t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length }) }, selectedIndex + 1, ' / ', tasks.length),
-          h('button', { type: 'button', title: t('下一题'), 'aria-label': t('下一题'), 'aria-keyshortcuts': 'Alt+ArrowRight',
-            disabled: selectedIndex < 0 || selectedIndex >= tasks.length - 1, onClick: () => jump(selectedIndex + 1) }, h(Icon, { name: 'chevron' }))) : null),
-      selected !== current ? h('button', { key: 'return', type: 'button', className: 'la-btn la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null,
-      selected === current && side.verdict ? h('p', { key: 'verdict', className: 'la-grading-wait', 'data-grade': side.verdict, role: 'status' }, VERDICT_TEXT[side.verdict]) : null,
-      selected === current && side.gradingWait ? h('p', { key: 'wait', className: 'la-grading-wait', role: 'status' }, t('导师正在批改你的回答，结果马上显示…')) : null,
-      h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view, isStreaming: selected.isStreaming, compact: uiPrefs.compactQuiz }),
+      h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view,
+        isStreaming: selected.isStreaming, compact: uiPrefs.compactQuiz,
+        grading: selected === current && (side.verdict || side.gradingWait)
+          ? h('p', { className: 'la-grading-wait', 'data-grade': side.verdict, role: 'status' },
+            side.verdict ? VERDICT_TEXT[side.verdict] : t('导师正在批改你的回答，结果马上显示…')) : null }),
     ] : stagePanel)
 }
 
-const STATS_KEY = 'learn-anything/stats'
-const REVIEW_PROMPT = '开始今日复习'
-
-/**
- * Composer-dock chip: 「🔥 N 天 今日复习 N 项 · 掌握度 X%」. Hidden until a learn-anything tool
- * or the workspace status route has reported on a course. The flame is the daily streak, dimmed while
- * today has no answer yet. With reviews due and an empty draft, a click sends 「开始今日复习」.
- */
 function useSavedStats(sessionId, projected) {
   const [saved, setSaved] = react.useState(null)
   const needsStats = !projected && Boolean(sessionId)
@@ -686,21 +681,21 @@ function ReviewChip({ useSession, useProjection, useInput, inputActions, showCur
   const stats = useSavedStats(sessionId, useProjection(STATS_KEY))
   const draftEmpty = useInput((input) => input.phase === 'plain' && input.draft.trim() === '' && input.attachmentIds.length === 0)
   if (!stats) return null
-  const streak = stats.streak ? h('span', { className: 'la-streak', 'data-today': Boolean(stats.today) }, t('🔥 {count} 天', { count: stats.streak })) : null
-  const current = stats.current
-  const where = showCurrent && current ? `${current.title} · ${PHASE_LABEL[current.phase] ?? current.phase} · ` : ''
-  const label = [where, streak, t('今日复习 {due} 项 · 掌握度 {percent}%', { due: stats.due, percent: stats.percent })]
+  // Leave the composer clear unless there is a review or a session to resume.
+  const current = showCurrent && stats.current
+  if (!current && !stats.due) return null
+  const label = [current && current.title, stats.due && t('今日复习 {due} 项', { due: stats.due })].filter(Boolean).join(' · ')
   const title = [
     t('{goal}：{mastered}/{total} 个知识点达到熟练', { goal: stats.goal, mastered: stats.mastered, total: stats.total }),
     stats.streak ? t('连续学习 {count} 天{note}', { count: stats.streak, note: stats.today ? '' : t('（今天答一题就能续上）') }) : null,
   ].filter(Boolean).join('；')
   if (stats.due === 0 || !draftEmpty || !inputActions) {
-    return h('span', { className: 'la-chip', 'data-composer-stat': 'learn-anything', title }, ...label)
+    return h('span', { className: 'la-chip', 'data-composer-stat': 'learn-anything', title }, label)
   }
   return h('button', {
     type: 'button', className: 'la-chip', 'data-composer-stat': 'learn-anything', title: t('{title}。点击开始今日复习', { title }),
-    onClick: () => { inputActions.setDraft(REVIEW_PROMPT); inputActions.submit() },
-  }, ...label)
+    onClick: () => startReview(inputActions),
+  }, label)
 }
 
 function TutorSettingsPage() {

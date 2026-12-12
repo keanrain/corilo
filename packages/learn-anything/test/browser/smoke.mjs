@@ -49,7 +49,7 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
   if (path === '/editor') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end('<!doctype html><html lang=zh-CN><meta charset=utf-8><div id=root></div><script type=module src=/target-editor.js></script></html>') }
   else if (path === '/target-editor.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(await readFile(join(out, 'target-editor.js'))) }
-  else if (path === '/stage123') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end('<!doctype html><html lang=zh-CN><meta charset=utf-8><div id=root></div><script type=module src=/stage123.js></script></html>') }
+  else if (path === '/stage123') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end('<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:light dark}body{margin:0;font:14px system-ui,sans-serif}</style><div id=root></div><script type=module src=/stage123.js></script></html>') }
   else if (path === '/stage123.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(await readFile(join(out, 'stage123.js'))) }
   else if (path === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html) }
   else if (path === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(await readFile(join(out, 'app.js'))) }
