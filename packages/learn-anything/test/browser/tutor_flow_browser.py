@@ -41,7 +41,8 @@ for index,kind in [(1,'discriminate-neg'),(2,'rephrase')]:
  ui=('root = Quiz("复诊 '+str(index)+'", "'+kind+'", ['+ ('Choice("这个判据对吗？", ["对", "不对"]), Reason("你的方案与理由")' if index==1 else 'Rewrite("你的方案与理由", "新增决策的判断依据")')+'])')
  config['quiz'+str(index)]=[{'name':'quiz_show','args':{'question':questions[index],'ui':ui}}]
  config['grade'+str(index)]=[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':questions[index],'questionType':kind}},{'name':'progress_get','args':{}}]
-# First two cards use the real examiner delegate and both one-time references.
+# The first quiz is generated and displayed through one tutor tool call.
+# The second uses an explicit examiner reference to exercise the old path.
 # Third card retains the original inline quiz_show and full-text grading path.
 config['generated']=[]
 for i in range(2):
@@ -52,6 +53,11 @@ for i in range(2):
  args['quizId']='FROM_CARD'
  key='新增净收益 30 元，应该追加。' if not i else '不对，固定月租不影响新增成本。'
  config['generated'].append('【题目】'+card['question']+'\n【题型】'+args['questionType']+'\n【难度】1\n【标准答案】'+key+'\n【判分要点】说明固定支出不影响增量决策。\n【互动】'+card['ui'])
+ if i==0:
+  config['generated'][0]=config['generated'][0].replace('【判分要点】','【判分要点】PRIVATE-DIRECT-RUBRIC ')
+  config['retry'].append(steps.pop()) # resume verify after diagnosis
+  steps.append({'name':'quiz_show','args':{'examinerPrompt':'FLOW_GENERATE_0'}})
+  continue
  steps.extend([{'name':'examiner','args':{'description':'生成验证题','prompt':'FLOW_GENERATE_'+str(i)}},
                {'name':'quiz_show','args':{'examinerRef':'FROM_EXAMINER'}}])
 if with_topics:
@@ -212,9 +218,14 @@ export async function prepareCoordinator(ctx) {
     assert not read_verifications()
     assert fixed not in (base/'requests.jsonl').read_text()
     composer=page.locator('[contenteditable=true]').first
+    def clear_draft():
+     # Dispatch editing events through the native contenteditable composer.
+     composer.press('ControlOrMeta+a')
+     composer.press('Backspace')
+     expect(composer).to_have_text('')
     composer.fill('unsent draft')
     expect(lab.get_by_role('button',name='Send to tutor')).to_have_count(0)
-    composer.fill('')
+    clear_draft()
     lab.get_by_role('button',name='Send to tutor').click()
     shared=page.locator('.la-lab').nth(1)
     expect(shared.get_by_role('status')).to_contain_text('All 5 cases passed',timeout=30000)
@@ -277,9 +288,11 @@ export async function prepareCoordinator(ctx) {
     assert '误区账本' in note and '只要有收入就接单' in note and wrong['correction']['rule'] in note
     assert '应拒绝这次加急配送' not in note
     retry=ledger.get_by_role('button',name='Retry with a new question')
+    expect(retry).to_be_enabled()
     composer.fill('keep this draft')
     expect(retry).to_be_disabled()
-    composer.fill('')
+    clear_draft()
+    expect(retry).to_be_enabled()
     retry.click()
     expect(page.get_by_text('retry 完成。',exact=False)).to_be_visible(timeout=30000)
     page.get_by_role('tab',name='Practice',exact=True).click()
@@ -293,6 +306,19 @@ export async function prepareCoordinator(ctx) {
      if index==0:
       expect(quiz).to_have_css('border-radius','10px')
       expect(quiz).to_have_css('background-color','rgb(255, 255, 255)')
+      learning=page.locator('.la-learning')
+      nav=learning.get_by_role('navigation',name='Exercise navigation')
+      expect(nav.get_by_role('button',name='Next',exact=True)).to_be_disabled()
+      nav.get_by_role('button',name='Previous',exact=True).click()
+      expect(quiz.get_by_role('heading',name='加急配送',exact=True)).to_be_visible()
+      learning.get_by_role('button',name='Return to the current exercise').click()
+      expect(quiz.get_by_role('heading',name='新增一批饮料',exact=True)).to_be_visible()
+      for width in [320, 420]:
+       learning.evaluate('(el,width)=>el.style.width=width+"px"',width)
+       assert learning.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+       assert learning.locator('.la-context').evaluate('el=>el.clientHeight<50')
+       assert quiz.locator('.la-submit').evaluate('el=>el.clientHeight<48 && el.scrollWidth<=el.clientWidth+1')
+      learning.evaluate('el=>el.style.removeProperty("width")')
       page.emulate_media(color_scheme='dark')
       expect(page.locator('.la-learning')).to_have_css('background-color','rgb(36, 38, 36)')
       expect(quiz).to_have_css('background-color','rgb(25, 27, 26)')
@@ -453,6 +479,25 @@ export async function prepareCoordinator(ctx) {
     requests=[json.loads(line) for line in (base/'requests.jsonl').read_text().splitlines()]
     failures=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and block.get('is_error')]
     assert not failures, failures
+    # Count tutor calls up to the first visible question, excluding the final
+    # acknowledgement. Child examiner requests have no FLOW_QUIZ_n marker.
+    def quiz_steps(index):
+     calls=[]
+     for request in requests:
+      msgs=request['messages']
+      start=next((i for i,m in enumerate(msgs) if m['role']=='user' and ('FLOW_QUIZ_'+str(index)) in str(m['content'])),None)
+      if start is None: continue
+      calls=[b['name'] for m in msgs[start+1:] if isinstance(m['content'],list) for b in m['content'] if b.get('type')=='tool_use']
+      if 'quiz_show' in calls: return calls[:calls.index('quiz_show')+1]
+    assert quiz_steps(0)==['quiz_show'], quiz_steps(0)
+    # No tutor follow-up just to acknowledge the standalone direct card.
+    assert not any(any(b.get('type')=='tool_use' and b['name']=='quiz_show' and b['input'].get('examinerPrompt')
+                       for b in msg['content'] if isinstance(b,dict))
+                   for r in requests for msg in r['messages'][-2:-1]
+                   if msg['role']=='assistant' and '【作答】' not in str(r['messages'][-1]['content']))
+    assert quiz_steps(1)==['examiner','quiz_show'], quiz_steps(1)
+    assert all('PRIVATE-DIRECT-RUBRIC' not in json.dumps(r['messages']) for r in requests)
+    print('Tutor tool calls through display: direct 1, explicit reference 2. Both invoke the independent examiner.')
     if with_topics:
      migrated=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and '"changed":true' in str(block) and '"status":"active"' in str(block)]
      assert migrated, 'The existing native reminder must be updated in place'

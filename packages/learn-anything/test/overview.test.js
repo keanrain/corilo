@@ -77,11 +77,11 @@ test('no course keeps the empty state; old-shape stats and finished or empty rou
   assert.ok(noPoints.includes('路线里还没有知识点') && !noPoints.includes('都已达标'))
 })
 
-test('the overview strip keeps progress visible above an exercise and expands to the full overview', () => {
+test('the overview strip keeps the topic and due count visible and expands to the full progress', () => {
   const out = renderToStaticMarkup(h(OverviewStrip, { stats: { ...base, current }, canStart: true, onStart() {} }))
   assert.ok(out.startsWith('<details class="la-ov-strip">'))
-  for (const text of ['学习概览', '闭包 · 新情境检验 · 已掌握 1/4 个知识点 · 今日复习 2 项', '离「熟练」还差']) assert.ok(out.includes(text), text)
+  for (const text of ['学习概览', '闭包 · 今日复习 2 项', '离「熟练」还差']) assert.ok(out.includes(text), text)
   assert.equal(renderToStaticMarkup(h(OverviewStrip, { stats: null })), '')
   const en = inEnglish(() => renderToStaticMarkup(h(OverviewStrip, { stats: { ...base, due: 0, current: null } })))
-  assert.ok(en.includes('Learning overview') && en.includes('理解闭包 · 1 of 4 knowledge points mastered'), en)
+  assert.ok(en.includes('Learning overview') && en.includes('理解闭包') && en.includes('1 of 4 knowledge points mastered'), en)
 })

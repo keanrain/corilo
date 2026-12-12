@@ -62,11 +62,15 @@ export function parseExaminerQuestion(text) {
   return { question, difficulty, questionType, hasInteractive, text }
 }
 
+export function examinerQuestion(text, sources = []) {
+  const parsed = parseExaminerQuestion(text)
+  return parsed && Object.assign(parsed, privateKey(text, parsed), { sources })
+}
+
 export function rememberGeneratedQuestion(sessionId, text, sources = []) {
   if (!sessionId) return null
-  const parsed = parseExaminerQuestion(text)
+  const parsed = examinerQuestion(text, sources)
   if (!parsed) return null
-  Object.assign(parsed, privateKey(text, parsed), { sources })
   let list = pools.get(sessionId)
   if (!list) {
     if (pools.size >= MAX_SESSIONS) {
@@ -94,13 +98,18 @@ export function consumeShownQuestion(sessionId, question, card) {
   const item = list[index]
   if (card?.ref && (!fresh(item) || item.ref !== card.ref || item.question !== question)) return false
   list.splice(index, 1)
-  if (card?.ref) {
-    shown.delete(sessionId)
-    if (shown.size >= MAX_SESSIONS) shown.delete(shown.keys().next().value)
-    shown.set(sessionId, { ...item, quizId: card.id, ui: card.ui })
-  }
+  if (card?.ref) rememberShownQuestion(sessionId, item, card)
+
   if (!list.length) pools.delete(sessionId)
   return true
+}
+
+// Direct generation never enters the candidate pool. Bind the private key
+// only after the same card, retry and source checks as an explicit reference.
+export function rememberShownQuestion(sessionId, item, card) {
+  shown.delete(sessionId)
+  if (shown.size >= MAX_SESSIONS) shown.delete(shown.keys().next().value)
+  shown.set(sessionId, { ...item, storedAt: item.storedAt ?? Date.now(), quizId: card.id, ui: card.ui })
 }
 
 export function findPooledQuestion(sessionId, difficulty) {

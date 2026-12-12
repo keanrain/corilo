@@ -32,9 +32,10 @@ export const QUIZ_CSS = `
 .la-reason{box-sizing:border-box;width:100%;min-height:84px;resize:vertical;font:inherit;font-size:13px;line-height:1.65;color:inherit;background:var(--qu);border:1px solid var(--la-line);border-radius:8px;padding:11px 13px;transition:all var(--qm)}.la-reason::placeholder{color:var(--la-muted);opacity:.72}.la-reason:focus{border-color:var(--la-accent);background:var(--la-paper)}.la-reason[readonly]{background:var(--la-soft)}.la-boss{padding:16px;border-left:2.5px solid var(--la-gold);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--la-gold) 9%,var(--la-paper))}.la-boss-name{display:flex;align-items:center;gap:8px;color:var(--la-gold);font-weight:600;font-size:12px;margin-bottom:8px}
 .la-slider{display:flex;flex-direction:column;gap:9px}.la-slider input{width:100%;accent-color:var(--la-accent);height:24px}.la-slider-value{align-self:center;font-size:28px;font-weight:650;color:var(--la-accent);letter-spacing:-.04em}.la-slider-value[data-unset=true]{font-size:12px;font-weight:400;color:var(--la-muted);letter-spacing:0}.la-slider-ends{display:flex;justify-content:space-between;font-size:11px;color:var(--la-muted)}.la-sort,.la-slots,.la-code-lines,.la-step-pool{display:flex;flex-direction:column;gap:8px}.la-sort-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--ql);border-radius:8px;padding:11px 12px;font-size:12px}.la-sort-row[data-done=true]{background:var(--qt);border-color:color-mix(in srgb,var(--la-accent) 24%,var(--la-line))}.la-bins{display:flex;gap:6px;flex-wrap:wrap}.la-bin,.la-conf-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;font:inherit;font-size:12px;font-weight:500;color:var(--la-ink);border:1px solid var(--la-line);border-radius:7px;background:var(--la-paper);padding:5px 11px;cursor:pointer;transition:all var(--qm)}.la-bin[aria-pressed=true],.la-conf-chip[aria-pressed=true]{border-color:var(--la-accent);color:var(--la-accent);background:var(--la-soft)}.la-bin:disabled{cursor:default;opacity:.55}.la-bubble{border-left:2.5px solid var(--la-line);padding:11px 14px;margin:0 0 12px;background:var(--qu);border-radius:0 8px 8px 0;font-size:12px}.la-slot-name{font-size:11px;font-weight:550;color:var(--la-muted);margin-bottom:5px}.la-slot .la-reason{min-height:68px}
 .la-answer-progress{display:flex;align-items:center;gap:10px;margin:0 22px 14px;font-size:11px;color:var(--la-muted)}.la-answer-track{display:flex;gap:4px;flex:1}.la-answer-track i{height:4px;flex:1;border-radius:999px;background:var(--la-line)}.la-answer-track i[data-done=true]{background:var(--la-accent)}.la-conf{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 22px 0;border-top:1px solid var(--ql);font-size:12px;color:var(--la-muted)}.la-confidence-options{display:flex;gap:6px;flex-wrap:wrap}.la-conf-chip{color:var(--la-muted);border-radius:999px;min-height:30px}.la-conf-chip[aria-pressed=true]{font-weight:550}.la-signal{display:inline-flex;align-items:flex-end;gap:2px;height:11px}.la-signal i{display:block;width:2.5px;background:currentColor;border-radius:1px}.la-signal i[data-on=false]{opacity:.2}
-.la-quiz-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:15px 22px}.la-quiz-hint{flex:1;min-width:120px;color:var(--la-muted);font-size:12px}.la-submit,.la-ctl{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:7px}.la-submit{min-height:32px;font-weight:550;padding:6px 14px;background:var(--forest-fill,var(--la-accent));color:var(--forest-fill-text,var(--la-paper));transition:all var(--qm)}.la-submit .la-icon{width:15px;height:15px}.la-submit:disabled{background:var(--la-line);color:var(--la-muted);cursor:default;opacity:.75}.la-controls{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--ql);background:var(--qu)}.la-ctl{color:var(--la-muted);background:none;padding:5px 9px;min-height:28px}.la-ctl .la-icon{width:14px;height:14px}.la-ctl:disabled{cursor:default;opacity:.45}.la-done{display:flex;align-items:center;gap:8px;color:var(--la-accent);font-size:13px;font-weight:600}.la-done .la-icon{width:18px;height:18px}
-.la-retry-note{margin:0;padding:9px 22px;background:var(--qt);color:var(--la-accent);font-size:12px;font-weight:500;border-bottom:1px solid var(--ql)}.la-code-line,.la-step{display:flex;align-items:baseline;gap:12px;width:100%;font-size:12px;padding:10px 12px}.la-code-line code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--qmn)}.la-line-no{flex:none;min-width:22px;font:11px var(--qmn);color:var(--la-muted)}.la-code-line[aria-pressed=true]{border-color:var(--la-gold);background:color-mix(in srgb,var(--la-gold) 8%,var(--la-paper))}.la-repair{display:block;margin-top:12px}.la-repair>span{display:block;font-size:12px;color:var(--la-muted);margin-bottom:6px}.la-step-path{display:flex;gap:6px;flex-wrap:wrap;padding:12px;margin:0 0 12px;list-style:none;background:var(--qu);border-radius:8px;min-height:36px}.la-step-path li{display:flex;gap:6px;align-items:center;font-size:12px;overflow-wrap:anywhere}.la-step-path li:not(:last-child)::after{content:'→';color:var(--la-muted);margin-left:4px}.la-step-path b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--la-accent);color:var(--forest-check-text,var(--la-paper));font:10px var(--qmn)}.la-step[aria-pressed=true]{color:var(--la-muted);background:var(--la-soft)}.la-step-tools{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.la-code-line:focus-visible,.la-step:focus-visible{outline:2px solid var(--la-accent);outline-offset:2px}
-@container learning (max-width:420px){.la-quiz-head{padding:16px 17px;gap:10px}.la-quiz-title{font-size:15px}.la-quiz-head>.la-emblem{width:32px;height:32px}.la-quiz-body{padding:16px 17px;gap:18px}.la-conf{padding:13px 17px 0;gap:9px}.la-quiz-foot{padding:14px 17px}.la-answer-progress{margin:0 17px 12px}.la-cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.la-conf-chip{padding:5px 9px}.la-controls{gap:2px;padding:8px 10px}}
+.la-quiz-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:15px 22px}.la-quiz-hint{flex:1;min-width:120px;color:var(--la-muted);font-size:12px}.la-submit,.la-ctl{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:7px}.la-submit{min-height:32px;font-weight:550;padding:6px 14px;background:var(--forest-fill,var(--la-accent));color:var(--forest-fill-text,var(--la-paper));transition:all var(--qm)}.la-submit .la-icon{width:15px;height:15px}.la-submit:disabled{background:var(--la-line);color:var(--la-muted);cursor:default;opacity:.75}.la-controls{display:flex;gap:2px;flex-wrap:wrap}.la-quiz-foot .la-submit{margin-left:auto}.la-ctl{color:var(--la-muted);background:none;padding:5px 9px;min-height:28px}.la-ctl .la-icon{width:14px;height:14px}.la-ctl:disabled{cursor:default;opacity:.45}.la-done{display:flex;align-items:center;gap:8px;color:var(--la-accent);font-size:13px;font-weight:600}.la-done .la-icon{width:18px;height:18px}
+.la-code-line,.la-step{display:flex;align-items:baseline;gap:12px;width:100%;font-size:12px;padding:10px 12px}.la-code-line code{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--qmn)}.la-line-no{flex:none;min-width:22px;font:11px var(--qmn);color:var(--la-muted)}.la-code-line[aria-pressed=true]{border-color:var(--la-gold);background:color-mix(in srgb,var(--la-gold) 8%,var(--la-paper))}.la-repair{display:block;margin-top:12px}.la-repair>span{display:block;font-size:12px;color:var(--la-muted);margin-bottom:6px}.la-step-path{display:flex;gap:6px;flex-wrap:wrap;padding:12px;margin:0 0 12px;list-style:none;background:var(--qu);border-radius:8px;min-height:36px}.la-step-path li{display:flex;gap:6px;align-items:center;font-size:12px;overflow-wrap:anywhere}.la-step-path li:not(:last-child)::after{content:'→';color:var(--la-muted);margin-left:4px}.la-step-path b{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--la-accent);color:var(--forest-check-text,var(--la-paper));font:10px var(--qmn)}.la-step[aria-pressed=true]{color:var(--la-muted);background:var(--la-soft)}.la-step-tools{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.la-code-line:focus-visible,.la-step:focus-visible{outline:2px solid var(--la-accent);outline-offset:2px}
+@container learning (max-width:420px){.la-quiz-head{padding:16px 17px;gap:10px}.la-quiz-title{font-size:15px}.la-quiz-head>.la-emblem{width:32px;height:32px}.la-quiz-body{padding:16px 17px;gap:18px}.la-conf{padding:13px 17px 0;gap:9px}.la-quiz-foot{padding:14px 17px}.la-answer-progress{margin:0 17px 12px}.la-cards{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.la-conf-chip{padding:5px 9px}.la-quiz-foot .la-ctl{padding-inline:4px}}
+@container learning (max-width:350px){.la-conf-chip .la-signal{display:none}.la-confidence-options{width:100%;gap:4px}.la-conf-chip{flex:auto;padding-inline:6px}.la-quiz-foot{gap:6px}.la-quiz-foot .la-submit{flex:1 0 auto;white-space:nowrap;padding-inline:8px}}
 @media(hover:hover) and (pointer:fine){.la-pick:hover:not(:disabled),.la-option:hover:not(:disabled),.la-bin:hover:not(:disabled),.la-conf-chip:hover:not(:disabled){background:var(--qt);border-color:var(--la-accent)}.la-ctl:hover:not(:disabled){color:var(--la-ink);background:var(--qt)}.la-submit:hover:not(:disabled){background:var(--forest-fill-hover,var(--la-accent))}}
 .la-help{padding:15px 22px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 ` + QUESTION_TEXT_CSS + PLAY_CSS + TASK_DEMO_CSS
@@ -62,24 +63,27 @@ function toggle(list = [], index, multi) {
   return list.includes(index) ? list.filter((i) => i !== index) : [...list, index].sort((a, b) => a - b)
 }
 
+function composing(event) {
+  return event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || event.nativeEvent?.keyCode === 229
+}
+
 function QuizRoot({ props, renderNode }) {
   useUiLocale()
   const quiz = react.useContext(QuizContext)
   const isPractice = quiz?.purpose === 'practice'
   const onKeyDown = (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && quiz?.actionable && !quiz.isStreaming && quiz.closed === null) {
-      event.preventDefault()
-      quiz.submit(props.title)
-    }
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey ||
+        event.defaultPrevented || composing(event) || !quiz?.actionable) return
+    event.preventDefault()
+    if (!event.repeat && !event.target?.closest?.('.la-controls,.la-help')) quiz.submit(props.title)
   }
   return h('div', { className: 'la-quiz', 'data-quiz': quiz?.id, 'data-purpose': quiz?.purpose ?? 'verify', 'aria-busy': quiz?.isStreaming, onKeyDown },
     h('div', { className: 'la-quiz-head' },
       h('span', { className: 'la-emblem' }, h(Icon, { name: 'target' })),
       h('div', { className: 'la-grow' },
-        h('p', { className: 'la-eyebrow' }, isPractice ? h('span', { className: 'la-practice-note' }, t('理解练习 · 不计分')) : quiz?.retry ? t('错题重赛') : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
+        h('p', { className: 'la-eyebrow' }, isPractice ? h('span', { className: 'la-practice-note' }, t('理解练习 · 不计分')) : quiz?.retry ? h('span', { className: 'la-retry-note', title: t('换个情境，独立再试一次。') }, t('错题重赛')) : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
         h('h3', { className: 'la-quiz-title' }, props.title)),
       !isPractice && props.level ? h(Level, { level: props.level }) : null),
-    quiz?.retry ? h('p', { className: 'la-retry-note' }, t('换个情境，再试一次。用这次的思路再做一遍。')) : null,
     h('div', { className: 'la-quiz-body' }, renderNode(props.body)),
     quiz ? h(QuizFooter, { quiz, title: props.title }) : null)
 }
@@ -111,20 +115,27 @@ function QuizFooter({ quiz, title }) {
     helpButton.current?.focus()
   }
   if (quiz.isStreaming) return null
+  const restore = quiz.hasStashedDraft ? h('button', {
+    type: 'button', className: 'la-ctl', disabled: !quiz.canRestoreDraft, onClick: quiz.restoreDraft,
+  }, t('恢复原草稿')) : null
   if (quiz.closed !== null) return h('div', { className: 'la-quiz-foot', role: 'status' }, h('div', null,
     h('span', { className: 'la-done' }, h(Icon, { name: quiz.closed === 'break' ? 'pause' : 'check' }), CLOSED_TEXT[quiz.closed] ?? CLOSED_TEXT.answered),
     typeof quiz.answerText === 'string' && quiz.answerText ? h('p', { className: 'la-pre' }, quiz.answerText) : null,
     quiz.closed === 'answered' ? h(Sources, { sources: quiz.sources, label: t('教材依据') }) : null,
-    quiz.hasStashedDraft ? h('button', { type: 'button', className: 'la-ctl', onClick: () => quiz.restoreDraft?.() }, t('恢复原草稿')) : null))
+    restore && quiz.error ? t(quiz.error) : null,
+    restore))
   const missing = quiz.fields.filter((field) => !fieldComplete(field, quiz.answers[field.key])).length
   const status = t(quiz.error)
     || (quiz.readOnly ? t('只读模式，不能作答')
-      : !quiz.canSend ? quiz.blocked
-        : !quiz.actionable ? quiz.blocked
-          : quiz.pending ? t('提交尚未确认，可以重试')
-            : !quiz.fields.length ? t('题目还没有可作答的内容')
-              : missing && quiz.fields.length > 1 ? t('还有 {count} 处没答', { count: missing }) : '')
-  const showConf = quiz.purpose !== 'practice' && !quiz.compact
+      : !quiz.actionable ? quiz.blocked
+        : quiz.pending ? t('提交尚未确认，可以重试')
+          : !quiz.fields.length ? t('题目还没有可作答的内容')
+            : missing && quiz.fields.length > 1 ? t('还有 {count} 处没答', { count: missing }) : '')
+  const showConf = quiz.purpose !== 'practice' && !quiz.compact && !quiz.readOnly
+  const helpAction = (kind, label) => h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable,
+    onClick: () => quiz.help(kind, title) }, label)
+  const paceAction = (kind, label) => h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable,
+    onClick: () => quiz.close(kind, title) }, label)
   return h(react.Fragment, null,
     quiz.fields.length > 1 ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
       h('span', { className: 'la-answer-track', 'aria-hidden': true }, quiz.fields.map((field) => h('i', { key: field.key, 'data-done': fieldComplete(field, quiz.answers[field.key]) })))) : null,
@@ -135,14 +146,16 @@ function QuizFooter({ quiz, title }) {
         onClick: () => quiz.setConfidence(quiz.confidence === key ? null : key),
       }, h('span', { className: 'la-signal', 'aria-hidden': true }, [0, 1, 2].map((bar) => h('i', { key: bar, 'data-on': bar < 3 - i, style: { height: `${5 + bar * 3}px` } }))), t(text))))) : null,
     h('div', { className: 'la-quiz-foot' },
-      h('span', { className: 'la-quiz-hint' }, status),
-      !quiz.canSend && quiz.canStashDraft ? h('button', { type: 'button', className: 'la-bin', onClick: () => quiz.stashDraft?.() }, t('暂存草稿')) : null,
-      quiz.hasStashedDraft ? h('button', { type: 'button', className: 'la-ctl', onClick: () => quiz.restoreDraft?.() }, t('恢复原草稿')) : null,
-      h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0, title: t('快捷键：Ctrl/⌘ + Enter'), onClick: () => quiz.submit(title) }, quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' }))),
-    h('div', { className: 'la-controls' },
-      h('button', { ref: helpButton, type: 'button', className: 'la-ctl', disabled: !quiz.actionable, 'aria-expanded': helpOpen,
-        onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'bulb' }), t('卡住了？'), quiz.hints ? ` (${quiz.hints})` : null),
-      h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('break', title) }, h(Icon, { name: 'pause' }), t('歇一会儿'))),
+      status ? h('span', { className: 'la-quiz-hint', role: 'status' }, status) : null,
+      quiz.canStashDraft ? h('button', { type: 'button', className: 'la-bin', onClick: quiz.stashDraft }, t('暂存草稿')) : null,
+      restore,
+      !quiz.readOnly ? h('div', { className: 'la-controls' },
+        h('button', { ref: helpButton, type: 'button', className: 'la-ctl', disabled: !quiz.actionable, 'aria-expanded': helpOpen,
+          onClick: () => { if (quiz.actionable) setHelpOpen((open) => !open) } }, h(Icon, { name: 'bulb' }), t('卡住了？'), quiz.hints ? ` (${quiz.hints})` : null),
+        paceAction('break', t('歇一会儿'))) : null,
+      h('button', { type: 'button', className: 'la-submit', disabled: !quiz.actionable || !quiz.fields.length || missing > 0,
+        'aria-keyshortcuts': 'Control+Enter Meta+Enter', title: t('快捷键：Ctrl/⌘ + Enter'), onClick: () => quiz.submit(title) },
+      quiz.pending ? t('重试提交') : t('提交作答'), h(Icon, { name: 'arrow' }))),
     helpOpen ? h('div', { className: 'la-help', role: 'group', 'aria-label': t('学习补给') },
       demoOpen && quiz.demoReady && quiz.helpDemo ? h(TaskDemo, {
         config: quiz.helpDemo, disabled: quiz.locked,
@@ -151,17 +164,17 @@ function QuizFooter({ quiz, title }) {
       h('p', { className: 'la-help-note' }, t('要提示后还能继续答。选「直接讲」会结束本题。')),
       h('div', { className: 'la-help-group' },
         h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.hint(title) }, quiz.hints ? t('再给个提示（已用 {count}）', { count: quiz.hints }) : t('要个提示')),
-        h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('term', title) }, t('这个词不懂')),
-        h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('approach', title) }, t('不知道从哪开始')),
         quiz.helpDemo ? h('button', { type: 'button', className: 'la-bin', disabled: quiz.locked || (!quiz.demoReady && !quiz.actionable), onClick: () => {
           if (quiz.locked || (!quiz.demoReady && !quiz.actionable)) return
           setDemoOpen(true)
           if (!quiz.demoReady) quiz.help('demo', title)
         } }, demoOpen && !quiz.demoReady ? t('重试打开演示') : t('动手看一眼')) : null,
-        h('button', { type: 'button', className: 'la-bin', disabled: !quiz.actionable, onClick: () => quiz.help('reveal', title) }, t('直接讲'))),
+        helpAction('reveal', t('直接讲'))),
       h('div', { className: 'la-help-actions' },
-        h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('easier', title) }, t('太难了')),
-        h('button', { type: 'button', className: 'la-ctl', disabled: !quiz.actionable, onClick: () => quiz.close('harder', title) }, t('太简单')),
+        h('details', { className: 'la-help-more' },
+          h('summary', null, t('其他帮助与换题')),
+          h('div', { className: 'la-controls' }, helpAction('term', t('这个词不懂')), helpAction('approach', t('不知道从哪开始')),
+            paceAction('easier', t('太难了')), paceAction('harder', t('太简单')))),
         h('button', { type: 'button', className: 'la-ctl', onClick: returnToQuestion }, t('回到题目'))),
       demoOpen && !quiz.demoReady ? h('p', { className: 'la-help-note', role: 'status' }, t('确认补给请求后会打开演示；未确认时可以重试。')) : null)) : null)
 }
@@ -186,44 +199,31 @@ function Scene({ props }) {
     h(QuestionText, { text: props.text }))
 }
 
-function Pick({ props }) {
-  useUiLocale()
-  const cards = (props.cards ?? []).map(nodeProps)
-  const [value, set, locked] = useQuizField(props.prompt)
-  useQuizLabel(props.prompt, (v) => v.map((i) => `「${cards[i]?.title}」`).join('、'))
-  const onKeyDown = (event) => {
-    const idx = Number(event.key) - 1
-    if (!locked && !event.metaKey && !event.ctrlKey && !event.altKey && Number.isInteger(idx) && idx >= 0 && idx < cards.length) {
-      event.preventDefault()
-      set(toggle(value, idx, props.multi))
-    }
-  }
-  return h('div', null,
-    h('p', { className: 'la-q' }, h(InlineText, { text: props.prompt }), props.multi ? h('span', { className: 'la-muted' }, t('（可多选）')) : null),
-    h('div', { className: 'la-cards', onKeyDown }, cards.map((card, i) => h('button', {
-      key: i, type: 'button', className: 'la-pick', disabled: locked,
-      'aria-pressed': (value ?? []).includes(i), onClick: () => set(toggle(value, i, props.multi)),
-    }, h('span', { className: 'la-letter', 'aria-hidden': true }, LETTERS[i]), h('div', { className: 'la-pick-title' }, h(InlineText, { text: card.title })), card.detail ? h('div', { className: 'la-pick-detail' }, h(InlineText, { text: card.detail })) : null))))
-}
-
 function Choice({ props }) {
   useUiLocale()
-  const options = props.options ?? []
+  const cards = props.cards?.map(nodeProps)
+  const options = cards ?? props.options ?? []
   const [value, set, locked] = useQuizField(props.prompt)
-  useQuizLabel(props.prompt, (v) => v.map((i) => `${LETTERS[i]}. ${options[i]}`).join('；'))
+  useQuizLabel(props.prompt, (v) => cards
+    ? v.map((i) => `「${cards[i]?.title}」`).join('、')
+    : v.map((i) => `${LETTERS[i]}. ${options[i]}`).join('；'))
+  const choose = (i) => set(toggle(value, i, props.multi))
   const onKeyDown = (event) => {
-    const idx = Number(event.key) - 1
-    if (!locked && !event.metaKey && !event.ctrlKey && !event.altKey && Number.isInteger(idx) && idx >= 0 && idx < options.length) {
+    if (locked || event.key.length !== 1 || event.defaultPrevented || event.repeat || composing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+    const idx = /^[0-9]$/.test(event.key) ? (Number(event.key) || 10) - 1 : LETTERS.indexOf(event.key.toUpperCase())
+    if (idx >= 0 && idx < options.length) {
       event.preventDefault()
-      set(toggle(value, idx, props.multi))
+      choose(idx)
     }
   }
   return h('div', null,
     h('p', { className: 'la-q' }, h(InlineText, { text: props.prompt }), props.multi ? h('span', { className: 'la-muted' }, t('（可多选）')) : null),
-    h('div', { className: 'la-options', onKeyDown }, options.map((option, i) => h('button', {
-      key: i, type: 'button', className: 'la-option', disabled: locked,
-      'aria-pressed': (value ?? []).includes(i), onClick: () => set(toggle(value, i, props.multi)),
-    }, h('span', { className: 'la-letter' }, LETTERS[i]), h(InlineText, { text: option })))))
+    h('div', { className: cards ? 'la-cards' : 'la-options', onKeyDown }, options.map((option, i) => h('button', {
+      key: i, type: 'button', className: cards ? 'la-pick' : 'la-option', disabled: locked,
+      'aria-pressed': (value ?? []).includes(i), onClick: () => choose(i),
+    }, h('span', { className: 'la-letter', 'aria-hidden': cards ? true : undefined }, LETTERS[i]),
+    cards ? h('div', { className: 'la-pick-title' }, h(InlineText, { text: option.title })) : h(InlineText, { text: option }),
+    cards && option.detail ? h('div', { className: 'la-pick-detail' }, h(InlineText, { text: option.detail })) : null))))
 }
 
 function Reason({ props }) {
@@ -260,7 +260,7 @@ function Slider({ props }) {
   return h('div', { className: 'la-slider' },
     h('p', { className: 'la-q' }, h(InlineText, { text: props.prompt })),
     h('span', { className: 'la-slider-value', 'data-unset': value === undefined }, value === undefined ? t('拖动滑块给出你的估计') : `${value}${unit}`),
-    h('input', { type: 'range', min, max, step, value: shown, disabled: locked, 'aria-label': props.prompt, onChange: commit, onPointerUp: commit, onKeyUp: commit }),
+    h('input', { type: 'range', min, max, step, value: shown, disabled: locked, 'aria-label': props.prompt, onChange: commit, onPointerUp: commit }),
     h('div', { className: 'la-slider-ends' },
       h('span', null, `${min}${unit}${left ? ` · ${left}` : ''}`),
       h('span', null, `${right ? `${right} · ` : ''}${max}${unit}`)))
@@ -353,14 +353,14 @@ function Examples({ props }) {
 
 /** How a field's value reads in the 【作答】 message. */
 function useQuizLabel(key, format) {
-  const quiz = react.useContext(QuizContext)
+  const label = react.useContext(QuizContext)?.label
   const ref = react.useRef(format)
   ref.current = format
-  react.useEffect(() => quiz?.label(key, (v) => ref.current(v)), [quiz, key])
+  react.useEffect(() => label?.(key, (v) => ref.current(v)), [label, key])
 }
 
 const RENDERERS = {
-  Quiz: QuizRoot, Scene, Boss, Pick, Card: () => null, Choice, Slider, Sorter, Rewrite, Examples, SpotError, OrderSteps, Reason,
+  Quiz: QuizRoot, Scene, Boss, Pick: Choice, Card: () => null, Choice, Slider, Sorter, Rewrite, Examples, SpotError, OrderSteps, Reason,
   ...createPlayRenderers({ useField: useQuizField, useLabel: useQuizLabel }),
 }
 // The host and browser share OpenUI's parser. The quiz schema is a flat
@@ -434,6 +434,11 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     return () => setFields((list) => list.filter((field) => field.key !== key))
   }, [])
 
+  const label = react.useCallback((key, format) => {
+    labels.current.set(key, format)
+    return () => labels.current.delete(key)
+  }, [])
+
   const set = (key, value) => {
     if (locked) return
     const next = { ...answersRef.current, [key]: value }
@@ -441,8 +446,7 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     onChange?.(next)
   }
 
-  const check = (field, value) => fieldComplete(field, value)
-  const isComplete = () => fields.length > 0 && fields.every((field) => check(field, answersRef.current[field.key]))
+  const isComplete = () => fields.length > 0 && fields.every((field) => fieldComplete(field, answersRef.current[field.key]))
   const canAct = () => !locked && canSend && typeof onAction === 'function'
   const canSetConfidence = !locked && typeof onConfidenceChange === 'function'
 
@@ -463,6 +467,7 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     canSend,
     canStashDraft: Boolean(status.canStashDraft),
     hasStashedDraft: Boolean(status.hasStashedDraft),
+    canRestoreDraft: status.canRestoreDraft !== false,
     compact: Boolean(status.compact),
     readOnly,
     helpDemo,
@@ -472,10 +477,7 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
     blocked,
     fields,
     register,
-    label: (key, format) => {
-      labels.current.set(key, format)
-      return () => labels.current.delete(key)
-    },
+    label,
     set,
     setConfidence: (value) => {
       if (locked || !onConfidenceChange) return
@@ -508,8 +510,8 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
       onAction({ type: how, title })
     },
     stashDraft: () => { if (!locked && status.canStashDraft) onAction?.({ type: 'stash-draft' }) },
-    restoreDraft: () => { if (status.hasStashedDraft) onAction?.({ type: 'restore-draft' }) },
-  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
+    restoreDraft: () => { if (status.hasStashedDraft && status.canRestoreDraft !== false) onAction?.({ type: 'restore-draft' }) },
+  }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.canRestoreDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
 
   const fallback = h('div', { className: 'la-card' }, h('p', { className: 'la-title' }, view?.purpose === 'practice' ? t('理解练习') : t('验证题')), h(QuestionText, { text: view?.question }))
   return h(Fallback, { key: isStreaming ? 'preview' : view?.id, fallback },

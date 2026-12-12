@@ -67,7 +67,16 @@ const stripDesc = (v) => Array.isArray(v)
   : v && typeof v === 'object'
     ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'description').map(([k, val]) => [k, stripDesc(val)]))
     : v
-const quizSchema = JSON.stringify({ root: ROOT, jsonSchema: stripDesc(quizLibrary().toJSONSchema()) })
+// OpenUI's streaming parser takes the root name separately. When every
+// definition is a component, the top-level list only repeats the same names.
+const schema = stripDesc(quizLibrary().toJSONSchema())
+const components = Object.keys(schema.properties ?? {})
+if (components.length === Object.keys(schema.$defs).length &&
+    components.every(name => Object.hasOwn(schema.$defs, name))) {
+  delete schema.properties
+  delete schema.required
+}
+const quizSchema = JSON.stringify({ root: ROOT, jsonSchema: schema })
 
 const client = await bundle({
   entryPoints: [join(root, 'src/client/main.js')],

@@ -48,9 +48,9 @@ export function quizAnswerExcerpt(text) {
 }
 
 /** Derive lifecycle from real user messages and successful quiz views, including replay. */
-export function quizHistory(chat, id) {
-  const tasks = []
-  for (const turn of chat?.timeline?.turns.values() ?? []) {
+export function quizHistory(chat, id, settled) {
+  const tasks = settled ?? []
+  if (!settled) for (const turn of chat?.timeline?.turns.values() ?? []) {
     for (const entry of turn.data.get('learn-anything')?.views ?? []) {
       if (['quiz', 'flashcard', 'sql-lab'].includes(entry.view.view)) tasks.push(entry)
     }

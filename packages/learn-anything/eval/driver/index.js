@@ -18,7 +18,7 @@ import { learnerEvents } from '../learner-store.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { catalogModelInfo, registerDeepSeekProvider, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
-import { quizText } from '../../src/host/quiz.js'
+import { quizShowTool, quizText } from '../../src/host/quiz.js'
 import { HELP_PREFIX, formatQuizAnswer } from '../../src/quiz/answer.js'
 import { parseView } from '../../src/host/render.js'
 import { REPAIR_FIXTURE, REPAIR_CHALLENGE, repairState } from '../repair.js'
@@ -153,6 +153,13 @@ export function apply(ctx) {
   const checkpoints = []
   // Controlled generation fault, not a simulated grading result.
   ctx.on('tools/execute', async (exec, next) => {
+    if (s.repair && exec.agent === tutor && !injected && exec.name === 'quiz_show' && exec.arguments?.examinerPrompt) {
+      injected = true
+      const value = await quizShowTool.execute(exec.arguments, exec, {
+        generate: async () => ({ text: REPAIR_FIXTURE, sources: [] }),
+      })
+      return { isError: false, value, content: [{ type: 'text', text: value }] }
+    }
     if (s.repair && exec.agent === tutor && exec.name === 'examiner' && !injected) {
       injected = true
       return { isError: false, value: REPAIR_FIXTURE, content: [{ type: 'text', text: REPAIR_FIXTURE }] }

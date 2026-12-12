@@ -50,6 +50,32 @@ function textOf(blocks) {
  * @param provider - local provider name that accepts an independent preset (`spawn`)
  */
 export function delegateTool(subagents, provider, { name, preset, description, reasoningEffort, concurrencySafe }) {
+  async function run(args, exec) {
+    exec.signal.throwIfAborted()
+    if (!exec.agent) throw new Error(`${name} needs a calling agent`)
+    const sources = await validateSources(exec.agent.session?.header.cwd ?? process.cwd(), args.sources)
+    const prompt = args.prompt + (sources.length ? `\n\n【教材依据】\n${sources.join('\n')}` : '')
+    const activation = await subagents.startActivation({
+      provider,
+      label: args.description,
+      prompt: [{ type: 'text', text: prompt }], parent: exec.agent, agentPreset: preset, maxDepth: 1,
+      ...(reasoningEffort ? { agentOptions: { reasoningEffort: args.reasoningEffort ?? reasoningEffort } } : {}),
+      signal: exec.signal,
+      delivery: 'caller',
+    })
+    const onAbort = () => { activation.dispose().catch(() => {}) }
+    if (exec.signal.aborted) onAbort()
+    else exec.signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      exec.signal.throwIfAborted()
+      const result = await activation.result
+      const text = textOf(result.output)
+      exec.signal.throwIfAborted()
+      return { result, text, sources }
+    } finally {
+      exec.signal.removeEventListener('abort', onAbort)
+    }
+  }
   return {
     name,
     description,
@@ -58,34 +84,24 @@ export function delegateTool(subagents, provider, { name, preset, description, r
       ...PARAMETERS,
       reasoningEffort: { type: 'string', enum: ['low', 'high'], description: '普通出题和判题用 low（默认）；OrderSteps 排序推演、较长的多步计算或需反复核对的复杂约束用 high。保留推理，不改变模型。' },
     } : PARAMETERS,
+    // Only execute is registered as a DSH tool. A direct quiz gets the
+    // completed examiner response privately, without a tutor relay or prefetch.
+    ...(name === 'examiner' ? {
+      async generate(args, exec) {
+        const { result, text, sources } = await run(args, exec)
+        if (result.stopReason === 'completed') return { text, sources }
+      },
+    } : {}),
     async execute(args, exec) {
-      if (!exec.agent) throw new Error(`${name} needs a calling agent`)
-      const sources = await validateSources(exec.agent.session?.header.cwd ?? process.cwd(), args.sources)
-      const prompt = args.prompt + (sources.length ? `\n\n【教材依据】\n${sources.join('\n')}` : '')
-      const activation = await subagents.startActivation({
-        provider,
-        label: args.description,
-        prompt: [{ type: 'text', text: prompt }], parent: exec.agent, agentPreset: preset, maxDepth: 1,
-        ...(reasoningEffort ? { agentOptions: { reasoningEffort: args.reasoningEffort ?? reasoningEffort } } : {}),
-        signal: exec.signal,
-        delivery: 'caller',
-      })
-      const onAbort = () => { activation.dispose().catch(() => {}) }
-      exec.signal.addEventListener('abort', onAbort, { once: true })
-      try {
-        const result = await activation.result
-        const text = textOf(result.output)
-        if (result.stopReason === 'completed') {
-          if (name === 'examiner' && text) {
-            const item = rememberGeneratedQuestion(exec.agent.session?.id, text, sources)
-            if (item?.ref) return '用 quiz_show({examinerRef:"' + item.ref + '"}) 展示下题，无需复抄。重赛保留 retryOf。\n' + text
-          }
-          return text || `（${name} 没有给出回复）`
+      const { result, text, sources } = await run(args, exec)
+      if (result.stopReason === 'completed') {
+        if (name === 'examiner' && text) {
+          const item = rememberGeneratedQuestion(exec.agent.session?.id, text, sources)
+          if (item?.ref) return '用 quiz_show({examinerRef:"' + item.ref + '"}) 展示下题，无需复抄。重赛保留 retryOf。\n' + text
         }
-        return `${name} 未完成（${result.stopReason}${result.diagnostic ? `：${result.diagnostic}` : ''}）${text ? `\n部分输出：\n${text}` : ''}`
-      } finally {
-        exec.signal.removeEventListener('abort', onAbort)
+        return text || `（${name} 没有给出回复）`
       }
+      return `${name} 未完成（${result.stopReason}${result.diagnostic ? `：${result.diagnostic}` : ''}）${text ? `\n部分输出：\n${text}` : ''}`
     },
   }
 }

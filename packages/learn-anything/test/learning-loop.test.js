@@ -34,6 +34,20 @@ test('learning-loop acceptance also validates host-owned grading without tutor-s
   })
   const saved = checkpoints.map((c) => ({ ...c, state: { ...c.state, records: records.slice(0, c.state.records.length) } }))
   assert.equal(scoreLearningLoop(changed, saved).passed, true)
+  const linked = changed.map((event, seq) => {
+    const index = seq < 8 ? 0 : 1
+    const { question, kpId, modelId } = records[index]
+    const quizId = index ? 'next' : 'first'
+    if ([1, 9].includes(seq)) return { ...result('q' + (index + 1), marker({ view: 'quiz', id: quizId, question, ui: question })), seq }
+    if ([6, 13].includes(seq)) return { ...call('host-' + seq, 'verification_record', { kpId, modelId, quizId }), seq }
+    return event
+  })
+  const bound = saved.map(c => ({ ...c, state: { ...c.state, records: c.state.records.map((record, i) => ({
+    ...record, evidence: { ...record.evidence, quizId: i ? 'next' : 'first' },
+  })) } }))
+  assert.equal(scoreLearningLoop(linked, bound).passed, true)
+  assert.equal(scoreLearningLoop(linked, saved).passed, false, 'quizId must also match persisted evidence')
+  assert.equal(scoreLearningLoop(linked.map((e,i) => i === 13 ? call('bad', 'verification_record', { kpId: 'task-routing', modelId: 'route', quizId: 'first' }) : e), bound).passed, false)
   assert.equal(scoreLearningLoop(changed, saved.map((c) => ({ ...c, state: { ...c.state,
     records: c.state.records.map((r) => ({ ...r, evidence: { ...r.evidence, messageSeq: 2 } })) } }))).passed, false)
 })

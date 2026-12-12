@@ -11,7 +11,7 @@
 Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.3.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.4.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -223,9 +223,17 @@ Run focused browser regressions with `python3 test/browser/target_editor_browser
 
 Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the same runtime requirements as the native API test. A local deterministic mock model exercises the real UI, question/grading tools, evidence, default proficiency gate and due review. Review time advances only in a disposable fixture; this does not establish live-model teaching quality.
 
+### Feedback latency and learning outcomes
+
+`npm run eval:mock -- --until verified` reports sample counts, P50 and P95 for the first message to the first card and for submission to feedback. It also counts direct questions, references and Decision verdicts. These timings use host events. The browser checks below measure visible results. Scripted timings are for regression testing.
+
+`npm run eval:outcomes` runs a synthetic example. For a local, redacted export, use `npm run eval:outcomes -- redacted.jsonl --as-of 2026-12-12T00:00:00Z` with one verification per line. Preserve evidence fields and a stable anonymous `questionHash`. Set a distinct `scope` per learner, workspace and course. The report runs offline and needs no raw answers.
+
+The first novel transfer per target counts assisted attempts and guesses as opportunities. Only independent successes pass. The first independent transfer starts a 168-hour interval. The first independent new knowledge question after that interval supplies the retest, excluding fact recall. The report lists coverage and missing observations separately. Missing observations stay out of the pass-rate denominator. Empty rates are `null`. Results describe the supplied sample.
+
 ### Workspace shortcuts
 
-Switch between Practice, My understanding and Route. Use `1–9` to select an answer, `Ctrl/⌘ + Enter` to submit and `Alt + ←/→` to browse questions. On a flashcard, press Space to flip and `1–3` to rate recall. Stash an existing draft before submitting and restore it afterwards. Fading and due topics on the route offer a 30-second check.
+Switch between Practice, My understanding and Route. Use `1–9` or a matching letter to choose, `Ctrl/⌘ + Enter` to submit and `Alt + ←/→` to browse questions. Open **More help or change question** for other actions. On a flashcard, press Space to flip and `1–3` to rate recall. Stash one chat draft per session and restore it after switching cards or submitting. Reloading clears the stash. Fading and due topics on the route offer a 30-second check.
 
 ## Faster questions and grading
 
@@ -233,11 +241,11 @@ Open Settings in the Learning panel, select **Fast grading only**, and save. Thi
 
 Grading sends the task, learner response, reference, answer key and relevant teaching and question history to the service. Optional statement checks send the draft and reference rule. Editing cancels a pending check. Optional reranking sends the query and candidate excerpts.
 
-The tutor can show an examiner question using a single-use `quiz_show({examinerRef})` reference scoped to this session for up to 30 minutes. A formal answer ends with the `quizId` that `verification_record` can use to retrieve the displayed card. The original text path still works. The sidebar shows a committed verdict next to the current exercise.
+One `quiz_show({examinerPrompt})` call asks the independent examiner for a formal question, validates the card and displays it. The host keeps the answer key private. A standalone question immediately yields to the learner. For prefetching, call `examiner` and display its single-use `quiz_show({examinerRef})` reference within 30 minutes in the same session. `verification_record` retrieves the card by the `quizId` in the answer. If the private key expires, the examiner can still grade the original card. The sidebar displays the committed verdict next to the exercise.
 
 One decision request can confirm a correct, explained knowledge answer against the examiner key. Novelty requires complete history. The default threshold is 85%, with a minimum of 92% for transfer and original examples. Fact recall checks the saved answer without requiring a rationale. Incorrect, partial, ambiguous, oversized or unkeyed knowledge work goes to the examiner. Timeouts default to 1.2 seconds unless configured. Timeouts and server errors pause automatic calls for five seconds, rate limits for thirty. Manual probes remain available. Hints, guesses, repeated tasks and mastery requirements follow the same rules.
 
-Set `LEARN_ANYTHING_DSH` to the pinned DSH `lib/bin.js` and run the following from this package. Both use temporary workspaces, real DSH Web and scripted local models. Timings cover request to card and submission to visible verdict. The second run injects a mock decision service and checks one fast verdict, one low-confidence escalation and one regular assessment. It saves one generative grading call across these three fixtures.
+Set `LEARN_ANYTHING_DSH` to the pinned DSH `lib/bin.js` and run the following from this package. Both runs use temporary workspaces, real DSH Web and scripted local models. Timings cover request to visible card and submission to visible verdict. One confident mistake and three correct answers exercise retry, reference and legacy cards. With the mock Decision service the second run confirms one fast verdict and one low-confidence escalation, saving one generative grading call across four answers.
 
 ```sh
 python3 test/browser/tutor_flow_browser.py

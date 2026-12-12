@@ -51,19 +51,19 @@ export function assertUserWords(text, env) {
 }
 
 const HISTORY_BUDGET = 24000
+const scopedTools = new Set(['kp_get', 'kp_define_models', 'kp_set_phase', 'target_map_update', 'verification_record', 'diagnosis_record'])
+const cardTools = new Map([['quiz_show', 'quiz'], ['flashcard_show', 'flashcard'], ['sql_lab', 'sql-lab']])
 
-/** Keep current-point teaching and current-point question evidence within a fixed budget.
- * Exact repeats are checked separately over the complete session. When relevant evidence
- * exceeds the budget, grading may continue but independent novelty cannot be established.
- */
-export function examinerHistory(session, questionSeq, target = {}) {
+// Parse trusted card results once. Evidence observers see the whole session,
+// including repeats and help outside the examiner's knowledge-point scope.
+function replaySession(session, end, target = {}, observe = {}) {
   let activeKp
-  const teaching = [], questions = [], calls = new Map(), quizCalls = new Map()
-  const scopedTools = new Set(['kp_get', 'kp_define_models', 'kp_set_phase', 'target_map_update', 'verification_record', 'diagnosis_record'])
-  for (let seq = 0; seq < questionSeq; seq++) {
+  const teaching = [], questions = [], calls = new Map(), cardCalls = new Map()
+  const relevant = () => !target.kpId || !activeKp || activeKp === target.kpId
+  for (let seq = 0; seq < end; seq++) {
     const e = session.eventAt(seq), d = e?.data ?? {}
     if (e?.type === 'tool/call' && d.callId) {
-      if (d.name === 'quiz_show' || d.name === 'sql_lab') quizCalls.set(d.callId, d.name)
+      if (cardTools.has(d.name)) cardCalls.set(d.callId, cardTools.get(d.name))
       if (scopedTools.has(d.name)) {
         try {
           const kpId = (typeof d.arguments === 'string' ? JSON.parse(d.arguments) : d.arguments)?.kpId
@@ -71,38 +71,64 @@ export function examinerHistory(session, questionSeq, target = {}) {
         } catch { /* failed or incomplete tool calls cannot establish teaching scope */ }
       }
     }
-    const succeeded = e?.type === 'tool/result' && !d.message?.isError
-    const callId = e?.type === 'tool/result' ? (d.message?.source?.callId ?? d.message?.toolCallId) : undefined
-    const producer = callId && quizCalls.get(callId)
-    const view = succeeded && producer ? parseView(textOf(d.message?.content)) : null
     if (e?.type === 'tool/result') {
-      const kpId = succeeded ? calls.get(callId) : undefined
-      if (typeof kpId === 'string') activeKp = kpId
+      const callId = d.message?.source?.callId ?? d.message?.toolCallId
+      const kpId = calls.get(callId), expected = cardCalls.get(callId)
       calls.delete(callId)
-      quizCalls.delete(callId)
+      cardCalls.delete(callId)
+      if (d.message?.isError) continue
+      if (typeof kpId === 'string') activeKp = kpId
+      // Material and delegate output may quote a marker. Only the registered
+      // card producer's successful call proves a displayed interactive card.
+      if (!expected) continue
+      const view = parseView(textOf(d.message?.content))
+      if (view?.view !== expected) continue
+      observe.card?.(seq, view)
+      if (expected === 'sql-lab') {
+        const question = view.task === 'orders' ? '统计 orders 表中已付款的订单笔数（含游客与重复顾客）' : '统计 orders 表中付过款的不同顾客人数（重复付款、取消订单及新增顾客）'
+        questions.push({ seq, item: { question } })
+      } else if (expected === 'quiz' && relevant()) {
+        questions.push({ seq, item: { question: view.question, ui: view.ui } })
+      }
     }
-    if (e?.type === 'assistant/message') teaching.push({ seq, kpId: activeKp, text: textOf(d.message?.content ?? d.content) })
-    if (producer === 'sql_lab' && view?.view === 'sql-lab') {
-      questions.push({ question: view.task === 'orders' ? '统计 orders 表中已付款的订单笔数（含游客与重复顾客）' : '统计 orders 表中付过款的不同顾客人数（重复付款、取消订单及新增顾客）' })
+    if (e?.type === 'assistant/message') {
+      const text = textOf(d.message?.content ?? d.content)
+      observe.assistant?.(seq, text)
+      if (relevant()) teaching.push({ seq, item: text })
     }
-    if (producer === 'quiz_show' && view?.view === 'quiz' && (!target.kpId || !activeKp || activeKp === target.kpId)) {
-      questions.push({ question: view.question, ui: view.ui })
-    }
+    if (e?.type === 'user/message' && d.source?.kind === 'user') observe.user?.(seq, textOf(d.content))
   }
+  return { teaching, questions }
+}
+
+// The learner may be answering an earlier display. Keep only evidence before
+// that display. Overflow prevents independent novelty even when grading succeeds.
+function boundedHistory({ teaching, questions }, questionSeq) {
   let budget = HISTORY_BUDGET, complete = true
   const bounded = (items) => {
     const kept = []
-    for (const item of items.toReversed()) {
-      const size = JSON.stringify(item).length
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].seq >= questionSeq) continue
+      const { item, size = JSON.stringify(item).length } = items[i]
       if (size > budget) { complete = false; continue }
       budget -= size
-      kept.unshift(item)
+      kept.push(item)
     }
-    return kept
+    return kept.reverse()
   }
-  const priorTeaching = bounded(teaching.filter((item) => !target.kpId || (!item.kpId || item.kpId === target.kpId)).map((item) => item.text))
-  const priorQuestions = bounded([...new Map(questions.map((item) => [JSON.stringify(item), item])).values()])
+  const priorTeaching = bounded(teaching)
+  const unique = new Map()
+  for (const { seq, item } of questions) {
+    if (seq >= questionSeq) break
+    const key = JSON.stringify(item)
+    unique.set(key, { seq, item, size: key.length })
+  }
+  const priorQuestions = bounded([...unique.values()])
   return { priorTeaching, priorQuestions, historyComplete: complete }
+}
+
+export function examinerHistory(session, questionSeq, target) {
+  return boundedHistory(replaySession(session, questionSeq, target), questionSeq)
 }
 
 // References still work after host restart or pool expiry. Only a successful
@@ -135,43 +161,29 @@ export function answerEvidence(session, question, target) {
   // Replay the real messages, including earlier displays of the same body.
   // A new card id or switching to text must not undo help on this problem.
   const body = question.replace(/\s+/gu, '')
-  const cardCalls = new Map(), matchesById = new Map()
+  const matchesById = new Map()
   let answer, shown, seen = false, hints = 0, revealed = false
-  for (let seq = 0; seq < session.seq; seq++) {
-    const e = session.eventAt(seq), d = e?.data ?? {}
-    if (e?.type === 'tool/call' && ['quiz_show', 'flashcard_show', 'sql_lab'].includes(d.name) && d.callId) {
-      cardCalls.set(d.callId, { quiz_show: 'quiz', flashcard_show: 'flashcard', sql_lab: 'sql-lab' }[d.name])
-    }
-    if (e?.type === 'tool/result') {
-      const callId = d.message?.source?.callId ?? d.message?.toolCallId
-      const expectedView = cardCalls.get(callId)
-      // Material and delegate output may quote a marker. Only the registered
-      // card producer's successful call proves a displayed interactive card.
-      const view = expectedView && !d.message?.isError ? parseView(textOf(d.message?.content)) : null
-      if (expectedView && view?.view === expectedView) {
-        // Local retries in the lab are private practice. Never apply an
-        // attempt from before a successful lab launch to the previous card.
-        if (view.view === 'sql-lab') answer = undefined
-        const matches = view.view === 'quiz' && typeof view.question === 'string' && view.question.replace(/\s+/gu, '') === body
-        if (view.id && view.view === 'quiz') {
-          if (matchesById.has(view.id) && matchesById.get(view.id) !== matches) throw new Error('同一题号对应不同题面，不能判分')
-          matchesById.set(view.id, matches)
-        }
-        shown = { seq, view, matches, repeated: seen }
-        seen ||= matches
+  const history = replaySession(session, session.seq, target, {
+    card(seq, view) {
+      // Local retries in the lab are private practice. Never apply an
+      // attempt from before a successful lab launch to the previous card.
+      if (view.view === 'sql-lab') answer = undefined
+      const matches = view.view === 'quiz' && typeof view.question === 'string' && view.question.replace(/\s+/gu, '') === body
+      if (view.id && view.view === 'quiz') {
+        if (matchesById.has(view.id) && matchesById.get(view.id) !== matches) throw new Error('同一题号对应不同题面，不能判分')
+        matchesById.set(view.id, matches)
       }
-      cardCalls.delete(callId)
-    }
-    if (e?.type === 'assistant/message') {
-      const text = textOf(d.message?.content ?? d.content)
+      shown = { seq, view, matches, repeated: seen }
+      seen ||= matches
+    },
+    assistant(seq, text) {
       // A repeated body quote must not erase the card's purpose or earlier help.
       if (text.replace(/\s+/gu, '').includes(body)) {
         if (!shown?.matches) shown = { seq, text, matches: true, repeated: seen }
         seen = true
       }
-    }
-    if (e?.type === 'user/message' && d.source?.kind === 'user') {
-      const text = textOf(d.content)
+    },
+    user(seq, text) {
       const action = parseQuizAction(text.trim())
       // A late button click is about its own card, not the newest one.
       if (action ? matchesById.get(action.id) : shown?.matches) {
@@ -181,7 +193,7 @@ export function answerEvidence(session, question, target) {
       }
       answer = { seq, text, shown, action }
     }
-  }
+  })
   if (!answer?.text.trim() || !answer.shown || answer.shown.seq >= answer.seq) throw new Error('缺少已展示题目之后的真实学习者作答证据')
   const { text, shown: q, action } = answer
   if (text.includes(PRACTICE_MARKER) || (action?.action !== 'answered' && !isRuleStatement(text))) throw new Error('求助、控制消息或理解练习不是正式作答证据')
@@ -204,24 +216,31 @@ export function answerEvidence(session, question, target) {
   // explicit rating line belongs to the learner.
   const rating = /^把握[：:][ \t]*(蒙的|稳|有点把握)[ \t]*$/mu.exec(text)?.[1]
   const confidence = { 蒙的: 'guess', 稳: 'sure', 有点把握: 'unsure' }[rating]
-  const history = examinerHistory(session, q.seq, target)
   return { answer: text, hintsUsed: hints, confidence, visible: q.view ? { question: q.view.question, ui: q.view.ui } : { question },
-    ...history, repeated: q.repeated,
+    ...boundedHistory(history, q.seq), repeated: q.repeated,
     evidence: { version: 1, sessionId: session.id, messageSeq: answer.seq, questionSeq: q.seq, ...(q.view?.id ? { quizId: q.view.id } : {}), ...(retry ? { retryOf: retry.id } : {}) } }
 }
 
 export async function assessAnswer(session, args, context, runExaminer, options = {}) {
+  options.signal?.throwIfAborted()
   const input = answerEvidence(session, args.question, context.target)
   if (args.quizId && args.quizId !== input.evidence.quizId) throw new Error('作答与考官题卡引用不匹配')
   if (input.evidence.retryOf !== args.retryOf) throw new Error('重赛判题必须与已展示的题卡使用同一条重赛记录')
-  if (context.records.some((v) => v.evidence?.sessionId === input.evidence.sessionId && v.evidence.messageSeq === input.evidence.messageSeq)) {
-    throw new Error('这条学习者作答已记录，不能重复增加掌握度')
+  const body = args.question.replace(/\s+/gu, '')
+  const questions = new Set()
+  let repeated = input.repeated
+  for (const record of context.records) {
+    if (record.evidence?.sessionId === input.evidence.sessionId && record.evidence.messageSeq === input.evidence.messageSeq) {
+      throw new Error('这条学习者作答已记录，不能重复增加掌握度')
+    }
+    if (!repeated && record.question?.replace(/\s+/gu, '') === body) repeated = true
+    // An incomplete session already rules out novelty. Keep checking every
+    // record for reused evidence without building an unused examiner history.
+    if (input.historyComplete && (!context.target?.kpId || record.kpId === context.target.kpId) &&
+      (!context.target?.modelId || record.modelId === context.target.modelId)) questions.add(record.question)
   }
-  const ownRecords = context.records.filter((v) => (!context.target?.kpId || v.kpId === context.target.kpId) &&
-    (!context.target?.modelId || v.modelId === context.target.modelId))
-  const repeated = input.repeated || context.records.some((v) => v.question?.replace(/\s+/gu, '') === args.question.replace(/\s+/gu, ''))
-  const history = { examples: (context.examples ?? []).map(({ input, output }) => ({ input, output })),
-    questions: [...new Set(ownRecords.map((v) => v.question))] }
+  const history = { examples: input.historyComplete ? (context.examples ?? []).map(({ input, output }) => ({ input, output })) : [],
+    questions: [...questions] }
   const historyComplete = input.historyComplete && JSON.stringify(history).length <= HISTORY_BUDGET
   if (options.cwd || options.fastAssess) {
     const card = shownExaminerQuestion(session.id, input.evidence.quizId)

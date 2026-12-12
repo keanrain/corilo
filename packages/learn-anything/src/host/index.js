@@ -195,7 +195,7 @@ export async function apply(ctx, config) {
   if (config.readOnly) return
 
   if (config.interactiveQuiz) {
-    register(ctx, quizShowTool)
+    register(ctx, { ...quizShowTool, execute: (args, exec) => quizShowTool.execute(args, exec, examiner) })
     register(ctx, flashcardShowTool)
     register(ctx, sqlLabTool)
   }

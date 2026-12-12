@@ -130,11 +130,9 @@ for backend in ['legacy', 'sqlite']:
                     page.reload()
                     intro=page.get_by_role('button',name=re.compile(r'^(Continue|继续)$'))
                     close=page.get_by_role('button',name=re.compile(r'^(Close|关闭)$'))
-                    page.get_by_role('button',name='Learn Agent',exact=True).wait_for()
-                    page.wait_for_timeout(2000)
-                    if intro.is_visible(): intro.click()
-                    page.wait_for_timeout(500)
-                    if close.is_visible(): close.click()
+                    # DSH onboarding can arrive after the sidebar has mounted.
+                    page.add_locator_handler(intro, lambda: intro.click())
+                    page.add_locator_handler(close, lambda: close.click())
                     # per-conversation override can be reset; the global scope needs no session
                     reset = settings_api('reset', {'sessionId': 'tutor'})
                     assert reset.status == 200 and reset.json()['value']['override'] is False, reset.text()

@@ -78,18 +78,10 @@ export function Overview({ stats, empty, canStart, onStart, inStrip = false, too
       h(ReviewPanel, { due: Number(stats.due) || 0, canStart, onStart })))
 }
 
-/**
- * Compact overview above an exercise in the 「学习」 tab: one line (current point, step, mastered
- * count, due reviews) that expands to the full overview, so progress stays visible while practising.
- */
+// Keep the task in focus. Full progress and today's review are one click away.
 export function OverviewStrip({ stats, canStart, onStart }) {
   if (!stats || typeof stats !== 'object') return null
-  const { current } = stats
-  const total = Number(stats.total) || 0
-  const mastered = Number(stats.mastered) || 0
-  const due = Number(stats.due) || 0
-  const where = current ? [current.title, Object.hasOwn(STEP_LABEL, current.phase) ? STEP_LABEL[current.phase] : current.phase].join(' · ') : stats.goal
-  const line = [where, t('已掌握 {mastered}/{total} 个知识点', { mastered, total }), due ? t('今日复习 {due} 项', { due }) : null].filter(Boolean).join(' · ')
+  const line = [stats.current?.title || stats.goal, stats.due ? t('今日复习 {due} 项', { due: stats.due }) : null].filter(Boolean).join(' · ')
   return h('details', { className: 'la-ov-strip' },
     h('summary', null, h('span', { className: 'la-ov-strip-label' }, t('学习概览')), h('span', { className: 'la-ov-strip-line' }, line), h(Icon, { name: 'chevron', className: 'la-chevron' })),
     h(Overview, { stats, empty: null, canStart, onStart, inStrip: true }))

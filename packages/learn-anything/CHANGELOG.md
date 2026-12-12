@@ -4,6 +4,14 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.4
+
+- 正式题可一次委托独立考官出题并展示。单独出题时显示后直接等作答。快判只扫描一次会话历史，证据或置信度不足仍交考官。
+- 精简教学指令与练习导航，次要操作折叠。切题、提交后可恢复暂存的聊天草稿，刷新页面会清除暂存。
+- 评测记录首题和反馈延迟分布。新增离线统计，分开看首次迁移、独立迁移与七天后复测。兼容原题卡、旧学习记录和 DSH 0.2.2-rc.5，无需迁移。
+
+A single tutor call can now request and display an independent examiner’s question. Standalone questions yield immediately to the learner. Grading reads history in one pass and keeps the existing evidence checks and optional Decision thresholds. Shorter teaching instructions and a quieter practice panel keep the current action visible. Stashed chat drafts survive card changes until reload. Evaluation adds latency percentiles and offline transfer and seven-day retest reports. Existing cards and records work on DSH 0.2.2-rc.5 without migration.
+
 ## 0.3.0-beta.3
 
 - 学习路线可选填终局任务和验收标准。锁定后可请求新情境，逐项核对，课程进度不会自动转为终局成绩。

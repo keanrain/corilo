@@ -32,7 +32,7 @@ http.createServer((req, res) => {
       const shownCard = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use' && x.name === 'quiz_show').at(-1)?.input
       const results = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_result')
       const text = results.map((r) => typeof r.content === 'string' ? r.content : r.content.map(b => b.text).join('\n')).join('\n')
-      const quizIndex = shownCard?.examinerRef ? Number([...text.matchAll(/【题目】([^\n]+)/g)].at(-1)?.[1] === config.questions[1]) : config.questions.indexOf(shownCard?.question)
+      const quizIndex = shownCard?.examinerPrompt === 'FLOW_GENERATE_0' ? 0 : shownCard?.examinerRef ? Number([...text.matchAll(/【题目】([^\n]+)/g)].at(-1)?.[1] === config.questions[1]) : config.questions.indexOf(shownCard?.question)
       const scheduledTopic = /调用 learning_summary 读取主题 ([a-f0-9-]+)/.exec(userText)?.[1]
       const topicCommand = /FLOW_TOPIC ([a-z0-9_]+)(?: ([a-f0-9-]+))?/.exec(userText)
       const retryId = [...JSON.stringify(messages).matchAll(/retryOf=([\w.-]+)/g)].at(-1)?.[1]

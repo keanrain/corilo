@@ -474,16 +474,6 @@ function updateCard(previous, event) {
   return { ...base, name, raw, view: previewView(name, raw, chunk?.id ?? event.data.callId), isStreaming: true }
 }
 
-function tasksIn(chat) {
-  const tasks = []
-  for (const turn of chat?.timeline.turns.values() ?? []) {
-    const data = turn.data.get(TURN_DATA_KEY)
-    for (const entry of data?.views ?? []) if (isTask(entry.view)) tasks.push({ ...entry, isStreaming: false })
-    if (!turn.end) for (const preview of data?.previews.values() ?? []) if (isTask(preview.view)) tasks.push({ seq: preview.seq, view: preview.view, isStreaming: true })
-  }
-  return tasks.sort((a, b) => a.seq - b.seq)
-}
-
 function LearningCard(props) {
   useUiLocale()
   const { node } = props
@@ -524,20 +514,31 @@ function LearningTab(props) {
   const sideData = props.useConversation(({ views }) => {
     const chat = views.get('chat')
     let feedback, feedbackSeq = -1, turnEndSeq = -1, targetView = null, outlineView = null
+    const tasks = [], history = []
     for (const turn of chat?.timeline?.turns?.values() ?? []) {
       if (turn?.end?.seq != null && turn.end.seq > turnEndSeq) turnEndSeq = turn.end.seq
-      for (const entry of turn?.data?.get?.(TURN_DATA_KEY)?.views ?? []) {
+      const data = turn?.data?.get?.(TURN_DATA_KEY)
+      if (!turn.end) for (const preview of data?.previews?.values() ?? []) {
+        if (isTask(preview.view)) tasks.push({ seq: preview.seq, view: preview.view, isStreaming: true })
+      }
+      for (const entry of data?.views ?? []) {
         const v = entry?.view
         if (!v) continue
-        if (v.view === 'feedback' && (entry.seq ?? 0) > feedbackSeq) {
+        // Only settled cards can establish help or replay history. SQL labs
+        // end the previous quiz even though they stay in the conversation.
+        if (isTask(v)) {
+          tasks.push({ seq: entry.seq, view: v, isStreaming: false })
+          history.push(entry)
+        } else if (v.view === 'sql-lab') history.push(entry)
+        else if (v.view === 'feedback' && (entry.seq ?? 0) > feedbackSeq) {
           feedbackSeq = entry.seq ?? 0
           feedback = v
         } else if (v.view === 'target-map') targetView = v
         else if (v.view === 'outline') outlineView = v
       }
     }
-    const tasks = tasksIn(chat), cur = tasks.at(-1)
-    const qh = cur?.view?.view === 'quiz' ? quizHistory(chat, cur.view.id) : null
+    const cur = tasks.sort((a, b) => a.seq - b.seq).at(-1)
+    const qh = cur?.view?.view === 'quiz' && !cur.isStreaming ? quizHistory(chat, cur.view.id, history) : null
     const answered = qh?.closed === 'answered' && cur.view.purpose !== 'practice'
     const verdict = answered && feedbackSeq > qh.lastSeq && feedback?.quizId === cur.view.id ? feedback.verdict : null
     const gradingWait = Boolean(answered && qh.lastSeq != null && qh.lastSeq > feedbackSeq && qh.lastSeq > turnEndSeq)
@@ -632,19 +633,22 @@ function LearningTab(props) {
     className: 'la-learning',
     'aria-label': t('学习工作区'),
     onKeyDown: (e) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || stage !== 'practice' || tasks.length < 2) return
+      if (e.isComposing || e.nativeEvent?.isComposing || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || stage !== 'practice' || tasks.length < 2) return
       if (e.key === 'ArrowLeft' && selectedIndex > 0) { e.preventDefault(); jump(selectedIndex - 1) }
       if (e.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < tasks.length - 1) { e.preventDefault(); jump(selectedIndex + 1) }
     },
   },
-    stage === 'practice' ? h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }) : null,
     renderStageBar(t('练习')),
     stage === 'practice' ? [
-      tasks.length > 1 ? h('div', { key: 'nav', className: 'la-task-nav', role: 'navigation', 'aria-label': t('练习切换') },
-        h('button', { type: 'button', className: 'la-ctl', disabled: selectedIndex <= 0, onClick: () => jump(selectedIndex - 1) }, t('上一题')),
-        h('span', { className: 'la-muted' }, t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length })),
-        h('button', { type: 'button', className: 'la-ctl', disabled: selectedIndex < 0 || selectedIndex >= tasks.length - 1, onClick: () => jump(selectedIndex + 1) }, t('下一题')),
-        selected !== current ? h('button', { type: 'button', className: 'la-action la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null) : null,
+      h('div', { key: 'context', className: 'la-context' },
+        h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }),
+        tasks.length > 1 ? h('nav', { className: 'la-task-nav', 'aria-label': t('练习切换') },
+          h('button', { type: 'button', title: t('上一题'), 'aria-label': t('上一题'), 'aria-keyshortcuts': 'Alt+ArrowLeft',
+            disabled: selectedIndex <= 0, onClick: () => jump(selectedIndex - 1) }, h(Icon, { name: 'chevron' })),
+          h('span', { className: 'la-muted', title: t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length }) }, selectedIndex + 1, ' / ', tasks.length),
+          h('button', { type: 'button', title: t('下一题'), 'aria-label': t('下一题'), 'aria-keyshortcuts': 'Alt+ArrowRight',
+            disabled: selectedIndex < 0 || selectedIndex >= tasks.length - 1, onClick: () => jump(selectedIndex + 1) }, h(Icon, { name: 'chevron' }))) : null),
+      selected !== current ? h('button', { key: 'return', type: 'button', className: 'la-btn la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null,
       selected === current && side.verdict ? h('p', { key: 'verdict', className: 'la-grading-wait', 'data-grade': side.verdict, role: 'status' }, VERDICT_TEXT[side.verdict]) : null,
       selected === current && side.gradingWait ? h('p', { key: 'wait', className: 'la-grading-wait', role: 'status' }, t('导师正在批改你的回答，结果马上显示…')) : null,
       h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view, isStreaming: selected.isStreaming, compact: uiPrefs.compactQuiz }),

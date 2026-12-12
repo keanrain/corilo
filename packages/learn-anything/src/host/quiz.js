@@ -15,7 +15,7 @@ import { marker } from './render.js'
 import { validateSources } from './ingest.js'
 import { loadRetry, sameQuestion } from './retry.js'
 import { HELP_PREFIX } from '../quiz/answer.js'
-import { consumeShownQuestion, examinerCandidate, matchingCandidate } from './question-pool.js'
+import { consumeShownQuestion, examinerCandidate, examinerQuestion, matchingCandidate, rememberShownQuestion } from './question-pool.js'
 export { HELP_PREFIX }
 
 export const ANSWER_PREFIX = '【作答】'
@@ -66,10 +66,33 @@ function unfence(ui) {
   return /^Quiz\s*\(/.test(program) ? `root = ${program}` : program
 }
 
+// A standalone interactive question is the whole response. Preserve the
+// tutor's final message when this turn also contains other work or cards.
+function standaloneQuiz(exec) {
+  const session = exec?.agent?.session
+  if (!exec?.concludeTurn || exec.parent || !exec.callId || !session?.eventAt) return false
+  let found = false
+  for (let i = session.seq - 1; i >= 0; i--) {
+    const event = session.eventAt(i)
+    if (event?.type === 'turn/start') return found
+    if (event?.type === 'turn/end') return false
+    if (event?.type === 'tool/call' && event.data.callId !== exec.callId) return false
+    if (event?.type !== 'assistant/message') continue
+    const content = event.data.message?.content ?? event.data.content
+    if (found || !Array.isArray(content)) return false
+    const calls = content.filter(block => block.type === 'tool-call')
+    if (calls.length !== 1 || calls[0].name !== 'quiz_show' || calls[0].id !== exec.callId) return false
+    found = true
+  }
+  return false
+}
+
 export const quizShowTool = {
   name: 'quiz_show',
-  description: '展示一道题。正式验证优先只传考官返回的 examinerRef，缺少引用时原样传【互动】和【题目】。理解练习用 purpose="practice"，仅用已核对的材料，不记成绩。简短澄清与本人归纳留在聊天。成功后等作答，失败则发完整文字题，重赛卡失败只作练习。',
+  description: '展示一道题。正式出题用 examinerPrompt 直接委托独立考官并展示。已预出题用 examinerRef 或原样传【互动】和【题目】。理解练习用 purpose="practice"，仅用已核对的材料，不记成绩。简短澄清与本人归纳留在聊天。成功后等作答。直接出题失败用 examiner 单独核对，其他卡片失败可发完整文字题，重赛卡失败只作练习。',
   parameters: {
+    examinerPrompt: { type: 'string', description: '现在要出一道正式互动题时传给独立考官的任务。含目标、规律、已见情境、题型和难度。可附 sources、retryOf。无需先调 examiner。' },
+    reasoningEffort: { type: 'string', enum: ['low', 'high'], description: '仅用于 examinerPrompt。默认 low，复杂推演可用 high。' },
     examinerRef: { type: 'string', description: '考官本会话返回的一次性题目引用。自动沿用题面、卡片和来源。' },
     ui: { type: 'string', description: '以 root = Quiz(...) 开头；正式验证原样传考官【互动】，理解练习可编排已核对案例。题干按背景、已知条件分短段，条件用换行 - 列表；支持少量 **重点** 和 `术语`，所有候选格式一致，不暗示答案' },
     question: { type: 'string', description: '完整文字题面：正式验证沿用考官【题目】，理解练习写全案例、条件和问题' },
@@ -78,13 +101,29 @@ export const quizShowTool = {
     retryOf: { type: 'string', description: '错题重赛时传原 verification_record 的 id；只可重赛当前课程的 wrong/partial 记录' },
     sources: { type: 'array', items: { type: 'string' }, description: '只传实际来源字段中的教材块 id（materialId#n）或已核对的 URL；无来源时省略，例子 id 不能当教材块 id，不含标准答案或原文' },
   },
-  async execute(args, exec) {
+  async execute(args, exec, examiner) {
     const purpose = args.purpose ?? 'verify'
     if (!['practice', 'verify'].includes(purpose)) throw new Error('Unknown quiz purpose')
     if (purpose === 'practice' && args.retryOf) throw new Error('理解练习不关联正式重赛记录；补救后另出新的验证题再重赛')
     const sessionId = exec?.agent?.session?.id
+    const direct = args.examinerPrompt !== undefined
     let candidate
-    if (args.examinerRef !== undefined) {
+    if (direct) {
+      if (!sessionId || !examiner?.generate) throw new Error('独立考官不可用，不能直接出题。')
+      if (purpose !== 'verify' || args.examinerRef != null || args.ui != null || args.question != null ||
+          typeof args.examinerPrompt !== 'string' || !args.examinerPrompt.trim()) {
+        throw new Error('examinerPrompt 仅用于正式验证，不可同时提供题面、卡片或引用。')
+      }
+      if (args.retryOf) await loadRetry(exec.agent.session.header.cwd, args.retryOf)
+      const generated = await examiner.generate({
+        description: '生成验证题', prompt: args.examinerPrompt, sources: args.sources, reasoningEffort: args.reasoningEffort,
+      }, exec)
+      candidate = generated && examinerQuestion(generated.text, generated.sources)
+      if (!candidate?.ref || /【(?:标准答案|判分要点|提示|判定)】|<!--/u.test(candidate.question + candidate.ui)) {
+        throw new Error('考官未返回完整可展示的互动题。未展示，请用 examiner 单独核对题面。')
+      }
+      args = { ...args, question: candidate.question, ui: candidate.ui, sources: candidate.sources }
+    } else if (args.examinerRef !== undefined) {
       candidate = examinerCandidate(sessionId, args.examinerRef)
       if (!candidate) throw new Error('考官引用过期或已使用，请改用完整题面和互动内容。')
       if (purpose !== 'verify' || args.question != null || args.ui != null || args.sources != null) {
@@ -96,6 +135,7 @@ export const quizShowTool = {
     const ui = unfence(String(args.ui ?? ''))
     if (!candidate && purpose === 'verify') candidate = matchingCandidate(sessionId, args.question, ui, args.sources ?? [])
     const problems = checkQuiz(ui, candidate?.questionType)
+    if (direct && problems.length) throw new Error('互动题校验失败，未展示。请用 examiner 单独核对。')
     if (problems.length) throw new Error(`互动题无法显示：${problems.join('；')}。请改用文字把【题目】发给学习者。`)
     const cwd = exec?.agent?.session?.header.cwd ?? process.cwd()
     const retry = args.retryOf ? await loadRetry(cwd, args.retryOf) : undefined
@@ -104,12 +144,18 @@ export const quizShowTool = {
     const sources = await validateSources(cwd, args.sources)
     const id = `q-${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
     const helpDemo = validateDemo(args.helpDemo)
-    const used = consumeShownQuestion(sessionId, question, { id, ui, ref: candidate?.ref })
-    if (candidate && !used) throw new Error('考官引用已失效，未展示。')
+    exec?.signal?.throwIfAborted()
+    if (direct) {
+      rememberShownQuestion(sessionId, candidate, { id, ui })
+      if (standaloneQuiz(exec)) exec.concludeTurn()
+    } else {
+      const used = consumeShownQuestion(sessionId, question, { id, ui, ref: candidate?.ref })
+      if (candidate && !used) throw new Error('考官引用已失效，未展示。')
+    }
     const followup = purpose === 'practice'
       ? '本题是理解练习：收到作答后围绕观察依据反馈或追问，继续原来的讲解或归纳；不调用 verification_record，不自动转入正式验证。'
       : '收到作答后按 verify-and-review 调用 verification_record，由宿主核验并独立判题记录，无需另调 examiner 判题。'
-    const shortcut = candidate ? '正式判题可用 quizId="' + id + '" 代替 question，自动沿用来源。' : ''
+    const shortcut = candidate ? '正式判题传 questionType="' + candidate.questionType + '"，可用 quizId="' + id + '" 代替 question，自动沿用来源。' : ''
     return `已向学习者展示互动题 ${id}。学习者在卡片里作答后，会发来以「${ANSWER_PREFIX}」开头的消息；现在结束本轮，不要再重复题目。${followup}${shortcut}
 卡片上还有控制按钮：「${HINT_PREFIX}」要一级提示（题还开着），「${HELP_PREFIX}」请求补充说明。直接讲要完整示范，原题停止判分。其余求助只给需要的一步，保留原题并计辅助，「${PACE_PREFIX}」嫌太简单或太难、要换一道，「${BREAK_PREFIX}」想停下来。
 

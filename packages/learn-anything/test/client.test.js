@@ -853,51 +853,49 @@ test('the learning tab shows the overview until an exercise exists, then a colla
   assert.match(markup(app.workspace(undefined, { useProjection: () => ({ goal: 'Java', due: 0, total: 3, mastered: 1, percent: 33 }) })), /今天没有到期的复习/, 'old-shape stats')
   app.result('quiz_show', { view: 'quiz', id: 'q1', kp: { id: 'k', title: '继承' }, question: '题目？', options: [] })()
   const withTask = markup(app.workspace('q1', { useProjection: () => stats }))
-  assert.match(withTask, /^<div class="la-learning"[^>]*><details class="la-ov-strip">/, 'a collapsed overview strip sits above the exercise')
+  assert.match(withTask, /class="la-stage-bar".*class="la-context"><details class="la-ov-strip">/s, 'a collapsed overview shares the context row below the tabs')
   assert.doesNotMatch(withTask, /<details class="la-ov-strip" open/, 'the strip starts collapsed')
 })
 
-test('QuizCard allows stashing and restoring an unrelated composer draft while keeping canSend false', () => {
-  let stashed = null
-  const hookState = {
-    ...react,
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useRef: (current) => ({ current }),
-    useState: (initial) => [typeof initial === 'function' ? initial() : initial, (v) => { stashed = typeof v === 'function' ? v(stashed) : v }],
+test('QuizCard restores a stashed draft only to an empty composer in the original Session', () => {
+  const app = client(quizHooks)
+  const row = app.result('quiz_show', quizFixture)
+  const mount = (read = row, overrides = {}) => {
+    const card = cards(read())[0]
+    return card.type({ ...card.props, ...overrides }).props
   }
-  const app = client(hookState)
-  const row = app.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
-  app.setInput({ draft: '我要先查个问题' })
   const drafts = []
-  app.inputActions.setDraft = (text) => drafts.push(text)
-
-  const first = cards(row())[0]
-  const ex1 = first.type(first.props)
-  assert.equal(ex1.props.status.canSend, false)
-  assert.equal(ex1.props.status.canStashDraft, true)
-  ex1.props.onAction({ type: 'stash-draft' })
+  app.inputActions.setDraft = (draft) => { drafts.push(draft); app.setInput({ draft }) }
+  app.setInput({ draft: '我要先查个问题' })
+  assert.equal(mount().status.canSend, false)
+  assert.equal(mount(row, { useSession: undefined }).status.canStashDraft, false)
+  const first = mount()
+  assert.equal(first.status.canStashDraft, true)
+  first.onAction({ type: 'stash-draft' })
   assert.deepEqual(drafts, [''])
-  assert.equal(stashed, '我要先查个问题')
-
-  // Simulate cleared composer with stashedDraft already in QuizCard state, plus compact mode.
-  const restoreHook = {
-    ...react,
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useRef: (current) => ({ current }),
-    useState: (initial) => [initial === null ? '我要先查个问题' : (typeof initial === 'function' ? initial() : initial), () => {}],
+  assert.equal(mount().status.hasStashedDraft, true)
+  assert.equal(mount().status.canSend, true)
+  const other = mount(row, { useSession: (select) => select({ sessionId: 'other' }) })
+  assert.equal(other.status.hasStashedDraft, false)
+  other.onAction({ type: 'restore-draft' })
+  for (const input of [{ draft: '新内容' }, { phase: 'sending' }, { attachmentIds: ['a'] }]) {
+    app.setInput({ draft: '', phase: 'plain', attachmentIds: [], ...input })
+    const blocked = mount()
+    assert.equal(blocked.status.canStashDraft, false)
+    assert.equal(blocked.status.canRestoreDraft, false)
+    blocked.onAction({ type: 'stash-draft' })
+    blocked.onAction({ type: 'restore-draft' })
   }
-  const app2 = client(restoreHook)
-  const row2 = app2.result('quiz_show', cases.find(([tool]) => tool === 'quiz_show')[1])
-  const restoredDrafts = []
-  app2.inputActions.setDraft = (text) => restoredDrafts.push(text)
-  const second = cards(row2())[0]
-  const ex2 = second.type({ ...second.props, compact: true })
-  assert.equal(ex2.props.status.compact, true)
-  assert.equal(ex2.props.status.hasStashedDraft, true)
-  ex2.props.onAction({ type: 'restore-draft' })
-  assert.deepEqual(restoredDrafts, ['我要先查个问题'])
+  assert.deepEqual(drafts, [''])
+  app.setInput({ draft: '', phase: 'plain', attachmentIds: [] })
+  const next = app.result('quiz_show', { ...quizFixture, id: 'next' })
+  const restored = mount(next, { compact: true })
+  assert.equal(restored.status.compact, true)
+  assert.equal(restored.status.hasStashedDraft, true)
+  restored.onAction({ type: 'restore-draft' })
+  assert.deepEqual(drafts, ['', '我要先查个问题'])
+  assert.equal(mount(next).status.hasStashedDraft, false)
+  assert.equal(mount(next).status.canSend, false)
 })
 
 test('Stage 1+2 UI components: LearningTab stages, SettingsPanel, FeedbackCard CTA, TargetEditor check, OutlineEditor start CTA', async () => {

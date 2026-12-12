@@ -3,6 +3,7 @@ import * as jsx from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Exercise } from '../../src/client/exercise.js'
+import { QuizCard } from '../../src/client/quiz.js'
 
 const h = React.createElement
 
@@ -142,8 +143,7 @@ let rev = 0
 const sentPrompts = []
 let composerDraft = '暂存测试草稿'
 let practiceAnswers = {}
-let stashAnswers = {}
-let stashed = null
+const useSession = (sel) => sel({ sessionId: 's-stage' })
 
 const publish = () => { rev++; listeners.forEach((fn) => fn()) }
 const useInput = (select) => {
@@ -156,7 +156,12 @@ const useConversation = (select) => {
 }
 const inputActions = {
   setDraft(text) { composerDraft = text; publish() },
-  submit() { sentPrompts.push(composerDraft); composerDraft = ''; publish() },
+  submit() {
+    sentPrompts.push(composerDraft)
+    snapshot.views.get('chat').legacy.nodes.push({ kind: 'user', seq: 5 + sentPrompts.length, content: [{ type: 'text', text: composerDraft }] })
+    composerDraft = ''
+    publish()
+  },
 }
 
 const practiceView = {
@@ -177,7 +182,7 @@ function StageHarness() {
   return h('div', { style: { maxWidth: '820px', margin: '16px auto', display: 'grid', gap: '20px' } },
     h('section', { id: 'learning-panel' },
       h(Learning, {
-        useSession: (sel) => sel({ sessionId: 's-stage' }),
+        useSession,
         useTabInfo: () => ({ tab: { navigation: { revision: 1, params: {} } } }),
         useConversation,
         useProjection: () => null,
@@ -187,22 +192,7 @@ function StageHarness() {
     h('section', { id: 'practice-exercise' },
       h(Exercise, { view: practiceView, answers: practiceAnswers, onChange: (a) => { practiceAnswers = a; publish() }, status: { closed: null, canSend: true, blocked: '' }, onAction() {} })),
     h('section', { id: 'stash-exercise' },
-      h(Exercise, {
-        view: stashView,
-        answers: stashAnswers,
-        onChange: (a) => { stashAnswers = a; publish() },
-        status: {
-          closed: null,
-          canSend: composerDraft.trim() === '',
-          canStashDraft: Boolean(composerDraft.trim()),
-          hasStashedDraft: Boolean(stashed),
-          blocked: '输入框里有内容，先清空再提交',
-        },
-        onAction(event) {
-          if (event.type === 'stash-draft') { stashed = composerDraft; composerDraft = ''; publish() }
-          if (event.type === 'restore-draft' && stashed) { composerDraft = stashed; stashed = null; publish() }
-        },
-      })),
+      h(QuizCard, { view: stashView, useSession, useInput, useConversation, inputActions })),
     h('pre', { id: 'sent-prompts' }, JSON.stringify(sentPrompts)),
     h('pre', { id: 'composer-draft' }, composerDraft))
 }
