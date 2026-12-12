@@ -11,7 +11,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { classifyHelp } from './help.js'
-import { assessAnswer } from './assessment.js'
+import { assessAnswer, displayedQuestion } from './assessment.js'
 import { isAbsolute, relative, resolve } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
@@ -159,6 +159,7 @@ export async function apply(ctx, config) {
           sessionId: session?.id,
           now: () => new Date(),
           gate,
+          displayedQuestion: id => displayedQuestion(session, id),
           latestLearnerText: () => latestLearnerText(session),
           userTexts: () => (session ? userTexts.stateOf(session)?.filter(isLearnerText) ?? null : null),
           signal: exec.signal,

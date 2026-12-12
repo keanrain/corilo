@@ -13,7 +13,7 @@ import { str, strArray, ATTRIBUTIONS, gateOf, loadVerifications, saveKp, nextExa
 import { localMinute } from './review.js'
 import { validateComparison, conceptCompareView, CONCEPT_RELATIONS } from '../concept-compare.js'
 import { forgottenExamples, examplePracticeText } from '../review.js'
-import { findPooledQuestion } from '../question-pool.js'
+import { findPooledQuestion, shownExaminerQuestion } from '../question-pool.js'
 
 export const FINDING_TYPES = [
   'memorized-wording', // 记言代学
@@ -44,7 +44,8 @@ export const verificationRecord = {
     modelId: str('模型 id；信息类省略'),
     factId: str('信息类记忆卡 id，见 kp_get；多张卡时必填，单张可省略'),
     retryOf: str('错题重赛的原验证 id，来自 mistakes_get；必须是同一知识点、模型或记忆卡的新场景题'),
-    question: str('题目原文', { required: true }),
+    quizId: str('正式作答消息末尾的互动题 id，用它代替题目原文和来源'),
+    question: str('未使用 quizId 时传完整题目原文'),
     questionType: str('题型', { enum: QUESTION_TYPES, required: true }),
     answer: str('兼容旧调用；宿主从真实会话取作答，不采用本字段'),
     verdict: str('兼容旧调用；宿主独立调用考官，不采用本字段', { enum: ['correct', 'partial', 'wrong'] }),
@@ -56,7 +57,7 @@ export const verificationRecord = {
     feedback: str('给用户的反馈要点'),
     novelty: str('examiner 对新颖性的说明：与哪些已有例子不同'),
     sources: strArray('本题实际采用的教材依据：已读取的材料块 id 或已核对的 URL，与出题、判题时一致；无依据时省略'),
-    expected: { type: 'object', additionalProperties: false, description: '作为例子写回靶图', properties: { output: str('正确输出 / 判别结论', { required: true }), polarity: str('正例或反例', { enum: ['pos', 'neg'] }) } },
+    expected: { type: 'object', additionalProperties: false, description: '旧调用兼容。宿主自行核对标准答案，不必传', properties: { output: str('正确输出 / 判别结论', { required: true }), polarity: str('正例或反例', { enum: ['pos', 'neg'] }) } },
   },
   async execute(args, env) {
     if (String(args.answer ?? '').split(/\r?\n/).some((line) => line.trim() === PRACTICE_MARKER)) {
@@ -67,6 +68,15 @@ export const verificationRecord = {
     }
     if (String(args.answer ?? '').trimStart().startsWith(FLASHCARD_PREFIX)) {
       throw new Error('闪卡自评不是独立回忆的验证证据；请另出未揭晓答案的回忆题，收集回答后再记录')
+    }
+    if (args.quizId !== undefined) {
+      const key = shownExaminerQuestion(env.sessionId, args.quizId)
+      const card = key ?? env.displayedQuestion?.(args.quizId)
+      if (!card) throw new Error('题卡引用已失效，请改用原题 question 和原 sources 提交同一条真实作答')
+      if (args.question != null || args.sources != null || (key && args.questionType !== key.questionType)) {
+        throw new Error('使用 quizId 时题型须与原题一致，不可改写原题或来源')
+      }
+      args = { ...args, question: card.question, sources: card.sources ?? [] }
     }
     const p = store.paths(env.cwd)
     const kp = await store.requireKp(env.cwd, args.kpId)
@@ -152,8 +162,10 @@ export const verificationRecord = {
       if (gentle) lines.push('这次答错不必马上诊断，留在验证阶段：指出具体差别，按需要给一步提示、反例或示范。')
       else if (!practising) lines.push(`${repeated ? '同一归因连续答错' : confident ? '「稳」却答错' : ''}${repeated || confident ? '，' : ''}回到评估学况：${PHASE_GUIDE.assess} 愿意继续时用一道 ${flow.next} 级的题重新验证（这已经是调整后的难度，不要再降）。`)
       else if (practising) lines.push('留在验证阶段；先反馈具体做法。反复卡住可补前置，愿意继续时再出新题。')
-      if (env.sessionId && findPooledQuestion(env.sessionId, flow.next)) {
-        lines.push('候选池已有 1 道未展示的同难度新题，只在用户愿意继续、目标和题型一致且情境未见过时使用。')
+      const next = findPooledQuestion(env.sessionId, flow.next)
+      if (next && next.questionType === flow.nextType) {
+        lines.push('已有同难度同题型候选。仅在用户想继续、目标相同且情境未见过时使用。' +
+          (next.ref ? '对应 examinerRef="' + next.ref + '"。' : ''))
       }
     }
     // The learner's feedback card (verdict, calibration, flow channel, what is left); the examiner's feedback stays with the tutor.

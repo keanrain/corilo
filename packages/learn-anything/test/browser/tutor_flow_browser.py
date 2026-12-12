@@ -5,6 +5,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DSH = os.environ.get('LEARN_ANYTHING_DSH') or str(ROOT.parents[1]/'plugins/notes/node_modules/@deepseek-ai/dsh/lib/bin.js')
 assert pathlib.Path(DSH).is_file(), 'Set LEARN_ANYTHING_DSH to pinned DSH lib/bin.js'
 assert json.loads((pathlib.Path(DSH).resolve().parents[1]/'package.json').read_text())['version'] == json.loads((ROOT/'package.json').read_text())['engines']['dsh']
+with_decision = os.environ.get('FLOW_DECISION') == '1'
 with_topics = os.environ.get('FLOW_TOPICS') == '1'
 superagent = ROOT.parent/'superagent'
 question = '一台自动售货机已付固定月租。新增一批饮料收入 90 元，新增进货电费 60 元。只考虑本批净收益，是否追加？说明理由。'
@@ -27,6 +28,19 @@ for index,kind in [(1,'discriminate-neg'),(2,'rephrase')]:
  ui=('root = Quiz("复诊 '+str(index)+'", "'+kind+'", ['+ ('Choice("这个判据对吗？", ["对", "不对"]), Reason("你的方案与理由")' if index==1 else 'Rewrite("你的方案与理由", "新增决策的判断依据")')+'])')
  config['quiz'+str(index)]=[{'name':'quiz_show','args':{'question':questions[index],'ui':ui}}]
  config['grade'+str(index)]=[{'name':'verification_record','args':{'kpId':'margin','modelId':'map','question':questions[index],'questionType':kind}},{'name':'progress_get','args':{}}]
+# First two cards use the real examiner delegate and both one-time references.
+# Third card retains the original inline quiz_show and full-text grading path.
+config['generated']=[]
+for i in range(2):
+ steps=config['quiz'+str(i)]
+ card=steps.pop()['args']
+ args=config['grade'+str(i)][0]['args']
+ args.pop('question')
+ args['quizId']='FROM_CARD'
+ key='新增净收益 30 元，应该追加。' if not i else '不对，固定月租不影响新增成本。'
+ config['generated'].append('【题目】'+card['question']+'\n【题型】'+args['questionType']+'\n【难度】1\n【标准答案】'+key+'\n【判分要点】说明固定支出不影响增量决策。\n【互动】'+card['ui'])
+ steps.extend([{'name':'examiner','args':{'description':'生成验证题','prompt':'FLOW_GENERATE_'+str(i)}},
+               {'name':'quiz_show','args':{'examinerRef':'FROM_EXAMINER'}}])
 if with_topics:
  config.update({
   'resume':[{'name':'learning_open','args':{'mode':'resume','request_id':'browser-resume'}}],
@@ -71,6 +85,20 @@ with tempfile.TemporaryDirectory(prefix='tutor-full-web-') as temp:
  env.update(DEEPSEEK_API_KEY='sk-synthetic-test',DEEPSEEK_BASE_URL=f'http://127.0.0.1:{model_port}',FLOW_CONFIG=str(base/'model.json'),FLOW_REQUESTS=str(base/'requests.jsonl'),FLOW_MODEL_PORT=str(model_port))
  observer=base/'observer.mjs'
  observer.write_text('''export const inject=['agents','agentPresets','agentDefaultModel']; export function apply(ctx){ (async()=>{ await ctx.get('loader')?.await(); const presets=ctx.get('agentPresets'); const sel=ctx.get('agentDefaultModel').currentSelection(); const {agent}=await ctx.agents.create({sessionId:'tutor-flow',meta:{cwd:process.cwd(),agentPreset:'learn-tutor'},agentOptions:sel,setup:async(a)=>{await presets.mount(a,'learn-tutor')}}); await agent.whenIdle(); agent.followup({role:'user',content:[{type:'text',text:'FLOW_PLAN'}],source:{kind:'user'}}); await agent.whenIdle(); })().catch(console.error); }''')
+ if with_decision:
+  prefs=base/'learn'; prefs.mkdir()
+  (prefs/'preferences.json').write_text(json.dumps({'version':1,'decision':{'enabled':True,'materialRerank':False,'statementCheck':False}}))
+  env.update(LEARN_ANYTHING_HOME=str(prefs),FLOW_DECISIONS=str(base/'decision.jsonl'))
+  observer.write_text(observer.read_text().replace('export function apply(ctx){', '''import {appendFileSync} from 'node:fs'
+export function apply(ctx){
+  let calls=0
+  ctx.provide('geminiDecisions', { async decide({input, questions}, {signal}) {
+    signal.throwIfAborted()
+    const data=JSON.parse(input)
+    appendFileSync(process.env.FLOW_DECISIONS, JSON.stringify({checks:Object.keys(questions),question:data.visible.question,key:data.expectedOutput})+'\\n')
+    return { answers:{card_complete:{noul:.99}, verdict:{choice:'correct',confidence:++calls === 1 ? .98 : .50}, explained_rule:{noul:.98,confidence:.98}, novel:{noul:.96,confidence:.96}} }
+  } });
+'''))
  if with_topics:
   observer.write_text(observer.read_text()+'''
 export async function prepareCoordinator(ctx) {
@@ -193,10 +221,13 @@ export async function prepareCoordinator(ctx) {
     expect(quiz.locator('.la-done')).to_contain_text('Solution requested')
     expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_count(0)
     assert not read_verifications()
+    latencies=[]
     for index in range(3):
+     started=time.perf_counter()
      send('FLOW_QUIZ_'+str(index)+'：请用一个新情境验证。')
      quiz=page.locator('.la-quiz').last
      expect(quiz.get_by_role('heading',name='新增一批饮料' if index==0 else '复诊 '+str(index),exact=True)).to_be_visible(timeout=30000)
+     first_ms=round((time.perf_counter()-started)*1000)
      if index==0:
       expect(quiz).to_have_css('border-radius','10px')
       expect(quiz).to_have_css('background-color','rgb(255, 255, 255)')
@@ -209,12 +240,16 @@ export async function prepareCoordinator(ctx) {
      if index==0:
       expect(quiz.get_by_role('button',name='Submit answer',exact=True)).to_have_css('color','rgb(8, 8, 7)')
       page.emulate_media(color_scheme='light')
+     submitted=time.perf_counter()
      quiz.get_by_role('button',name='Submit answer',exact=True).click()
+     expect(page.locator('.la-grading-wait[data-grade="correct"]')).to_be_visible(timeout=30000)
+     latencies.append([first_ms,round((time.perf_counter()-submitted)*1000)])
      expect(page.get_by_text('grade'+str(index)+' 完成。',exact=False)).to_be_visible(timeout=30000)
      records=read_verifications()
      assert len(records)==index+1, records
      assert records[-1]['evidence']['sessionId']=='tutor-flow'
      assert records[-1]['evidence']['examinerDigest']
+     assert (records[-1]['evidence'].get('assessor')=='decision') == (with_decision and index==0),records[-1]['evidence']
      assert records[-1]['verdict']=='correct' and records[-1]['novel']
      if index==0: assert not records[-1].get('confidence')
     for name in ['course.json','reviews.json','reminder.json','verifications.jsonl','diagnoses.jsonl']:
@@ -347,12 +382,23 @@ export async function prepareCoordinator(ctx) {
     if with_topics:
      migrated=[block for request in requests for message in request['messages'] for block in (message['content'] if isinstance(message['content'],list) else []) if block.get('type')=='tool_result' and '"changed":true' in str(block) and '"status":"active"' in str(block)]
      assert migrated, 'The existing native reminder must be updated in place'
-    assert sum('这是宿主发起的正式判题' in json.dumps(request['messages'],ensure_ascii=False) for request in requests)==3
+    assert sum('这是宿主发起的正式判题' in json.dumps(request['messages'],ensure_ascii=False) for request in requests)==(2 if with_decision else 3)
+    if with_decision:
+     calls=[json.loads(line) for line in (base/'decision.jsonl').read_text().splitlines()]
+     assert [call['question'] for call in calls]==questions[:2] and '30 元' in calls[0]['key']
+     assert all(sorted(call['checks'])==['card_complete','explained_rule','novel','verdict'] for call in calls)
+    print('Browser [request → card, submit → feedback] ms (scripted local providers):',latencies,'mock Decision:',with_decision)
     assert not errors, errors
-    print('Pinned DSH Web tutoring flow passed: real outline lock, model/diagnosis tools, inline target save, 3 browser answers with independent mock-examiner evidence, SQLite evidence/mastery/FSRS scheduling and due review; synthetic local model, no live-model quality claim')
+    print('Pinned DSH Web tutoring flow passed: real outline lock, model/diagnosis tools, inline target save, 3 browser answers with independent grading evidence, SQLite evidence/mastery/FSRS scheduling and due review; synthetic local model, no live-model quality claim')
     browser.close()
   except Exception:
-   print('HOST LOG', (base/'host.log').read_text()); print('MODEL LOG',(base/'model.log').read_text()); raise
+   print('HOST LOG', re.sub(r'\?token=[^\s]+','', (base/'host.log').read_text()))
+   if (base/'requests.jsonl').exists():
+    for line in (base/'requests.jsonl').read_text().splitlines()[-3:]:
+     for m in json.loads(line)['messages'][-5:]:
+      for b in m['content'] if isinstance(m['content'],list) else []:
+       if b.get('is_error') or b.get('name')=='verification_record': print(str(b)[:340])
+   raise
   finally:
    for process in [server,mock]:
     if process:

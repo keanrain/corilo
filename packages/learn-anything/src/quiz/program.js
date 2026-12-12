@@ -15,7 +15,7 @@ const nonblank = (text) => typeof text === 'string' && text.trim().length > 0
  * Validate a quiz program; returns the problems, empty when it renders as a whole Quiz.
  * Passing this check only means the fields are structurally answerable.
  */
-export function checkQuiz(ui) {
+export function checkQuiz(ui, expectedType) {
   const result = parser.parse(ui)
   const problems = result.meta.errors.filter((e) => e.severity !== 'warning').map((e) => `${e.statementId ?? e.component}: ${e.message}`)
   if (result.meta.incomplete) problems.push('程序不完整（被截断或括号、引号没闭合）')
@@ -40,6 +40,7 @@ export function checkQuiz(ui) {
   }
 
   const root = result.root.props
+  if (expectedType && root.type !== expectedType) problems.push('考官题型与互动卡片不一致')
   if (!nonblank(root.title)) problems.push('Quiz.title 不能为空')
   const fields = (root.body ?? []).filter((node) => ANSWER_COMPONENTS.includes(node?.typeName))
   if (!fields.length) problems.push('Quiz.body 至少需要一个作答组件')

@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.3.0-beta.2
+
+- 考官出题后可用一次性引用展示原题，判题时只传题卡 ID，省去重复生成题面与交互代码。保留完整文字题和旧卡片。
+- 学习设置新增「仅加速判题」。DSH 提供共享 Gemini Decisions 时，一次请求核对高置信正确作答，疑难题交给独立考官。超时或限流后短暂停用，停止作答时取消请求。
+- 当前练习直接显示已保存的判定。题卡复用 OpenUI 流式解析器，移除通用渲染依赖。编辑理解时会撤销旧检查。
+- Requires DSH 0.2.2-rc.5. Optional fast grading needs a host-provided `geminiDecisions` service. The learner database, mastery criteria and FSRS schedule are unchanged.
+
 ## 0.3.0-beta.1
 
 - 在对话中运行付费人数 SQL 微实验。只查合成订单，可反复修改和运行。点击「发给导师」才把卡内修改发送到会话，实验不计分。

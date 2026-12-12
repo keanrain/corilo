@@ -4,7 +4,7 @@ import { t, useUiLocale, labels } from './locale.js'
 // composer or mastery; the Host passes `answers`/`status`/`onAction` down and
 // src/client/quiz.js adapts the Session to this surface.
 import * as react from 'react'
-import { Renderer } from '@openuidev/react-lang'
+import { createStreamingParser } from '../vendor/openui-lang-core.js'
 import { Icon } from './icons.js'
 import { Sources } from './sources.js'
 import { createPlayRenderers, PLAY_CSS } from './play.js'
@@ -39,7 +39,7 @@ export const QUIZ_CSS = `
 .la-help{padding:15px 22px;border-top:1px solid var(--ql);background:var(--qu)}.la-help-note{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--la-muted)}.la-help-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 ` + QUESTION_TEXT_CSS + PLAY_CSS + TASK_DEMO_CSS
 
-/** Collects the answers of one quiz; provided outside OpenUI's Renderer. */
+/** Collects the answers of one quiz. */
 const QuizContext = react.createContext(null)
 
 function useQuizField(key, complete) {
@@ -52,7 +52,7 @@ function useQuizField(key, complete) {
   return quiz ? [quiz.answers[key], (value) => quiz.set(key, value), quiz.locked] : [undefined, () => {}, true]
 }
 
-/** A child element's props: the Renderer hands sub-components over as element nodes. */
+/** A child element's props: the parser provides sub-components as element nodes. */
 function nodeProps(node) {
   return node && typeof node === 'object' && 'props' in node ? node.props : node ?? {}
 }
@@ -76,10 +76,9 @@ function QuizRoot({ props, renderNode }) {
     h('div', { className: 'la-quiz-head' },
       h('span', { className: 'la-emblem' }, h(Icon, { name: 'target' })),
       h('div', { className: 'la-grow' },
-        h('p', { className: 'la-eyebrow' }, isPractice ? t('理解练习') : quiz?.retry ? t('错题重赛') : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
+        h('p', { className: 'la-eyebrow' }, isPractice ? h('span', { className: 'la-practice-note' }, t('理解练习 · 不计分')) : quiz?.retry ? t('错题重赛') : TYPE_LABEL[props.type] ?? props.type ?? t('互动练习')),
         h('h3', { className: 'la-quiz-title' }, props.title)),
       !isPractice && props.level ? h(Level, { level: props.level }) : null),
-    isPractice ? h('p', { className: 'la-practice-note' }, t('热身练习 · 随便试试，不计掌握度')) : null,
     quiz?.retry ? h('p', { className: 'la-retry-note' }, t('换个情境，再试一次。用这次的思路再做一遍。')) : null,
     h('div', { className: 'la-quiz-body' }, renderNode(props.body)),
     quiz ? h(QuizFooter, { quiz, title: props.title }) : null)
@@ -124,11 +123,10 @@ function QuizFooter({ quiz, title }) {
         : !quiz.actionable ? quiz.blocked
           : quiz.pending ? t('提交尚未确认，可以重试')
             : !quiz.fields.length ? t('题目还没有可作答的内容')
-              : missing ? t('还有 {count} 处没答', { count: missing }) : t('答完了，提交吧'))
+              : missing && quiz.fields.length > 1 ? t('还有 {count} 处没答', { count: missing }) : '')
   const showConf = quiz.purpose !== 'practice' && !quiz.compact
   return h(react.Fragment, null,
-    quiz.fields.length ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
-      h('span', null, t('已完成 {done} / {total}', { done: quiz.fields.length - missing, total: quiz.fields.length })),
+    quiz.fields.length > 1 ? h('div', { className: 'la-answer-progress', 'aria-label': t('已完成 {done}/{total} 项作答', { done: quiz.fields.length - missing, total: quiz.fields.length }) },
       h('span', { className: 'la-answer-track', 'aria-hidden': true }, quiz.fields.map((field) => h('i', { key: field.key, 'data-done': fieldComplete(field, quiz.answers[field.key]) })))) : null,
     showConf ? h('div', { className: 'la-conf', role: 'group', 'aria-label': t('作答把握（选填）') }, h('span', null, t('有几成把握？（选填）')),
       h('div', { className: 'la-confidence-options' }, CONFIDENCE.map(([key, text], i) => h('button', {
@@ -365,16 +363,26 @@ const RENDERERS = {
   Quiz: QuizRoot, Scene, Boss, Pick, Card: () => null, Choice, Slider, Sorter, Rewrite, Examples, SpotError, OrderSteps, Reason,
   ...createPlayRenderers({ useField: useQuizField, useLabel: useQuizLabel }),
 }
-/** The parts of a lang-core library that OpenUI's Renderer reads. */
-const library = {
-  id: 'learn-anything-quiz',
-  __libraryId: 'learn-anything-quiz',
-  root: schema.root,
-  components: Object.fromEntries(Object.entries(RENDERERS).map(([name, component]) => [name, { name, component }])),
-  componentGroups: undefined,
-  functions: {},
-  actions: {},
-  toJSONSchema: () => schema.jsonSchema,
+// The host and browser share OpenUI's parser. The quiz schema is a flat
+// body of known components, with data-only children such as Pick's cards.
+// No general-purpose action runtime or second form store is needed.
+function QuizProgram({ response, components, isStreaming, fallback }) {
+  const parser = react.useMemo(() => createStreamingParser(schema.jsonSchema, schema.root), [])
+  const root = react.useMemo(() => {
+    if (!response) return null
+    try {
+      const { root, meta } = parser.set(response, !isStreaming)
+      if (!isStreaming && (meta.incomplete || meta.unresolved.length || meta.errors.some(e => e.severity !== 'warning'))) return null
+      if (root?.typeName !== schema.root || !Array.isArray(root.props?.body)) return null
+      return root
+    } catch { return null }
+  }, [parser, response, isStreaming])
+  if (!root) return isStreaming ? null : fallback
+  const renderNode = (nodes) => nodes.map(({ typeName, props }, key) => {
+    if (!Object.hasOwn(components, typeName) || typeName === schema.root) return null
+    return h(components[typeName], { props, key })
+  })
+  return h(components.Quiz, { props: root.props, renderNode })
 }
 
 class Fallback extends react.Component {
@@ -400,7 +408,6 @@ class Fallback extends react.Component {
 export function Exercise({ view, answers = {}, onChange, confidence = null, onConfidenceChange, status = {}, onAction, isStreaming = false, helpDemo = null }) {
   useUiLocale()
   const [fields, setFields] = react.useState([])
-  const [failed, setFailed] = react.useState(false)
   const labels = react.useRef(new Map())
   const answersRef = react.useRef(answers)
   answersRef.current = answers
@@ -505,14 +512,8 @@ export function Exercise({ view, answers = {}, onChange, confidence = null, onCo
   }), [view?.id, view?.sources, view?.retry, view?.purpose, isStreaming, answers, locked, closed, hints, pending, error, answerText, confidence, canSend, status.canStashDraft, status.hasStashedDraft, status.compact, readOnly, blocked, fields, register, onChange, onAction, onConfidenceChange, helpDemo, status.demoReady])
 
   const fallback = h('div', { className: 'la-card' }, h('p', { className: 'la-title' }, view?.purpose === 'practice' ? t('理解练习') : t('验证题')), h(QuestionText, { text: view?.question }))
-  if (failed) return fallback
-  return h(Fallback, { fallback },
+  return h(Fallback, { key: isStreaming ? 'preview' : view?.id, fallback },
     h(QuizContext.Provider, { value: quiz },
       isStreaming ? h('div', { className: 'la-row', role: 'status' }, t('正在生成互动题…')) : null,
-      h(Renderer, {
-        response: view?.ui,
-        library,
-        isStreaming,
-        onParseResult: (result) => { if (!isStreaming && result && !result.root) setFailed(true) },
-      })))
+      h(QuizProgram, { response: view?.ui, components: RENDERERS, isStreaming, fallback })))
 }

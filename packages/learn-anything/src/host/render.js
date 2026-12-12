@@ -191,6 +191,7 @@ export function feedbackView({ kp, model, record, level, kpLevel, passed, flow, 
   return {
     view: 'feedback',
     id: record.id,
+    ...(record.evidence?.quizId ? { quizId: record.evidence.quizId } : {}),
     kp: { id: kp.id, title: kp.title },
     model: model ? modelHeading(model) : null,
     questionType: record.questionType,

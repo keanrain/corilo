@@ -1,6 +1,6 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.3.0-beta.1",
+  "version": "0.3.0-beta.2",
   "description": "Personal learning tutor for DeepSeek Harness, built on the 渐构 (incremental construction) learning method",
   "type": "module",
   "icon": "./icon.svg",
@@ -69,7 +69,6 @@
     "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@openuidev/lang-core": "1.0.1",
-    "@openuidev/react-lang": "1.0.1",
     "esbuild": "^0.28.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

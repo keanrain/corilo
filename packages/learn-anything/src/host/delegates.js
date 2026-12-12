@@ -24,7 +24,7 @@ export const DELEGATES = [
       'The examiner subagent. It cannot see this conversation: put everything it needs in `prompt`. ' +
       'Without a learner answer it writes ONE new-situation question (题目 / 题型 / 标准答案 / 判分要点); ' +
       'with the question, reference answer, grading points and the learner\'s answer verbatim it grades and attributes the answer. ' +
-      'Returns its reply; show the learner only the question.',
+      'Use the returned examinerRef directly in quiz_show when available. Show the learner only the question.',
   },
   {
     name: 'checker',
@@ -76,7 +76,10 @@ export function delegateTool(subagents, provider, { name, preset, description, r
         const result = await activation.result
         const text = textOf(result.output)
         if (result.stopReason === 'completed') {
-          if (name === 'examiner' && text) rememberGeneratedQuestion(exec.agent.session?.id, text)
+          if (name === 'examiner' && text) {
+            const item = rememberGeneratedQuestion(exec.agent.session?.id, text, sources)
+            if (item?.ref) return '用 quiz_show({examinerRef:"' + item.ref + '"}) 展示下题，无需复抄。重赛保留 retryOf。\n' + text
+          }
           return text || `（${name} 没有给出回复）`
         }
         return `${name} 未完成（${result.stopReason}${result.diagnostic ? `：${result.diagnostic}` : ''}）${text ? `\n部分输出：\n${text}` : ''}`

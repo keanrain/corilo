@@ -41,7 +41,7 @@ test('all four plays render through the standalone interface without the DSH ada
   const practice = renderToStaticMarkup(createElement(module.exports.Exercise, {
     view: { ...PLAY_EXAMPLES[0].view, purpose: 'practice' }, onChange() {}, onAction() {},
   }))
-  assert.match(practice, /class="la-eyebrow">理解练习</)
+  assert.match(practice, /理解练习 · 不计分/)
   assert.match(practice, /class="la-practice-note"/)
   assert.doesNotMatch(practice, /class="la-level"/)
   assert.doesNotMatch(practice, /class="la-conf"/)

@@ -13,7 +13,9 @@ http.createServer((req, res) => {
     const messages = input.messages
     const examiner = JSON.stringify(input.messages).includes('这是宿主发起的正式判题')
     let content
-    if (examiner) content = [{ type: 'text', text: JSON.stringify({ verdict: 'correct', questionType: JSON.stringify(input.messages).includes(config.questions[2]) ? 'rephrase' : JSON.stringify(input.messages).includes(config.questions[1]) ? 'discriminate-neg' : 'scenario', difficulty: 1, novel: true, explainedRule: true, feedback: '能把规则用于新情境。', output: '新增净收益 30 元，应该追加。' }) }]
+    const generation = messages.find((m) => m.role === 'user' && /FLOW_GENERATE_[01]/.test(JSON.stringify(m.content)) && !JSON.stringify(m.content).includes('tool_result'))
+    if (generation) content = [{ type: 'text', text: config.generated[Number(/FLOW_GENERATE_([01])/.exec(JSON.stringify(generation.content))[1])] }]
+    else if (examiner) content = [{ type: 'text', text: JSON.stringify({ verdict: 'correct', questionType: JSON.stringify(input.messages).includes(config.questions[2]) ? 'rephrase' : JSON.stringify(input.messages).includes(config.questions[1]) ? 'discriminate-neg' : 'scenario', difficulty: 1, novel: true, explainedRule: true, feedback: '能把规则用于新情境。', output: '新增净收益 30 元，应该追加。' }) }]
     else {
       let userIndex = -1, userText = ''
       for (let i = messages.length - 1; i >= 0; i--) {
@@ -21,8 +23,10 @@ http.createServer((req, res) => {
         const text = typeof message.content === 'string' ? message.content : (message.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('\n')
         if (message.role === 'user' && text) { userIndex = i; userText = text; break }
       }
-      const shown = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use' && x.name === 'quiz_show').at(-1)?.input?.question
-      const quizIndex = config.questions.indexOf(shown)
+      const shownCard = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_use' && x.name === 'quiz_show').at(-1)?.input
+      const results = messages.flatMap((m) => Array.isArray(m.content) ? m.content : []).filter((x) => x.type === 'tool_result')
+      const text = results.map((r) => typeof r.content === 'string' ? r.content : r.content.map(b => b.text).join('\n')).join('\n')
+      const quizIndex = shownCard?.examinerRef ? Number([...text.matchAll(/【题目】([^\n]+)/g)].at(-1)?.[1] === config.questions[1]) : config.questions.indexOf(shownCard?.question)
       const scheduledTopic = /调用 learning_summary 读取主题 ([a-f0-9-]+)/.exec(userText)?.[1]
       const topicCommand = /FLOW_TOPIC ([a-z0-9_]+)(?: ([a-f0-9-]+))?/.exec(userText)
       const stage = (scheduledTopic ? 'sum' : topicCommand?.[1]) ?? (userText.includes('FLOW_LAB') ? 'lab' : userText.includes('【SQL 练习】') ? 'labCheck' : userText.includes('FLOW_PLAN') ? 'plan' : userText.includes('FLOW_LEARN') ? 'learn' : /FLOW_QUIZ_(\d)/.test(userText) ? 'quiz' + /FLOW_QUIZ_(\d)/.exec(userText)[1] : userText.includes('FLOW_REVIEW') ? 'review' : 'grade' + quizIndex)
@@ -32,7 +36,9 @@ http.createServer((req, res) => {
         content = [{ type: 'text', text: '多印一本会少赚 3 元。新增收入 15 元减去新增成本 18 元，结果为负，所以不加印。' }]
       } else if (step) {
         const topicId = scheduledTopic ?? topicCommand?.[2]
-        const args = topicId ? { ...step.args, topic_id: topicId } : step.args
+        const args = { ...step.args, ...(topicId ? { topic_id: topicId } : {}) }
+        if (args.examinerRef) args.examinerRef = [...text.matchAll(/examinerRef:"([a-f0-9]+)"/g)].at(-1)?.[1]
+        if (args.quizId) args.quizId = /（互动题 ([^）]+)）/.exec(userText)?.[1] ?? 'missing-quiz-id'
         content = [{ type: 'tool_use', id: `flow-${++serial}`, name: step.name, input: args }]
       }
       else {

@@ -392,6 +392,7 @@ const viewsDefinition = {
     if (message.isError === true || !state.calls.has(callId)) return next
     const parsed = parseView(resultText({ kind: 'result', ...message }) ?? '')
     if (!parsed || !CARDS[parsed.view.view]) return next
+    if (parsed.view.view === 'feedback' && state.calls.get(callId) !== 'verification_record') return next
     if ((parsed.view.view === 'sql-lab') !== (state.calls.get(callId) === 'sql_lab')) return next
     return { ...next, views: [...state.views, { seq: event.seq, callId, view: parsed.view }] }
   },
@@ -474,12 +475,15 @@ function LearningCard(props) {
     return !turn?.end && Boolean(turn?.data.get(TURN_DATA_KEY)?.previews.get(node.id)?.view)
   })
   const sessionId = props.useSession((session) => session.sessionId)
-  const closed = props.useConversation(({ views }) => view.view === 'quiz' ? quizHistory(views.get('chat'), view.id).closed : view.view === 'flashcard' ? flashcardHistory(views.get('chat'), view.id).closed : null)
-  const answerSummary = props.useConversation(({ views }) => {
-    if (view.view !== 'quiz' || closed !== 'answered') return null
-    const raw = quizHistory(views.get('chat'), view.id).answerText
-    const line = raw ? quizAnswerDisplay(raw).split('\n')[0].replace(/^·\s*/, '') : ''
-    return line.length > 42 ? `${line.slice(0, 41)}…` : line || null
+  // A settled card and its excerpt share a single history scan.
+  const summary = props.useConversation(({ views }) => {
+    const chat = views.get('chat')
+    if (view.view === 'flashcard') return flashcardHistory(chat, view.id).closed ? '' : null
+    const history = quizHistory(chat, view.id)
+    if (!history.closed) return null
+    if (!history.answerText) return ''
+    const line = quizAnswerDisplay(history.answerText).split('\n')[0].replace(/^·\s*/, '')
+    return line.length > 42 ? line.slice(0, 41) + '…' : line
   })
   react.useEffect(() => {
     if (visible && isTask(view)) props.autoOpenLearning(sessionId, node.data.time)
@@ -488,7 +492,7 @@ function LearningCard(props) {
   return h('button', { type: 'button', className: 'la-task-entry', onClick: () => props.openLearning(sessionId, isStreaming ? undefined : view.id) },
     h(Icon, { name: view.view === 'quiz' ? 'target' : 'book' }),
     h('span', { className: 'la-grow' }, h('strong', null, view.view === 'quiz' ? view.question?.split('\n')[0] || t('互动练习') : view.kp.title),
-      h('small', null, isStreaming ? t('正在生成…') : answerSummary ? t('已答：{summary}', { summary: answerSummary }) : closed ? t('查看这次练习') : view.view === 'quiz' ? t('继续作答 · 学习侧栏') : t('继续回忆 · 学习侧栏'))),
+      h('small', null, isStreaming ? t('正在生成…') : summary ? t('已答：{summary}', { summary }) : summary !== null ? t('查看这次练习') : view.view === 'quiz' ? t('继续作答 · 学习侧栏') : t('继续回忆 · 学习侧栏'))),
     h(Icon, { name: 'arrow' }))
 }
 
@@ -497,27 +501,30 @@ function LearningTab(props) {
   const info = props.useTabInfo()
   const sessionId = props.useSession?.((s) => s.sessionId)
   const uiPrefs = useUiPrefs()
-  const data = props.useConversation(({ views }) => JSON.stringify(tasksIn(views.get('chat'))))
-  const tasks = react.useMemo(() => JSON.parse(data), [data])
   const sideData = props.useConversation(({ views }) => {
     const chat = views.get('chat')
-    let feedbackSeq = -1, turnEndSeq = -1, targetView = null, outlineView = null
+    let feedback, feedbackSeq = -1, turnEndSeq = -1, targetView = null, outlineView = null
     for (const turn of chat?.timeline?.turns?.values() ?? []) {
       if (turn?.end?.seq != null && turn.end.seq > turnEndSeq) turnEndSeq = turn.end.seq
       for (const entry of turn?.data?.get?.(TURN_DATA_KEY)?.views ?? []) {
         const v = entry?.view
         if (!v) continue
-        if (v.view === 'feedback' && (entry.seq ?? 0) > feedbackSeq) feedbackSeq = entry.seq ?? 0
-        else if (v.view === 'target-map') targetView = v
+        if (v.view === 'feedback' && (entry.seq ?? 0) > feedbackSeq) {
+          feedbackSeq = entry.seq ?? 0
+          feedback = v
+        } else if (v.view === 'target-map') targetView = v
         else if (v.view === 'outline') outlineView = v
       }
     }
-    const cur = tasksIn(chat).at(-1)
+    const tasks = tasksIn(chat), cur = tasks.at(-1)
     const qh = cur?.view?.view === 'quiz' ? quizHistory(chat, cur.view.id) : null
-    const gradingWait = Boolean(qh?.closed === 'answered' && qh.lastSeq != null && qh.lastSeq > feedbackSeq && qh.lastSeq > turnEndSeq)
-    return JSON.stringify({ targetView, outlineView, gradingWait, feedbackSeq })
+    const answered = qh?.closed === 'answered' && cur.view.purpose !== 'practice'
+    const verdict = answered && feedbackSeq > qh.lastSeq && feedback?.quizId === cur.view.id ? feedback.verdict : null
+    const gradingWait = Boolean(answered && qh.lastSeq != null && qh.lastSeq > feedbackSeq && qh.lastSeq > turnEndSeq)
+    return JSON.stringify({ tasks, targetView, outlineView, gradingWait, verdict, feedbackSeq })
   })
   const side = react.useMemo(() => JSON.parse(sideData), [sideData])
+  const { tasks } = side
   const stats = useSavedStats(sessionId, props.useProjection?.(OVERVIEW_STATS_KEY))
   const current = tasks.at(-1)
   const requested = info.tab.navigation.params?.id
@@ -568,7 +575,9 @@ function LearningTab(props) {
   const routeView = (fetchedRoute?.sessionId === sessionId ? fetchedRoute.view : null) ?? side.outlineView
   const renderStageBar = (primaryLabel) => h('div', { className: 'la-stage-bar', role: 'tablist', 'aria-label': t('学习阶段') },
     [['practice', primaryLabel], ['understanding', t('我的理解')], ['route', t('路线')], ['settings', t('设置')]].map(([id, label]) =>
-      h('button', { key: id, type: 'button', role: 'tab', 'aria-selected': stage === id, className: 'la-stage-tab', onClick: () => setStage(id) }, label)))
+      h('button', { key: id, type: 'button', role: 'tab', 'aria-selected': stage === id, className: 'la-stage-tab',
+        ...(id === 'settings' ? { title: label, 'aria-label': label } : {}), onClick: () => setStage(id) },
+      id === 'settings' ? h(Icon, { name: 'settings' }) : label)))
   const stagePanel = stage === 'settings'
     ? h(SettingsPanel, { sessionId, request: settingsRequest })
     : stage === 'understanding'
@@ -603,7 +612,7 @@ function LearningTab(props) {
       if (e.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < tasks.length - 1) { e.preventDefault(); jump(selectedIndex + 1) }
     },
   },
-    h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }),
+    stage === 'practice' ? h(OverviewStrip, { stats, canStart: canSendPrompt, onStart: () => startReview(props.inputActions) }) : null,
     renderStageBar(t('练习')),
     stage === 'practice' ? [
       tasks.length > 1 ? h('div', { key: 'nav', className: 'la-task-nav', role: 'navigation', 'aria-label': t('练习切换') },
@@ -611,6 +620,7 @@ function LearningTab(props) {
         h('span', { className: 'la-muted' }, t('第 {current} / {total} 题', { current: selectedIndex + 1, total: tasks.length })),
         h('button', { type: 'button', className: 'la-ctl', disabled: selectedIndex < 0 || selectedIndex >= tasks.length - 1, onClick: () => jump(selectedIndex + 1) }, t('下一题')),
         selected !== current ? h('button', { type: 'button', className: 'la-action la-return-task', onClick: () => select(null) }, t('回到当前练习'), h(Icon, { name: 'arrow' })) : null) : null,
+      selected === current && side.verdict ? h('p', { key: 'verdict', className: 'la-grading-wait', 'data-grade': side.verdict, role: 'status' }, VERDICT_TEXT[side.verdict]) : null,
       selected === current && side.gradingWait ? h('p', { key: 'wait', className: 'la-grading-wait', role: 'status' }, t('导师正在批改你的回答，结果马上显示…')) : null,
       h(CARDS[selected.view.view], { ...props, key: selected.view.id, view: selected.view, isStreaming: selected.isStreaming, compact: uiPrefs.compactQuiz }),
     ] : stagePanel)

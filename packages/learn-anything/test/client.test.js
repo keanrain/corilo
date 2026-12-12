@@ -284,7 +284,8 @@ test('the sidebar streaming preview keeps the actual OpenUI renderer locked', ()
   assert.equal(provider.props.value.canSend, false)
   const renderer = provider.props.children.find((child) => child?.props?.response)
   assert.equal(renderer.props.isStreaming, true)
-  renderer.props.onParseResult({ root: null })
+  assert.equal(renderer.type({ ...renderer.props, response: '' }), null)
+  assert.equal(renderer.type({ ...renderer.props, response: 'not a Quiz', isStreaming: false }), renderer.props.fallback)
 })
 
 test('task entries reopen the one learning tab without overwriting composer contents', () => {
@@ -680,10 +681,10 @@ function quizComponentHarness(view = quizFixture) {
   return {
     app, provider,
     context,
-    render(name, props) { return elements(renderer.props.library.components[name].component({ props, renderNode: () => null })) },
+    render(name, props) { return elements(renderer.props.components[name]({ props, renderNode: () => null })) },
     submitDisabled(prompt, complete) {
       Object.assign(context, { fields: [{ key: prompt, complete }], canSend: true })
-      const root = renderer.props.library.components.Quiz.component({ props: { title: '测试' }, renderNode: () => null })
+      const root = renderer.props.components.Quiz({ props: { title: '测试' }, renderNode: () => null })
       const footer = elements(root).find((node) => node.props.quiz === context)
       return elements(footer.type(footer.props)).find((node) => node.type === 'button' && node.props.className === 'la-submit').props.disabled
     },
@@ -952,7 +953,7 @@ test('Stage 3 client: cold-start Settings access, OutlineCard freshness + quick 
   const app = client()
   const coldHtml = renderToStaticMarkup(app.workspace(undefined, { useProjection: () => null }))
   assert.match(coldHtml, /开始练习后/)
-  assert.match(coldHtml, />设置</, 'cold start exposes Settings before a course exists')
+  assert.match(coldHtml, /aria-label="设置"/, 'cold start exposes Settings before a course exists')
   assert.equal(typeof app.workspace(undefined, { useProjection: () => null }).props.onStart, 'function')
 
   const outlineRow = app.result('course_get', {

@@ -11,7 +11,7 @@
 Use an existing DSH `0.2.2-rc.5` Web profile with Node.js ≥24.9.0 and pnpm. To build this beta, run `npm run setup:learn-anything`, `npm run build:learn-anything` and `npm run pack:learn-anything` at the repository root. Published packages are on [GitHub Releases](https://github.com/keanrain/corilo/releases). Replace `web` and the absolute path with your own values.
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.3.0-beta.2.tgz
 ```
 
 Restart that DSH instance, create a session in an existing workspace, and select the Learning Tutor (学习导师) preset. Learning records live in `.learn/` under the session workspace.
@@ -45,7 +45,7 @@ Select **Run query** or press Ctrl / Cmd + Enter. When a customer pays twice, th
 
 The tutor defaults to a prediction or decision, a correction or counterexample, a transfer task, or a short explanation. Other formats and historical cards remain available.
 
-The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and calls an independent examiner internally. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.
+The host verifies formal results: `verification_record` obtains the displayed question and actual learner response from the session and grades it independently. Answers or verdicts asserted by the tutor cannot increase mastery. The same response is recorded only once; missing evidence or failed grading writes nothing. Historical records remain, but old results without session/examiner provenance no longer count toward mastery and may need re-verification after upgrading. Saving the learner's own words also requires readable history and complete statements; help requests cannot stand in for a rule statement.
 
 Route selection prioritizes `prerequisites` and rejects dependency cycles. Explicit skip/restore requests use `kp_skip`; skipping does not imply mastery. Difficulty 1 still requires a substantively new situation. Questions without examiner-confirmed novelty do not count as independent mastery.
 
@@ -217,13 +217,27 @@ Run focused browser regressions with `python3 test/browser/target_editor_browser
 
 Full-flow regression: `python3 test/browser/tutor_flow_browser.py`, with the same runtime requirements as the native API test. A local deterministic mock model exercises the real UI, question/grading tools, evidence, default proficiency gate and due review. Review time advances only in a disposable fixture; this does not establish live-model teaching quality.
 
-## Workspace Enhancements & Optional Decision Layer (`gemini-decision-1`)
+### Workspace shortcuts
 
-- **Four-Stage Learning Workspace**: Switch between `Practice` (`Overview` at cold start), `Understanding`, `Route`, and `Settings` from the right Learning tab (Settings is accessible even before creating a course). Adds keyboard shortcuts (`1–9` choices, `Space` / `1–3` flashcards, `Alt + ←/→` exercise navigation), grading-wait status indicators, and explicit `Stash draft` / `Restore draft` controls that keep existing `canSend` composer guards intact.
-- **Practice Separation & Scaffolding**: `purpose="practice"` cards hide difficulty bars and confidence pickers; footer actions collapse into a `Stuck?` drawer plus `Take a break`. Locked routes and saved understanding maps expose one-click continuation prompts, while `TargetEditor` adds a rule starter template and statement health check (automatically falling back to local heuristics when no key is configured).
-- **Memory Freshness, Evolution Timeline & Export**: Route stops show FSRS-derived `Fresh` / `Fading` / `Due` pills and a `30s check` quick-review action for fading/due topics; target maps render collapsible understanding-evolution history and a `Copy Markdown card` action backed by `POST /api/learn-anything/target/export` (summarizing learner statements, examples, and mistake notes without ever exposing examiner `reference` answers).
-- **Optional Decision Model Acceleration (`gemini-decision-1`)**: Uses the DSH shared `geminiDecisions` service (`ctx.geminiDecisions.decide`); there is no API key to configure and the tutor stores none. Without that service, acceleration stays off and the normal flow runs. Enables real-time target statement checks (`target/check`), `material_search` reranking, and high-confidence fast grading for clear correct answers (`verdict === 'correct' && explainedRule`), plus live connection testing in Settings. mistakes, unexplained answers, transfer/example tasks (higher `0.92` gate), or errors seamlessly escalate to the examiner.
+Switch between Practice, My understanding and Route. Use `1–9` to select an answer, `Ctrl/⌘ + Enter` to submit and `Alt + ←/→` to browse questions. On a flashcard, press Space to flip and `1–3` to rate recall. Stash an existing draft before submitting and restore it afterwards. Fading and due topics on the route offer a 30-second check.
+
+## Faster questions and grading
+
+Open Settings in the Learning panel, select **Fast grading only**, and save. This preset keeps statement checks and material ranking local. Expand **Features and threshold** to set each option. Acceleration is opt-in and requires the shared DSH `geminiDecisions` service. A stock DSH install may lack it. **Test connection** sends a single arithmetic probe. DSH manages credentials and transport.
+
+Grading sends the task, learner response, reference, answer key and relevant teaching and question history to the service. Optional statement checks send the draft and reference rule. Editing cancels a pending check. Optional reranking sends the query and candidate excerpts.
+
+The tutor can show an examiner question using a single-use `quiz_show({examinerRef})` reference scoped to this session for up to 30 minutes. A formal answer ends with the `quizId` that `verification_record` can use to retrieve the displayed card. The original text path still works. The sidebar shows a committed verdict next to the current exercise.
+
+One decision request can confirm a correct, explained knowledge answer against the examiner key. Novelty requires complete history. The default threshold is 85%, with a minimum of 92% for transfer and original examples. Fact recall checks the saved answer without requiring a rationale. Incorrect, partial, ambiguous, oversized or unkeyed knowledge work goes to the examiner. Timeouts default to 1.2 seconds unless configured. Timeouts and server errors pause automatic calls for five seconds, rate limits for thirty. Manual probes remain available. Hints, guesses, repeated tasks and mastery requirements follow the same rules.
+
+Set `LEARN_ANYTHING_DSH` to the pinned DSH `lib/bin.js` and run the following from this package. Both use temporary workspaces, real DSH Web and scripted local models. Timings cover request to card and submission to visible verdict. The second run injects a mock decision service and checks one fast verdict, one low-confidence escalation and one regular assessment. It saves one generative grading call across these three fixtures.
+
+```sh
+python3 test/browser/tutor_flow_browser.py
+FLOW_DECISION=1 python3 test/browser/tutor_flow_browser.py
+```
 
 ### Learn Agent global settings
 
-Open Learn Agent in the sidebar to configure global preferences and the API key. Global preferences live in `corilo-learn-anything/preferences.json` under the current DSH home, respecting `DSH_HOME`; `LEARN_ANYTHING_HOME` overrides the directory. Settings in the learning panel override these values for the current workspace and offer reset to global defaults. Existing `.learn/preferences.json` remains a workspace override. API keys use the shared DSH credential store.
+Open Learn Agent in the sidebar to configure global preferences. Global preferences live in `corilo-learn-anything/preferences.json` under the current DSH home, respecting `DSH_HOME`; `LEARN_ANYTHING_HOME` overrides the directory. Settings in the learning panel override these values for the current workspace and offer reset to global defaults. Existing `.learn/preferences.json` remains a workspace override. API keys use the shared DSH credential store.

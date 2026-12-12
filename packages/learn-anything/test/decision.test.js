@@ -227,7 +227,12 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
     records: [],
     examples: [],
   }
-  const baseArgs = { question, questionType: 'scenario', difficulty: 2, expected: { output: '不能单独确定，因为存在其他原因' } }
+  const baseArgs = { question, questionType: 'scenario', difficulty: 2 }
+  const ui = 'root = Quiz("新情境", "scenario", [Reason("你的判断")], 2)'
+  const card = rememberGeneratedQuestion('s-fast', ['【题目】' + question, '【题型】scenario', '【难度】2',
+    '【标准答案】不能单独确定，因为存在其他原因', '【互动】' + ui].join('\n'))
+  assert.ok(consumeShownQuestion('s-fast', question, { ref: card.ref, id: 'q-fast', ui }))
+  t.after(() => clearSessionPool('s-fast'))
 
   // 1. High confidence -> bypasses runExaminer cleanly.
   let examinerCalls = 0
@@ -276,8 +281,11 @@ test('fastAssessWithDecision handles verified fast path and escalates uncertain/
   assert.equal(examinerCalls, 0)
   assert.equal(repeatedFast.novel, false)
 
-  // 3. Low confidence, incomplete card, transfer below 0.92, missing expected.output, wrong/partial verdicts, unexplained rule, and HTTP failure all escalate to examiner.
+  // 3. Low confidence, incomplete card, incorrect type, missing type, wrong/partial verdicts, unexplained rule, and HTTP failure all escalate to examiner.
   for (const [argsOverride, mockFetch] of [
+    [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'correct', confidence: '0.99' } }), { status: 200 })],
+    [baseArgs, async () => new Response(fastPayload({ novel: { noul: 0.53, confidence: 0.97 } }), { status: 200 })],
+    [baseArgs, async () => new Response(fastPayload({ explained_rule: { noul: 1.2 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ card_complete: { noul: 0.7 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'correct', confidence: 0.72 } }), { status: 200 })],
     [baseArgs, async () => new Response(fastPayload({ verdict: { choice: 'partial', confidence: 0.96 } }), { status: 200 })],

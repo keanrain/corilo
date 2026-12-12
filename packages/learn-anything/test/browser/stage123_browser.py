@@ -30,7 +30,14 @@ try:
         # 1. Cold-start settings access before any course/stats exist
         panel.get_by_role('tab', name='设置').click()
         expect(panel.locator('.la-settings-key')).to_contain_text('DSH 决策服务可用')
-        panel.get_by_label('启用决策模型加速').check()
+        panel.get_by_role('button', name='仅加速判题').click()
+        expect(panel.get_by_label('启用决策模型加速')).to_be_checked()
+        panel.get_by_text('加速范围与门槛',exact=True).click()
+        expect(panel.get_by_label('高置信快速判题')).to_be_checked()
+        expect(panel.get_by_label('检查我的理解')).not_to_be_checked()
+        expect(panel.get_by_label('教材检索智能重排')).not_to_be_checked()
+        panel.get_by_label('检查我的理解').check()
+        panel.get_by_text('加速范围与门槛',exact=True).click()
         panel.get_by_label('隐藏练习卡的把握度选项').check()
         panel.get_by_role('button', name='保存设置').click()
         expect(panel.get_by_role('status')).to_contain_text('设置已保存')
@@ -65,7 +72,23 @@ try:
         expect(panel.locator('.la-target .la-inline-cta [role="status"]')).to_contain_text('Markdown')
         assert '# 线程池任务调度' in page.evaluate('window.__lastExport?.markdown || ""') or '# 线程池任务调度' in panel.locator('.la-export-box').inner_text()
         panel.get_by_role('button', name='编辑我的理解').click()
+        # The first reply arrives after an edit, even though the UI cancelled it.
+        page.evaluate('''() => {
+            const real = window.fetch
+            window.fetch = async (url, init) => {
+              if (url.endsWith('/target/check')) {
+                window.fetch = real
+                window.firstSignal = init.signal
+                await new Promise(resolve => { window.resumeCheck = resolve })
+              }
+              return real(url, init)
+            }
+        }''')
+        panel.get_by_role('button', name='快速体检').click()
         panel.get_by_role('button', name='套用参考句式').click()
+        assert page.evaluate('() => window.firstSignal.aborted')
+        page.evaluate('() => window.resumeCheck()')
+        expect(panel.locator('.la-health-pill')).to_have_count(0)
         panel.get_by_role('button', name='快速体检').click()
         expect(panel.locator('.la-health-pill[data-ok="true"]')).to_have_count(4)
         panel.get_by_role('button', name='保存笔记').click()
