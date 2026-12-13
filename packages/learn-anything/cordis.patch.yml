@@ -1,12 +1,3 @@
-# learn-anything bundle: one agent preset「学习导师」. Its plugin list starts from
-# dsh-web-app's `standard` preset with the coding persona replaced by the tutor
-# persona, plus the learn-anything tools (including `examiner` / `checker`, which
-# run a child under the two presets at the end of this file) and the package's
-# skills directory. Coding-agent tools a tutor never needs (shell, jobs, goals,
-# todo, generic subagents, workflows) are left out: every tool schema is resent on
-# each request, so they cost ~4k tokens per LLM call.
-# The top-level `learn-anything` row only serves the Web cards (src/client);
-# the tools mount inside the preset.
 - insert:
     - id: learn-anything-ui
       name: '@corilo/learn-anything'
@@ -15,33 +6,73 @@
       config:
         id: learn-tutor
         name: 学习导师
-        description: 按渐构方法带你把一个目标真正学会：规划路线、诊断、出材料、新情况验证、间隔复习
+        description: 从真实任务开始学习，动手验证想法，记录有用的发现，下次接着上次的进度继续。
         order: 0
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: !!js process.getBuiltinModule('node:fs').readFileSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@corilo/learn-anything/package.json')), 'prompts', 'persona.md'), 'utf8')
-              suffix: 学习数据保存在会话所在工作区的 .learn/ 目录。
+              suffix: 学习档案位于工作区 .learn/，代码与数据实验放在工作区普通目录中。
           - id: learn-anything
             name: '@corilo/learn-anything/tools'
+            config:
+              # With the companion enabled, queries, excerpts, notes, evidence
+              # summaries and recent dialogue may contain sensitive pasted code.
+              # Keep it off for private work. Imported repos require both opt-ins.
+              useDecisions: false
+              decisionsIncludeRepoBlocks: false
+              decisionTimeoutMs: 1200
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
               maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: shell
+            name: cordis:group
+            group: true
+            isolate:
+              shell: true
+            config:
+              - id: bash-sandbox
+                name: '@deepseek-ai/dsh-bash-sandbox'
+                disabled: !!js process.platform === 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: pwsh-sandbox
+                name: '@deepseek-ai/dsh-pwsh-sandbox'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: tool-bash
+                name: '@deepseek-ai/dsh-tool-bash'
+                disabled: !!js process.platform === 'win32'
+              - id: tool-pwsh
+                name: '@deepseek-ai/dsh-tool-pwsh'
+                disabled: !!js process.platform !== 'win32'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+            config:
+              waitTimeoutMs: 5000
+              maxWaitTimeoutMs: 5000
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - id: skill-filesystem
-            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
             config:
-              customSkillDirs:
-                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@corilo/learn-anything/package.json')), 'skills')
-          - id: tool-skill
-            name: '@deepseek-ai/dsh-tool-skill'
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
           - id: compaction
             name: cordis:group
             group: true
@@ -59,77 +90,3 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-          - id: present
-            name: '@deepseek-ai/dsh-tool-present'
-    # Child of the tutor's `examiner` tool: own persona, read-only tools. dsh has no
-    # hidden presets, so it is listed last in the picker and says it is internal.
-    - id: preset-learn-examiner
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: learn-examiner
-        name: 考官（学习导师内部用）
-        description: 学习导师出题、判题时调用的子 agent，不要直接选它开会话
-        order: 90
-        plugins:
-          - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: !!js process.getBuiltinModule('node:fs').readFileSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@corilo/learn-anything/package.json')), 'prompts', 'examiner.md'), 'utf8')
-          - id: learn-anything
-            name: '@corilo/learn-anything/tools'
-            config:
-              readOnly: true
-              quizLang: true
-          - id: tool-fs
-            name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              write: false
-              edit: false
-          - id: tool-fs-search
-            name: '@deepseek-ai/dsh-tool-fs-search'
-            config:
-              sampleOverCapGlobResults: false
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000
-    # Child of the tutor's `checker` tool: own persona, read-only tools. dsh has no
-    # hidden presets, so it is listed last in the picker and says it is internal.
-    - id: preset-learn-checker
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: learn-checker
-        name: 校验员（学习导师内部用）
-        description: 学习导师校验新例子时调用的子 agent，不要直接选它开会话
-        order: 91
-        plugins:
-          - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: !!js process.getBuiltinModule('node:fs').readFileSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@corilo/learn-anything/package.json')), 'prompts', 'checker.md'), 'utf8')
-          - id: learn-anything
-            name: '@corilo/learn-anything/tools'
-            config:
-              readOnly: true
-          - id: tool-fs
-            name: '@deepseek-ai/dsh-tool-fs'
-            config:
-              write: false
-              edit: false
-          - id: tool-fs-search
-            name: '@deepseek-ai/dsh-tool-fs-search'
-            config:
-              sampleOverCapGlobResults: false
-          - id: tool-web
-            name: '@deepseek-ai/dsh-tool-web'
-            config:
-              fetch: true
-              searchTimeoutMs: 60000

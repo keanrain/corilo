@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createReminders, dailyAt, retargetReviewReminder, REMINDER_PROMPT, REMINDER_TITLE } from '../src/host/reminder.js'
+import { createReminders, dailyAt, retargetReviewReminder, LEGACY_REMINDER_PROMPT, REMINDER_PROMPT, REMINDER_TITLE } from '../src/host/reminder.js'
 import * as store from '../src/host/store.js'
 
 /** In-memory stand-in for the dsh-schedule service, daily tasks only. */
@@ -27,6 +27,7 @@ function fakeSchedule() {
       assert.equal(action, 'update')
       assert.equal(expectedUpdatedAt, row.updatedAt)
       row.time = `${patch.timing.daily.time}.000`
+      if (patch.prompt) row.prompt = patch.prompt
       row.status = patch.active ? 'active' : 'paused'
       return { ...row }
     },
@@ -93,10 +94,11 @@ test('a concurrent reminder edit fails without overwriting the task', async () =
   } finally { await rm(cwd, { recursive: true, force: true }) }
 })
 
-test('the reminder prompt points the tutor at review_due\'s real timing', async () => {
-  const { REMINDER_PROMPT } = await import('../src/host/reminder.js')
-  assert.match(REMINDER_PROMPT, /review_due/)
-  assert.match(REMINDER_PROMPT, /上次答题时间/)
+test('the reminder references learn_review and keeps the original prompt for recognition', () => {
+  assert.match(REMINDER_PROMPT, /learn_review\(action="due"\)/)
+  assert.match(REMINDER_PROMPT, /上次学习时间/)
+  assert.doesNotMatch(REMINDER_PROMPT, /review_due/)
+  assert.match(LEGACY_REMINDER_PROMPT, /review_due/)
 })
 
 const deferred = () => {
@@ -271,7 +273,30 @@ test('retarget edits one native task without changing paused, deleted or in-flig
   assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'paused', changed: true })
   assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'paused', changed: false })
   assert.equal(current.scheduledAt, task.scheduledAt)
+  current = { ...task, prompt: LEGACY_REMINDER_PROMPT }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'active', changed: true })
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'active', changed: false })
+  current = { ...task, prompt: LEGACY_REMINDER_PROMPT + ' altered' }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'customized', changed: false })
+  current = { ...task, prompt: LEGACY_REMINDER_PROMPT, target: { kind: 'session', sessionId: 'other' } }
+  assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'customized', changed: false })
   current = null
   assert.deepEqual(await retargetReviewReminder(schedule, args), { status: 'deleted', changed: false })
-  assert.equal(edits, 1)
+  assert.equal(edits, 2)
+})
+
+test('only explicit scheduling upgrades an untouched legacy prompt', async (t) => {
+  const cwd = await sqlWorkspace(t)
+  const schedule = fakeSchedule(), reminders = createReminders(schedule, defaults)
+  const task = await reminders.ensure(cwd, 'original')
+  task.prompt = LEGACY_REMINDER_PROMPT
+  await reminders.ensure(cwd, 'second')
+  assert.equal(task.prompt, LEGACY_REMINDER_PROMPT)
+  await reminders.ensure(cwd, 'second', '08:30')
+  assert.equal(task.prompt, REMINDER_PROMPT)
+  task.prompt = 'My custom reminder'
+  await reminders.ensure(cwd, 'second', '09:00')
+  assert.equal(task.prompt, 'My custom reminder')
+  await assert.rejects(reminders.ensure(cwd, 'second', '10:00', AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(task.time, '09:00:00.000')
 })

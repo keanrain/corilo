@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { DEFAULT_GATE } from './mastery.js'
+import { computeLearnStats } from './model.js'
 import { retargetReviewReminder } from './reminder.js'
-import { learnStats } from './tools.js'
 
 const TUTOR = 'learn-tutor'
 const INSTANCE = '/var/lib/deepseek-harness/corilo/instance'
@@ -206,7 +205,7 @@ export function createLearningTopics(ctx, config = {}) {
   async function attach(cwd, name, sessionId) {
     const registry = ctx.get('workspaceRegistry')
     if (!registry) return
-    // rc.5 disables the composer for a blank Session without a registered Workspace.
+    // Blank Sessions need a registered Workspace to enable the composer.
     const workspace = await registry.create(directory(cwd), name)
     if (workspace.path !== cwd) throw new Error('DSH workspace path changed')
     await workspace.attachSession(sessionId)
@@ -219,11 +218,13 @@ export function createLearningTopics(ctx, config = {}) {
   return {
     close,
     async allowsCoordinator(session, signal, requireUser = false) {
-      if (!session || session.header.origin === 'subagent' || session.header.delegationDepth > 0) return false
+      if (!session?.id || session.header.origin === 'subagent' || session.header.delegationDepth > 0 ||
+          ctx.get('workspaceRegistry')?.archivedSessionIds.includes(session.id)) return false
       using observation = await ctx.sessionQuery.observeSession(session.id, { signal, projectionMode: 'none' })
       // DSH has one owner per Host. Shared peers can contribute to a turn, but may
       // not use that turn to discover the owner's learning workspaces or sessions.
-      const { events } = observation
+      const { events, header } = observation
+      if (header.id !== session.id || header.origin === 'subagent' || header.delegationDepth > 0) return false
       let ownerMessage = false
       for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index]
@@ -306,7 +307,7 @@ export function createLearningTopics(ctx, config = {}) {
         if (status === 'missing') {
           signal?.throwIfAborted()
           workspace(topic)
-          // rc.5 creates a missing named Session with this exact ID. Reserve it durably first
+          // DSH creates a missing named Session with this exact ID. Reserve it durably first
           // so a lost reply can find the same Session even after the learner starts chatting.
           const opened = await ctx.sessionController.create({ cwd, agentPreset: TUTOR, sessionId: receipt.session_id })
           if (opened.sessionId !== receipt.session_id) throw new Error('DSH did not create the reserved learning session')
@@ -337,7 +338,7 @@ export function createLearningTopics(ctx, config = {}) {
     async summary(topicId) {
       ready()
       const topic = getTopic(topicId)
-      const stats = await learnStats(workspace(topic), new Date(), DEFAULT_GATE)
+      const stats = await computeLearnStats(workspace(topic), new Date())
       return {
         ...publicTopic(topic),
         courseName: stats?.goal ?? null,
@@ -345,7 +346,7 @@ export function createLearningTopics(ctx, config = {}) {
         total: stats?.total ?? 0,
         due: stats?.due ?? 0,
         next: stats?.due ? { kind: 'review' }
-          : stats?.current ? { kind: 'continue', ...stats.current }
+          : stats?.current ? { kind: 'continue', id: stats.current.id, title: stats.current.title }
           : { kind: stats?.total ? 'complete' : 'plan' },
       }
     },

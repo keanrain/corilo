@@ -11,7 +11,7 @@ Corilo provides four independent plugins for **DeepSeek Harness (DSH)**. Harness
 | Delegate work, review results and make decisions in a Main Session | [SuperAgent](packages/superagent/README.md) · `@corilo/superagent` | Install separately in DSH |
 | Plan a course, practice, verify understanding and review over time | [Learn Anything](packages/learn-anything/README.en.md) · `@corilo/learn-anything` | Install separately in DSH |
 
-Already using DSH? Pick the packages you need from [GitHub Releases](https://github.com/keanrain/corilo/releases), [verify the downloads](docs/RELEASING.en.md) and follow each plugin’s setup guide. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation.
+Already using DSH? Pick the packages you need from [GitHub Releases](https://github.com/keanrain/corilo/releases), [verify the downloads](docs/RELEASING.en.md) and follow each plugin’s setup guide. This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything.
 
 ## Start in three steps
 

@@ -6,12 +6,19 @@ import { DatabaseSync } from 'node:sqlite'
 import { openSync, closeSync, unlinkSync, lstatSync, fsyncSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
-import { verified } from './mastery.js'
 
 export const SQLITE_VERSION = 1
 export const SQLITE_APPLICATION_ID = 0x434c524e // CLRN
 export const emptySnapshot = () => ({ documents: Object.create(null), verifications: [], diagnoses: [] })
 export const conflict = (message = 'Learning data changed in another process. Read the latest state before trying again.') => Object.assign(new Error(message), { status: 409, code: 'LEARN_CONFLICT' })
+
+// The v1 partial unique index covers only answers accepted by the old examiner.
+// Preserve its exact membership when exporting and restoring historical rows.
+function legacyAnswer({ evidence: e }) {
+  return e?.version === 1 && typeof e.sessionId === 'string' && e.sessionId.length > 0 &&
+    Number.isInteger(e.messageSeq) && Number.isInteger(e.questionSeq) && e.questionSeq >= 0 &&
+    e.messageSeq > e.questionSeq && /^[a-f0-9]{64}$/u.test(e.examinerDigest ?? '')
+}
 
 function regularFile(file, optional = false, ownedAlias) {
   let info
@@ -101,7 +108,10 @@ function replace(db, snapshot) {
     for (let seq = start; seq < rows.length; seq++) {
       const row = rows[seq]
       const fields = [seq, row.id ?? null, row.kpId ?? null, row.modelId ?? null]
-      if (table === 'verifications') fields.push(verified(row) ? row.evidence.sessionId : null, verified(row) ? row.evidence.messageSeq : null)
+      if (table === 'verifications') {
+        const evidence = legacyAnswer(row) ? row.evidence : null
+        fields.push(evidence?.sessionId ?? null, evidence?.messageSeq ?? null)
+      }
       insert.run(...fields, payloads[seq])
     }
   }

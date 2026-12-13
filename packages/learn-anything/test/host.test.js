@@ -1,198 +1,438 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply } from '../src/host/index.js'
-import { DEFAULT_GATE } from '../src/host/mastery.js'
-import { readJson, readJsonl, paths, requireKp } from '../src/host/store.js'
-import { quizShowTool } from '../src/host/quiz.js'
-import { parseView } from '../src/host/render.js'
-import { formatQuizAnswer } from '../src/quiz/answer.js'
+import { test } from 'node:test'
+import { apply, Config, extractRecentTurnSnippet } from '../src/host/index.js'
+import { paths, requireKp, readJson, withWorkspaceWrite } from '../src/host/store.js'
+import { readSqliteSnapshot } from '../src/host/sqlite-store.js'
+import { registerLearningApi } from '../src/host/ui.js'
 
-async function host() {
-  const tools = new Map(), projections = new Map()
-  const fixture = { grade: null }
-  await apply({
-    tools: { register: (tool) => tools.set(tool.name, tool), guard() {} },
-    sessionProjections: {
-      async register(projection) {
-        projections.set(projection.key, projection)
-        return { stateOf: (session) => session.userTexts }
-      },
-      stateOf() { throw new Error('deprecated projection read') },
-    },
-    inject(deps, setup) {
-      if (!deps.includes('subagents')) return
-      setup({ tools: { register: (tool) => tools.set(tool.name, tool) }, subagents: {
-        async startActivation() { return { result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: JSON.stringify(fixture.grade) }] }), async dispose() {} } },
-      } })
-    },
-    logger: { warn: (message) => { throw new Error(message) } },
-  }, { ...DEFAULT_GATE, methodology: false, quizLang: false, interactiveQuiz: false })
-  return { tools, projections, fixture }
+const plan = {
+  action: 'save', goal: 'Count buyers', domain: 'procedural',
+  chapters: [{ title: 'Orders', kps: [{ id: 'buyers', title: 'Distinct buyers' }] }],
 }
+const record = { action: 'record', kpId: 'buyers', kind: 'transfer', summary: 'Counted both visitors' }
+const learner = (content, source = { kind: 'user' }) => ({ type: 'user/message', data: { content, source } })
+const tutor = (...content) => ({ type: 'assistant/message', data: { message: { content } } })
+const text = value => ({ type: 'text', text: value })
 
-async function workspace(t) {
+async function workspace(t, options = {}, services = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'learn-host-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
-  const app = await host()
-  const events = []
-  const call = (name, args, userTexts = []) => {
-    if (name === 'verification_record') {
-      events.push({ type: 'assistant/message', data: { content: [{ type: 'text', text: args.question }] } },
-        { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: args.answer }] } })
-      app.fixture.grade = { verdict: args.verdict, questionType: args.questionType, difficulty: 2, novel: true, explainedRule: true, feedback: '测试考官反馈', output: '测试参考答案' }
-    }
-    return app.tools.get(name).execute(args, {
-      agent: { session: { id: 'session', header: { cwd }, userTexts, seq: events.length, eventAt: (seq) => events[seq] } }, signal: new AbortController().signal,
-    })
+  const tools = new Map(), projections = new Map(), routes = new Map(), sessions = new Map()
+  const warnings = [], sections = [], disposers = [], events = []
+  const session = {
+    id: 'tutor', header: { cwd, agentPreset: 'learn-tutor' },
+    get seq() { return events.length }, eventAt: i => events[i],
   }
-  await call('course_save', { goal: '闭包', status: 'active', chapters: [{ title: '函数', kps: [{ id: 'closure', title: '闭包', kind: 'knowledge' }] }] })
-  await call('kp_define_models', { kpId: 'closure', models: [{ id: 'm', type: 'discriminative', concept: '闭包', reference: '函数与词法环境的组合' }] })
-  return { ...app, cwd, call, events }
+  sessions.set(session.id, session)
+  let guard, nextId = 0
+  const ctx = {
+    ...services, sessions, get: key => ctx[key],
+    tools: { register: tool => tools.set(tool.name, tool), guard: fn => { guard = fn } },
+    systemPrompt: { section: definition => sections.push(definition) },
+    sessionProjections: { register: projection => projections.set(projection.key, projection) },
+    connection: { fetch: { register(route) { routes.set(route.path, route) } } },
+    logger(name) { assert.equal(name, 'learn-anything'); return { warn: message => warnings.push(message) } },
+    effect(setup) {
+      const dispose = setup()
+      if (typeof dispose === 'function') disposers.push(dispose)
+    },
+    inject(keys, setup) { if (keys.every(key => ctx[key])) setup(ctx) },
+  }
+  t.after(() => { for (const dispose of disposers.reverse()) dispose() })
+  await apply(ctx, Config(options))
+  registerLearningApi(ctx)
+  const call = (name, args, exec = {}) => tools.get(name).execute(args, {
+    agent: { session }, callId: 'host-' + ++nextId, signal: new AbortController().signal, ...exec,
+  })
+  const request = async (path, args, { status = 200, code, type = 'application/json', raw, signal } = {}) => {
+    const route = routes.get('/api/learn-anything/' + path)
+    const response = await route.fetch(new Request('http://localhost' + route.path, {
+      method: 'POST', body: raw ?? JSON.stringify({ sessionId: session.id, ...args }),
+      headers: { 'content-type': type }, signal,
+    }))
+    const data = await response.json()
+    assert.equal(response.status, status, JSON.stringify(data.error?.message))
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.equal(data.ok, status === 200)
+    if (data.ok) return data.value
+    assert.equal(data.error.code, code)
+    assert.equal(typeof data.error.message, 'string')
+    return data.error
+  }
+  return { cwd, tools, projections, sections, guard, session, sessions, events, warnings, call, ctx, routes, request }
 }
 
-test('card-generated text is excluded from new and previously cached learner-word evidence', async (t) => {
-  const app = await workspace(t)
-  const projection = app.projections.get('learn-anything/user-texts')
-  const message = (text, kind = 'user') => ({ type: 'user/message', data: { source: { kind }, content: [{ type: 'text', text }] } })
-  const rule = '闭包是函数与其词法环境的组合'
-  const card = `【作答】${rule}\n· 选一个 → A. 是\n提示：0 次\n（互动题 q-test）`
-  let state = projection.init()
-  const help = `【学习补给】这个词不懂：${rule}（互动题 q-test）`
-  for (const text of ['直接讲', '给个方向', '先别讲', 'just explain', card, ` 【求提示】${rule}`, `【换题】${rule}`, `【歇一会儿】${rule}`, `【闪卡自评】${rule}`, help]) state = projection.apply(state, message(text))
-  assert.deepEqual(state, [])
-  state = projection.apply(state, message(rule, 'tool'))
-  assert.deepEqual(state, [])
-  await assert.rejects(app.call('target_map_update', { kpId: 'closure', modelId: 'm', statement: rule }, [card]), /statement rejected/)
-  await assert.rejects(app.call('target_map_update', { kpId: 'closure', modelId: 'm', statement: rule }, [help]), /statement rejected/)
-  state = projection.apply(state, message(rule))
-  await app.call('target_map_update', { kpId: 'closure', modelId: 'm', statement: rule }, state)
-  assert.equal((await requireKp(app.cwd, 'closure')).models[0].targetMap.statement.verified, true)
-})
-
-test('learning help requests cannot create verification records or change mastery', async (t) => {
-  const app = await workspace(t)
-  const before = await requireKp(app.cwd, 'closure')
-  for (const verdict of ['correct', 'wrong']) {
-    await assert.rejects(app.call('verification_record', { kpId: 'closure', modelId: 'm', question: '原题', questionType: 'scenario',
-      answer: '【学习补给】不知道从哪开始：原题（互动题 q-test）', verdict }), /求助，不是作答/)
-  }
-  assert.deepEqual(await requireKp(app.cwd, 'closure'), before)
-  assert.deepEqual(await readJsonl(paths(app.cwd).verifications), [])
-})
-
-test('moving a prerequisite before an unfinished point preserves evidence and returns after learning it', async (t) => {
-  const app = await workspace(t)
-  await app.call('verification_record', { kpId: 'closure', modelId: 'm', question: '换个函数还能保留环境吗？',
-    questionType: 'scenario', answer: '我认为环境指调用处的变量', verdict: 'partial' })
-  const before = await requireKp(app.cwd, 'closure')
-  const records = await readJsonl(paths(app.cwd).verifications)
-  await app.call('course_save', { goal: '闭包', status: 'active', chapters: [{ title: '先补基础', kps: [
-    { id: 'scope', title: '作用域', kind: 'information' },
-    { id: 'closure', title: '闭包', kind: 'knowledge', prerequisites: ['scope'] },
-  ] }] })
-  assert.match((await app.call('learn_status', {})).text, /当前知识点：作用域/)
-  assert.deepEqual((await requireKp(app.cwd, 'closure')).models, before.models)
-  await app.call('kp_define_models', { kpId: 'scope', facts: [{ prompt: '作用域是什么？', answer: '名字可见的范围' }] })
-  await app.call('kp_set_phase', { kpId: 'scope', phase: 'memorize', reason: '先熟悉事实，再独立回忆' })
-  const factId = (await requireKp(app.cwd, 'scope')).facts[0].id
-  for (let i = 0; i < 3; i++) await app.call('verification_record', { kpId: 'scope', factId,
-    question: '作用域是什么？', questionType: 'recall', answer: '名字可见的范围', verdict: 'correct' })
-  assert.match((await app.call('learn_status', {})).text, /当前知识点：闭包/)
-  assert.deepEqual((await requireKp(app.cwd, 'closure')).models, before.models)
-  assert.deepEqual((await readJsonl(paths(app.cwd).verifications)).slice(0, records.length), records)
-})
-
-test('showing and submitting an understanding practice cannot create mastery evidence', async (t) => {
-  const app = await workspace(t)
-  const before = await requireKp(app.cwd, 'closure')
-  const text = await quizShowTool.execute({ purpose: 'practice', question: '两个例子的区别在哪里？',
-    ui: 'root = Quiz("对照观察", "contrast", [Reason("你的观察依据？")])',
-  }, { agent: { session: { header: { cwd: app.cwd } } } })
-  const view = parseView(text)
-  const answer = formatQuizAnswer({ id: view.id, purpose: view.purpose, title: '对照观察', answers: [{ prompt: '你的观察依据？', value: '看定义环境是否被保留' }] })
-  for (const verdict of ['correct', 'partial', 'wrong']) await assert.rejects(app.call('verification_record', {
-    kpId: 'closure', modelId: 'm', question: view.question, questionType: 'contrast', answer, verdict,
-  }), /理解练习不记验证结果/)
-  assert.deepEqual(await requireKp(app.cwd, 'closure'), before)
-  assert.deepEqual(await readJsonl(paths(app.cwd).verifications), [])
-  assert.equal(await readJson(paths(app.cwd).reviews, null), null)
-})
-
-test('registered write tools serialize updates from separate sessions sharing a workspace', async (t) => {
-  const { tools, cwd } = await workspace(t)
-  await Promise.all(Array.from({ length: 5 }, (_, i) => tools.get('target_map_update').execute({
-    kpId: 'closure', modelId: 'm', addExamples: [{ tag: 'e', input: `情境 ${i}`, output: '闭包', origin: 'ai' }],
-  }, { agent: { session: { id: `session-${i}`, header: { cwd }, userTexts: [] } }, signal: new AbortController().signal })))
-  const examples = (await requireKp(cwd, 'closure')).models[0].targetMap.examples
-  assert.equal(examples.length, 5)
-  assert.equal(new Set(examples.map((example) => example.id)).size, 5)
-})
-
-test('the stats projection carries the current knowledge point and still accepts the old shape', async (t) => {
-  const { call, projections } = await workspace(t)
-  const result = await call('course_get', {})
+test('one tutor preset, three opt-in settings, eight native tools and a single client projection', async (t) => {
+  const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  assert.equal(patch.match(/@deepseek-ai\/dsh-agent-preset/g)?.length, 1)
+  assert.match(patch, /id: learn-tutor\b/)
+  assert.deepEqual(Config({}), { useDecisions: false, decisionsIncludeRepoBlocks: false, decisionTimeoutMs: 1200 })
+  const { tools, projections, sections, call } = await workspace(t)
+  assert.deepEqual([...tools.keys()].sort(), [
+    'ingest_material', 'learn_map', 'learn_note', 'learn_review', 'learn_visual', 'material_list', 'material_read', 'material_search',
+  ])
+  assert.equal(sections.length, 1)
+  assert.equal(sections[0].name, 'learn-anything:pedagogy')
+  assert.equal(sections[0].interpolate, false)
+  assert.equal(tools.get('learn_map').isConcurrencySafe({ action: 'read' }), true)
+  assert.equal(tools.get('learn_map').isConcurrencySafe(plan), false)
+  assert.equal(tools.get('material_search').isConcurrencySafe({ query: 'SQL' }), true)
+  await assert.rejects(call('learn_map', { action: 'wrong' }))
+  const saved = await call('learn_map', plan)
+  assert.deepEqual(Object.keys(saved).sort(), ['stats', 'text'])
+  assert.equal(saved.stats.decisionsActive, false)
+  assert.deepEqual(saved.stats.current, { id: 'buyers', title: 'Distinct buyers', status: 'unread' })
+  assert.deepEqual((await call('material_list', {})).stats, saved.stats)
+  const resume = { kpId: 'buyers', headline: 'Two visitors', nextStep: 'Try empty input', artifacts: ['playground/orders.sql'] }
+  const result = await call('learn_map', { action: 'update', resume })
+  const tool = tools.get('learn_map')
+  assert.deepEqual(tool.output.render({}, result), [text(result.text)])
+  const meta = tool.output.presentationMeta({}, result)
+  assert.deepEqual(meta, { learnStats: result.stats })
+  assert.deepEqual([...projections.keys()], ['learn-anything/stats'])
   const projection = projections.get('learn-anything/stats')
-  const meta = { learnStats: result.stats }
-  const state = projection.apply(null, { type: 'tool/result', data: { meta } })
-  const parsed = projection.stateSchema.parse(state)
-  assert.deepEqual(parsed.current, { id: 'closure', title: '闭包', phase: 'assess', kind: 'knowledge', gate: { target: 'proficient', streak: { have: 0, need: 3 }, missing: ['discriminate-neg', 'rephrase'] } })
-  assert.deepEqual(projection.wire.viewSchema.parse(projection.wire.view(state)).current, parsed.current)
-  // Sessions recorded before `current` existed, and a finished route, must still validate.
-  const old = { goal: '闭包', due: 0, total: 1, mastered: 0, percent: 0, streak: 2, today: true }
-  assert.deepEqual(projection.stateSchema.parse(old), old)
-  assert.equal(projection.stateSchema.parse({ ...old, current: null }).current, null)
-  assert.equal(projection.stateSchema.parse(null), null)
-  assert.equal(projection.apply(state, { type: 'user/message', data: {} }), state, 'unrelated events keep the last stats')
+  const state = projection.apply(projection.init(), { type: 'tool/result', data: { meta } })
+  assert.equal(state.resume.headline, resume.headline)
+  assert.deepEqual(projection.wire.viewSchema.parse(projection.wire.view(state)), result.stats)
+  assert.equal(projection.apply(state, learner('hi')), state)
+  assert.equal(projection.apply(state, { type: 'tool/result', data: { meta: { learnStats: { due: 'bad' } } } }), state)
+  assert.equal(projection.apply(state, { type: 'tool/result', data: { meta: { learnStats: null } } }), null)
+  const visual = {
+    kind: 'compare', title: 'Visitors', mode: 'side_by_side',
+    columns: [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }],
+    dimensions: [{ label: 'Count', cells: ['3', '4'] }],
+  }
+  const card = tools.get('learn_visual')
+  assert.equal(card.isConcurrencySafe(visual), true)
+  const canvas = await call('learn_visual', visual)
+  assert.deepEqual(card.output.presentationMeta(visual, canvas), { learnVisual: canvas.visual, learnStats: result.stats })
+  assert.equal(canvas.visual.dimensions[0].cells[1], '4')
 })
 
-test('examiner and verification_record share one parallel pool; other writers stay exclusive', async () => {
-  const { tools } = await host()
-  // dsh-tools batch.ts groups only consecutive concurrency-safe calls (and invalid arguments fall back to exclusive):
-  // the next question can be written while grading runs.
-  const calls = {
-    examiner: { description: '出题', prompt: 'p' }, verification_record: { kpId: 'k', question: 'q', questionType: 'scenario' },
-    kp_get: { kpId: 'k' }, checker: { description: '核对', prompt: 'p' },
-    target_map_update: { kpId: 'k' }, course_save: { goal: 'g', status: 'active', chapters: [] }, diagnosis_record: { kpId: 'k', findings: [] },
-  }
-  const parallel = (name) => tools.get(name).isConcurrencySafe?.(calls[name]) === true
-  assert.deepEqual(['examiner', 'verification_record', 'kp_get'].map(parallel), [true, true, true])
-  assert.deepEqual(['checker', 'target_map_update', 'course_save', 'diagnosis_record'].map(parallel), [false, false, false, false])
+test('recent dialogue scans only settled text turns and excludes tool payloads, shared peers and generated prompts', () => {
+  assert.equal(extractRecentTurnSnippet(null), null)
+  const events = [
+    learner('outside the last four'),
+    learner('first'), tutor(text('reason about duplicates'), { type: 'reasoning', text: 'private' }),
+    { type: 'tool/result', data: { message: { content: [text('repository contents')] } } },
+    learner('generated', { kind: 'schedule' }), learner('third party', { kind: 'user', principal: { kind: 'shared' } }),
+    learner([text('my answer'), { type: 'image', data: 'private' }]),
+    tutor({ type: 'tool_call', arguments: 'secret' }, text('try another row')),
+    learner('【学习】继续'), learner('[Learn] Continue'), { type: 'user/queued', data: { content: 'draft' } },
+  ]
+  const session = { seq: events.length, eventAt: i => events[i] }
+  assert.equal(extractRecentTurnSnippet(session), 'Learner: first\nTutor: reason about duplicates\nLearner: my answer\nTutor: try another row')
+  assert.equal(extractRecentTurnSnippet(session, 24), 'Tutor: try another row')
+  assert.ok(extractRecentTurnSnippet(session, 10).length <= 10)
+  assert.equal(extractRecentTurnSnippet({ seq: 1, eventAt: () => learner('x'.repeat(3000)) }), 'Learner: ' + 'x'.repeat(700))
 })
 
-test('only a predeclared application task can use the latest learner work to try verification', async (t) => {
-  const { cwd, call, events } = await workspace(t)
-  const item = { id: 'count', title: '计数', kind: 'knowledge' }
-  const applicationTask = '查询付款人数，同一人多次付款只算一次'
-  const save = (point) => call('course_save', { goal: '核对账单', status: 'active', chapters: [{ title: '统计', kps: [point] }] })
-  await assert.rejects(save({ ...item, id: 'closure', applicationTask }), /cannot be retrofitted/)
-  await assert.rejects(save({ ...item, kind: 'information', applicationTask }), /applicationTask/)
-  await save({ ...item, applicationTask })
-  await save(item)
-  assert.equal((await requireKp(cwd, 'count')).applicationTask, applicationTask)
-  await assert.rejects(save({ ...item, applicationTask: '解释概念' }), /cannot be retrofitted/)
-  const target = { kpId: 'count', modelId: 'm' }
-  await call('kp_define_models', { kpId: 'count', models: [{ id: 'm', type: 'associative', input: '订单', output: '独立人数', reference: '按用户去重' }] })
-  const phase = (phase, extra = {}, texts = []) => call('kp_set_phase', { ...target, phase, reason: 'test', ...extra }, texts)
-  await phase('prescribe')
-  await phase('build')
-  const work = 'SELECT count(DISTINCT user_id) FROM paid_orders'
-  const attempt = (text, appliedWork = text) => {
-    events.push({ type: 'user/message', data: { source: { kind: 'user' }, content: text } })
-    return phase('verify', { appliedWork }, [work, text])
+test('the guard resolves changed working directories, absolute paths and symlinks and catches direct shell writes', async (t) => {
+  const { cwd, guard, session, ctx } = await workspace(t)
+  const root = join(cwd, '.learn'), work = join(cwd, 'playground')
+  await mkdir(root)
+  await mkdir(work)
+  await symlink(root, join(work, 'alias'), 'dir')
+  await mkdir(join(root, 'materials'))
+  await symlink(join(root, 'materials'), join(work, 'books'), 'dir')
+  ctx.workingDirectory = { get: () => work }
+  const check = (name, args) => guard({ name, arguments: args, agent: { session } })
+  for (const name of ['write', 'edit']) {
+    for (const file_path of ['../.learn', '../.learn/..record', join(root, 'learner.sqlite'), 'alias/notes/new', '../.learn/x/../y']) {
+      assert.match(check(name, { file_path }), /\.learn\//)
+    }
+    for (const file_path of ['../.learning/readme', 'orders.sql']) assert.equal(check(name, { file_path }), undefined)
+    if (process.platform !== 'win32') assert.match(check(name, { file_path: 'books/../learner.sqlite' }), /\.learn\//)
   }
-  await assert.rejects(phase('verify'), /no rule stated/)
-  await assert.rejects(attempt('直接讲', work), /latest exact/)
-  await assert.rejects(attempt('我猜是两个人'), /latest exact/)
-  await assert.rejects(attempt('12345'), /latest exact/)
-  await assert.rejects(attempt(work, 'SELECT count(*) FROM paid_orders'), /latest exact/)
-  await assert.rejects(phase('verify', { kpId: 'closure', appliedWork: work }, [work]), /applicationTask/)
-  await attempt(work)
-  const kp = await requireKp(cwd, 'count')
-  assert.equal(kp.models[0].phase, 'verify')
-  assert.equal(kp.models[0].targetMap.statement, null)
-  assert.equal(kp.mastery, 'none')
-  assert.deepEqual(await readJsonl(paths(cwd).verifications), [])
+  assert.match(check('bash', { command: "echo x >> '../.learn/learner.sqlite'" }), /\.learn\//)
+  assert.match(check('pwsh', { command: 'Set-Content -Path ..\\.learn\\data foo' }), /\.learn\//)
+  assert.match(check('bash', { command: 'touch data', workdir: 'alias' }), /\.learn\//)
+  assert.equal(check('bash', { command: 'ls ../.learn' }), undefined)
+  assert.equal(check('bash', { command: 'echo ok > orders.sql' }), undefined)
+  assert.equal(check('read', { file_path: '../.learn/x' }), undefined)
+})
+
+test('host call identity deduplicates retries and both native side effects follow durable commits', async (t) => {
+  const titles = [], jobs = []
+  const { call, cwd, warnings } = await workspace(t, {}, {
+    sessionTitle: {
+      get: () => titles.length ? { source: { kind: 'user' } } : null,
+      rename(session, goal) {
+        const { snapshot } = readSqliteSnapshot(paths(session.header.cwd).database)
+        titles.push({ goal, committed: snapshot.documents.course.goal })
+      },
+    },
+    schedule: {
+      async create(request, actor) {
+        const { snapshot } = readSqliteSnapshot(paths(cwd).database)
+        jobs.push({ actor, request, committed: Boolean(snapshot.documents.reviews.cards.buyers) })
+        return { id: 'reminder-1' }
+      },
+    },
+  })
+  await assert.rejects(call('learn_map', { ...plan, learner: { background: 'x'.repeat(501) } }))
+  assert.equal(titles.length, 0)
+  await call('learn_map', plan)
+  await call('learn_map', { ...plan, goal: 'Count guests' })
+  assert.deepEqual(titles, [{ goal: plan.goal, committed: plan.goal }])
+  const exec = { callId: 'same-call' }
+  await call('learn_review', record, exec)
+  await call('learn_review', { ...record, summary: 'A changed summary on replay' }, exec)
+  assert.deepEqual(warnings, [])
+  assert.equal((await requireKp(cwd, 'buyers')).evidence.length, 1)
+  assert.equal(jobs.length, 1)
+  assert.equal(jobs[0].committed, true)
+  assert.equal(jobs[0].actor, 'tutor')
+  assert.equal(jobs[0].request.timing.daily.time, '20:00:00')
+  assert.deepEqual(await readJson(paths(cwd).reminder, null), { sessionId: 'tutor', id: 'reminder-1' })
+})
+
+test('decisions stay opt-in per tool host and a pending check does not block a notebook write', async (t) => {
+  const entry = Promise.withResolvers(), release = Promise.withResolvers()
+  const requests = []
+  const geminiDecisions = {
+    async decide({ input }) {
+      requests.push(JSON.parse(input))
+      entry.resolve()
+      await release.promise
+      return { answers: { only_echoed_hint: { noul: 0.94 }, lacks_independent_evidence: { noul: 0 } } }
+    },
+  }
+  const local = await workspace(t, {}, { geminiDecisions })
+  const active = await workspace(t, { useDecisions: true }, { geminiDecisions })
+  for (const app of [active, local]) {
+    await app.call('learn_map', plan)
+    app.events.push(learner('Two customers and two guests'))
+  }
+  const closed = await local.call('learn_review', record)
+  assert.equal(closed.stats.decisionsActive, false)
+  assert.equal(requests.length, 0)
+  const pending = active.call('learn_review', record)
+  try {
+    await Promise.race([entry.promise, pending])
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].recentDialogue, 'Learner: Two customers and two guests')
+    const note = await active.call('learn_note', { action: 'save', kpId: 'buyers', intuition: 'Each visitor counts' })
+    assert.equal(note.stats.decisionsActive, true)
+    assert.equal((await requireKp(active.cwd, 'buyers')).evidence.length, 0)
+  } finally { release.resolve() }
+  assert.equal((await pending).stats.mastered, 0)
+  const kp = await requireKp(active.cwd, 'buyers')
+  assert.equal(kp.evidence[0].assistance, 'hint')
+  assert.equal(kp.notebook.intuition, 'Each visitor counts')
+  assert.match((await local.call('learn_review', { action: 'remind', time: '09:15' })).text, /尚未设置/)
+})
+
+const invalid = { status: 400, code: 'INVALID_REQUEST' }
+const forbidden = { status: 403, code: 'FORBIDDEN_SESSION' }
+const missing = { status: 404, code: 'NOT_FOUND' }
+const conflict = { status: 409, code: 'REVISION_CONFLICT' }
+const noteId = { kpId: 'buyers' }
+
+test('only six authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
+  const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
+  const names = ['map/read', 'map/save', 'note/export', 'note/read', 'note/save', 'status/read']
+  assert.deepEqual([...routes.keys()].sort(), names.map(path => '/api/learn-anything/' + path))
+  sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
+  sessions.set('child', { header: { ...session.header, origin: 'subagent' } })
+  sessions.set('nested', { header: { ...session.header, delegationDepth: 1 } })
+  sessions.set('absent', { header: { agentPreset: 'learn-tutor' } })
+  for (const route of routes.values()) {
+    assert.deepEqual(route.methods, ['POST'])
+    assert.equal(route.requestBody, 'streaming')
+    const path = route.path.slice('/api/learn-anything/'.length)
+    for (const sessionId of ['wrong', 'child', 'nested']) await request(path, { sessionId }, forbidden)
+    for (const sessionId of ['absent', 'unknown']) await request(path, { sessionId }, missing)
+    await request(path, { sessionId: 1 }, invalid)
+    await request(path, { cwd }, invalid)
+  }
+  assert.equal(await request('map/read', {}, { type: 'Application/JSON; charset=utf-8' }), null)
+  assert.equal(await request('status/read'), null)
+  await request('note/read', noteId, missing)
+  await request('note/read', { kpId: '../buyers' }, invalid)
+  await request('status/read', {}, { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', type: 'text/plain' })
+  for (const raw of ['{', '[]', '{}', 'null', '{"sessionId":true}', '{"sessionId":"tutor","__proto__":{}}']) {
+    await request('status/read', {}, { ...invalid, raw })
+  }
+  await request('map/read', {}, { status: 413, code: 'PAYLOAD_TOO_LARGE', raw: '字'.repeat(85_334) })
+  ctx.agentPresets = { presetForSession: () => 'standard' }
+  await request('map/read', {}, forbidden)
+  ctx.agentPresets = { presetForSession: () => 'learn-tutor' }
+  assert.equal(await request('map/read', { sessionId: 'wrong' }), null)
+  ctx.workspaceRegistry = { archivedSessionIds: ['tutor'] }
+  await request('map/read', {}, forbidden)
+  await symlink(tmpdir(), join(cwd, '.learn'), 'dir')
+  ctx.workspaceRegistry.archivedSessionIds.length = 0
+  const error = await request('map/read', {}, { status: 503, code: 'STORE_UNAVAILABLE' })
+  assert.ok(!error.message.includes(cwd))
+})
+
+test('the streaming route drains rejected bodies through EOF without cancelling the DSH HTTP socket', async (t) => {
+  const { routes } = await workspace(t)
+  const route = routes.get('/api/learn-anything/map/read')
+  const padded = Buffer.from('{"sessionId":"tutor"}'.padEnd(256_000))
+  for (const [type, declared, pieces, status, code] of [
+    ['text/plain', true, ['plain', ' text'], 415, 'UNSUPPORTED_MEDIA_TYPE'],
+    ['application/json', true, [padded, ' ', 'extra'], 413, 'PAYLOAD_TOO_LARGE'],
+    ['application/json', false, [padded.subarray(0, 1), padded.subarray(1), ' ', 'extra'], 413, 'PAYLOAD_TOO_LARGE'],
+    ['application/json', false, ['{', 'broken'], 400, 'INVALID_REQUEST'],
+    ['application/json', false, ['{"sessionId":"', Buffer.from([0xff]), '"}'], 400, 'INVALID_REQUEST'],
+    ['application/json', false, ['{"sessionId":"', 'wrong"}'], 404, 'NOT_FOUND'],
+    ['application/json', false, [padded], 200, undefined],
+  ]) {
+    let position = 0, ended = false, cancelled = false
+    const body = new ReadableStream({
+      pull(controller) {
+        if (position < pieces.length) controller.enqueue(Buffer.from(pieces[position++]))
+        else { ended = true; controller.close() }
+      },
+      cancel() { cancelled = true },
+    }, { highWaterMark: 0 })
+    const headers = { 'content-type': type }
+    if (declared) headers['content-length'] = String(pieces.reduce((size, piece) => size + Buffer.byteLength(piece), 0))
+    const request = new Request('http://localhost' + route.path, { method: 'POST', body, headers, duplex: 'half' })
+    const response = await route.fetch(request)
+    assert.equal(response.status, status)
+    assert.equal((await response.json()).error?.code, code)
+    assert.equal(ended, true)
+    assert.equal(cancelled, false)
+    assert.equal(request.body.locked, false)
+  }
+})
+
+test('map edits exclude profile and resume, distinguish self-assessment and reject stale drafts with a current view', async (t) => {
+  const { call, request, cwd } = await workspace(t)
+  await call('learn_map', plan)
+  const { revision: expected } = await request('map/read')
+  const patch = { kpStatus: { id: 'buyers', status: 'fluent' } }
+  await request('map/save', { patch }, invalid)
+  for (const key of ['learner', 'resume']) {
+    await request('map/save', { expected, patch: { [key]: null } }, invalid)
+    await request('map/save', { expected, patch, [key]: null }, invalid)
+  }
+  await call('learn_map', {
+    action: 'update', learnerPatch: { style: 'Start with examples' },
+    resume: { kpId: 'buyers', headline: 'Two visitors' },
+  })
+  await call('learn_note', { action: 'save', ...noteId, intuition: 'One per null' })
+  const saved = await request('map/save', { expected, patch })
+  assert.notEqual(saved.revision, expected)
+  assert.equal(saved.view.learner.style, 'Start with examples')
+  assert.equal(saved.view.resume.headline, 'Two visitors')
+  const kp = saved.view.chapters[0].kps[0]
+  assert.equal(kp.statusSource, 'learner')
+  assert.equal(kp.verified, false)
+  assert.equal(saved.stats.selfMarkedFluent, 1)
+  assert.equal(saved.stats.mastered, 0)
+  assert.deepEqual(await request('status/read'), saved.stats)
+  assert.deepEqual((await requireKp(cwd, 'buyers')).evidence, [])
+  const error = await request('map/save', { expected, patch: { goal: 'Stale' } }, conflict)
+  assert.deepEqual(error.latest, { revision: saved.revision, view: saved.view })
+  assert.equal((await request('map/read')).view.goal, plan.goal)
+})
+
+test('incremental note edits preserve unmodified entries, evidence and independent map changes', async (t) => {
+  const { call, request } = await workspace(t)
+  await call('learn_map', plan)
+  const read = () => request('note/read', noteId)
+  const { revision: expected } = await read()
+  const first = { kind: 'aha', text: 'Ignore duplicate accounts' }
+  const second = { kind: 'pitfall', text: 'Visitors disappear' }
+  await request('note/save', { ...noteId, expected, entries: [] }, invalid)
+  await request('note/save', { ...noteId, intuition: 'unversioned' }, invalid)
+  await request('note/save', { ...noteId, expected, capability: { verified: true } }, invalid)
+  const added = await request('note/save', { ...noteId, expected, upsertEntries: [first, second] })
+  const [a, b] = added.view.entries
+  await call('learn_review', record)
+  const change = {
+    ...noteId, expected: added.revision, intuition: 'A guest is an order',
+    upsertEntries: [{ ...second, id: b.id, text: 'NULLs disappear' }],
+  }
+  const edited = await request('note/save', change)
+  assert.equal(edited.view.verified, true)
+  assert.equal(edited.view.evidence.length, 1)
+  assert.deepEqual(edited.view.entries[0], a)
+  assert.equal(edited.view.entries[1].text, 'NULLs disappear')
+  const error = await request('note/save', { ...change, intuition: 'Stale draft' }, conflict)
+  assert.deepEqual(error.latest, edited)
+  assert.deepEqual(await read(), edited)
+  const removed = await request('note/save', { ...noteId, expected: edited.revision, removeEntryIds: [b.id] })
+  assert.deepEqual(removed.view.entries, [a])
+  const single = await request('note/export', noteId)
+  assert.equal(single.filename, 'buyers.md')
+  assert.match(single.markdown, /A guest is an order/)
+  const course = await request('note/export')
+  assert.equal(course.filename, 'learn-notes.md')
+  assert.match(course.markdown, /Ignore duplicate accounts/)
+})
+
+test('two editors with the same revision cannot overwrite each other', async (t) => {
+  const { call, request, routes } = await workspace(t)
+  await call('learn_map', plan)
+  const { revision: expected } = await request('note/read', noteId)
+  const endpoint = routes.get('/api/learn-anything/note/save')
+  const responses = await Promise.all(['version one', 'version two'].map(intuition =>
+    endpoint.fetch(new Request('http://localhost' + endpoint.path, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'tutor', ...noteId, expected, intuition }),
+    }))))
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409])
+  const success = await responses.find(r => r.status === 200).json()
+  const failure = await responses.find(r => r.status === 409).json()
+  assert.equal(failure.error.code, 'REVISION_CONFLICT')
+  assert.deepEqual(failure.error.latest, success.value)
+  assert.deepEqual(await request('note/read', noteId), success.value)
+})
+
+test('canonical 180 KB limits are separate from the transport cap and a failed save leaves both snapshots intact', async (t) => {
+  const { call, request } = await workspace(t)
+  await call('learn_map', plan)
+  const map = await request('map/read')
+  const note = await request('note/read', noteId)
+  const resources = Array.from({ length: 37 }, (_, i) => ({ title: 'Book ' + i, url: 'https://example.test/' + '例'.repeat(1800) }))
+  const entries = Array.from({ length: 48 }, () => ({ kind: 'work', text: '练'.repeat(1400) }))
+  for (const [path, args, code] of [
+    ['map/save', { expected: map.revision, patch: { resources } }, 'MAP_LIMIT_EXCEEDED'],
+    ['note/save', { ...noteId, expected: note.revision, upsertEntries: entries }, 'NOTE_LIMIT_EXCEEDED'],
+  ]) {
+    const error = await request(path, args, { status: 413, code })
+    assert.equal(error.maxBytes, 180_000)
+    assert.ok(error.actualBytes > error.maxBytes && error.actualBytes < 256_000)
+  }
+  assert.deepEqual(await request('map/read'), map)
+  assert.deepEqual(await request('note/read', noteId), note)
+})
+
+test('a queued note save is denied if the session changes preset before the queue opens', async (t) => {
+  const { cwd, call, request, ctx } = await workspace(t)
+  await call('learn_map', plan)
+  const before = await request('note/read', noteId)
+  const hold = Promise.withResolvers(), checked = Promise.withResolvers()
+  const busy = withWorkspaceWrite(cwd, () => hold.promise)
+  let preset = 'learn-tutor'
+  ctx.agentPresets = { presetForSession() { checked.resolve(); return preset } }
+  const pending = request('note/save', { ...noteId, expected: before.revision, intuition: 'Blocked' }, forbidden)
+  try {
+    await checked.promise
+    preset = 'standard'
+  } finally { hold.resolve() }
+  await Promise.all([pending, busy])
+  preset = 'learn-tutor'
+  assert.deepEqual(await request('note/read', noteId), before)
+})
+
+test('unavailable native title and schedule services leave committed records intact', async (t) => {
+  const { call, cwd, warnings } = await workspace(t, {}, {
+    sessionTitle: { get() {}, rename() { throw new Error('title offline') } },
+    schedule: { async create() { throw new Error('schedule offline') } },
+  })
+  await call('learn_map', plan)
+  const response = await call('learn_review', record)
+  assert.equal(response.stats.mastered, 1)
+  assert.equal((await requireKp(cwd, 'buyers')).capability.verified, true)
+  assert.equal(await readJson(paths(cwd).reminder, null), null)
+  assert.equal(warnings.length, 2)
 })

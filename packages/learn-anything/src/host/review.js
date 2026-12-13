@@ -1,90 +1,95 @@
-/**
- * Spaced review with FSRS. One card per knowledge model, one per information point.
- * A due knowledge card is reviewed with a NEW situation question, never by repeating an old one.
- * @module learn-anything/review
- */
-import { fsrs, createEmptyCard, Rating } from 'ts-fsrs'
-import { verified as trustedVerification } from './mastery.js'
+/** Daily FSRS scheduling and selection of a short interleaved review. */
+import { createEmptyCard, fsrs, Rating } from 'ts-fsrs'
+import { kpFreshnessMap } from './model.js'
+import { pickConfusablePartners } from './decision.js'
 
-// No minute-scale learning steps: relearning within a session is the tutor's diagnose→verify loop,
-// so every interval is at least a day.
 const scheduler = fsrs({ enable_short_term: false })
-
-/** Map a verification outcome to an FSRS rating. */
-export function ratingFor({ verdict, hintsUsed = 0, explainedRule = false, confidence }) {
-  if (verdict === 'wrong') return Rating.Again
-  if (verdict === 'partial' || hintsUsed > 0 || confidence === 'guess') return Rating.Hard
-  return explainedRule ? Rating.Easy : Rating.Good
-}
-
-export const RATING_LABEL = { [Rating.Again]: 'again', [Rating.Hard]: 'hard', [Rating.Good]: 'good', [Rating.Easy]: 'easy' }
-
-function revive(card) {
-  return {
-    ...card,
-    due: new Date(card.due),
-    last_review: card.last_review ? new Date(card.last_review) : undefined,
-  }
-}
-
-/**
- * Grade one review target, creating its card on first sight.
- * @param reviews - `{ cards: { [targetId]: { kpId, modelId?, card } } }`, mutated in place
- */
-export function grade(reviews, target, rating, now = new Date()) {
-  const entry = reviews.cards[target.id] ?? { kpId: target.kpId, modelId: target.modelId, card: createEmptyCard(now) }
-  const { card } = scheduler.next(revive(entry.card), now, rating)
-  reviews.cards[target.id] = { ...entry, card }
-  return card
-}
+const ratings = { hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy }
 
 export function emptyReviews() {
   return { version: 1, cards: {} }
 }
 
-/** Cards due at `now`, most overdue first. */
-export function due(reviews, now = new Date()) {
-  return Object.entries(reviews.cards)
-    .map(([id, entry]) => ({ id, ...entry, due: new Date(entry.card.due) }))
-    .filter((entry) => entry.due <= now)
-    .sort((a, b) => a.due - b.due)
+/** A first independent solution starts a neutral baseline. Later exploration
+ * doesn't reschedule it. An actual failed attempt still counts after a hint.
+ */
+export function reviewRating(event, independentSuccess, hasCard) {
+  if (event.source === 'self_report' || event.assistance === 'demo') return null
+  if (event.recall === 'forgot') return Rating.Again
+  if (!independentSuccess) return null
+  if (event.recall !== 'none') return ratings[event.recall]
+  return !hasCard && ['independent', 'transfer'].includes(event.kind) ? Rating.Good : null
 }
 
-/** Retain history on disk, but only schedule targets that still belong to the current course. */
-export function activeReviews(reviews, course, kps) {
-  const ids = new Set((course?.chapters ?? []).flatMap((chapter) => chapter.kpIds))
-  const byId = new Map(kps.filter((kp) => ids.has(kp.id)).map((kp) => [kp.id, kp]))
-  return { ...reviews, cards: Object.fromEntries(Object.entries(reviews.cards).filter(([, entry]) => {
-    const kp = byId.get(entry.kpId)
-    if (!kp || kp.skipped) return false
-    return kp.kind === 'information' ? !entry.modelId : kp.models.some((model) => model.id === entry.modelId)
-  })) }
+/** Advance just the current KP. Start from the most urgent legacy card if
+ * present, leaving each of the original kp/model entries intact on disk.
+ */
+export function grade(reviews, kpId, rating, now = new Date(), previousCard) {
+  const entry = Object.hasOwn(reviews.cards, kpId) ? reviews.cards[kpId] : { kpId }
+  const prior = entry.card ?? previousCard
+  const current = prior ? {
+    ...prior,
+    due: new Date(prior.due),
+    last_review: prior.last_review ? new Date(prior.last_review) : undefined,
+  } : createEmptyCard(now)
+  const { card } = scheduler.next(current, now, rating)
+  // safeId permits inherited names such as "__proto__".
+  reviews.cards = { ...reviews.cards, [kpId]: { ...entry, card } }
+  return card
 }
 
-const DAY_MS = 86400_000
-const FRESHNESS_RANK = { due: 3, fading: 2, fresh: 1 }
+function compareId(a, b) {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
 
-/** Aggregate FSRS review urgency per active KP (due > fading within 3d > fresh). */
-export function kpFreshness(reviews, course, kps, now = new Date()) {
-  const active = activeReviews(reviews, course, kps)
-  const fadingBefore = new Date(now.getTime() + 3 * DAY_MS)
-  const result = new Map()
-  for (const entry of Object.values(active.cards)) {
-    const dueAt = new Date(entry.card.due)
-    const state = dueAt <= now ? 'due' : dueAt <= fadingBefore ? 'fading' : 'fresh'
-    const prev = result.get(entry.kpId)
-    if (!prev || FRESHNESS_RANK[state] > FRESHNESS_RANK[prev]) result.set(entry.kpId, state)
+function relatedness(primary, other) {
+  const sameChapter = primary.chapter === other.chapter
+  const commonPrior = other.prerequisites.some(id => primary.prerequisites.includes(id))
+  const commonGoal = other.servesCriteria.some(id => primary.servesCriteria.includes(id))
+  return (sameChapter ? 4 : 0) + (commonPrior ? 3 : 0)
+    + (commonGoal || other.lapses >= 1 || other.capability.activeDifficulty ? 2 : 0) + 1
+}
+
+const brief = ({ id, title, notebook }) => ({ id, title, intuition: notebook.intuition })
+
+/** Runs after the read snapshot has closed. Only bounded, active candidates
+ * reach the optional ranking service. Preserve local order on failure.
+ */
+export async function selectInterleaveGroup({ course, kps, reviews, now, limit = 5, signal, config, service }) {
+  const chapter = new Map()
+  for (const ch of course?.chapters ?? []) for (const id of ch.kpIds) chapter.set(id, ch.id)
+  const freshness = kpFreshnessMap(reviews, course, kps, now)
+  const active = kps.filter(kp => chapter.has(kp.id) && kp.status !== 'skipped').map(kp => {
+    const info = freshness.get(kp.id)
+    return {
+      ...kp, chapter: chapter.get(kp.id), freshness: info?.freshness, dueAt: info?.dueAt,
+      lapses: info?.card?.lapses ?? 0, lastAt: kp.capability.lastAt ?? info?.card?.last_review,
+    }
+  })
+  const urgency = (a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt)
+    || b.lapses - a.lapses || Number(Boolean(b.capability.activeDifficulty)) - Number(Boolean(a.capability.activeDifficulty))
+    || compareId(a, b)
+  const due = active.filter(kp => kp.freshness === 'due').sort(urgency)
+  const primary = due[0]
+  if (!primary) {
+    const fading = active.filter(kp => kp.freshness === 'fading').sort(urgency).slice(0, Math.min(2, limit))
+    return { dueCount: 0, primary: null, interleavePartners: [], fading }
   }
-  return result
-}
 
-/** Reuse checked examples as relearning references, never rewrite their historical evidence. */
-export function forgottenExamples(model, records, excludeId, limit = 3) {
-  const verified = new Set(records.filter((record) => record.id !== excludeId && record.verdict === 'correct' && trustedVerification(record) && record.modelId === model.id).map((record) => record.id))
-  return (model.targetMap?.examples ?? []).filter((example) => example.tag === 'v' && example.checked && verified.has(example.verificationId))
-    .slice(-limit).map((example) => ({ id: example.id, verificationId: example.verificationId, input: example.input, output: example.output, polarity: example.polarity, sources: example.sources ?? [] }))
-}
-
-export function examplePracticeText(examples) {
-  return '例习循环：以下是以前验证过的旧例子，可用于对比复盘或请考官生成变体；旧例重做仅作理解练习（quiz_show 的 purpose 设为 practice），不得当成新情况提升掌握度。正式验证仍须另出实质新情境。\n' + JSON.stringify({ purpose: 'relearning-reference', examples }, null, 2)
+  const candidates = active.filter(kp => kp !== primary && (kp.capability.peakLevel >= 1 || kp.status !== 'unread'))
+  candidates.sort((a, b) => relatedness(primary, b) - relatedness(primary, a) || compareId(a, b))
+  const slots = Math.min(2, limit - 1)
+  let interleavePartners = candidates.slice(0, slots)
+  if (slots && candidates.length > 5 && config?.enabled && typeof service?.decide === 'function') {
+    const choices = candidates.slice(0, 20)
+    const ids = await pickConfusablePartners({
+      primary: brief(primary), candidates: choices.map(brief), limit: 2, config, service, signal,
+    })
+    if (ids?.length) {
+      const picked = [...new Set(ids)].map(id => choices.find(kp => kp.id === id)).filter(Boolean)
+      if (picked.length) interleavePartners = picked.slice(0, slots)
+    }
+  }
+  const remaining = due.slice(1).filter(kp => !interleavePartners.includes(kp)).slice(0, limit - 1 - interleavePartners.length)
+  return { dueCount: due.length, primary, interleavePartners, remaining }
 }

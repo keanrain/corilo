@@ -1,193 +1,264 @@
-// Due reviews, progress cards, and the Web composer's learning statistics.
+/** A review is one atomic learner update, with optional decisions outside the
+ * workspace queue. Never reuse a pre-decision snapshot for a write.
+ */
+import { randomUUID } from 'node:crypto'
 import * as store from '../store.js'
-import { meetsGate, verified } from '../mastery.js'
-import { gateProgress } from '../flow.js'
-import { due, emptyReviews, activeReviews, forgottenExamples, examplePracticeText } from '../review.js'
-import { progressView } from '../render.js'
-import { listMistakeChains, retryChains } from '../retry.js'
-import { nextPractice } from '../next-practice.js'
-import { quizAnswerExcerpt } from '../../quiz/answer.js'
-import { str, ATTRIBUTION_LABEL, loadVerifications, learningKps, currentKp, describeModel } from './shared.js'
+import {
+  EVIDENCE_KINDS, EVIDENCE_SOURCES, ASSISTANCE_LEVELS, RECALL_GRADES, LIMITS,
+  canonicalHash, normalizeCourse, normalizeKp, mergeKpForWrite, assessEvidence,
+  validateArtifactPath, applyLearnerPatch, patchLearnerProfile, kpFreshnessMap, computeLearnStats,
+} from '../model.js'
+import { emptyReviews, grade, reviewRating, selectInterleaveGroup } from '../review.js'
+import { verifyHonesty } from '../decision.js'
+import { getDecisionConfig, getGeminiDecisions } from '../gemini-service.js'
 
-/** `YYYY-MM-DD HH:mm` in the host's local time zone (the learner's machine). */
-export function localMinute(date) {
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+function check(valid, message) {
+  if (!valid) throw Object.assign(new Error(message), { status: 400, code: 'INVALID_REQUEST' })
 }
 
-/**
- * How long ago `then` was, as the learner would say it, in the host's local time zone:
- * 刚刚 / N 分钟前 / N 小时前 (same day) / 昨天 HH:mm / N 天前.
- */
+function fingerprint(sessionId, { kpId, kind, source, assistance, recall, summary, artifact }) {
+  return canonicalHash([sessionId ?? '', kpId, kind, source, assistance, recall, summary, artifact ?? ''])
+}
+
+function parseRecord(args, env) {
+  const { kpId, kind, source = 'tutor_observation', assistance = kind === 'guided' ? 'hint' : 'none',
+    recall = 'none', artifact, summary, activeDifficulty, watchout } = args
+  try { store.safeId(kpId) } catch { check(false, 'Invalid kpId') }
+  check(EVIDENCE_KINDS.includes(kind), 'Invalid kind')
+  check(EVIDENCE_SOURCES.includes(source), 'Invalid source')
+  check(ASSISTANCE_LEVELS.includes(assistance), 'Invalid assistance')
+  check(RECALL_GRADES.includes(recall) && !(kind === 'recall' && recall === 'none'), 'Recall requires a recall grade')
+  check(typeof summary === 'string' && summary.trim() && summary.length <= 400, 'Expected 1–400 characters in summary')
+  if (artifact !== undefined) validateArtifactPath(artifact)
+  if (activeDifficulty !== undefined) check(typeof activeDifficulty === 'string' && activeDifficulty.length <= LIMITS.activeDifficulty, 'Invalid activeDifficulty')
+  if (watchout !== undefined) check(typeof watchout === 'string' && watchout.trim() && watchout.length <= LIMITS.profileItem, 'Invalid watchout')
+  let { requestId } = args
+  if (requestId !== undefined) {
+    check(typeof requestId === 'string' && /^[a-zA-Z0-9_.:-]{1,120}$/.test(requestId), 'Invalid requestId')
+  } else if (env.callId && !/^call-\d+$/.test(env.callId)) {
+    // DSH's generated call-<index> restarts on each message. For those calls
+    // use the fingerprint window, reserving persistent IDs for stable calls.
+    requestId = 'call:' + canonicalHash([env.sessionId ?? '', env.callId])
+  }
+  const event = { kind, source, assistance, recall, summary: summary.trim(),
+    ...(artifact ? { artifact } : {}), ...(requestId ? { requestId } : {}) }
+  event.dedupeKey = fingerprint(env.sessionId, { kpId, ...event })
+  return { kpId, event, activeDifficulty, watchout: watchout?.trim() }
+}
+
+function duplicate(kp, event, now) {
+  return kp.evidence.some(previous => {
+    if (event.requestId && previous.requestId === event.requestId) return true
+    const age = now.getTime() - Date.parse(previous.at)
+    return previous.dedupeKey === event.dedupeKey && age >= 0 && age < 300_000
+  })
+}
+
+async function loadPoint(cwd, kpId) {
+  const paths = store.paths(cwd)
+  const course = normalizeCourse(await store.readJson(paths.course, null))
+  const raw = await store.readJson(paths.kp(kpId), null)
+  if (!raw || !course?.chapters.some(ch => ch.kpIds.includes(kpId))) {
+    throw Object.assign(new Error('Unknown kpId. Check learn_map(read).'), { status: 404, code: 'NOT_FOUND' })
+  }
+  if (raw.id !== kpId) throw new Error('Mismatched knowledge point id')
+  return { raw, kp: normalizeKp(raw), course }
+}
+
+function saved(kp) {
+  return `学习记录 · 已保存「${kp.title.replace(/[\r\n]+/g, ' ')}」`
+}
+
+async function ignored(kp, env, now) {
+  return {
+    text: saved(kp) + '（重复请求已忽略）', idempotent: true,
+    stats: await computeLearnStats(env.cwd, now, env),
+  }
+}
+
+function appendEvidence(kp, event, now, activeDifficulty) {
+  const at = now.toISOString()
+  const prev = kp.capability
+  const { level, independentSuccess, verified } = assessEvidence(prev, event, now)
+  if (event.source !== 'self_report') {
+    kp.capability = {
+      peakLevel: Math.max(prev.peakLevel, level), lastLevel: level, lastKind: event.kind,
+      lastAt: at, lastIndependentAt: independentSuccess ? at : prev.lastIndependentAt, verified,
+      activeDifficulty: level >= 3 ? '' : prev.activeDifficulty,
+    }
+    if (verified && kp.status !== 'skipped') {
+      kp.status = 'fluent'
+      kp.statusSource = 'system'
+    } else if (kp.status === 'unread') {
+      kp.status = 'exploring'
+      kp.statusSource = 'system'
+    }
+  }
+  if (activeDifficulty !== undefined) kp.capability.activeDifficulty = activeDifficulty
+  kp.evidence.push({ id: randomUUID(), at, ...event, level })
+  if (kp.evidence.length > LIMITS.evidenceMaxEntries) {
+    // Retain the sole record of the peak, plus the most recent observations.
+    const peak = kp.evidence.findLastIndex(e => e.level === kp.capability.peakLevel)
+    kp.evidence.splice(peak === 0 ? 1 : 0, 1)
+  }
+  return independentSuccess
+}
+
+function observations(kp, input, env, now, honesty) {
+  const event = { ...input }
+  if (event.source === 'self_report') return [event]
+  if (honesty?.downgrade) {
+    event.kind = 'guided'
+    event.assistance = 'hint'
+  }
+  if (event.assistance !== 'none' && ['independent', 'transfer'].includes(event.kind)) event.kind = 'guided'
+  if (event.assistance !== 'demo') return [event]
+
+  // A demonstration earns no rating. A failed attempt *before* the demo is
+  // a separate observation. Both are committed once under the original key.
+  const demo = { ...event, kind: 'guided', recall: 'none' }
+  if (event.recall !== 'forgot') return [demo]
+  const failure = { kind: 'recall', source: event.source, assistance: 'none', recall: 'forgot', summary: event.summary }
+  failure.dedupeKey = fingerprint(env.sessionId, { kpId: kp.id, ...failure })
+  return duplicate(kp, failure, now) ? [demo] : [failure, demo]
+}
+
+async function commitRecord(input, env, honesty) {
+  const { cwd, signal } = env
+  signal?.throwIfAborted()
+  const now = env.now()
+  const { kp, raw, course } = await loadPoint(cwd, input.kpId)
+  if (duplicate(kp, input.event, now)) return ignored(kp, env, now)
+
+  const paths = store.paths(cwd)
+  const reviews = await store.readJson(paths.reviews, emptyReviews())
+  // A skipped point is hidden from due lists but retains its scheduling history.
+  const prior = kpFreshnessMap(reviews, course, [{ id: kp.id }], now).get(kp.id)?.card
+  const firstCard = Object.keys(reviews.cards).length === 0
+  let graded = false
+  for (const event of observations(kp, input.event, env, now, honesty)) {
+    const independent = appendEvidence(kp, event, now, input.activeDifficulty)
+    const rating = reviewRating(event, independent, Boolean(prior))
+    if (rating === null) continue
+    grade(reviews, kp.id, rating, now, prior)
+    graded = true
+  }
+  const { status, statusSource, capability, evidence } = kp
+  const updated = mergeKpForWrite(raw, { status, statusSource, capability, evidence }, now.toISOString())
+  signal?.throwIfAborted()
+  // Validate the latest profile before any card write, including on legacy JSON.
+  if (input.watchout) await patchLearnerProfile(cwd, { addWatchout: input.watchout }, now)
+  if (graded) await store.writeJson(paths.reviews, reviews)
+  await store.writeJson(paths.kp(kp.id), updated)
+  const stats = await computeLearnStats(cwd, now, env)
+  signal?.throwIfAborted()
+  const text = saved(kp) + (honesty?.downgrade ? `\n${honesty.reason}，按有提示的表现记录。` : '')
+  return { text, stats, ...(graded && firstCard ? { ensureReminder: true } : {}) }
+}
+
+async function record(args, env, decisions) {
+  const { cwd, signal } = env
+  const input = parseRecord(args, env)
+  const { kind, source, assistance, summary, artifact, recall } = input.event
+  const checkHonesty = decisions.config.enabled && decisions.service && source !== 'self_report'
+    && assistance === 'none' && (kind === 'independent' || kind === 'transfer' || (kind === 'recall' && recall !== 'forgot'))
+  const snapshot = await store.withWorkspaceRead(cwd, async () => {
+    await store.validateStorePaths(cwd)
+    const { kp, course } = await loadPoint(cwd, input.kpId)
+    const now = env.now()
+    if (duplicate(kp, input.event, now)) return ignored(kp, env, now)
+    if (input.watchout) applyLearnerPatch(course.learner, { addWatchout: input.watchout })
+    return checkHonesty ? { kpTitle: kp.title, intuition: kp.notebook.intuition, recentDialogue: env.recentDialogue?.() } : {}
+  })
+  signal?.throwIfAborted()
+  if (snapshot.idempotent) return snapshot
+  const honesty = checkHonesty ? await verifyHonesty({
+    ...snapshot, kind, source, assistance, summary, artifact, signal, ...decisions,
+  }) : null
+  signal?.throwIfAborted()
+  return store.withWorkspaceWrite(cwd, () => commitRecord(input, env, honesty))
+}
+
+/** Time since the previous attempt in the host's local calendar. */
 export function timeAgo(then, now) {
-  const minutes = Math.floor((now - then) / 60000)
+  const minutes = Math.floor((now - then) / 60_000)
   if (minutes < 1) return '刚刚'
   if (minutes < 60) return `${minutes} 分钟前`
-  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const days = Math.round((day(now) - day(then)) / 86400000)
+  const day = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const days = (day(now) - day(then)) / 86_400_000
   if (days <= 0) return `${Math.floor(minutes / 60)} 小时前`
-  if (days === 1) return `昨天 ${localMinute(then).slice(11)}`
+  if (days === 1) return `昨天 ${then.toTimeString().slice(0, 5)}`
   return `${days} 天前`
 }
 
-/**
- * Days in a row (host local time) with at least one answered question, ending today, or
- * yesterday while today has none yet (the streak is still alive until today ends).
- */
-export function streakOf(verifications, now) {
-  const days = new Set(verifications.map((v) => localMinute(new Date(v.at)).slice(0, 10)))
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const today = days.has(localMinute(day).slice(0, 10))
-  if (!today) day.setDate(day.getDate() - 1)
-  let streak = 0
-  while (days.has(localMinute(day).slice(0, 10))) {
-    streak++
-    day.setDate(day.getDate() - 1)
-  }
-  return { streak, today }
+function describe(kp, now) {
+  const parts = [`[${kp.id}] ${kp.title}`]
+  const pitfall = kp.notebook.entries.findLast(entry => entry.kind === 'pitfall')
+  if (Number.isFinite(Date.parse(kp.lastAt))) parts.push(`上次 ${timeAgo(new Date(kp.lastAt), now)}`)
+  if (kp.notebook.intuition) parts.push(`直觉 ${kp.notebook.intuition.slice(0, 240)}`)
+  if (pitfall) parts.push(`踩坑 ${pitfall.text.slice(0, 240)}`)
+  if (kp.capability.activeDifficulty) parts.push(`当前难点 ${kp.capability.activeDifficulty}`)
+  return parts.join(' · ')
 }
 
-export const reviewDue = {
-  name: 'review_due',
-  description:
-    'List spaced-review items that are due. For a knowledge model, review means a NEW situation question from the examiner (never repeat an old one); ' +
-    'for an information point, ask for unaided recall. Record formal answers with verification_record. ' +
-    'Pass warmup=true only for a warm-up: return one due item, prioritizing unresolved confident misses, repeated errors, assisted retries and unconfirmed transfer.',
+async function due({ limit = 5 }, env, decisions) {
+  check(Number.isInteger(limit) && limit >= 1 && limit <= 20, 'Expected limit between 1 and 20')
+  const { cwd, signal } = env
+  const now = env.now()
+  const snapshot = await store.withWorkspaceRead(cwd, async () => {
+    const paths = store.paths(cwd)
+    const stats = await computeLearnStats(cwd, now, env)
+    const course = normalizeCourse(await store.readJson(paths.course, null))
+    const kps = (await store.listKps(cwd)).map(normalizeKp)
+    const reviews = await store.readJson(paths.reviews, emptyReviews())
+    return { course, kps, reviews, stats }
+  })
+  signal?.throwIfAborted()
+  const group = await selectInterleaveGroup({ ...snapshot, now, limit, signal, ...decisions })
+  signal?.throwIfAborted()
+  const lines = [`保鲜回访 · ${group.dueCount} 项到期`]
+  if (group.primary) {
+    lines.push('优先回访 ' + describe(group.primary, now))
+    for (const kp of group.interleavePartners) lines.push('交错搭档 ' + describe(kp, now))
+    for (const kp of group.remaining) lines.push('其他到期 ' + describe(kp, now))
+  } else {
+    lines.push('暂无到期保鲜项。')
+    for (const kp of group.fading) lines.push('即将到期 ' + describe(kp, now))
+  }
+  return { text: lines.join('\n'), stats: snapshot.stats }
+}
+
+export const learnReview = {
+  name: 'learn_review',
+  description: 'Get due review suggestions, record one observed learning event, or set the daily reminder on request. Record requires kpId, kind and summary. Distinguish assistance from recall. A first failed retrieval stays forgot even if hints helped later.',
+  managesTransaction: true,
   parameters: {
-    limit: { type: 'integer', description: '最多返回几项，默认 10' },
-    warmup: { type: 'boolean', description: '热身只选一道已到期的题，优先复查选「稳」却答错、反复错、借助提示做对或迁移尚未独立通过的目标' },
+    action: { type: 'string', required: true, enum: ['due', 'record', 'remind'] },
+    limit: { type: 'integer', description: '1–20 items, default 5.' },
+    kpId: { type: 'string' },
+    kind: { type: 'string', enum: EVIDENCE_KINDS, description: 'Use transfer for independent work in a genuinely new situation.' },
+    source: { type: 'string', enum: EVIDENCE_SOURCES, description: 'Observed artifact or action, tutor observation (default), or learner self-report.' },
+    assistance: { type: 'string', enum: ASSISTANCE_LEVELS, description: 'Use demo for a full worked solution and partial for a partial demonstration.' },
+    recall: { type: 'string', enum: RECALL_GRADES, description: 'Use none for normal exploration. A recall event requires an actual retrieval rating.' },
+    summary: { type: 'string', description: 'Who did what and what was observed, 1–400 characters.' },
+    artifact: { type: 'string', description: 'A workspace-relative path, up to 240 characters.' },
+    activeDifficulty: { type: 'string', description: 'A current obstacle, up to 240 characters. Empty string clears it.' },
+    watchout: { type: 'string', description: 'A recurring pitfall, up to 200 characters.' },
+    requestId: { type: 'string', description: 'Optional stable retry identifier, up to 120 letters, digits or _ . : -' },
+    time: { type: 'string', description: 'Daily reminder time in HH:MM format.' },
   },
-  readOnly: true,
   async execute(args, env) {
-    const reviews = await store.readJson(store.paths(env.cwd).reviews, emptyReviews())
-    const course = await store.readJson(store.paths(env.cwd).course, null)
-    const records = await loadVerifications(env.cwd)
-    const kps = await learningKps(env, records)
-    const now = env.now()
-    const queue = due(activeReviews(reviews, course, kps), now)
-    const warm = args.warmup === true
-    const dueItems = warm ? queue : queue.slice(0, args.limit ?? 10)
-    if (!dueItems.length) return '今天没有到期的复习。'
-    const pick = warm ? nextPractice(retryChains(records, course, kps), dueItems) : null
-    const items = pick ? [pick.item] : dueItems
-    // The tutor has no clock of its own: give it the time of each item's last answer so it
-    // does not guess (「昨天那道」 for a question asked minutes ago).
-    const lines = [`现在 ${localMinute(now)}。到期复习 ${items.length} 项：`]
-    const byId = new Map(kps.map((kp) => [kp.id, kp]))
-    for (const item of items) {
-      const kp = byId.get(item.kpId)
-      if (!kp) continue
-      const model = item.modelId ? kp.models.find((m) => m.id === item.modelId) : null
-      const last = item.card.last_review ? new Date(item.card.last_review) : null
-      const when = last ? `（上次答题 ${timeAgo(last, now)}，${localMinute(last)}）` : ''
-      lines.push(model
-        ? `- ${kp.title} / ${model.id} ${describeModel(model)}${when}：请 examiner 出一道新情况题`
-        : `- ${kp.title}（信息）${when}：用记忆卡提问`)
-      if (pick) {
-        const retry = pick.chain?.original
-        lines.push(retry ? '热身只出一道。' + pick.advice :
-          '按到期顺序热身，只出一道。' + (model ? '' : '先让学习者独立回忆，再揭晓答案。'))
-        if (retry) lines.push(`quiz_show 和 verification_record 都传 retryOf=${retry.id}，目标 kpId=${retry.kpId}、${model ? 'modelId=' + retry.modelId : 'factId=' + retry.factId}。`)
-        continue
-      }
-      if (model) {
-        const history = records.filter((record) => record.kpId === kp.id && record.modelId === model.id)
-        const latest = history.at(-1)
-        if (latest?.verdict === 'wrong') {
-          const examples = forgottenExamples(model, history, latest.id)
-          if (examples.length) lines.push(examplePracticeText(examples))
-        }
-      }
-    }
-    return lines.join('\n')
-  },
-}
-
-export const progressGet = {
-  name: 'progress_get',
-  description: 'Show the learner an overview card: mastery counts, due reviews, and weak points with reasons.',
-  parameters: {},
-  readOnly: true,
-  async execute(_args, env) {
-    const p = store.paths(env.cwd)
-    const course = await store.requireCourse(env.cwd)
-    const inOutline = new Set(course.chapters.flatMap((c) => c.kpIds))
-    const verifications = await loadVerifications(env.cwd)
-    const kps = (await learningKps(env, verifications)).filter((kp) => inOutline.has(kp.id))
-    const reviews = await store.readJson(p.reviews, emptyReviews())
-    const weak = []
-    for (const kp of kps) {
-      const wrong = verifications.filter((v) => v.kpId === kp.id && v.verdict !== 'correct')
-      if (wrong.length >= 2 && !meetsGate(kp.mastery ?? 'none')) {
-        const causes = [...new Set(wrong.map((v) => ATTRIBUTION_LABEL[v.attribution] ?? v.attribution).filter(Boolean))]
-        weak.push({ id: kp.id, title: kp.title, reason: `${wrong.length} 次未答对${causes.length ? `，归因：${causes.join('、')}` : ''}` })
-      }
-    }
-    return progressView(course, kps, due(activeReviews(reviews, course, kps), env.now()), weak)
-  },
-}
-
-/**
- * The knowledge point the route is on and what is left before its next level, for the
- * learning overview. Null when every point is mastered or skipped. `gate` is absent
- * for information points and points without a model yet.
- */
-function currentOf(course, kps, verifications, gate) {
-  let kp
-  try { kp = currentKp(course, kps) } catch { return null }
-  if (!kp) return null
-  const out = { id: kp.id, title: kp.title, phase: kp.phase, kind: kp.kind === 'information' ? 'information' : 'knowledge' }
-  const model = kp.kind === 'information' ? null : kp.models.find((m) => m.phase !== 'mastered') ?? null
-  if (model) {
-    const progress = gateProgress(model, verifications.filter((v) => v.kpId === kp.id && v.modelId === model.id), model.mastery ?? 'none', gate)
-    if (progress) out.gate = progress
-  }
-  return out
-}
-
-/**
- * The numbers behind the Web composer chip: reviews due now, the share of outline
- * knowledge points at 熟练 or above, and the daily streak.
- * Null when the workspace has no course.
- */
-export async function learnStats(cwd, now, gate) {
-  const p = store.paths(cwd)
-  const course = await store.readJson(p.course, null)
-  if (!course) return null
-  const inOutline = new Set(course.chapters.flatMap((c) => c.kpIds))
-  const verifications = await loadVerifications(cwd)
-  const kps = (await learningKps({ cwd, gate }, verifications)).filter((kp) => inOutline.has(kp.id))
-  const mastered = kps.filter((kp) => meetsGate(kp.mastery ?? 'none')).length
-  const reviews = await store.readJson(p.reviews, emptyReviews())
-  return {
-    goal: course.goal,
-    current: currentOf(course, kps, verifications, gate),
-    due: due(activeReviews(reviews, course, kps), now).length,
-    total: kps.length,
-    mastered,
-    percent: kps.length ? Math.round((mastered / kps.length) * 100) : 0,
-    ...streakOf(verifications, now),
-  }
-}
-
-export const mistakesGet = {
-  name: 'mistakes_get',
-  description: 'List one original mistake per unresolved retry chain, most recently attempted first. Only verified, unaided, non-guessed success in a new situation (or independent fact recall) resolves it. Test the same kpId/modelId/factId. Pass the original id as retryOf to both quiz_show and verification_record. Use normal grading rules.',
-  parameters: { kpId: str('仅查看此知识点，可省略'), retryOf: str('复查请求中的原记录 id，只查这条，已独立通过则不再出题'), limit: { type: 'integer', description: '最多返回几项，默认 10，上限 30' } },
-  readOnly: true,
-  async execute(args, env) {
-    const chains = await listMistakeChains(env.cwd, args)
-    if (args.retryOf !== undefined && !chains.length) return '这条记录已通过复查或不在当前学习范围内。请刷新我的理解，不要换用其他错题。'
-    if (!chains.length) return '目前没有可重赛的未解决错题。'
-    const pick = nextPractice(chains)
-    const items = chains.map(({ original, status }) => {
-      const { id, kpId, modelId, factId, questionType, question, verdict } = original
-      return { id, kpId, modelId, factId, questionType, question, verdict, status,
-        ...(verified(original) ? { answer: quizAnswerExcerpt(original.answer) } : {}) }
-    })
-    const lines = [JSON.stringify(items)]
-    if (pick) lines.push(`建议复查 ${pick.chain.original.id}。${pick.advice}`)
-    lines.push('同一模型换新情境，同一记忆卡换成未揭晓的独立回忆题。quiz_show 和 verification_record 都传同一个 retryOf，值为原记录 id。辅助后做对或猜中仍需独立复查。')
-    return lines.join('\n')
+    env.signal?.throwIfAborted()
+    const config = getDecisionConfig()
+    const service = config.enabled && env.decisionsActive !== false ? getGeminiDecisions() : null
+    if (args.action === 'record') return record(args, env, { config, service })
+    if (args.action === 'due') return due(args, env, { config, service })
+    check(args.action === 'remind' && typeof args.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(args.time), 'Expected daily time HH:MM')
+    const stats = await computeLearnStats(env.cwd, env.now(), env)
+    env.signal?.throwIfAborted()
+    // The compact Web receipt displays only the first line.
+    if (!env.setReminder) return { text: '保鲜计划 · 尚未设置提醒，当前宿主未提供日程服务。', stats }
+    await env.setReminder(args.time)
+    return { text: `保鲜计划 · 每日 ${args.time} 提醒`, stats }
   },
 }

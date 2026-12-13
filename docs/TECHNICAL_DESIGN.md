@@ -2,7 +2,7 @@
 
 **简体中文** | [English](TECHNICAL_DESIGN.en.md)
 
-Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。SuperAgent 和 Learn Anything 分别使用对应版本的 DSH profile。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.3.0-rc.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
 
 ## 从界面到数据
 
@@ -11,7 +11,7 @@ Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需�
 | [Notes](../plugins/notes/index.mjs) | Files.md iframe → `workspace-api.mjs` → `WorkspaceStore` 和 `NotesStore` | 笔记根目录中的 Markdown、媒体和设置 |
 | [Todos](../plugins/todos/index.mjs) | Planner 页面或 Agent 工具 → `ScheduleService` → Node SQLite | 独立目录下的 `todos.sqlite` |
 | [SuperAgent](../packages/superagent/src/host/index.js) | 总管预设 → `SuperagentRuntime` → Worker 会话 → 异步汇报 | 默认 `~/.dsh/corilo-superagent/superagent.db`，另有可配置的 `memory.md` |
-| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | 导师、考官和检查员预设 → 学习工具与工作区 | `.learn/` 下的学习记录和教材，另有主题登记库 `topics.sqlite` |
+| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | 单一 `learn-tutor` 预设 → 四个学习工具和四个材料工具 → 课程工作区 | `.learn/` 下的学习记录和教材，另有主题登记库 `topics.sqlite` |
 
 ## 文件与日程
 
@@ -27,7 +27,9 @@ SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定�
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务。SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 
-学习工作区首次写入时创建 `.learn/learner.sqlite`。验证、掌握度和复习排期在同一事务中提交，考官返回后再核对修订号。提交后单独安排 DSH 提醒，提醒失败不回滚成绩。旧 JSON／JSONL 后端保留到显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
+学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。首次建立复习卡后可由 DSH 调度每日提醒，调度失败不回滚学习记录。旧 JSON／JSONL 后端保留到显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
+
+DSH 负责鉴权与沙箱。导师工具拦截直接写入 `.learn/` 和可识别的 Shell 命令，但宿主没有针对工作区子目录的硬隔离。保留备份，沙箱不可用时停止执行。附加决策服务默认关闭，启用后可能发送检索词、材料摘录、近期对话与笔记片段。导入仓库的代码块另需显式开启。
 
 ## 备份范围
 

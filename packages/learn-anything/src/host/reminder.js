@@ -10,6 +10,11 @@ import { realpath, stat } from 'node:fs/promises'
 
 export const REMINDER_TITLE = '今日复习'
 export const REMINDER_PROMPT =
+  '每日复习提醒：调用 learn_review(action="due")，用一两句话告诉学习者今天有几项到期，问是否现在花半分钟回想。' +
+  '没有到期项就说今天无需复习。上次学习时间只引用工具给出的结果，不要推测，也不要开始新内容。'
+
+// Exact v0.3 text distinguishes default tasks from learner-customized prompts.
+export const LEGACY_REMINDER_PROMPT =
   '每日复习提醒：调用 review_due，只用一两句话告诉学习者「今日复习 N 项」（N 为到期项数；没有到期项就说今天没有要复习的），' +
   '并问是否现在开始。提到某一项是什么时候学的，只用 review_due 给出的上次答题时间（如「12 分钟前」「昨天」），' +
   '不要自己推测。不要开始新内容，全程用中文，不要描述你的推理。'
@@ -50,20 +55,23 @@ export function createReminders(schedule, defaults) {
      * Create the workspace's first reminder automatically. An explicit time sets or
      * restores it; automatic checks respect tasks paused, ended, or deleted by the user.
      */
-    ensure(cwd, sessionId, time) {
+    ensure(cwd, sessionId, time, signal) {
       return queue(cwd, async (workspace) => {
+        signal?.throwIfAborted()
         const saved = await store.withWorkspaceRead(workspace, () => store.readJson(store.paths(workspace).reminder, null))
         const existing = saved ? (await schedule.catalog()).find((e) => e.id === saved.id) : null
         if (!time && saved) return existing ?? null
         if (!existing) {
           const record = await schedule.create({ title: REMINDER_TITLE, prompt: REMINDER_PROMPT,
             timing: { kind: 'daily', daily: dailyAt(time ?? defaults.time, defaults.timeZone) },
-            target: { kind: 'session', sessionId } }, sessionId)
+            target: { kind: 'session', sessionId } }, sessionId, signal)
           await store.withWorkspaceWrite(workspace, () => store.writeJson(store.paths(workspace).reminder, { sessionId, id: record.id }))
           return record
         }
+        const patch = { timing: { kind: 'daily', daily: dailyAt(time, existing.timeZone) }, active: true }
+        if (existing.prompt === LEGACY_REMINDER_PROMPT && existing.target?.sessionId === saved.sessionId) patch.prompt = REMINDER_PROMPT
         const record = await schedule.edit({ id: existing.id, action: 'update', expectedUpdatedAt: existing.updatedAt ?? null,
-          patch: { timing: { kind: 'daily', daily: dailyAt(time, existing.timeZone) }, active: true } }, sessionId)
+          patch }, sessionId, signal)
         if ('code' in record) throw new Error(record.code)
         return record
       })
@@ -82,8 +90,9 @@ export function retargetReviewReminder(schedule, { cwd, topicId, sessionId, sign
     const existing = (await schedule.catalog()).find((entry) => entry.id === saved.id)
     if (!existing) return { status: 'deleted', changed: false }
     const prompt = `每日复习提醒：调用 learning_summary 读取主题 ${topicId}。告诉学习者到期项数，保留工具返回的学习入口。`
+    const defaultPrompt = existing.prompt === REMINDER_PROMPT || existing.prompt === LEGACY_REMINDER_PROMPT
     if (existing.target?.kind !== 'session' || existing.kind !== 'daily' ||
-        !(existing.prompt === prompt || (existing.prompt === REMINDER_PROMPT && existing.target.sessionId === saved.sessionId))) {
+        !(existing.prompt === prompt || (defaultPrompt && existing.target.sessionId === saved.sessionId))) {
       return { status: 'customized', changed: false }
     }
     if (existing.target.sessionId === sessionId && existing.prompt === prompt) {

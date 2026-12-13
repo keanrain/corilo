@@ -1,6 +1,6 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。四个包都使用 DeepSeek Harness（DSH）`0.2.2-rc.5`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.3.0-rc.1`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|

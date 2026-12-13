@@ -17,7 +17,7 @@ Corilo 把个人资料、日程、学习和委派工作带到DSH 中。四个插
 
 ## 可选插件的版本要求
 
-Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.3.0-rc.1`。
 
 ## 使用边界
 

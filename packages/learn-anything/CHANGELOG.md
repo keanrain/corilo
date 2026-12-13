@@ -1,8 +1,24 @@
 # @corilo/learn-anything 变更记录 / Changelog
 
-此文件记录当前可分发代码，不代表已经发布 npm。后续每个版本单独记录变更与兼容边界。
+这里记录各版本的代码变化。安装前请核对本地包版本和宿主兼容性。
 
-This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
+This changelog tracks code changes. Check the local package version and host compatibility before installing.
+
+## 0.4.0-alpha.1
+
+本地构建适配 DSH `0.3.0-rc.1` 和 Node.js `^24.22.3 || >=26.13.1`。
+
+- 单一 `learn-tutor` 预设提供 8 个学习工具。对话支持状态演示和多列比较。右侧「路线」提供续学入口，「笔记」支持按节点编辑、查阅旧档案和导出 Markdown。
+- 导师报告实作、帮助与回忆情况。自评和完整示范不增加独立验证，真实迁移或符合间隔要求的独立回访可证实能力。第一张复习卡可能启动 DSH 每日提醒。
+- 继续读取 v0.3 SQLite 和 JSON／JSONL 工作区，启动不迁移。升级前备份并在副本验证。停用旧题卡、考官、校验员和独立设置页。
+- 沙箱执行依赖宿主后端。可选 Gemini Decisions 默认关闭，导入的仓库块另需单独开启。本次验证未连接真实 Gemini。
+
+Local build for DSH `0.3.0-rc.1` and Node.js `^24.22.3 || >=26.13.1`.
+
+- One `learn-tutor` preset offers eight learning tools, inline simulations and comparisons. The Map resumes an unfinished task. Notes supports editing, the read-only archive and Markdown export.
+- Progress uses tutor reports of work, assistance and recall. Self-ratings and demonstrations cannot verify independence. Independent transfer or a sufficiently spaced independent return can. The first review card may start a daily DSH reminder.
+- Existing v0.3 SQLite and JSON/JSONL workspaces remain readable without startup migration. Back up and check a copy before upgrading. Retired the question cards, examiner, checker and separate settings page.
+- Shell practice needs a working host sandbox. Optional Gemini Decisions is off by default and requires separate consent for imported repository blocks. Live Gemini behavior remains unverified.
 
 ## 0.3.0-beta.4.2
 

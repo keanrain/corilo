@@ -26,7 +26,7 @@ Month, week, day and agenda views display scheduled tasks. Drag an unscheduled i
 
 ## Learn Anything
 
-Select the tutor preset or choose **Enter learning** from the bound SuperAgent Main Session. The right pane provides practice, personal understanding, the learning route and settings. Exercises and flashcards support drafts and shortcuts. Formal verification uses visual and text feedback. Editing a personal note leaves grades unchanged.
+Select the tutor preset or choose **Enter learning** from the bound SuperAgent Main Session. The Learning pane shows the route and notes. A saved resume card leads with progress and keeps its clue collapsed. Manual status changes carry a self-assessment label. Conflicts preserve drafts. Notes export as Markdown. In chat, try a simulation or compare two to four items.
 
 ## Verification
 
