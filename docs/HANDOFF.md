@@ -8,6 +8,16 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 学习导师 0.4.0-alpha.1 开发验证
+
+安装包源码为 `6046c5a0bb4fddb6c62ad26891f2138b6056f51c`。市场索引在后续提交中登记该源码。以下结果来自本地 Linux、Node.js 24.22.3 和 DSH 0.3.0-rc.1，使用合成数据。
+
+- 登记市场索引后，`npm run prepare:release -- learn-anything` 通过 27 个文件中的 227 项测试。安装包内的 42 个文件与源码提交逐字节一致。四插件版本检查、20 项仓库工具测试、4 项启动器测试和 SuperAgent 的 15 项测试与启动检查通过。
+- 使用 `LEARN_ANYTHING_ARCHIVE` 指向安装包，开启 `LEARN_REQUIRE_SANDBOX=1`。两个隔离的 DSH Web profile 分别在关闭和开启辅助决策时完成 16 次工具调用，覆盖日程、会话恢复和写入保护。模型和决策服务均为本地模拟。
+- [九个合成对话剧本](../packages/learn-anything/eval/README.md)通过。嵌套沙箱中 DSH 拒绝无法隔离的命令。单独运行 DSH 原生沙箱时，普通学习者和熟手剧本都实测得到两笔游客单对应 4 人、空表对应 0 人。用 `23ba40b` 的旧工具新建的合成学习库可直接读写，原记录、旧复习卡和数据库身份保留。
+- Chromium 的导师界面和四插件联调通过，覆盖 390 像素窄屏、续学、冲突草稿、笔记导出、改动路线后刷新回访数、主会话进入主题并返回。旧应用的 `browser_smoke.py`、`browser_review.py` 和 `browser_sync.py` 均通过。
+- 尚未验证真实 DeepSeek、真实 Gemini 辅助决策、真人 168 小时迁移与留存、物理手机及生产环境。没有发布或部署。
+
 ## 已发布版本的验证记录
 
 [提交 `3446129`](https://github.com/keanrain/corilo/commit/3446129eabb779cf64f0099d7c6e1d64e41bd738) 对应 [`packages-20261211.1` 预发布](https://github.com/keanrain/corilo/releases/tag/packages-20261211.1)。以下结果只适用于该提交。

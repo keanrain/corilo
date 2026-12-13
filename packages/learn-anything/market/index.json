@@ -26,8 +26,8 @@
         "zh": "学习导师"
       },
       "description": {
-        "en": "Personal learning tutor built on the 渐构 (incremental construction) method: plans a route, diagnoses, prepares material, verifies understanding on new cases, and schedules spaced review.",
-        "zh": "按渐构方法带你把一个目标真正学会：规划路线、诊断、出材料、新情况验证、间隔复习。"
+        "en": "Learn through hands-on tasks. Keep a course map and personal notes, revisit tricky ideas and resume where you left off.",
+        "zh": "从手头的问题开始，动手验证想法。保留学习路线和个人笔记，回顾难点，下次接着学。"
       },
       "icon": "../icon.svg",
       "metadata": {
@@ -41,6 +41,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.4.0-alpha.1",
+          "publishTimestamp": 1797176699,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/keanrain/corilo.git",
+            "commit": "6046c5a0bb4fddb6c62ad26891f2138b6056f51c",
+            "path": "packages/learn-anything"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "0.3.0-beta.4.2",
           "publishTimestamp": 1797074666,
