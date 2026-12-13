@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- 安装指南现已说明如何在同一个 DSH Web profile 中从主会话继续 Learn Anything `0.4.0-alpha.1` 的学习主题。运行代码和依赖保持不变。
+  Updated the bundled installation guide to explain how to resume Learn Anything `0.4.0-alpha.1` topics from the Main Session in the same DSH Web profile. Runtime code and dependencies are unchanged.
+
 ## 0.5.0
 
 - 仅支持 DSH `0.3.0-rc.1` 和宿主提供的 React 19。需要 Node.js `^24.22.3 || >=26.13.1`。

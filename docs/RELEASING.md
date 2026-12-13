@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.13.0 | 单包 CLI 创建单笔记实例 |
 | `todos` | [plugins/todos](../plugins/todos/README.md) | 0.12.0 | Planner v3 使用全新目录，已有 v2 库保留 0.10.1 |
-| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.5.0 | 需要已有 DSH profile |
+| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.5.1 | 需要已有 DSH profile |
 | `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.4.0-alpha.1 | 需要已有 DSH Web profile |
 
 ## 校验与安装
