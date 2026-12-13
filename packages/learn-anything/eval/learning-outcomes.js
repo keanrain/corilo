@@ -1,132 +1,156 @@
+// Offline, independently audited, pseudonymous events only. Tool records alone
+// cannot tell us if a learner was helped, returned voluntarily or saw a new task.
 import { readFileSync, statSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { clean, QUESTION_TYPES, verified } from '../src/host/mastery.js'
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
-const nonempty = (s) => typeof s === 'string' && s.trim() !== ''
+const DAY = 86_400_000
+const token = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value)
 const ratio = (n, d) => d ? n / d : null
-const independent = (v) => v.hintsUsed === 0 && v.confidence !== 'guess'
+const mean = rows => ({ count: rows.length, mean: ratio(rows.reduce((n, x) => n + x, 0), rows.length) })
+const rate = (count, denominator) => ({ count, denominator, rate: ratio(count, denominator) })
 
-// Reject ambiguous local dates, missing times and silently normalised dates (e.g. Feb 30).
 function timestamp(s) {
-  if (typeof s !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/u.test(s)) return NaN
+  if (typeof s !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(s)) return NaN
   const ms = Date.parse(s)
   return Number.isFinite(ms) && new Date(s.slice(0, 10)).toISOString().startsWith(s.slice(0, 10)) ? ms : NaN
 }
 
-function passRate(rows) {
-  const passed = rows.filter(clean).length
-  return { passed, denominator: rows.length, rate: ratio(passed, rows.length) }
+function valid(row) {
+  if (!token(row?.scope) || !token(row.id)) return false
+  switch (row.type) {
+    case 'start': return typeof row.useDecisions === 'boolean'
+    case 'action': return Number.isSafeInteger(row.turn) && row.turn > 0
+    case 'return': return typeof row.voluntary === 'boolean' && (row.resumedAt === undefined ||
+      timestamp(row.resumedAt) >= timestamp(row.at))
+    case 'attempt': return token(row.kpId) && token(row.taskId) &&
+      ['guided', 'independent', 'transfer', 'recall', 'unrecorded'].includes(row.loggedKind) &&
+      ['assisted', 'passed', 'novel', 'transfer'].every(k => typeof row[k] === 'boolean')
+    default: return false
+  }
 }
 
-/**
- * One target = stable anonymous scope (learner + workspace + course), kpId and modelId.
- * Omitting scope assumes a single learner/course. Keep a stable questionHash or substitute
- * a stable pseudonym in question. Neither answers nor feedback are needed.
- * First means first observed in the supplied history. Evidence checks validate the host
- * record shape, not its authenticity. These are descriptive rates, not causal effects.
- */
+function aggregate(scopes, cutoff) {
+  const actions = [], resume = [], assisted = [], targets = []
+  let eligible = 0, voluntary = 0
+  for (const { at, rows } of scopes) {
+    const first = rows.find(r => r.type === 'action')
+    if (first) actions.push(first.turn)
+    // Only enroll a scope in the rate after its entire day-2 window has elapsed.
+    if (at + 2 * DAY <= cutoff) {
+      eligible++
+      const visits = rows.filter(r => r.type === 'return' && r.ms >= at + DAY && r.ms < at + 2 * DAY)
+      if (visits.some(r => r.voluntary)) voluntary++
+      const end = timestamp(visits[0]?.resumedAt)
+      if (end <= cutoff) resume.push((end - visits[0].ms) / 1000)
+    }
+    const points = new Map()
+    for (const r of rows) {
+      if (r.type !== 'attempt') continue
+      if (r.assisted && r.passed) assisted.push(r)
+      if (!points.has(r.kpId)) points.set(r.kpId, { seen: new Set() })
+      const point = points.get(r.kpId)
+      const unseen = !point.seen.has(r.taskId)
+      point.seen.add(r.taskId)
+      if (!unseen || !r.novel || !r.transfer) continue
+      if (point.due === undefined) {
+        if (!r.assisted) {
+          point.due = r.ms + 7 * DAY
+          targets.push(point)
+        }
+      } else if (r.ms >= point.due) {
+        // The first fresh task counts. A hint, failure or later retry cannot turn
+        // that first opportunity into an independent success.
+        point.retest ??= r
+      }
+    }
+  }
+  const due = targets.filter(p => p.due <= cutoff)
+  const observed = due.filter(p => p.retest)
+  return {
+    scopes: scopes.length,
+    firstActionTurns: mean(actions),
+    assistedMisclassified: rate(assisted.filter(r => ['independent', 'transfer'].includes(r.loggedKind)).length, assisted.length),
+    delayedTransfer: {
+      hours: 168, eligible: due.length, notYetDue: targets.length - due.length,
+      missing: due.length - observed.length, coverage: ratio(observed.length, due.length),
+      ...rate(observed.filter(({ retest: r }) => r.passed && !r.assisted).length, observed.length),
+    },
+    nextDayResumeSeconds: mean(resume),
+    voluntaryNextDay: rate(voluntary, eligible),
+  }
+}
+
 export function learningOutcomes(records, { asOf } = {}) {
   const cutoff = asOf === undefined ? Infinity : timestamp(asOf)
-  if (!Array.isArray(records) || Number.isNaN(cutoff)) throw new TypeError('Expected verifications and an optional ISO timestamp')
-  const excluded = { unverified: 0, invalidTime: 0, afterCutoff: 0, otherOrIncomplete: 0, duplicate: 0, notNovel: 0 }
-  const candidates = []
-  for (const v of records) {
-    if (!v || !verified(v)) { excluded.unverified++; continue }
-    const at = timestamp(v.at)
-    if (!Number.isFinite(at)) { excluded.invalidTime++; continue }
-    if (at > cutoff) { excluded.afterCutoff++; continue }
-    const question = v.questionHash ?? v.question
-    if ((v.scope !== undefined && !nonempty(v.scope)) || !nonempty(v.kpId) || !nonempty(v.modelId) ||
-        !nonempty(question) || v.factId != null || !QUESTION_TYPES.includes(v.questionType) || v.questionType === 'recall' ||
-        !['correct', 'partial', 'wrong'].includes(v.verdict) || !Number.isInteger(v.hintsUsed) || v.hintsUsed < 0 ||
-        ![undefined, 'sure', 'unsure', 'guess'].includes(v.confidence) || typeof v.novel !== 'boolean') {
-      excluded.otherOrIncomplete++
-      continue
-    }
-    candidates.push({ v, at, question: question.replace(/\s+/gu, '') })
+  if (!Array.isArray(records) || Number.isNaN(cutoff)) throw new TypeError('Expected audited events and optional ISO cutoff')
+  const excluded = { invalid: 0, duplicate: 0, afterCutoff: 0, noStart: 0 }
+  const events = []
+  for (const row of records) {
+    const ms = timestamp(row?.at)
+    if (!Number.isFinite(ms) || !valid(row)) excluded.invalid++
+    else if (ms > cutoff) excluded.afterCutoff++
+    else events.push({ ...row, ms })
   }
-
-  const targets = new Map(), seen = new Set()
+  const scopes = new Map()
   let latest = -Infinity
-  for (const { v, at, question } of candidates.sort((a, b) => a.at - b.at)) {
-    const keys = [
-      JSON.stringify([v.scope, 'answer', v.evidence.sessionId, v.evidence.messageSeq]),
-      JSON.stringify([v.scope, 'question', question]),
-    ]
-    if (nonempty(v.id)) keys.push(JSON.stringify([v.scope, 'record', v.id]))
-    if (keys.some((key) => seen.has(key))) { excluded.duplicate++; continue }
-    for (const key of keys) seen.add(key)
-    latest = at
-    if (!v.novel) { excluded.notNovel++; continue }
-
-    const key = JSON.stringify([v.scope, v.kpId, v.modelId])
-    if (v.questionType === 'transfer' && !targets.has(key)) targets.set(key, { first: v })
-    const target = targets.get(key)
-    if (!target || !independent(v)) continue
-    if (!target.initial && v.questionType === 'transfer') {
-      target.initial = v
-      target.due = at + WEEK
-    } else if (target.initial && at >= target.due) {
-      // A later success must never replace an earlier qualifying failed retest.
-      target.retest ??= v
+  for (const row of events.sort((a, b) => a.ms - b.ms || Number(b.type === 'start') - Number(a.type === 'start'))) {
+    const scope = scopes.get(row.scope)
+    if (row.type === 'start' && !scope) {
+      scopes.set(row.scope, { at: row.ms, useDecisions: row.useDecisions, ids: new Set([row.id]), rows: [] })
+    } else if (!scope) {
+      excluded.noStart++
+      continue
+    } else if (scope.ids.has(row.id) || row.type === 'start') {
+      excluded.duplicate++
+      continue
+    } else {
+      scope.ids.add(row.id)
+      scope.rows.push(row)
     }
+    latest = row.ms
   }
-
-  const all = [...targets.values()]
-  const assistedOrGuessed = all.filter((t) => !independent(t.first)).length
-  const first = passRate(all.map((t) => t.first))
-  const initial = all.filter((t) => t.initial)
-  const due = initial.filter((t) => t.due <= (asOf === undefined ? latest : cutoff))
-  const observed = due.filter((t) => t.retest)
+  const all = [...scopes.values()]
+  const report = items => aggregate(items, asOf === undefined ? latest : cutoff)
   return {
-    records: records.length, excluded,
-    firstTransfer: { ...first, assistedOrGuessed, independentFailures: all.length - assistedOrGuessed - first.passed },
-    firstIndependentTransfer: passRate(initial.map((t) => t.initial)),
-    delayedRetest: {
-      days: 7, eligible: due.length, notYetDue: initial.length - due.length, missing: due.length - observed.length,
-      coverage: ratio(observed.length, due.length),
-      ...passRate(observed.map((t) => t.retest)),
-      afterInitialPass: passRate(observed.filter((t) => clean(t.initial)).map((t) => t.retest)),
-    },
+    records: records.length, excluded, overall: report(all),
+    byUseDecisions: { false: report(all.filter(s => !s.useDecisions)), true: report(all.filter(s => s.useDecisions)) },
   }
 }
 
 function demo() {
-  return ['wrong', 'correct', 'correct'].map((verdict, i) => ({
-    kpId: 'demo', modelId: i === 1 ? 'b' : 'a', questionHash: String(i),
-    at: '2026-01-0' + [1, 2, 8][i] + 'T00:00:00Z', questionType: i === 2 ? 'scenario' : 'transfer',
-    verdict, hintsUsed: 0, novel: true,
-    evidence: { version: 1, sessionId: 'demo', questionSeq: 2 * i, messageSeq: 2 * i + 1, examinerDigest: 'a'.repeat(64) },
-  }))
+  const example = { scope: 'demo', at: '2026-01-01T00:00:00Z' }
+  const task = { ...example, type: 'attempt', kpId: 'k', assisted: false, passed: true, novel: true, transfer: true, loggedKind: 'transfer' }
+  return [
+    { ...example, id: 's', type: 'start', useDecisions: false },
+    { ...example, id: 'a', type: 'action', turn: 2 },
+    { ...task, id: '1', taskId: 't1' },
+    { ...task, id: '2', taskId: 't2', assisted: true, loggedKind: 'guided' },
+    { ...example, id: 'v', type: 'return', at: '2026-01-02T01:00:00Z', voluntary: true, resumedAt: '2026-01-02T01:01:20Z' },
+    { ...task, id: '3', taskId: 't3', at: '2026-01-08T00:00:00Z' },
+  ]
 }
 
 function readExport(path) {
-  if (!/\.jsonl?$/u.test(path) || !statSync(path).isFile()) throw new TypeError('Expected a JSON or JSONL file')
-  const text = readFileSync(path, 'utf8')
-  if (path.endsWith('.jsonl')) return text.split(/\r?\n/u).filter(nonempty).map((line) => JSON.parse(line))
-  const data = JSON.parse(text)
-  return Array.isArray(data) ? data : data.verifications
+  if (!/\.jsonl?$/.test(path) || !statSync(path).isFile()) throw new TypeError('Expected JSON or JSONL')
+  const data = readFileSync(path, 'utf8')
+  return path.endsWith('.jsonl') ? data.split(/\r?\n/).filter(s => s.trim()).map(JSON.parse) : JSON.parse(data)
 }
 
-const usage = 'node eval/learning-outcomes.js [redacted.json|redacted.jsonl] [--as-of ISO_TIMESTAMP]'
+const usage = 'node eval/learning-outcomes.js [audit.json|audit.jsonl] [--as-of ISO_TIMESTAMP]'
 if (import.meta.main) {
   try {
     const { positionals, values } = parseArgs({ allowPositionals: true,
       options: { 'as-of': { type: 'string' }, help: { type: 'boolean' } } })
     if (positionals.length > 1) throw new TypeError('Too many paths')
-    if (values.help) {
-      console.log(usage + '\n无路径仅演示合成数据。只使用脱敏验证记录，按 scope、kpId、modelId 区分目标，保留稳定题目标识 questionHash 或 question。')
-      console.log('首次新迁移题含提示或猜测的机会。首次独立迁移限无提示且未标为猜测。复测取后者满 168 小时后的首次独立新知识题。')
-      console.log('截止时间默认为最后有效记录，可指定含时区的 ISO 时间。缺测不计入复测分母，空分母为 null。仅描述样本，无法验证导出真实性或推断因果。')
-    } else {
+    if (values.help) console.log(usage + '\n无路径时仅演示合成数据。输入为脱敏人工观察事件，格式见 eval/README.md。')
+    else {
       const [path] = positionals
-      const report = learningOutcomes(path === undefined ? demo() : readExport(path), { asOf: values['as-of'] })
-      console.log(JSON.stringify({ source: path === undefined ? 'synthetic' : 'offline', ...report }, null, 2))
+      const report = learningOutcomes(path ? readExport(path) : demo(), { asOf: values['as-of'] })
+      console.log(JSON.stringify({ source: path ? 'offline-audit' : 'synthetic', ...report }, null, 2))
     }
   } catch {
-    // Parser and filesystem errors may contain private data or paths.
-    console.error('请检查脱敏 JSON/JSONL 文件、参数与截止时间。\n' + usage)
+    // Parser errors and paths can contain private data.
+    console.error('请检查脱敏事件文件与截止时间。\n' + usage)
     process.exitCode = 1
   }
 }

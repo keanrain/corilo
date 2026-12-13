@@ -529,29 +529,33 @@ export const materialSearch = {
     limit: { type: 'integer', description: '最多返回几块，默认 10' },
   },
   readOnly: true,
+  managesTransaction: true,
   async execute(args, env) {
     const terms = searchTerms(args.query)
     if (!terms.length) throw new Error('query is empty or contains only stop words')
-    const metas = args.materialId ? [await loadMaterial(env.cwd, args.materialId)] : await listMaterials(env.cwd)
-    const documents = []
-    for (const meta of metas) {
-      // Always read the current blocks. Neither meta.hash nor file timestamps
-      // prove that a previously imported file is still readable and unchanged.
-      const file = join(store.paths(env.cwd).material(meta.id), 'blocks.json')
-      const blocks = await readMaterialJson(env.cwd, file, [])
-      const stats = indexMaterial(file, meta.revision, blocks)
-      for (const [i, block] of blocks.entries()) documents.push({ ref: `${meta.id}#${block.n}`, block, ...stats[i] })
-    }
     const limit = Number.isInteger(args.limit) ? Math.max(1, Math.min(100, args.limit)) : 10
-    // The optional decision service reranks the top 20 even when fewer are shown.
-    const hits = rankIndexed(documents, terms, Math.max(20, limit))
+    // Snapshot local results first. Never wait for an optional provider inside the workspace lock.
+    const hits = await store.withWorkspaceRead(env.cwd, async () => {
+      const metas = args.materialId ? [await loadMaterial(env.cwd, args.materialId)] : await listMaterials(env.cwd)
+      const documents = []
+      for (const meta of metas) {
+        // Recheck the current blocks even when the metadata hash is unchanged.
+        const file = join(store.paths(env.cwd).material(meta.id), 'blocks.json')
+        const blocks = await readMaterialJson(env.cwd, file, [])
+        const stats = indexMaterial(file, meta.revision, blocks)
+        for (const [i, block] of blocks.entries()) {
+          documents.push({ ref: `${meta.id}#${block.n}`, materialKind: meta.kind, block, ...stats[i] })
+        }
+      }
+      return rankIndexed(documents, terms, Math.max(20, limit))
+    })
     if (!hits.length) return `没有匹配「${terms.join(' ')}」的块。`
     const ranked = await rerankMaterialBlocks({ cwd: env.cwd, query: args.query, hits, signal: env.signal })
     return ranked.slice(0, limit).map((h) => `- ${h.ref} ${h.block.title}：…${h.snippet}…`).join('\n')
   },
 }
 
-/** Check local block refs against the same reader; URLs are checked by the tutor/checker. */
+/** Check local references against the same reader and check URL syntax without fetching. */
 export async function validateSources(cwd, sources = []) {
   const refs = [...new Set(sources.map((source) => source.trim()))]
   for (const ref of refs) {

@@ -2,7 +2,7 @@
 
 [简体中文](TECHNICAL_DESIGN.md) | **English**
 
-Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. SuperAgent and Learn Anything use separate DSH profiles.
+This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. Install SuperAgent and Learn Anything in the same Web profile to share learning topics.
 
 ## From UI to storage
 
@@ -11,7 +11,7 @@ Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a 
 | [Notes](../plugins/notes/index.mjs) | Files.md iframe → `workspace-api.mjs` → `WorkspaceStore` and `NotesStore` | Markdown, media and settings under the notes root |
 | [Todos](../plugins/todos/index.mjs) | Planner UI or Agent tools → `ScheduleService` → Node SQLite | `todos.sqlite` in a dedicated directory |
 | [SuperAgent](../packages/superagent/src/host/index.js) | Coordinator preset → `SuperagentRuntime` → Worker sessions → asynchronous reports | `~/.dsh/corilo-superagent/superagent.db` by default and a configurable `memory.md` |
-| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | Tutor, examiner and checker presets → learning tools and workspace | Learning records and materials in `.learn/` plus the `topics.sqlite` registry |
+| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | One `learn-tutor` preset → four learning tools and four material tools → course workspace | Learning records and materials in `.learn/` plus the `topics.sqlite` registry |
 
 ## Files and scheduling
 
@@ -27,7 +27,9 @@ SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds th
 
 Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js). SuperAgent grants topic tools only to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 
-The first learning write in an empty workspace creates `.learn/learner.sqlite`. Verification, mastery and review scheduling commit together after a revision check following grading. DSH reminders are scheduled separately after commit. Failure to schedule does not roll back grades. Existing JSON/JSONL data stays on the original backend until explicit migration. A database identity mismatch stops access. See [tutor storage and recovery](../packages/learn-anything/README.en.md#learner-storage-and-migration).
+The first learning write in an empty workspace creates `.learn/learner.sqlite`. The route and each notebook have separate revisions. Saving a resume anchor leaves those revisions unchanged. A write transaction checks duplicate requests again and commits evidence, capability and FSRS updates together. DSH can schedule a daily reminder after the first card commits. Scheduling failures leave learning records intact. Existing JSON/JSONL data stays on the original backend until explicit migration. A database identity mismatch stops access. See [tutor storage and recovery](../packages/learn-anything/README.en.md#learner-storage-and-migration).
+
+DSH supplies authentication and sandboxing. The tutor guards direct writes to `.learn/` and recognizable shell commands. The host cannot enforce a per-directory exclusion inside a workspace. Keep backups and stop execution if the sandbox is unavailable. The optional decision provider is off by default. Enabling it can share queries, material excerpts, recent dialogue and notes. Imported repository blocks require a separate opt-in.
 
 ## Backup scope
 

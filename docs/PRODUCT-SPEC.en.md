@@ -40,6 +40,6 @@ Personal memory uses Markdown. Playbooks use DSH schedules independently of Todo
 
 ## Learn Anything and learning topics
 
-Mastery updates require a displayed question, a real answer and independent examiner evidence. Editing study notes or accepting a tutor’s self-assessment cannot increase mastery. A topic workspace stores learning records and materials. Existing JSON/JSONL records require explicit migration.
+The tutor records observed work, assistance and recall separately. Only independent transfer or successful spaced retrieval can newly verify a point. Help, demonstrations, self-reports and note edits cannot verify it. Forgetting affects review scheduling and preserves peak ability. Tutor judgments can be wrong. A topic workspace stores learning records and materials. Existing JSON/JSONL records require explicit migration.
 
 When both plugins run in one profile, learning tools are available only to the authorized, bound SuperAgent Main Session. Resume the original tutor session by default. Creating or renaming a topic, starting a fresh session and moving an existing daily reminder require explicit requests. Moving a reminder preserves paused status, never recreates a deleted reminder and defers changes during delivery or when due.

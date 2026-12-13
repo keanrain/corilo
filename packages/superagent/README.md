@@ -20,7 +20,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.5.0.tgz
 
 ## 接续学习
 
-Learn Anything 当前固定在 DSH `0.2.2-rc.5`，请使用独立安装。当前版本组合无法在同一主会话中使用学习工具。
+在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.1` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
 
 ## 调度与数据
 
@@ -36,7 +36,7 @@ Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. Download the [release arc
 
 Choose **Superagent → Open Main Session**. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
 
-Learn Anything currently requires a separate DSH `0.2.2-rc.5` installation. Learning tools are unavailable in this profile.
+Install Learn Anything `0.4.0-alpha.1` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
 
 The default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
 

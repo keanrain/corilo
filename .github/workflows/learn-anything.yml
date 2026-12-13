@@ -7,7 +7,7 @@ on:
       - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
-      - 'packages/learn-anything/package-lock.json'
+      - 'launcher/test/plugins_browser.py'
       - '.github/workflows/learn-anything.yml'
   pull_request:
     paths:
@@ -15,7 +15,7 @@ on:
       - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
-      - 'packages/learn-anything/package-lock.json'
+      - 'launcher/test/plugins_browser.py'
       - '.github/workflows/learn-anything.yml'
   workflow_dispatch:
 
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24.19.0'
+          node-version: '24.22.3'
           cache: npm
           cache-dependency-path: packages/learn-anything/package-lock.json
       - uses: pnpm/action-setup@v4
@@ -42,32 +42,28 @@ jobs:
       - run: npm run test:learn-anything
       - run: npm run build:learn-anything
       - run: npm run pack:learn-anything
-      - name: Install the compatible DSH runtime outside the checkout
+      - name: Build companion plugins and use the shared DSH runtime
         run: |
-          tutor_dsh_version="$(node -p "require('./packages/learn-anything/package.json').engines.dsh")"
-          npm install --prefix "$RUNNER_TEMP/learn-anything-dsh" --no-package-lock --ignore-scripts "@deepseek-ai/dsh@$tutor_dsh_version"
-      - name: Check real DSH boot with a mock model
-        run: npm run test:boot:learn-anything
-        env:
-          LEARN_ANYTHING_DSH: ${{ runner.temp }}/learn-anything-dsh/node_modules/@deepseek-ai/dsh/lib/bin.js
+          npm run check:dsh
+          npm run setup:corilo
+          npm --prefix packages/superagent ci --ignore-scripts
+          npm --prefix packages/superagent run build
+          echo "LEARN_ANYTHING_DSH=$GITHUB_WORKSPACE/plugins/notes/node_modules/@deepseek-ai/dsh/lib/bin.js" >> "$GITHUB_ENV"
+      - name: Install the packed plugin and check real DSH boot with a mock model
+        run: |
+          export LEARN_ANYTHING_ARCHIVE="$(realpath corilo-learn-anything-*.tgz)"
+          npm run test:boot:learn-anything
+      - name: Check learning scenarios with synthetic data and a mock model
+        run: npm --prefix packages/learn-anything run eval:mock
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
-      - name: Check bilingual cards and editable learning components
-        run: |
-          python3 packages/learn-anything/test/browser/locale_browser.py
-          python3 packages/learn-anything/test/browser/target_editor_browser.py
-          python3 packages/learn-anything/test/browser/outline_browser.py
-          python3 packages/learn-anything/test/browser/demo_browser.py
-          python3 packages/learn-anything/test/browser/stage123_browser.py
       - name: Check native Web authentication and learning flow with a mock model
-        run: |
-          python3 packages/learn-anything/test/browser/target_api_browser.py
-          python3 packages/learn-anything/test/browser/tutor_flow_browser.py
-        env:
-          LEARN_ANYTHING_DSH: ${{ runner.temp }}/learn-anything-dsh/node_modules/@deepseek-ai/dsh/lib/bin.js
+        run: npm --prefix packages/learn-anything run test:browser
+      - name: Check all four plugins on one host
+        run: python3 launcher/test/plugins_browser.py
       - uses: actions/upload-artifact@v4
         with:
           name: learn-anything-package

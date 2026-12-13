@@ -2,7 +2,7 @@
 
 [简体中文](DEVELOPMENT.md) | **English**
 
-Run commands from the repository root with Node.js `^24.22.3 || >=26.13.1`. Each plugin has its own lockfile. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
+Run commands from the repository root with Node.js `^24.22.3 || >=26.13.1`. Each plugin has its own lockfile. This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
 
 ## Choose your change
 
@@ -27,8 +27,8 @@ Follow the [three-step setup](../README.md#start-in-three-steps) to run an insta
 |---|---|
 | Files.md, legacy configuration fallback and locale switching | `npm --prefix plugins/notes run test:browser` |
 | Planner v3 and v1 compatibility | Run `npm run setup:corilo` then `npm --prefix plugins/todos run test:planner:browser` and `npm --prefix plugins/todos run test:browser` |
-| Tutor cards and learning flows | [Tutor CI](../.github/workflows/learn-anything.yml) lists component checks and native Web checks with a mock model separately |
-| Notes, Todos and SuperAgent together | Build the three plugins above, install pnpm and Playwright, then run `python3 launcher/test/plugins_browser.py` |
+| Tutor cards and learning flows | Run `npm --prefix packages/learn-anything run test:browser` and `npm --prefix packages/learn-anything run eval:mock`. See [evaluation](../packages/learn-anything/eval/README.md) |
+| Notes, Todos, SuperAgent and Learn Anything together | Build the four plugins above, install pnpm and Playwright, then run `python3 launcher/test/plugins_browser.py` |
 | SuperAgent | Check the Main Session, dispatch, reports and Decision Inbox in a test profile. |
 
 ## Upgrades and releases

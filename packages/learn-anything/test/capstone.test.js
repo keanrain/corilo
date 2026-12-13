@@ -1,129 +1,89 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseView } from '../src/host/render.js'
-import * as store from '../src/host/store.js'
-import { courseSave, courseGet, learnStatus, kpDefineModels, verificationRecord, kpSkip } from '../src/host/tools.js'
-import { readOutline, saveOutline } from '../src/host/tools/course.js'
-import { assessVerification } from './helpers/assessment.js'
+import { paths, readJson, requireCourse, requireKp, withWorkspaceWrite, writeJson } from '../src/host/store.js'
+import { readMapSnapshot, saveMapSnapshot } from '../src/host/model.js'
+import { learnMap, learnReview } from '../src/host/tools.js'
 
-const plan = {
-  goal: '独立核对付款报表', status: 'planning',
-  chapters: [{ title: '付款记录', kps: [{ id: 'paid', title: '付款成功的状态码', kind: 'information' }] }],
-}
-const task = {
-  capstoneTask: '从新报表筛选成功付款的记录',
-  acceptanceCriteria: ['保留成功付款的订单', '排除取消的订单'],
-}
+const capstone = { task: '从新报表筛选成功付款的记录', criteria: ['保留成功付款的订单', '排除取消的订单'] }
+const paid = { id: 'paid', title: '付款成功的状态码', servesCriteria: ['c1', 'c2'] }
+const plan = { action: 'save', goal: '独立核对付款报表', chapters: [{ title: '付款记录', kps: [paid] }], capstone }
+const first = new Date('2026-11-16T08:00:00Z')
+const next = new Date('2026-11-19T08:00:00Z')
+const invalid = { status: 400, code: 'INVALID_REQUEST' }
 
-async function workspace(t, legacy = false) {
+async function workspace(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'learn-capstone-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
-  if (legacy) {
-    await mkdir(store.paths(cwd).root)
-    await writeFile(store.paths(cwd).course, '{}')
+  return { cwd, now: () => first }
+}
+
+test('one criterion changes independently of its siblings, the notebook and verified progress', async t => {
+  const env = await workspace(t)
+  await learnMap.execute(plan, env)
+  const initial = await readMapSnapshot(env.cwd)
+  const [c1, c2] = initial.view.capstone.criteria
+  assert.deepEqual(c1, { id: 'c1', text: capstone.criteria[0], status: 'open', note: '', updatedAt: first.toISOString() })
+  env.now = () => next
+  const result = await learnMap.execute({ action: 'update', criterion: { id: 'c2', status: 'met', note: '核对原始退单' } }, env)
+  assert.match(result.text, /^学习地图 · 已更新「排除取消的订单」/)
+  assert.equal(result.stats.mastered, 0)
+  const { view, revision } = await readMapSnapshot(env.cwd)
+  assert.notEqual(initial.revision, revision)
+  assert.deepEqual(view.capstone.criteria, [c1, { ...c2, status: 'met', note: '核对原始退单', updatedAt: next.toISOString() }])
+  assert.deepEqual((await requireKp(env.cwd, 'paid')).evidence, [])
+  await assert.rejects(saveMapSnapshot(env.cwd, { expected: initial.revision, patch: { capstone } }), { status: 409, code: 'REVISION_CONFLICT' })
+  await learnMap.execute(plan, env)
+  assert.deepEqual((await requireCourse(env.cwd)).capstone, view.capstone)
+  await learnReview.execute({ action: 'record', kpId: 'paid', kind: 'transfer', summary: '对另一种格式的报表完成筛选' }, env)
+  assert.deepEqual((await requireCourse(env.cwd)).capstone, view.capstone, 'mastery never signs off unrelated criteria')
+  await learnMap.execute({ action: 'update', criterion: { id: 'c2', status: 'open', note: '' } }, env)
+  assert.deepEqual((await requireCourse(env.cwd)).capstone.criteria[1], { ...c2, updatedAt: next.toISOString() })
+})
+
+test('legacy task projection accepts incremental edits without deleting v0.3 fields or reviving cleared tasks', async t => {
+  const env = await workspace(t)
+  const p = paths(env.cwd)
+  const raw = {
+    version: 1, goal: plan.goal, capstoneTask: capstone.task, acceptanceCriteria: capstone.criteria,
+    chapters: [{ id: 'ch1', title: '付款', kpIds: ['paid'] }], createdAt: first.toISOString(),
   }
-  return { cwd, now: () => new Date('2026-11-16T08:00:00Z'), assessVerification }
-}
-
-function checkTask(value, expected = task) {
-  assert.equal(value.capstoneTask, expected.capstoneTask)
-  assert.deepEqual(value.acceptanceCriteria, expected.acceptanceCriteria)
-}
-
-for (const legacy of [false, true]) {
-  test(`optional task survives activation in ${legacy ? 'legacy JSON' : 'SQLite'} without changing old courses or carrying over to a new goal`, async (t) => {
-    const env = await workspace(t, legacy)
-    await courseSave.execute(plan, env)
-    const old = await store.requireCourse(env.cwd)
-    checkTask(old, {})
-    assert.doesNotMatch(await learnStatus.execute({}, env), /终局任务|验收标准/)
-    checkTask((await readOutline(env.cwd)).view, {})
-    assert.deepEqual(await store.requireCourse(env.cwd), old)
-    assert.equal(await store.backend(env.cwd), legacy ? 'legacy' : 'sqlite')
-
-    const saved = await courseSave.execute({
-      ...plan, capstoneTask: ' ' + task.capstoneTask, acceptanceCriteria: task.acceptanceCriteria.map((item) => item + ' '),
-    }, env)
-    checkTask(parseView(saved))
-    assert.match(saved, /终局任务.*从新报表/)
-    checkTask(parseView(await courseSave.execute({ ...plan, status: 'active' }, env)))
-    checkTask(await store.requireCourse(env.cwd))
-    checkTask(parseView(await courseGet.execute({}, env)))
-    const status = await learnStatus.execute({}, env)
-    for (const line of [task.capstoneTask, ...task.acceptanceCriteria]) assert.ok(status.includes(line))
-    assert.match(status, /知识点达标 0\/1，跳过 0 项/)
-    assert.match(status, /当前知识点：付款成功的状态码/)
-    await courseSave.execute({ ...plan, goal: '独立核对退款报表' }, env)
-    checkTask(await store.requireCourse(env.cwd), {})
-    assert.equal(await store.backend(env.cwd), legacy ? 'legacy' : 'sqlite')
+  await withWorkspaceWrite(env.cwd, async () => {
+    await writeJson(p.course, raw)
+    await writeJson(p.kp('paid'), { id: 'paid', title: paid.title, kind: 'information', facts: [] })
   })
-}
+  const { text } = await learnMap.execute({ action: 'read' }, env)
+  assert.match(text, /\[c1 open\] 保留成功付款的订单/)
+  assert.deepEqual(await requireCourse(env.cwd), raw)
+  await learnMap.execute({ action: 'update', criterion: { id: 'c1', status: 'met' } }, env)
+  const updated = await requireCourse(env.cwd)
+  assert.deepEqual(updated.acceptanceCriteria, capstone.criteria)
+  assert.equal(updated.capstoneTask, capstone.task)
+  assert.equal(updated.capstone.criteria[0].status, 'met')
+  assert.equal(updated.capstone.criteria[1].status, 'open')
+  await saveMapSnapshot(env.cwd, { patch: { capstone: null } })
+  assert.equal((await readMapSnapshot(env.cwd)).view.capstone, null)
+  assert.equal((await requireCourse(env.cwd)).capstoneTask, capstone.task)
+})
 
-test('task and criteria are validated together before writing knowledge points', async (t) => {
+test('invalid standards and unknown references fail before creating or editing knowledge points', async t => {
   const env = await workspace(t)
-  await courseSave.execute({ ...plan, ...task }, env)
-  const before = await readOutline(env.cwd)
-  const chapters = [{ title: '新章节', kps: [{ id: 'other', title: '新知识点', kind: 'knowledge' }] }]
-  for (const invalid of [
-    { capstoneTask: '缺少标准' }, { acceptanceCriteria: ['缺少任务'] },
-    ...[' ', null, 1, '字'.repeat(301)].map((capstoneTask) => ({ ...task, capstoneTask })),
-    ...['标准', [], [' '], [false], ['重复', ' 重复'], ['字'.repeat(201)], ['1', '2', '3', '4', '5', '6']]
-      .map((acceptanceCriteria) => ({ ...task, acceptanceCriteria })),
-  ]) {
-    await assert.rejects(courseSave.execute({ ...plan, chapters, ...invalid }, env), /capstoneTask|acceptanceCriteria/)
+  const withoutRefs = [{ title: '测试', kps: [{ id: 'other', title: 'Other' }] }]
+  for (const item of [
+    { task: '' }, { task: 'A' }, { criteria: ['No task'] }, { ...capstone, task: 'a'.repeat(301) },
+    ...[[], [' '], [false], ['重复', ' 重复'], ['字'.repeat(201)], Array.from({ length: 9 }, (_, i) => String(i))]
+      .map(criteria => ({ task: '核对记录', criteria })),
+  ]) await assert.rejects(learnMap.execute({ ...plan, chapters: withoutRefs, capstone: item }, env), invalid)
+  await assert.rejects(learnMap.execute({ ...plan, capstone: { ...capstone, criteria: ['仅一条标准'] } }, env), invalid)
+  assert.equal(await readJson(paths(env.cwd).kp('other'), null), null)
+  assert.equal(await readMapSnapshot(env.cwd), null)
+  await learnMap.execute(plan, env)
+  const before = await requireCourse(env.cwd)
+  for (const criterion of [{ id: 'unknown', status: 'open' }, { id: 'c1', status: 'closed' }, { id: 'c1', status: 'met', note: 'A'.repeat(401) }]) {
+    await assert.rejects(learnMap.execute({ action: 'update', kpId: 'paid', status: 'skipped', criterion }, env), invalid)
   }
-  assert.equal((await readOutline(env.cwd)).revision, before.revision)
-  assert.equal(await store.readJson(store.paths(env.cwd).kp('other'), null), null)
-})
-
-test('planning editor can set and clear the task, retaining revision checks and locking on activation', async (t) => {
-  const env = await workspace(t)
-  await courseSave.execute(plan, env)
-  const initial = await readOutline(env.cwd)
-  const edit = ({ view, revision }, patch) => saveOutline(env.cwd, {
-    expected: revision, chapters: view.chapters, status: 'planning', ...patch,
-  }, env.now)
-  await assert.rejects(edit(initial, { capstoneTask: '无标准' }), { status: 400 })
-  const withTask = await edit(initial, task)
-  checkTask(withTask.view)
-  assert.notEqual(withTask.revision, initial.revision)
-  await assert.rejects(edit(initial, task), { status: 409 })
-  const cleared = await edit(withTask, { capstoneTask: '', acceptanceCriteria: [] })
-  checkTask(cleared.view, {})
-  const active = await edit(await edit(cleared, task), { status: 'active' })
-  checkTask(active.view)
-  await assert.rejects(edit(active, { capstoneTask: '', acceptanceCriteria: [] }), /locked/)
-  checkTask(await store.requireCourse(env.cwd))
-})
-
-test('skipping a point leaves both mastery and the independent task unverified', async (t) => {
-  const env = await workspace(t)
-  await courseSave.execute({ ...plan, ...task, status: 'active' }, env)
-  await kpSkip.execute({ kpId: 'paid', skipped: true }, { ...env, userTexts: () => ['跳过付款成功的状态码'] })
-  const status = await learnStatus.execute({}, env)
-  assert.match(status, /知识点达标 0\/1，跳过 1 项/)
-  assert.match(status, /终局验收需在会话中/)
-  assert.deepEqual(await store.readJsonl(store.paths(env.cwd).verifications), [])
-})
-
-test('mastered knowledge and a closed course do not award independent task credit', async (t) => {
-  const env = await workspace(t)
-  await courseSave.execute({ ...plan, ...task, status: 'active' }, env)
-  await kpDefineModels.execute({ kpId: 'paid', facts: [{ prompt: '付款成功的状态码？', answer: 'P' }] }, env)
-  for (const question of ['付款成功状态码？', '已成功付款的标记？']) {
-    await verificationRecord.execute({ kpId: 'paid', question, questionType: 'recall', answer: 'P', verdict: 'correct' }, env)
-  }
-  const evidence = await store.readJsonl(store.paths(env.cwd).verifications)
-  assert.equal(evidence.length, 2)
-  await courseSave.execute({ ...plan, status: 'done', capstonePassed: true }, env)
-  const status = await learnStatus.execute({}, env)
-  assert.match(status, /知识点达标 1\/1，跳过 0 项/)
-  assert.match(status, /终局验收需在会话中/)
-  assert.match(status, /新情境.*独立完成终局任务/)
-  assert.doesNotMatch(status, /终局验收已?通过/)
-  assert.equal((await store.requireCourse(env.cwd)).capstonePassed, undefined)
-  assert.deepEqual(await store.readJsonl(store.paths(env.cwd).verifications), evidence)
+  assert.deepEqual(await requireCourse(env.cwd), before)
+  assert.equal((await requireKp(env.cwd, 'paid')).status, 'unread')
 })

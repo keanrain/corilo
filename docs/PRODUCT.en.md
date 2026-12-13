@@ -17,7 +17,7 @@ Direct note and task editing works without a model. Markdown checklists, persona
 
 ## Optional plugin versions
 
-Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation.
+This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything.
 
 ## Limits
 

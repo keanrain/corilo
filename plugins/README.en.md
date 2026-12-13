@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-The four plugins install and build independently. Notes, Todos and SuperAgent require DSH `0.3.0-rc.1`. Learn Anything requires a separate DSH `0.2.2-rc.5` installation.
+The four plugins install and build independently. This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything.
 
 | Plugin | Source and guide | How to enable |
 |---|---|---|

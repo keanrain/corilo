@@ -2,7 +2,7 @@
 
 **简体中文** | [English](DEVELOPMENT.en.md)
 
-在仓库根使用 Node.js `^24.22.3 || >=26.13.1`。四个插件各有锁文件。Notes、Todos 和 SuperAgent 仅支持 DSH `0.3.0-rc.1`。Learn Anything 仍需单独安装在 DSH `0.2.2-rc.5`。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
+在仓库根使用 Node.js `^24.22.3 || >=26.13.1`。四个插件各有锁文件。当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.3.0-rc.1`。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
 
 ## 选择工作范围
 
@@ -27,8 +27,8 @@
 |---|---|
 | Files.md、旧配置回退及语言切换 | `npm --prefix plugins/notes run test:browser` |
 | Planner v3 与 v1 兼容界面 | 先 `npm run setup:corilo`，再分别运行 `npm --prefix plugins/todos run test:planner:browser` 和 `npm --prefix plugins/todos run test:browser` |
-| 导师互动卡与 DSH 学习流程 | [学习导师 CI](../.github/workflows/learn-anything.yml) 分开列出组件检查和模拟模型下的原生 Web 流程 |
-| Notes、Todos 和 SuperAgent 联合验证 | 按上表构建三个插件，安装 pnpm 和 Playwright 后运行 `python3 launcher/test/plugins_browser.py` |
+| 导师互动卡与 DSH 学习流程 | `npm --prefix packages/learn-anything run test:browser`。另跑 `npm --prefix packages/learn-anything run eval:mock` 核对四学科剧本，见[评测说明](../packages/learn-anything/eval/README.md) |
+| Notes、Todos、SuperAgent 和 Learn Anything 联合验证 | 按上表构建四个插件，安装 pnpm 和 Playwright 后运行 `python3 launcher/test/plugins_browser.py` |
 | SuperAgent | 在测试 profile 中检查主会话、派发、汇报与决策收件箱 |
 
 ## 升级与发行

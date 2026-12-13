@@ -106,12 +106,18 @@ test('invalid reference pin and unreadable lock fail closed', (t) => {
   assert.match(g.errors(), /plugins\/todos\/package-lock.json: invalid JSON/);
 });
 
-test('SuperAgent shares the launcher pin while Learn keeps its own lock and market', (t) => {
+test('SuperAgent and Learn must agree even when the tutor lock and market drift together', (t) => {
   const f = fixture(t);
   const { version, tutorVersion } = checkDshVersions(f.root);
-  assert.notEqual(version, tutorVersion);
+  assert.equal(version, tutorVersion);
+  f.edit('packages/learn-anything/package.json', (value) => { value.engines.dsh = drift; });
+  f.edit('packages/learn-anything/package-lock.json', (value) => { value.packages[''].engines.dsh = drift; });
+  f.edit('packages/learn-anything/market/index.json', (value) => { value.plugins[0].versions[0].engines.dsh = drift; });
+  assert.match(f.errors(), /learn-anything\/package.json engines.dsh: expected/);
+  assert.match(f.errors(), /learn-anything\/package-lock.json .*engines.dsh: expected/);
+  assert.match(f.errors(), /market\/index.json .* engines.dsh: expected/);
   f.edit('packages/superagent/package-lock.json', (value) => {
-    value.packages['node_modules/@deepseek-ai/dsh-tools'].version = tutorVersion;
+    value.packages['node_modules/@deepseek-ai/dsh-tools'].version = drift;
   });
   assert.match(f.errors(), /superagent\/package-lock.json .*dsh-tools.version: expected/);
 });

@@ -1,524 +1,482 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as t from '../src/host/tools.js'
+import { createEmptyCard, fsrs, Rating } from 'ts-fsrs'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ALL_TOOLS, INGEST_TOOLS, learnMap, learnNote, learnReview, learnVisual } from '../src/host/tools.js'
 import * as store from '../src/host/store.js'
-import { assessVerification, evidence } from './helpers/assessment.js'
-import { parseView } from '../src/host/render.js'
+import { canonicalHash, readMapSnapshot, readNoteSnapshot, saveMapSnapshot } from '../src/host/model.js'
+import { sqliteIdentity } from '../src/host/sqlite-store.js'
+import { withDecisionConfig } from '../src/host/gemini-service.js'
 
-async function workspace(userTexts = [], legacy = false) {
-  const cwd = await mkdtemp(join(tmpdir(), 'learn-'))
-  if (legacy) { await mkdir(join(cwd, '.learn'), { recursive: true }); await writeFile(join(cwd, '.learn/course.json'), '{}') }
-  let clock = new Date('2026-10-16T08:00:00Z')
-  const env = {
-    cwd,
-    assessVerification,
-    now: () => clock,
-    userTexts: () => userTexts,
-    advance: (days) => { clock = new Date(clock.getTime() + days * 86400000) },
+const day = 86_400_000
+const invalid = { status: 400, code: 'INVALID_REQUEST' }
+const plan = {
+  action: 'save', goal: '统计独立访客', domain: 'procedural',
+  chapters: [{ title: '订单', kps: [
+    { id: 'count', title: '计数', prerequisites: ['nulls'] }, { id: 'nulls', title: '空值' },
+  ] }],
+}
+const solve = { action: 'record', kpId: 'count', kind: 'independent', source: 'learner_action', summary: '独立处理两位游客', artifact: 'playground/orders.sql' }
+
+async function workspace(t, course = plan) {
+  const cwd = await mkdtemp(join(tmpdir(), 'learn-tools-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  let instant = Date.parse('2026-10-16T08:00:00Z')
+  const env = { cwd, sessionId: 'tutor-1', now: () => new Date(instant) }
+  if (course) await learnMap.execute(course, env)
+  return {
+    env, advance: ms => { instant += ms },
+    kp: (id = 'count') => store.requireKp(cwd, id),
+    reviews: () => store.readJson(store.paths(cwd).reviews, null),
+    record: (event = {}) => learnReview.execute({ ...solve, ...event }, env),
+    revision: () => sqliteIdentity(store.paths(cwd).database).revision,
   }
-  return { env, cleanup: () => rm(cwd, { recursive: true, force: true }) }
 }
 
-const COURSE = {
-  goal: '理解 JavaScript 闭包',
-  status: 'planning',
-  learner: { background: '会写基本 JS', preferOrder: 'unknown' },
-  chapters: [
-    { title: '作用域', kps: [{ id: 'scope', title: '词法作用域', kind: 'knowledge' }] },
-    {
-      title: '闭包',
-      kps: [
-        { id: 'closure', title: '闭包', kind: 'knowledge', prerequisites: ['scope'] },
-        { id: 'iife', title: 'IIFE 的写法', kind: 'information' },
-      ],
-    },
-  ],
-}
-
-test('learn_status allows one-off answers without creating a course', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    assert.match(await t.learnStatus.execute({}, env), /尚无课程.*临时提问直接解答.*不建课/)
-    assert.equal(await store.readJson(store.paths(env.cwd).course, null), null)
-  } finally { await cleanup() }
+test('all eight native schemas compile, one-off reads leave an empty workspace untouched', async t => {
+  const { env } = await workspace(t, null)
+  assert.deepEqual(ALL_TOOLS.map(d => d.name), ['learn_map', 'learn_note', 'learn_review', 'learn_visual'])
+  assert.equal(INGEST_TOOLS.length, 4)
+  for (const definition of [...ALL_TOOLS, ...INGEST_TOOLS]) {
+    const tool = defineTool({ name: definition.name, description: definition.description, parameters: definition.parameters,
+      output: { schema: { type: 'json' }, render: () => [] }, execute: definition.execute })
+    assert.ok(tool.parameters.properties)
+  }
+  assert.equal(learnReview.managesTransaction, true)
+  assert.equal(learnVisual.readOnly, true)
+  assert.equal(learnVisual.isConcurrencySafe, true)
+  const map = await learnMap.execute({ action: 'read' }, env)
+  assert.equal(map.stats, null)
+  assert.match(map.text, /尚无课程/)
+  assert.match((await learnReview.execute({ action: 'due' }, env)).text, /暂无到期保鲜项/)
+  assert.equal(await store.backend(env.cwd), 'empty')
 })
 
-test('course_save validates ids and prerequisites, keeps progress on re-save', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await assert.rejects(t.courseSave.execute({ ...COURSE, chapters: [{ title: 'x', kps: [{ id: 'a', title: 'a', kind: 'knowledge', prerequisites: ['zz'] }] }] }, env), /unknown prerequisites zz/)
-    await assert.rejects(t.courseSave.execute({ ...COURSE, chapters: [{ title: 'x', kps: [{ id: '../a', title: 'a', kind: 'knowledge' }] }] }, env), /invalid id/)
-    const out = await t.courseSave.execute(COURSE, env)
-    assert.equal(await store.backend(env.cwd), 'sqlite', 'new learner workspaces use SQLite')
-    const view = parseView(out)
-    assert.equal(view.view, 'outline')
-    assert.equal(view.chapters[1].kps.length, 2)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: '变量引用位置', output: '解析到的绑定', reference: '沿定义位置的作用域链向外查找' }] }, env)
-    await t.courseSave.execute({ ...COURSE, status: 'active' }, env)
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    assert.equal(kp.models.length, 1, 're-saving the outline keeps defined models')
-    assert.match(await t.learnStatus.execute({}, env), /当前知识点：词法作用域/)
-  } finally { await cleanup() }
+test('course save and profile are atomic, resume updates stay separate from map revision and reused IDs keep work', async t => {
+  const { env, kp, record } = await workspace(t, null)
+  const learner = { background: '读过 SQL', style: '先举例', strengths: ['聚合'], watchouts: ['整数除法'] }
+  await assert.rejects(learnMap.execute({ ...plan, learner: { style: 'x'.repeat(501) } }, env), invalid)
+  assert.equal(await store.backend(env.cwd), 'empty')
+  const save = await learnMap.execute({ ...plan, learner }, env)
+  assert.equal(save.didSaveGoal, plan.goal)
+  assert.match(save.text, /^学习地图 · 已保存「统计独立访客」（2 站）/)
+  assert.equal(save.stats.current.id, 'nulls')
+  const resume = { kpId: 'count', headline: '空表', lastAccomplished: '数清游客', nextStep: '试空表', openQuestion: '为何为零？', artifacts: [solve.artifact] }
+  const before = await readMapSnapshot(env.cwd)
+  await learnMap.execute({ action: 'update', resume, learnerPatch: { removeWatchout: '整数除法', addStrength: '去重', addWatchout: '空表' } }, env)
+  const state = await readMapSnapshot(env.cwd)
+  assert.equal(state.revision, before.revision)
+  assert.deepEqual(state.view.learner, { ...learner, strengths: ['聚合', '去重'], watchouts: ['空表'] })
+  const read = await learnMap.execute({ action: 'read' }, env)
+  assert.match(read.text, /^学习地图 · 统计独立访客（0\/2 已证实）\n接着上次学 \[count\] 空表/)
+  for (const token of [solve.artifact, '试空表', '为何为零？', '去重', '计数']) assert.ok(read.text.includes(token))
+  await assert.rejects(learnMap.execute({ action: 'update', kpId: 'count', status: 'skipped', resume: { kpId: 'other' } }, env), invalid)
+  assert.equal((await kp()).status, 'unread')
+  await learnNote.execute({ action: 'save', kpId: 'count', intuition: '不重复计数' }, env)
+  await record()
+  await learnMap.execute(plan, env)
+  assert.equal((await kp()).capability.lastLevel, 2)
+  assert.equal((await kp()).notebook.intuition, '不重复计数')
+  const changed = await learnMap.execute({ action: 'update', kpId: 'count', status: 'skipped', resume: null }, env)
+  assert.equal(changed.stats.total, 1)
+  assert.equal(changed.stats.resume, null)
+  assert.equal((await kp()).statusSource, 'system')
 })
 
-test('target_map_update only accepts the learner\'s own words', async () => {
-  const said = ['我觉得闭包就是：函数记住了它定义时所在作用域里的变量，即使在外面调用也能用。']
-  const { env, cleanup } = await workspace(said)
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'in', type: 'discriminative', concept: '闭包', reference: '函数 + 其定义时词法环境的引用' }] }, env)
-    await assert.rejects(
-      t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', statement: '闭包是函数与其词法环境的组合' }, env),
-      /does not appear in anything the learner typed/,
-    )
-    const ok = await t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', statement: '函数记住了它定义时所在作用域里的变量，即使在外面调用也能用', show: true }, env)
-    const view = parseView(ok)
-    assert.equal(view.models[0].statement, '函数记住了它定义时所在作用域里的变量，即使在外面调用也能用')
-    await t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', addExamples: [{ tag: 'e', polarity: 'neg', input: 'function f(){ return 1 }', output: '不是闭包：没有引用外部变量', origin: 'ai' }] }, env)
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/closure.json'))
-    assert.equal(kp.models[0].targetMap.examples[0].checked, false)
-    assert.equal(kp.models[0].targetMap.statement.verified, true)
-  } finally { await cleanup() }
+test('invalid course and resume requests never publish a partial route', async t => {
+  const { env, revision } = await workspace(t)
+  const before = revision()
+  for (const args of [
+    { action: 'save' }, { ...plan, goal: '' }, { ...plan, domain: 'fictional' }, { ...plan, resume: null },
+    { action: 'update' }, { action: 'update', kpId: 'count' }, { action: 'update', status: 'fluent' },
+    { action: 'update', resume: { kpId: 'count', artifacts: ['../private'] } },
+    ...[
+      [{ id: '../a', title: 'A' }], [{ id: 'a', title: 'A' }, { id: 'a', title: 'B' }],
+      [{ id: 'a', title: 'A', prerequisites: ['missing'] }], [{ id: 'a', title: 'A', prerequisites: ['a'] }],
+    ].map(kps => ({ ...plan, chapters: [{ title: 'Chapter', kps }] })),
+  ]) await assert.rejects(learnMap.execute(args, env), invalid)
+  assert.equal(revision(), before)
 })
 
-test('statement without learner evidence fails closed', async () => {
-  const { env, cleanup } = await workspace()
-  env.userTexts = () => null
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'in', type: 'discriminative', concept: '闭包', reference: 'r' }] }, env)
-    await assert.rejects(t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', statement: '函数加上它的环境' }, env), /evidence unavailable/)
-  } finally { await cleanup() }
+test('notes allow free edits and individual removals, with escaped Markdown and a byte limit on the merged notebook', async t => {
+  const { env, kp } = await workspace(t)
+  const save = patch => learnNote.execute({ action: 'save', kpId: 'count', ...patch }, env)
+  const entries = [{ kind: 'aha', text: 'NULL 不计数' }, { kind: 'work', text: '<b>草稿</b>' }]
+  const added = await save({ intuition: '解释来自导师整理', addEntries: entries })
+  assert.match(added.text, /^活笔记 · 已记入「计数」/)
+  const first = (await kp()).notebook.entries[0]
+  const read = await learnNote.execute({ action: 'read', kpId: 'count' }, env)
+  assert.match(read.text, /^活笔记 · 「计数」（2 条记录）/)
+  assert.ok(read.text.includes(first.id))
+  await save({ removeEntryIds: [first.id], intuition: '' })
+  const single = await learnNote.execute({ action: 'export', kpId: 'count' }, env)
+  assert.match(single.text, /^活笔记 · 已导出 Markdown（count.md）\n# 计数/)
+  assert.doesNotMatch(single.text, /NULL 不计数|<b>|解释来自导师/)
+  assert.ok(single.text.includes('\\<b\\>'))
+  assert.match((await learnNote.execute({ action: 'export' }, env)).text, /learn-notes\.md[\s\S]+空值/)
+  for (const patch of [
+    {}, { intuition: 'x'.repeat(4001) }, { removeEntryIds: [first.id] }, { addEntries: [{ ...entries[0], id: first.id }] },
+    { addEntries: [{ kind: 'fake', text: 'x' }] }, { addEntries: [{ kind: 'work', text: 'x'.repeat(1501) }] },
+    { addEntries: Array(21).fill(entries[0]) },
+  ]) await assert.rejects(save(patch), invalid)
+  const addEntries = Array(20).fill({ kind: 'work', text: '字'.repeat(1500) })
+  await save({ addEntries })
+  const before = await kp()
+  await assert.rejects(save({ addEntries }), { status: 413, code: 'NOTE_LIMIT_EXCEEDED', maxBytes: 180_000 })
+  assert.deepEqual(await kp(), before)
+  assert.equal(before.evidence.length, 0)
 })
 
-test('phase transitions are validated', async () => {
-  const { env, cleanup } = await workspace(['函数加上它记住的变量'])
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'in', type: 'discriminative', concept: '闭包', reference: 'r' }] }, env)
-    await assert.rejects(t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'verify', reason: 'skip' }, env), /cannot go from assess to verify/)
-    await assert.rejects(t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'mastered', reason: 'x' }, env), /unknown phase|mastered is set automatically/)
-    await t.diagnosisRecord.execute({ kpId: 'closure', modelId: 'in', findings: [{ type: 'prefers-examples', evidence: '用户说“先给我看个例子吧”' }], prescription: ['先例后规'] }, env)
-    const course = await store.readJson(join(env.cwd, '.learn/course.json'))
-    assert.equal(course.learner.preferOrder, 'example-first')
-    assert.match(await t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'build', reason: '材料就绪' }, env), /→ build/)
-    await assert.rejects(t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'verify', reason: '跳过表述' }, env), /no rule stated by the learner yet/)
-    assert.equal((await store.readJson(join(env.cwd, '.learn/kp/closure.json'))).models[0].phase, 'build', 'a refused move leaves the phase alone')
-    await t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', statement: '函数加上它记住的变量' }, env)
-    await t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'verify', reason: '已写表述' }, env)
-  } finally { await cleanup() }
+test('invalid evidence, path traversal and empty retrieval grades do not reach the decision service or storage', async t => {
+  const { env, record, revision } = await workspace(t)
+  const before = revision()
+  let calls = 0
+  env.recentDialogue = () => 'hello'
+  await withDecisionConfig({ enabled: true, service: { decide: () => { calls++ } } }, async () => {
+    for (const patch of [
+      { kind: 'recall' }, { kind: 'recall', recall: 'none' }, { kind: 'other' }, { assistance: 'some' },
+      { source: 'teacher' }, { recall: 'bad' }, { summary: ' ' }, { summary: 'a'.repeat(401) },
+      { kpId: '../x' }, { requestId: 'bad/key' }, { requestId: 'x'.repeat(121) }, { artifact: '/a' },
+      { artifact: 'playground/../.learn/x' }, { artifact: 'a'.repeat(241) }, { watchout: 'x'.repeat(201) },
+      { activeDifficulty: 'x'.repeat(241) },
+    ]) await assert.rejects(record(patch), invalid)
+    await assert.rejects(record({ kpId: 'absent' }), { status: 404 })
+  })
+  assert.equal(calls, 0)
+  assert.equal(revision(), before)
 })
 
-test('an on-track diagnosis after a statement keeps verifying instead of re-prescribing', async () => {
-  const { env, cleanup } = await workspace(['函数加上它记住的变量'])
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'in', type: 'discriminative', concept: '闭包', reference: 'r' }] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'closure', modelId: 'in', statement: '函数加上它记住的变量' }, env)
-    const ok = await t.diagnosisRecord.execute({ kpId: 'closure', modelId: 'in', findings: [{ type: 'on-track', evidence: 'v-1 答对' }] }, env)
-    assert.match(ok, /→ verify/)
-    await t.kpSetPhase.execute({ kpId: 'closure', modelId: 'in', phase: 'assess', reason: '再诊断' }, env)
-    const fix = await t.diagnosisRecord.execute({ kpId: 'closure', modelId: 'in', findings: [{ type: 'on-track', evidence: 'x' }, { type: 'mismatch', evidence: 'y' }] }, env)
-    assert.match(fix, /→ prescribe/)
-  } finally { await cleanup() }
+test('self-report and manual fluency remain distinct from evidence and survive rereads without FSRS drift', async t => {
+  const { env, kp, record, reviews } = await workspace(t)
+  const { revision } = await readMapSnapshot(env.cwd)
+  await saveMapSnapshot(env.cwd, { expected: revision, patch: { kpStatus: { id: 'count', status: 'fluent' } } })
+  const prev = await kp()
+  await record({ kind: 'transfer', source: 'self_report', recall: 'easy', watchout: 'NULL', activeDifficulty: '空表' })
+  const self = await record({ kind: 'recall', source: 'self_report', recall: 'forgot', watchout: 'NULL' })
+  assert.equal(self.stats.mastered, 0)
+  assert.equal(self.stats.selfMarkedFluent, 1)
+  const updated = await kp()
+  assert.deepEqual(updated.capability, { ...prev.capability, activeDifficulty: '空表' })
+  assert.equal(updated.statusSource, 'learner')
+  assert.deepEqual(updated.evidence.map(e => e.level), [0, 0])
+  assert.deepEqual((await store.requireCourse(env.cwd)).learner.watchouts, ['NULL'])
+  assert.equal(await reviews(), null)
+  await record({ kind: 'guided', activeDifficulty: '' })
+  assert.equal((await kp()).statusSource, 'learner')
+  assert.equal((await kp()).capability.activeDifficulty, '')
+  const result = await record({ kind: 'transfer' })
+  assert.equal(result.stats.mastered, 1)
+  assert.equal(result.stats.selfMarkedFluent, 0)
+  assert.equal((await kp()).statusSource, 'system')
+  const card = await reviews()
+  await record({ kind: 'recall', source: 'self_report', recall: 'hard' })
+  assert.deepEqual(await reviews(), card)
+  assert.equal((await kp()).capability.verified, true)
 })
 
-test('verification gate: novice until streak + required types, then mastered and scheduled', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: '引用位置', output: '绑定', reference: 'r' }] }, env)
-    const rec = (questionType, verdict = 'correct', extra = {}) =>
-      t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: `q-${questionType}`, questionType, answer: 'a', verdict, hintsUsed: 0, ...extra }, env)
-    await assert.rejects(rec('recall'), /recall questions do not verify knowledge/)
-    assert.match(await rec('scenario', 'wrong', { attribution: 'memorized-wording' }), /未入门.*\n.*暂不排复习/)
-    env.advance(1 / 24)
-    assert.doesNotMatch(await t.learnStatus.execute({}, env), /待复习/)
-    assert.match(await rec('predict'), /入门/)
-    assert.match(await rec('discriminate-neg'), /离「熟练」还差：再连续答对 1 题.*rephrase/)
-    assert.match(await rec('rephrase', 'correct', { expected: { output: '外层的 x' } }), /熟练.*\n.*\n该知识点已达标/)
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    assert.equal(kp.phase, 'mastered')
-    assert.equal(kp.models[0].targetMap.examples.at(-1).tag, 'v')
-    assert.equal(await t.reviewDue.execute({}, env), '今天没有到期的复习。')
-    env.advance(1 / 24)
-    assert.doesNotMatch(await t.learnStatus.execute({}, env), /待复习/)
-    env.advance(60)
-    const dueText = await t.reviewDue.execute({}, env)
-    assert.match(dueText, /请 examiner 出一道新情况题/)
-    assert.match(dueText, /^现在 \d{4}-\d\d-\d\d \d\d:\d\d。/, 'review_due gives the tutor the current time')
-    assert.match(dueText, /上次答题 60 天前/, 'and when each item was last answered')
-    assert.match(await t.learnStatus.execute({}, env), /待复习 1 项/)
-    assert.deepEqual(await t.learnStats(env.cwd, env.now()), { goal: COURSE.goal, current: { id: 'closure', title: '闭包', phase: 'describe', kind: 'knowledge' }, due: 1, total: 3, mastered: 1, percent: 33, streak: 0, today: false })
-  } finally { await cleanup() }
+test('neutral first scheduling, attempted retrieval and verified capability progress independently', async t => {
+  const { env, advance, kp, record, reviews } = await workspace(t)
+  const scheduler = fsrs({ enable_short_term: false })
+  const baseline = scheduler.next(createEmptyCard(env.now()), env.now(), Rating.Good).card
+  const initial = await record()
+  assert.equal(initial.ensureReminder, true)
+  assert.equal(initial.stats.mastered, 0)
+  assert.equal((await kp()).capability.lastLevel, 2)
+  const baselineTime = env.now().toISOString()
+  const toJSON = obj => JSON.parse(JSON.stringify(obj))
+  const card = async () => (await reviews()).cards.count.card
+  assert.deepEqual(await card(), toJSON(baseline))
+  assert.equal((await record({ kpId: 'nulls', summary: '独立区分空值' })).ensureReminder, undefined, 'only the first card requests a reminder')
+  advance(5000)
+  await record({ summary: '再处理一个样本' })
+  assert.deepEqual(await card(), toJSON(baseline))
+  advance(day)
+  const before = (await kp()).capability
+  assert.notEqual(before.lastIndependentAt, baselineTime)
+  const failed = await record({ kind: 'recall', recall: 'forgot', assistance: 'hint', activeDifficulty: '空表' })
+  assert.equal(failed.stats.mastered, 0)
+  const failure = scheduler.next(baseline, env.now(), Rating.Again).card
+  assert.deepEqual(await card(), toJSON(failure))
+  const missed = (await kp()).capability
+  assert.equal(missed.peakLevel, 2)
+  assert.equal(missed.lastLevel, 1)
+  assert.equal(missed.lastIndependentAt, before.lastIndependentAt)
+  advance(5 * 60_000)
+  await record({ kind: 'transfer', recall: 'good', summary: '刚刚听过提示，又做了一遍' })
+  const retry = (await kp()).capability
+  assert.equal(retry.verified, false)
+  assert.equal(retry.lastLevel, 2)
+  assert.equal(retry.activeDifficulty, '空表')
+  let prior = scheduler.next(failure, env.now(), Rating.Good).card
+  for (const [recall, rating, level] of [['hard', Rating.Hard, 3], ['easy', Rating.Easy, 4]]) {
+    advance(day)
+    await record({ kind: 'recall', recall, summary: '重新辨认空值边界' })
+    prior = scheduler.next(prior, env.now(), rating).card
+    assert.deepEqual(await card(), toJSON(prior))
+    const success = (await kp()).capability
+    assert.equal(success.lastLevel, level)
+    assert.equal(success.verified, true)
+    assert.equal(success.activeDifficulty, '')
+  }
+  await record({ kind: 'guided', assistance: 'partial', summary: '新边界得到部分提示' })
+  const guided = (await kp()).capability
+  assert.equal(guided.lastLevel, 1)
+  assert.equal(guided.peakLevel, 4)
+  assert.equal(guided.verified, true)
+  assert.deepEqual(await card(), toJSON(prior))
 })
 
-test('a graded answer returns a feedback card: verdict, attribution, level-up and the flow state', async () => {
-  const { env, cleanup } = await workspace(['引用位置在定义处决定绑定'])
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: '引用位置', output: '绑定', reference: 'r' }] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', statement: '引用位置在定义处决定绑定' }, env)
-    const rec = (questionType, verdict = 'correct', extra = {}) =>
-      t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: `q-${questionType}`, questionType, answer: 'a', verdict, hintsUsed: 0, feedback: '用 x 的反例追问', ...extra }, env)
-    const wrong = parseView(await rec('scenario', 'wrong', { attribution: 'lower-layer-loss' }))
-    assert.equal(wrong.view, 'feedback')
-    assert.equal(wrong.attribution, 'lower-layer-loss')
-    assert.equal(wrong.feedback, undefined, 'the examiner\'s notes stay with the tutor')
-    assert.deepEqual(wrong.level, { from: 'none', to: 'none' })
-    assert.deepEqual([wrong.flow.next, wrong.flow.last.zone], [1, 'hard'], 'a wrong answer at the default 2 steps down')
-    const kpFile = () => store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    assert.equal((await kpFile()).models[0].phase, 'assess')
-    const quick = await rec('contrast', 'partial', { difficulty: 1, attribution: 'careless' })
-    assert.match(quick, /回到评估学况/, 'an answer outside a practice run keeps the route to diagnosis')
-    for (const phase of ['prescribe', 'build', 'verify']) await t.kpSetPhase.execute({ kpId: 'scope', modelId: 'map', phase, reason: 'r' }, env)
-    const firstText = await rec('predict', 'correct', { difficulty: 1, confidence: 'unsure' })
-    assert.match(firstText, /留在验证阶段/, 'in a practice run a correct answer keeps going without a diagnosis round')
-    assert.equal((await kpFile()).models[0].phase, 'verify')
-    const first = parseView(firstText)
-    assert.deepEqual([first.level, first.attribution, first.calibration.kind], [{ from: 'none', to: 'novice' }, undefined, 'under'])
-    assert.deepEqual(first.flow.progress, { target: 'proficient', streak: { have: 1, need: 3 }, missing: ['discriminate-neg', 'rephrase'] })
-    const second = parseView(await rec('discriminate-neg', 'correct', { difficulty: 1 }))
-    assert.deepEqual([second.flow.next, second.flow.last.zone], [2, 'flow'], 'two clean answers step up, the second still in the flow zone')
-    const up = parseView(await rec('rephrase', 'correct', { difficulty: 2 }))
-    assert.deepEqual([up.level, up.kpLevel, up.passed], [{ from: 'novice', to: 'proficient' }, { from: 'novice', to: 'proficient' }, true])
-    assert.deepEqual(up.flow.progress, { target: 'expert', missing: ['transfer', 'own-pos', 'own-neg'] })
-  } finally { await cleanup() }
+test('partial solutions, hints and demonstrations earn no independent grade, including assisted positive recall', async t => {
+  const { kp, record, reviews } = await workspace(t)
+  const events = [
+    { kind: 'guided' }, { kind: 'independent', assistance: 'partial', recall: 'hard' },
+    { kind: 'transfer', assistance: 'hint', recall: 'easy' }, { kind: 'transfer', assistance: 'demo', recall: 'good' },
+    { kind: 'recall', assistance: 'hint', recall: 'good' },
+  ]
+  for (const event of events) {
+    await record(event)
+    assert.equal(await reviews(), null)
+  }
+  const updated = await kp()
+  assert.equal(updated.capability.peakLevel, 1)
+  assert.equal(updated.capability.lastIndependentAt, null)
+  assert.equal(updated.capability.verified, false)
+  assert.deepEqual(updated.evidence.map(e => [e.kind, e.assistance, e.level]), [
+    ['guided', 'hint', 1], ['guided', 'partial', 1], ['guided', 'hint', 1], ['guided', 'demo', 0], ['recall', 'hint', 1],
+  ])
+  await record()
+  const card = await reviews()
+  await record({ kind: 'guided', assistance: 'demo', recall: 'easy', summary: '完整示范' })
+  assert.deepEqual(await reviews(), card)
 })
 
-test('gentle wrong answers: the first wrong in a verify run stays in verify; repeated attribution or a confident miss goes to assess', async () => {
-  const { env, cleanup } = await workspace(['引用位置在定义处决定绑定'])
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: '引用位置', output: '绑定', reference: 'r' }] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', statement: '引用位置在定义处决定绑定' }, env)
-    const kpFile = () => store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    let n = 0
-    const rec = (verdict, extra = {}) => t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: `g-${++n}`, questionType: 'scenario', answer: 'a', verdict, hintsUsed: 0, difficulty: 2, ...extra }, env)
-    const toVerify = async () => { for (const phase of ['prescribe', 'build', 'verify']) await t.kpSetPhase.execute({ kpId: 'scope', modelId: 'map', phase, reason: 'r' }, env) }
-    await toVerify()
-    assert.equal((await kpFile()).models[0].phase, 'verify')
-
-    const first = await rec('wrong', { attribution: 'lower-layer-loss', confidence: 'unsure' })
-    assert.match(first, /留在验证阶段/)
-    assert.match(first, /不必马上诊断/)
-    assert.doesNotMatch(first, /回到评估学况/)
-    assert.equal((await kpFile()).models[0].phase, 'verify')
-    assert.equal(parseView(first).flow.next, 1, 'difficulty still drops')
-    assert.equal(parseView(first).flow.last.zone, 'hard')
-
-    const second = await rec('wrong', { attribution: 'lower-layer-loss', confidence: 'unsure' })
-    assert.match(second, /同一归因连续答错.*回到评估学况/)
-    assert.equal((await kpFile()).models[0].phase, 'assess')
-
-    await toVerify()
-    const diff = await rec('wrong', { attribution: 'mismatch' })
-    assert.match(diff, /留在验证阶段/, 'a different attribution after a wrong stays gentle')
-    assert.equal((await kpFile()).models[0].phase, 'verify')
-
-    await rec('correct', { difficulty: 1 })
-    const afterCorrect = await rec('wrong', { attribution: 'mismatch' })
-    assert.match(afterCorrect, /留在验证阶段/, 'a correct answer in between breaks the consecutive run')
-
-    const sure = await rec('wrong', { attribution: 'concept-confusion', confidence: 'sure' })
-    assert.match(sure, /「稳」却答错.*回到评估学况/)
-    assert.equal((await kpFile()).models[0].phase, 'assess')
-
-    await toVerify()
-    assert.equal((await kpFile()).models[0].phase, 'verify')
-
-    await rec('correct', { difficulty: 1 })
-    assert.match(await rec('wrong'), /留在验证阶段/, 'a wrong answer without an attribution starts gentle')
-    assert.match(await rec('wrong'), /同一归因连续答错.*回到评估学况/, 'two consecutive wrong answers without attributions are the same gap')
-    assert.equal((await kpFile()).models[0].phase, 'assess')
-  } finally { await cleanup() }
+test('a failed recall followed by a full demo records two observations with a single Again rating, even on retries', async t => {
+  const { kp, record, reviews, advance } = await workspace(t)
+  await record()
+  advance(day)
+  const combined = { kind: 'recall', assistance: 'demo', recall: 'forgot', requestId: 'miss:1', summary: '未能回忆，导师随后示范' }
+  const results = await Promise.all([record(combined), record(combined), record({ ...combined, requestId: 'miss:2' })])
+  assert.equal(results.filter(r => r.idempotent).length, 2)
+  advance(day)
+  assert.equal((await record(combined)).idempotent, true)
+  const { capability, evidence } = await kp()
+  assert.equal(evidence.length, 3)
+  assert.deepEqual(evidence.slice(-2).map(e => [e.kind, e.assistance, e.recall, e.level]), [
+    ['recall', 'none', 'forgot', 1], ['guided', 'demo', 'none', 0],
+  ])
+  assert.equal(capability.lastLevel, 0)
+  assert.equal(capability.peakLevel, 2)
+  assert.equal(capability.verified, false)
+  const { card } = (await reviews()).cards.count
+  assert.equal(card.reps, 2)
+  assert.equal(card.lapses, 1)
 })
 
-test('streak counts days in a row with an answer', () => {
-  const at = (d, h = 12) => new Date(2026, 9, d, h).toISOString()
-  const now = new Date(2026, 9, 22, 20)
-  const vs = [{ at: at(19), verdict: 'correct' }, { at: at(20), verdict: 'wrong' }, { at: at(21), verdict: 'correct' }, { at: at(21, 13), verdict: 'correct' }]
-  assert.deepEqual(t.streakOf(vs, now), { streak: 3, today: false }, 'alive until today ends')
-  assert.deepEqual(t.streakOf([...vs, { at: at(22), verdict: 'correct' }], now), { streak: 4, today: true })
-  assert.deepEqual(t.streakOf(vs, new Date(2026, 9, 23, 9)), { streak: 0, today: false }, 'a missed day resets it')
+test('request and session deduplication use stable host call identities and the pre-decision content fingerprint', async t => {
+  const { env, kp, record, advance, revision } = await workspace(t)
+  env.callId = 'retry#123'
+  await record({ summary: ' 独立处理两位游客 ' })
+  const initial = revision()
+  const event = (await kp()).evidence[0]
+  assert.match(event.requestId, /^[a-zA-Z0-9_.:-]{1,120}$/)
+  assert.equal(event.dedupeKey, canonicalHash([env.sessionId, solve.kpId, solve.kind, solve.source, 'none', 'none', solve.summary, solve.artifact]))
+  advance(299_999)
+  assert.equal((await record({ requestId: 'different' })).idempotent, true)
+  assert.equal(revision(), initial)
+  advance(day)
+  assert.equal((await record({ summary: 'adjusted retry' })).idempotent, true)
+  assert.equal(revision(), initial)
+  assert.equal((await record({ requestId: 'different' })).idempotent, undefined)
+  assert.equal((await record({ requestId: 'different', summary: 'regenerated text' })).idempotent, true)
+  env.sessionId = 'another-session'
+  assert.equal((await record()).idempotent, undefined)
+  assert.equal((await kp()).evidence.length, 3)
 })
 
-test('learnStats names the current knowledge point, its phase and what the gate still needs', async () => {
-  const { env, cleanup } = await workspace(['引用位置在定义处决定绑定'])
-  try {
-    await t.courseSave.execute({ ...COURSE, status: 'active' }, env)
-    assert.deepEqual((await t.learnStats(env.cwd, env.now())).current, { id: 'scope', title: '词法作用域', phase: 'describe', kind: 'knowledge' }, 'no model yet: no gate')
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: '引用位置', output: '绑定', reference: 'r' }] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', statement: '引用位置在定义处决定绑定' }, env)
-    for (const phase of ['assess', 'prescribe', 'build', 'verify']) await t.kpSetPhase.execute({ kpId: 'scope', modelId: 'map', phase, reason: 'r' }, env)
-    const rec = (questionType, extra = {}) =>
-      t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: `q-${questionType}`, questionType, answer: 'a', verdict: 'correct', hintsUsed: 0, ...extra }, env)
-    await rec('predict')
-    const stats = await t.learnStats(env.cwd, env.now())
-    assert.deepEqual(stats.current, {
-      id: 'scope', title: '词法作用域', phase: 'verify', kind: 'knowledge',
-      gate: { target: 'proficient', streak: { have: 1, need: 3 }, missing: ['discriminate-neg', 'rephrase'] },
-    })
-    assert.doesNotThrow(() => JSON.stringify(stats), 'the projection payload is plain JSON')
-    await rec('discriminate-neg')
-    await rec('rephrase', { expected: { output: '外层的 x' } })
-    const next = (await t.learnStats(env.cwd, env.now())).current
-    assert.deepEqual([next.id, next.phase], ['closure', 'describe'], 'a mastered point hands over to the next one on the route')
-    assert.equal(next.gate, undefined)
-  } finally { await cleanup() }
+test('reply-local call indices do not dedupe a new attempt, stable request IDs collapse concurrent rewrites', async t => {
+  const { env, kp, record, advance, reviews } = await workspace(t)
+  env.callId = 'call-0'
+  await record()
+  advance(day)
+  const event = { kind: 'recall', recall: 'hard' }
+  await record(event)
+  assert.equal((await kp()).evidence.length, 2)
+  advance(day)
+  const results = await Promise.all(['first', 'regenerated', 'restated'].map(summary =>
+    record({ ...event, summary, requestId: 'attempt-3' })))
+  assert.equal(results.filter(r => r.idempotent).length, 2)
+  assert.equal((await kp()).evidence.length, 3)
+  assert.equal((await reviews()).cards.count.card.reps, 3)
 })
 
-test('learnStats is null without a course', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    assert.equal(await t.learnStats(env.cwd, env.now()), null)
-  } finally { await cleanup() }
-})
+const honestyReply = (probability = 0) => ({ answers: {
+  only_echoed_hint: { noul: probability }, lacks_independent_evidence: { noul: 0 },
+} })
 
-test('timeAgo says how long ago in the learner\'s words', () => {
-  const now = new Date(2026, 9, 22, 20, 0)
-  assert.equal(t.timeAgo(new Date(2026, 9, 22, 19, 59, 30), now), '刚刚')
-  assert.equal(t.timeAgo(new Date(2026, 9, 22, 19, 48), now), '12 分钟前')
-  assert.equal(t.timeAgo(new Date(2026, 9, 22, 9, 30), now), '10 小时前')
-  assert.equal(t.timeAgo(new Date(2026, 9, 21, 23, 30), now), '昨天 23:30')
-  assert.equal(t.timeAgo(new Date(2026, 9, 18, 8, 0), now), '4 天前')
-})
-
-test('information points use facts and recall', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await assert.rejects(t.kpDefineModels.execute({ kpId: 'iife', models: [{ id: 'x', type: 'discriminative', concept: 'c', reference: 'r' }] }, env), /is information/)
-    assert.match(await t.kpDefineModels.execute({ kpId: 'iife', facts: [{ prompt: 'IIFE 的基本写法？', answer: '(function(){ ... })()' }] }, env), /记忆阶段/)
-    for (let i = 0; i < 2; i++) await t.verificationRecord.execute({ kpId: 'iife', question: 'IIFE 写法', questionType: 'recall', answer: '(function(){})()', verdict: 'correct' }, env)
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/iife.json'))
-    assert.equal(kp.mastery, 'proficient')
-    assert.equal(kp.phase, 'mastered')
-  } finally { await cleanup() }
-})
-
-test('progress_get reports weak points with attributions', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'in', type: 'discriminative', concept: '闭包', reference: 'r' }] }, env)
-    for (const attribution of ['memorized-wording', 'mismatch']) {
-      await t.verificationRecord.execute({ kpId: 'closure', modelId: 'in', question: 'q', questionType: 'scenario', answer: 'a', verdict: 'wrong', attribution }, env)
+test('a delayed decision runs outside the workspace queue and both dedupe checks guard simultaneous retries', { timeout: 5000 }, async t => {
+  const { env, kp, record, reviews, revision } = await workspace(t)
+  env.recentDialogue = () => 'Learner: 我自己运行了这个查询'
+  const waiting = Promise.withResolvers(), entered = Promise.withResolvers()
+  let calls = 0
+  const service = { async decide() {
+    if (++calls === 3) entered.resolve()
+    await waiting.promise
+    return honestyReply()
+  } }
+  const initial = revision()
+  await withDecisionConfig({ enabled: true, service, timeoutMs: 3000 }, async () => {
+    const first = { requestId: 'once', recall: 'good', watchout: '不重复计数' }
+    const pending = Promise.all([record(first), record({ ...first }), record({ ...first, requestId: 'again' })])
+    await entered.promise
+    try {
+      await learnNote.execute({ action: 'save', kpId: 'count', intuition: '并发的新笔记' }, env)
+      assert.equal(revision(), initial + 1, 'note saved while all three decisions were waiting')
+    } finally {
+      waiting.resolve()
     }
-    const view = parseView(await t.progressGet.execute({}, env))
-    assert.equal(view.total, 3)
-    assert.equal(view.weak[0].id, 'closure')
-    assert.match(view.weak[0].reason, /记言代学、下上错配/)
-  } finally { await cleanup() }
+    const results = await pending
+    assert.equal(results.filter(r => r.idempotent).length, 2)
+    assert.equal(results.filter(r => r.ensureReminder).length, 1)
+    assert.equal((await record(first)).idempotent, true)
+  })
+  assert.equal(calls, 3, 'preflight duplicates never invoke a decision')
+  assert.equal(revision(), initial + 2)
+  const updated = await kp()
+  assert.equal(updated.notebook.intuition, '并发的新笔记')
+  assert.equal(updated.evidence.length, 1)
+  assert.equal(updated.capability.verified, false)
+  assert.equal((await reviews()).cards.count.card.reps, 1)
 })
 
-test('outline links only web resources; an empty target map says it has no models', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    const resources = [{ title: 'MDN 闭包', url: 'https://developer.mozilla.org/docs/Web/JavaScript/Closures' }, { title: '课本', url: 'm-ab12' }]
-    const out = await t.courseSave.execute({ ...COURSE, resources }, env)
-    assert.match(out, /- \[MDN 闭包\]\(https:\/\/developer\.mozilla\.org/)
-    assert.match(out, /- 课本（材料 m-ab12）/)
-    assert.doesNotMatch(out, /\]\(m-ab12\)/)
-    assert.match(await t.kpGet.execute({ kpId: 'closure' }, env), /（还没有模型）/)
-  } finally { await cleanup() }
+test('honesty checks are opt-in, skip guided work, downgrade before grading and honor cancellation', async t => {
+  const { env, kp, record, reviews, revision } = await workspace(t)
+  const payloads = []
+  env.recentDialogue = () => 'Tutor: 示范过这条 SQL\nLearner: 我重复一遍'
+  const service = { async decide({ input }) { payloads.push(JSON.parse(input)); return honestyReply(0.95) } }
+  await withDecisionConfig({ service }, () => record({ kind: 'transfer', kpId: 'nulls' }))
+  assert.equal(payloads.length, 0)
+  const before = await reviews()
+  await withDecisionConfig({ service, enabled: true }, async () => {
+    const transfer = { kind: 'transfer', recall: 'easy' }
+    const response = await record(transfer)
+    assert.match(response.text, /提示/)
+    assert.equal((await record(transfer)).idempotent, true)
+    await record({ kind: 'guided' })
+    await record({ source: 'self_report' })
+    await record({ assistance: 'partial' })
+  })
+  assert.equal(payloads.length, 1)
+  assert.equal(payloads[0].claim.assistance, 'none')
+  assert.equal(payloads[0].claim.artifact, solve.artifact)
+  const updated = await kp()
+  assert.equal(updated.evidence[0].kind, 'guided')
+  assert.equal(updated.evidence[0].assistance, 'hint')
+  assert.equal(updated.capability.verified, false)
+  assert.deepEqual(await reviews(), before)
+
+  const controller = new AbortController()
+  env.signal = controller.signal
+  const rev = revision()
+  const cancel = { async decide() { controller.abort(); return honestyReply() } }
+  await assert.rejects(withDecisionConfig({ service: cancel, enabled: true }, () => record({ summary: '中止' })), { name: 'AbortError' })
+  assert.equal(revision(), rev)
 })
 
-test('example ids stay unique after a removal', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
-    const ex = (i) => ({ tag: 'e', input: `i${i}`, output: 'o', origin: 'ai' })
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', addExamples: [ex(1), ex(2), ex(3)] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', removeExampleIds: ['map-e2'] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', addExamples: [ex(4)] }, env)
-    await t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: 'q', questionType: 'predict', answer: 'a', verdict: 'correct', hintsUsed: 0, expected: { output: 'y' } }, env)
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    assert.deepEqual(kp.models[0].targetMap.examples.map((e) => e.id), ['map-e1', 'map-e3', 'map-e4', 'map-e5'])
-  } finally { await cleanup() }
+test('the rolling evidence window keeps the peak and the newest entries without changing notebook revision', async t => {
+  const { env, kp, record } = await workspace(t)
+  const before = await readNoteSnapshot(env.cwd, 'count')
+  await record({ kind: 'transfer', summary: '关键迁移' })
+  for (let n = 1; n <= 32; n++) await record({ kind: 'guided', summary: '提示 ' + n })
+  const { evidence } = await kp()
+  assert.equal(evidence.length, 30)
+  assert.equal(evidence[0].summary, '关键迁移')
+  assert.equal(evidence.at(-1).summary, '提示 32')
+  assert.equal((await readNoteSnapshot(env.cwd, 'count')).revision, before.revision)
 })
 
-test('a discriminate question writes its example back with the polarity of its type', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
-    const record = (questionType, polarity) => t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: questionType, questionType, answer: 'a', verdict: 'correct', expected: { output: 'o', polarity } }, env)
-    await record('discriminate-neg', 'pos')
-    await record('discriminate-pos')
-    await record('predict', 'neg')
-    const kp = await store.readJson(join(env.cwd, '.learn/kp/scope.json'))
-    assert.deepEqual(kp.models[0].targetMap.examples.map((e) => e.polarity), ['neg', 'pos', 'neg'])
-  } finally { await cleanup() }
+test('due review includes the most overdue point, local partners, context and optional decision picks', async t => {
+  const kps = ['start', 'z', 'b', 'a', 'h', 'j', 'k', 'skip', 'new'].map(id => ({ id, title: 'Point ' + id }))
+  const { env, advance, record } = await workspace(t, {
+    ...plan, chapters: [{ title: 'A', kps: kps.slice(0, 3) }, { title: 'B', kps: kps.slice(3) }],
+  })
+  await record({ kpId: 'start', activeDifficulty: '重复访客' })
+  await learnNote.execute({ action: 'save', kpId: 'start', intuition: '先看字段', addEntries: [{ kind: 'pitfall', text: '不能漏掉游客' }] }, env)
+  const fading = await learnReview.execute({ action: 'due' }, env)
+  assert.match(fading.text, /0 项到期[\s\S]+即将到期 \[start\]/)
+  advance(day)
+  for (const point of kps.slice(1, -1)) await record({ kpId: point.id })
+  await learnMap.execute({ action: 'update', kpId: 'skip', status: 'skipped' }, env)
+  advance(day * 7)
+  const local = await learnReview.execute({ action: 'due', limit: 3 }, env)
+  assert.match(local.text, /^保鲜回访 · 7 项到期\n优先回访 \[start\].*8 天前.*先看字段.*不能漏掉游客.*重复访客/)
+  assert.match(local.text, /交错搭档 \[b\].*\n交错搭档 \[z\]/)
+  assert.equal(local.stats.due, 7)
+  assert.doesNotMatch(local.text, /\[skip\]|\[new\]/)
+  let calls = 0
+  const service = { async decide({ input, questions }) {
+    calls++
+    const { candidates } = JSON.parse(input)
+    const answers = Object.fromEntries(Object.keys(questions).map((key, i) => [key, { score: candidates[i].title === 'Point j' ? 3 : 0 }]))
+    return { answers }
+  } }
+  await withDecisionConfig({ service, enabled: true }, async () => {
+    const remote = await learnReview.execute({ action: 'due', limit: 2 }, env)
+    assert.match(remote.text, /交错搭档 \[j\]/)
+    assert.equal(remote.text.split('\n').length, 3)
+    await learnMap.execute({ action: 'update', kpId: 'j', status: 'skipped' }, env)
+    await learnReview.execute({ action: 'due' }, env)
+  })
+  assert.equal(calls, 1, 'five or fewer candidates do not invoke the service')
+  for (const limit of [0, 1.5, 21]) await assert.rejects(learnReview.execute({ action: 'due', limit }, env), invalid)
 })
 
-test('kp views only show verifications of that point', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    for (const kpId of ['scope', 'closure']) {
-      await t.kpDefineModels.execute({ kpId, models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
-    }
-    await t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: 'on-scope', questionType: 'predict', answer: 'a', verdict: 'wrong', hintsUsed: 0, attribution: 'memorized-wording' }, env)
-    const view = parseView(await t.kpGet.execute({ kpId: 'closure' }, env))
-    assert.deepEqual(view.models[0].verifications ?? [], [])
-  } finally { await cleanup() }
+test('a reminder uses the host scheduler only for valid local times and reports unavailable scheduling honestly', async t => {
+  const { env } = await workspace(t)
+  const remind = time => learnReview.execute({ action: 'remind', time }, env)
+  assert.match((await remind('07:30')).text.split('\n')[0], /^保鲜计划 · 尚未设置提醒/)
+  const times = []
+  env.setReminder = async time => { times.push(time) }
+  for (const bad of ['7:30', '24:00', '12:60', '08:00:00', null]) await assert.rejects(remind(bad), invalid)
+  const { text, stats } = await remind('07:30')
+  assert.equal(text, '保鲜计划 · 每日 07:30 提醒')
+  assert.deepEqual(times, ['07:30'])
+  assert.equal(stats.goal, plan.goal)
 })
 
-test('kp_define_models rejects duplicate model ids', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    const m = { id: 'in', type: 'discriminative', concept: '闭包', reference: 'r' }
-    await assert.rejects(t.kpDefineModels.execute({ kpId: 'closure', models: [m, m] }, env), /duplicate model id in/)
-  } finally { await cleanup() }
-})
-
-test('course_save checks the complete outline before writing any knowledge point', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'closure', models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
-    const courseBefore = JSON.stringify(await store.readJson(join(env.cwd, '.learn/course.json')))
-    const scopeBefore = JSON.stringify(await store.readJson(join(env.cwd, '.learn/kp/scope.json')))
-    await assert.rejects(t.courseSave.execute({ ...COURSE, chapters: [{ title: 'new', kps: [
-      { id: 'scope', title: 'changed', kind: 'knowledge' },
-      { id: 'new-point', title: 'new', kind: 'knowledge' },
-      { id: 'closure', title: 'invalid conversion', kind: 'information' },
-    ] }] }, env), /different id instead of changing its kind/)
-    assert.equal(JSON.stringify(await store.readJson(join(env.cwd, '.learn/course.json'))), courseBefore)
-    assert.equal(JSON.stringify(await store.readJson(join(env.cwd, '.learn/kp/scope.json'))), scopeBefore)
-    assert.equal(await store.readJson(join(env.cwd, '.learn/kp/new-point.json'), null), null)
-  } finally { await cleanup() }
-})
-
-test('answered model definitions need a new id when their meaning changes', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    const model = { id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'y=2x' }
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [model] }, env)
-    for (const questionType of ['scenario', 'discriminate-neg', 'rephrase']) {
-      await t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: questionType, questionType, answer: 'a', verdict: 'correct' }, env)
-    }
-    const file = join(env.cwd, '.learn/kp/scope.json')
-    const before = JSON.stringify(await store.readJson(file))
-    await assert.rejects(t.kpDefineModels.execute({ kpId: 'scope', models: [{ ...model, reference: 'y=x*x' }] }, env), /use a new model id/)
-    assert.equal(JSON.stringify(await store.readJson(file)), before)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [model] }, env)
-    assert.equal((await store.readJson(file)).mastery, 'proficient')
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ ...model, id: 'new-map', reference: 'y=x*x' }] }, env)
-    assert.equal((await store.readJson(file)).mastery, 'none')
-    await assert.rejects(t.kpDefineModels.execute({ kpId: 'scope', models: [model] }, env), /use a new model id/)
-  } finally { await cleanup() }
-})
-
-test('every information fact must pass, while fact ids survive ordinary saves', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    const facts = [{ prompt: 'A?', answer: 'a' }, { prompt: 'B?', answer: 'b' }]
-    await t.kpDefineModels.execute({ kpId: 'iife', facts }, env)
-    const file = join(env.cwd, '.learn/kp/iife.json')
-    const load = async () => await store.readJson(file)
-    const ids = (await load()).facts.map((fact) => fact.id)
-    const rec = (factId, extra = {}) => t.verificationRecord.execute({ kpId: 'iife', factId, question: 'recall', questionType: 'recall', answer: 'a', verdict: 'correct', ...extra }, env)
-    await assert.rejects(rec(undefined), /valid factId/)
-    await assert.rejects(rec('missing'), /valid factId/)
-    await assert.rejects(rec(ids[0], { questionType: 'scenario' }), /need recall/)
-    assert.deepEqual(await store.readJsonl(store.paths(env.cwd).verifications), [])
-    await rec(ids[0])
-    const afterA = await rec(ids[0])
-    assert.match(afterA, new RegExp(`未达标记忆卡：${ids[1]}；`))
-    assert.match(await t.kpGet.execute({ kpId: 'iife' }, env), new RegExp(`${ids[0]}: A\\? → a（熟练）`))
-    assert.notEqual((await load()).phase, 'mastered')
-    await rec(ids[1]); await rec(ids[1])
-    assert.equal((await load()).mastery, 'proficient')
-    await t.kpDefineModels.execute({ kpId: 'iife', facts }, env)
-    assert.deepEqual((await load()).facts.map((fact) => fact.id), ids)
-    assert.equal((await load()).mastery, 'proficient')
-    await assert.rejects(t.kpDefineModels.execute({ kpId: 'iife', facts: [{ ...facts[0], id: ids[0], answer: 'changed' }] }, env), /new fact id/)
-    await t.kpDefineModels.execute({ kpId: 'iife', facts: [facts[0], { prompt: 'C?', answer: 'c' }] }, env)
-    assert.equal((await load()).facts[0].id, ids[0])
-    assert.notEqual((await load()).facts[1].id, ids[1])
-    assert.equal((await load()).mastery, 'none')
-    assert.equal((await load()).phase, 'memorize')
-    assert.match(await t.kpGet.execute({ kpId: 'iife' }, env), new RegExp(ids[0]))
-  } finally { await cleanup() }
-})
-
-test('review queues and counts ignore dropped points and replaced models without deleting history', async () => {
-  const { env, cleanup } = await workspace()
-  env.gate = { streak: 1, requiredTypes: [], recallStreak: 2 }
-  try {
-    const point = (id) => ({ id, title: id, kind: 'knowledge' })
-    const course = { goal: 'review', status: 'active', chapters: [{ title: 'c', kps: ['active', 'replaced', 'dropped'].map(point) }] }
-    await t.courseSave.execute(course, env)
-    const model = { id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }
-    for (const kpId of ['active', 'replaced', 'dropped']) {
-      await t.kpDefineModels.execute({ kpId, models: [model] }, env)
-      await t.verificationRecord.execute({ kpId, modelId: 'map', question: 'q', questionType: 'scenario', answer: 'a', verdict: 'correct' }, env)
-    }
-    const historyBefore = JSON.stringify(await store.readJson(join(env.cwd, '.learn/reviews.json')))
-    await t.kpDefineModels.execute({ kpId: 'replaced', models: [{ ...model, id: 'new' }] }, env)
-    await t.courseSave.execute({ ...course, chapters: [{ title: 'c', kps: ['active', 'replaced'].map(point) }] }, env)
-    env.advance(365)
-    const queue = await t.reviewDue.execute({}, env)
-    assert.match(queue, /到期复习 1 项/)
-    assert.match(queue, /active \/ map/)
-    assert.doesNotMatch(queue, /replaced|dropped|（信息）/)
-    assert.match(await t.learnStatus.execute({}, env), /待复习 1 项/)
-    assert.equal(parseView(await t.progressGet.execute({}, env)).due, 1)
-    assert.equal((await t.learnStats(env.cwd, env.now())).due, 1)
-    assert.equal(JSON.stringify(await store.readJson(join(env.cwd, '.learn/reviews.json'))), historyBefore)
-  } finally { await cleanup() }
-})
-test('old unlabelled recalls only prove the original single fact, not a multi-fact point', async () => {
-  const { env, cleanup } = await workspace([], true)
-  const { writeFile } = await import('node:fs/promises')
-  try {
-    await t.courseSave.execute(COURSE, env)
-    const file = join(env.cwd, '.learn/kp/iife.json')
-    const kp = JSON.parse(await readFile(file, 'utf8'))
-    const legacy = { ...kp, phase: 'mastered', mastery: 'proficient', facts: [{ prompt: 'A?', answer: 'a' }, { prompt: 'B?', answer: 'b' }] }
-    const records = [1, 2].map((i) => ({ id: `v-${i}`, kpId: 'iife', questionType: 'recall', question: 'A?', answer: 'a', verdict: 'correct', evidence: evidence(), at: env.now().toISOString() }))
-    await writeFile(file, JSON.stringify(legacy))
-    await writeFile(join(env.cwd, '.learn/verifications.jsonl'), records.map((v) => JSON.stringify(v)).join('\n') + '\n')
-    assert.equal(parseView(await t.courseGet.execute({}, env)).chapters[1].kps[1].mastery, 'none')
-    assert.equal((await t.learnStats(env.cwd, env.now())).mastered, 0)
-    const rawBefore = await readFile(file, 'utf8')
-    assert.equal(parseView(await t.kpGet.execute({ kpId: 'iife' }, env)).kp.phase, 'memorize')
-    assert.equal(await readFile(file, 'utf8'), rawBefore, 'reads correct the view without rewriting old data')
-    legacy.facts.pop()
-    await writeFile(file, JSON.stringify(legacy))
-    assert.equal((await t.learnStats(env.cwd, env.now())).mastered, 1, 'legacy single-fact progress stays valid')
-    await t.kpDefineModels.execute({ kpId: 'iife', facts: legacy.facts }, env)
-    assert.equal(JSON.parse(await readFile(file, 'utf8')).mastery, 'proficient')
-    await t.kpDefineModels.execute({ kpId: 'iife', facts: [{ prompt: 'new?', answer: 'new' }] }, env)
-    assert.equal(JSON.parse(await readFile(file, 'utf8')).mastery, 'none', 'new content cannot inherit unlabelled old answers')
-  } finally { await cleanup() }
-})
-
-test('target_map_update protects verified and user-owned examples from removal and handles missing statement history', async () => {
-  const { env, cleanup } = await workspace()
-  try {
-    await t.courseSave.execute(COURSE, env)
-    await t.kpDefineModels.execute({ kpId: 'scope', models: [{ id: 'map', type: 'associative', input: 'x', output: 'y', reference: 'r' }] }, env)
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', addExamples: [{ tag: 'e', input: 'u1', output: 'o1', origin: 'user' }] }, env)
-    await t.verificationRecord.execute({ kpId: 'scope', modelId: 'map', question: 'q1', questionType: 'predict', answer: 'a1', verdict: 'correct', hintsUsed: 0, expected: { output: 'y' } }, env)
-    await assert.rejects(t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', removeExampleIds: ['map-e1'] }, env), /verified or learner-owned/)
-    await assert.rejects(t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', removeExampleIds: ['map-e2'] }, env), /verified or learner-owned/)
-    const kp = await store.requireKp(env.cwd, 'scope')
-    kp.models[0].targetMap.statement = { text: '旧表述', at: '2026-01-01T00:00:00Z' }
-    await store.writeJson(store.paths(env.cwd).kp('scope'), kp)
-    env.userTexts = () => ['这是更新后的完整规律表述']
-    await t.targetMapUpdate.execute({ kpId: 'scope', modelId: 'map', statement: '这是更新后的完整规律表述' }, env)
-    const updated = await store.requireKp(env.cwd, 'scope')
-    assert.equal(updated.models[0].targetMap.statement.history.length, 1)
-    assert.equal(updated.models[0].targetMap.statement.history[0].text, '旧表述')
-  } finally { await cleanup() }
+test('a native visual tool call returns a compact receipt and a validated simulation or comparison without edits', async t => {
+  const { env, revision } = await workspace(t)
+  const before = revision()
+  const simulation = {
+    kind: 'simulate', title: '开关', initial: 'off', scope: '只有两种状态', highlightDiff: true,
+    inputs: [{ id: 'power', label: '电源', type: 'toggle', initial: true }],
+    states: [{ id: 'off', label: '关', output: '黑' }, { id: 'on', label: '开', output: '亮' }],
+    transitions: [{ from: 'off', to: 'on', label: '点亮', when: [{ input: 'power', op: 'eq', value: true }] }],
+  }
+  const side = {
+    kind: 'compare', title: '两种写法', mode: 'side_by_side',
+    columns: [{ id: 'a', label: '旧', excerpt: '一份旧稿' }, { id: 'b', label: '新' }],
+    dimensions: [{ label: '数据', cells: ['有', '无'] }],
+  }
+  const concepts = {
+    kind: 'compare', title: '奇偶', mode: 'concepts', left: '奇', right: '偶', relation: 'disjoint',
+    features: [{ feature: '余数', left: '1', right: '0' }],
+    examples: [{ input: '1', left: true, right: false, reason: '奇' }, { input: '2', left: false, right: true, reason: '偶' }],
+  }
+  const native = defineTool({
+    name: learnVisual.name, description: learnVisual.description, parameters: learnVisual.parameters,
+    output: { schema: { type: 'json' }, render: () => [] }, execute: learnVisual.execute,
+  })
+  for (const payload of [simulation, side, concepts]) {
+    const { text, visual, stats } = await native.execute(payload, env)
+    assert.deepEqual(visual, payload)
+    assert.equal(text.split('\n')[0], '心智画布 · ' + payload.title)
+    assert.doesNotMatch(text, /一份旧稿/)
+    assert.equal(stats.total, 2)
+  }
+  await assert.rejects(learnVisual.execute({ ...side, columns: [] }, env))
+  await assert.rejects(learnVisual.execute({ ...simulation, code: 'run' }, env))
+  assert.equal(revision(), before)
 })

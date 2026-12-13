@@ -1,7 +1,7 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.3.0-beta.4.2",
-  "description": "Personal learning tutor for DeepSeek Harness, built on the 渐构 (incremental construction) learning method",
+  "version": "0.4.0-alpha.1",
+  "description": "A workspace-based learning tutor for DeepSeek Harness with hands-on practice, personal notes and spaced review",
   "type": "module",
   "icon": "./icon.svg",
   "license": "MIT",
@@ -16,20 +16,19 @@
   "files": [
     "src",
     "prompts",
-    "skills",
     "locale",
     "icon.svg",
     "cordis.patch.yml",
     "README.en.md"
   ],
   "engines": {
-    "node": ">=24.9.0",
-    "dsh": "0.2.2-rc.5"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.1"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
-    "test:browser": "npm run build && node test/browser/smoke.mjs",
+    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py",
     "test:boot": "node test/boot/run.mjs",
     "eval": "node eval/run.mjs",
     "eval:mock": "node eval/run.mjs --mock",
@@ -37,15 +36,16 @@
     "store": "node src/host/migrate-cli.js"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.18.4",
+    "@deepseek-ai/schemastery": "3.20.0",
     "fflate": "^0.8.3",
     "ts-fsrs": "^5.4.2",
     "unpdf": "^1.8.1",
-    "zod": "^4.4.3"
+    "zod": "4.6.6"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -55,24 +55,26 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-chat",
-        "@deepseek-ai/dsh-client-ui-conversation",
-        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-ui-tool",
-        "@deepseek-ai/dsh-client-ui-sidebar-right"
+        "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@openuidev/lang-core": "1.0.1",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-plugin-market-index": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-session-data": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
     "esbuild": "^0.28.2",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "lucide-react": "^0.511.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "bin": {
     "corilo-learn-store": "./src/host/migrate-cli.js"

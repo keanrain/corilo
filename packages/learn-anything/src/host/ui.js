@@ -1,19 +1,11 @@
+/** Authenticated tutor routes. Workspace paths come exclusively from live host sessions. */
 import z from '@deepseek-ai/schemastery'
-import { runSqlLab } from './sql-lab.js'
+import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
+import {
+  computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot,
+} from './model.js'
+import { withWorkspaceRead, withWorkspaceWrite } from './store.js'
 import { createLearningTopics } from './topics.js'
-import { learnStats } from './tools.js'
-import { DEFAULT_GATE } from './mastery.js'
-/** Authenticated UI actions resolve paths exclusively through an existing host session. */
-import { readTargetMap, saveTargetMap, checkTargetStatement, exportTargetMarkdown } from './target-edit.js'
-import { readOutline, saveOutline } from './tools/course.js'
-import { withWorkspaceWrite, withWorkspaceRead } from './store.js'
-import { readSettingsView, savePreferences, saveGlobalPreferences, resetPreferences, readGlobalPreferences } from './settings.js'
-import { useGeminiDecisions } from './gemini-service.js'
-import { testDecisionConnection } from './decision.js'
-import { readFileSync } from 'node:fs'
-
-// The client's English UI table, served on demand instead of shipping in the client bundle.
-export const ENGLISH_UI = JSON.stringify(JSON.parse(readFileSync(new URL('../client/ui-en.json', import.meta.url), 'utf8')))
 
 export const name = 'learn-anything-ui'
 export const Config = z.object({
@@ -24,101 +16,148 @@ export const Config = z.object({
     sessionId: z.string().description('Optional existing tutor Session to try on the first resume'),
   })).default([]),
 })
-export function registerLearningApi(ctx, outline) {
-  const actions = {
-    'sql-lab/run': (_, { sql, task }) => runSqlLab(sql, task),
-    'status/read': (cwd) => learnStats(cwd, new Date(), DEFAULT_GATE),
-    'target/read': (cwd, args) => readTargetMap(cwd, args.kpId),
-    'target/save': (cwd, args) => saveTargetMap(cwd, args),
-    'target/check': (cwd, args, signal) => checkTargetStatement(cwd, args, signal),
-    'target/export': (cwd, args) => exportTargetMarkdown(cwd, args.kpId),
-    'settings/reset': async (cwd) => { await resetPreferences(cwd); return readSettingsView(cwd) },
-    'settings/read': (cwd) => readSettingsView(cwd),
-    'settings/save': async (cwd, args) => {
-      await savePreferences(cwd, args.preferences)
-      return readSettingsView(cwd)
-    },
-    'settings/test': (cwd, args, signal) => testDecisionConnection(cwd, args.decision, { signal }),
-    ...(outline ? { 'outline/read': (cwd) => outline.readOutline(cwd), 'outline/save': (cwd, args) => outline.saveOutline(cwd, args) } : {}),
-  }
-  // Installation-wide settings need no tutor session; the host still authenticates the request.
-  const globalActions = {
-    'settings/global/read': () => readSettingsView(null),
-    'settings/global/save': async (args) => { await saveGlobalPreferences(args.preferences); return readSettingsView(null) },
-    'settings/global/test': async (args, signal) => testDecisionConnection(null, args.decision ?? (await readGlobalPreferences()).decision, { signal }),
-  }
-  ctx.effect(() => ctx.connection.fetch.register({
-    path: '/api/learn-anything/locale/en', methods: ['GET', 'HEAD'], requestBody: 'buffered',
-    fetch: () => new Response(ENGLISH_UI, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' } }),
-  }))
-  for (const [action, run] of [...Object.entries(actions), ...Object.entries(globalActions)]) ctx.effect(() => ctx.connection.fetch.register({
-    path: `/api/learn-anything/${action}`, methods: ['POST'], requestBody: 'streaming',
-    async fetch(request) {
-      const headers = { 'cache-control': 'no-store' }
-      const errorResponse = (message, status) => Response.json({ ok: false, error: { message } }, { status, headers })
-      if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return errorResponse('JSON required', 415)
-      let args
-      try {
-        const reader = request.body?.getReader()
-        if (!reader) return errorResponse('JSON required', 400)
-        const chunks = []; let size = 0
-        while (true) {
-          const chunk = await reader.read()
-          if (chunk.done) break
-          size += chunk.value.byteLength
-          if (size > (action === 'sql-lab/run' ? 4096 : 256000)) { await reader.cancel(); return errorResponse('Request too large', 413) }
-          chunks.push(Buffer.from(chunk.value))
-        }
-        args = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      } catch { return errorResponse('Invalid JSON', 400) }
-      if (!args || typeof args !== 'object') return errorResponse('Invalid JSON', 400)
-      if (action in globalActions) {
-        try {
-          if (action.endsWith('/test')) request.signal.throwIfAborted()
-          const value = await run(args, request.signal)
-          request.signal.throwIfAborted()
-          return Response.json({ ok: true, value }, { headers })
-        } catch (error) {
-          const status = [400, 409, 502].includes(error.status) ? error.status : 503
-          return errorResponse(status === 503 ? 'Settings unavailable' : error.message, status)
-        }
+
+const MAX_BODY = 256_000
+const headers = { 'cache-control': 'no-store' }
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const only = (value, keys) => object(value) && Object.keys(value).every(key => keys.includes(key))
+const nonempty = value => typeof value === 'string' && value.trim().length > 0
+const failure = (status, code, message, details) =>
+  Response.json({ ok: false, error: { code, message, ...details } }, { status, headers })
+const invalid = () => failure(400, 'INVALID_REQUEST', 'Invalid learning request.')
+const unavailable = () => failure(503, 'STORE_UNAVAILABLE', 'Learning data unavailable. Reopen to check the saved version.')
+const tooLarge = () => failure(413, 'PAYLOAD_TOO_LARGE', 'Request exceeds 256000 bytes.')
+
+async function readRequest(request) {
+  const json = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/json'
+  let oversized = Number(request.headers.get('content-length')) > MAX_BODY
+  try {
+    const chunks = []
+    let size = 0
+    // DSH's HTTP bridge destroys a socket if a streaming request is left unread.
+    // Drain rejected bodies to EOF, retaining no further bytes after a rejection.
+    for await (const chunk of request.body ?? []) {
+      if (!json || oversized) continue
+      size += chunk.byteLength
+      if (size > MAX_BODY) {
+        oversized = true
+        chunks.length = 0
+      } else {
+        chunks.push(chunk)
       }
-      if (typeof args.sessionId !== 'string') return errorResponse('Session required', 400)
-      const session = ctx.sessions.get(args.sessionId)
-      if (!session?.header.cwd) return errorResponse('Session unavailable', 404)
-      if (session.header.agentPreset !== 'learn-tutor' || session.header.origin === 'subagent') return errorResponse('Tutor session required', 403)
-      try {
-        if (action === 'settings/test' || action === 'target/check' || action === 'sql-lab/run') {
-          request.signal.throwIfAborted()
-          const value = await run(session.header.cwd, args, request.signal)
-          request.signal.throwIfAborted()
-          return Response.json({ ok: true, value }, { headers })
-        }
-        const transaction = action.endsWith('/read') || action.endsWith('/export') ? withWorkspaceRead : withWorkspaceWrite
-        const value = await transaction(session.header.cwd, async () => {
-          request.signal.throwIfAborted()
-          const value = await run(session.header.cwd, args, request.signal)
-          request.signal.throwIfAborted()
-          return value
-        })
-        return Response.json({ ok: true, value }, { headers })
-      } catch (error) {
-        if (action === 'sql-lab/run') {
-          const unsupported = ['SQL_LAB_LIMIT', 'SQL_LAB_UNSUPPORTED'].includes(error.code)
-          return errorResponse(unsupported ? 'Unsupported SQL for this exercise' : 'SQL exercise unavailable', unsupported ? 400 : 503)
-        }
-        const status = [400, 409, 502].includes(error.status) ? error.status : 503
-        return Response.json({ ok: false, error: { message: status === 503 ? 'Learning notes unavailable. Your draft is retained; reopen to check the saved version.' : error.message } }, { status, headers })
-      }
-    },
-  }))
+    }
+    if (!json) return failure(415, 'UNSUPPORTED_MEDIA_TYPE', 'JSON required.')
+    if (oversized) return tooLarge()
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)))
+  } catch {
+    return invalid()
+  }
 }
+
+const mapRead = (cwd, _args, options) => readMapSnapshot(cwd, new Date(), options)
+const noteRead = (cwd, { kpId }) => readNoteSnapshot(cwd, kpId)
+const actions = {
+  'status/read': {
+    fields: [],
+    run: (cwd, _args, options) => computeLearnStats(cwd, new Date(), options),
+  },
+  'map/read': { fields: [], run: mapRead },
+  'map/save': {
+    fields: ['expected', 'patch'],
+    valid: ({ patch }) => only(patch, ['kpStatus', 'goal', 'domain', 'capstone', 'chapters', 'resources']),
+    run: (cwd, args, options) => saveMapSnapshot(cwd, args, new Date(), options),
+    latest: mapRead,
+  },
+  'note/read': {
+    fields: ['kpId'], valid: args => nonempty(args.kpId), run: noteRead,
+  },
+  'note/save': {
+    fields: ['kpId', 'expected', 'intuition', 'upsertEntries', 'removeEntryIds'],
+    valid: ({ kpId, intuition, upsertEntries, removeEntryIds }) => nonempty(kpId) &&
+      (intuition !== undefined || upsertEntries !== undefined || removeEntryIds !== undefined) &&
+      (upsertEntries === undefined || (Array.isArray(upsertEntries) &&
+        upsertEntries.every(entry => only(entry, ['id', 'kind', 'text', 'source'])))),
+    run: (cwd, args) => saveNoteSnapshot(cwd, args),
+    latest: noteRead,
+  },
+  'note/export': {
+    fields: ['kpId'], valid: args => args.kpId === undefined || nonempty(args.kpId),
+    run: (cwd, { kpId }) => exportNoteMarkdown(cwd, kpId),
+  },
+}
+
+function authorize(ctx, sessionId) {
+  const session = ctx.sessions.get(sessionId)
+  if (!session?.header?.cwd) return failure(404, 'NOT_FOUND', 'Session unavailable.')
+  // A blank session can switch preset. Its creation header stays immutable.
+  const presets = ctx.get?.('agentPresets')
+  const preset = presets ? presets.presetForSession(session) : session.header.agentPreset
+  if (preset !== 'learn-tutor' || session.header.origin === 'subagent' || session.header.delegationDepth > 0 ||
+      ctx.get?.('workspaceRegistry')?.archivedSessionIds.includes(sessionId)) {
+    return failure(403, 'FORBIDDEN_SESSION', 'An active tutor session is required.')
+  }
+  return session.header.cwd
+}
+
+async function handle(ctx, action, request) {
+  const body = await readRequest(request)
+  if (body instanceof Response) return body
+  if (!object(body) || !nonempty(body.sessionId)) return invalid()
+  const { sessionId, ...args } = body
+  const cwd = authorize(ctx, sessionId)
+  if (cwd instanceof Response) return cwd
+  const writing = Boolean(action.latest)
+  if (!only(args, action.fields) || (writing && !nonempty(args.expected)) || (action.valid && !action.valid(args))) {
+    return invalid()
+  }
+  const options = { decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
+  const transaction = writing ? withWorkspaceWrite : withWorkspaceRead
+  try {
+    const value = await transaction(cwd, async () => {
+      request.signal.throwIfAborted()
+      if (writing) {
+        // A queued request may outlive a session, an archive or a preset change.
+        const authorized = authorize(ctx, sessionId)
+        if (authorized instanceof Response) return authorized
+        if (authorized !== cwd) return failure(403, 'FORBIDDEN_SESSION', 'The workspace changed.')
+      }
+      const value = await action.run(cwd, args, options)
+      request.signal.throwIfAborted()
+      return value
+    })
+    return value instanceof Response ? value : Response.json({ ok: true, value }, { headers })
+  } catch (error) {
+    if (error.status === 400) return failure(400, 'INVALID_REQUEST', error.message)
+    if (error.status === 404) return failure(404, 'NOT_FOUND', error.message)
+    if (error.status === 413) {
+      const { code, message, maxBytes, actualBytes } = error
+      return failure(413, code, message, { maxBytes, actualBytes })
+    }
+    if (error.status === 409 && writing) {
+      // A competing process may win the SQLite CAS *after* the model's revision
+      // check. Read a fresh snapshot outside the failed transaction. Never replay.
+      const latest = error.latest ?? await withWorkspaceRead(cwd, () => action.latest(cwd, args, options))
+      if (latest) return failure(409, 'REVISION_CONFLICT', 'The saved version changed.', { latest })
+      return failure(404, 'NOT_FOUND', 'Course unavailable.')
+    }
+    return unavailable()
+  }
+}
+
+export function registerLearningApi(ctx) {
+  for (const [path, action] of Object.entries(actions)) {
+    ctx.effect(() => ctx.connection.fetch.register({
+      path: `/api/learn-anything/${path}`, methods: ['POST'], requestBody: 'streaming',
+      fetch: request => handle(ctx, action, request).catch(unavailable),
+    }), `learn-anything.${path}`)
+  }
+}
+
 export function apply(ctx, config = {}) {
-  ctx.inject(['sessionController', 'sessionQuery', 'sessions'], (scope) => {
+  ctx.inject(['sessionController', 'sessionQuery', 'sessions'], scope => {
     const topics = createLearningTopics(scope, config)
     scope.effect(() => () => topics.close(), 'learn-anything.topic-registry')
     scope.provide('learningTopics', topics)
   })
-  ctx.inject(['geminiDecisions'], (scope) => scope.effect(() => useGeminiDecisions(scope.geminiDecisions)))
-  ctx.inject(['connection', 'sessions'], (scope) => registerLearningApi(scope, { readOutline, saveOutline }))
+  ctx.inject(['connection', 'sessions'], registerLearningApi)
 }

@@ -141,3 +141,56 @@ test('symbolic links in the managed root and registration are rejected', async (
   })
   assert.throws(() => registered.list(), /symbolic link/)
 })
+
+test('a summary counts verified active points only and retains the SuperAgent next shape', async (t) => {
+  const { base, ctx } = await fixture(t)
+  const topics = createLearningTopics(ctx, { topicsRoot: base })
+  t.after(() => topics.close())
+  const topic = topics.create('Queries')
+  const cwd = join(base, topic.topicId)
+  const paths = store.paths(cwd)
+  assert.deepEqual(await topics.summary(topic.topicId), {
+    ...topic, courseName: null, total: 0, mastered: 0, due: 0, next: { kind: 'plan' },
+  })
+  const points = [
+    { id: 'self', title: 'Manual', status: 'fluent', statusSource: 'learner', capability: { peakLevel: 4, verified: false } },
+    { id: 'proof', title: 'Observed', status: 'fluent', capability: { peakLevel: 3, verified: true } },
+    { id: 'old', title: 'Retained', mastery: 'proficient' },
+    { id: 'hidden', title: 'Skipped', status: 'skipped', capability: { verified: true } },
+    { id: 'next', title: 'Nulls', status: 'exploring' },
+  ]
+  await store.withWorkspaceWrite(cwd, async () => {
+    await store.writeJson(paths.course, { goal: 'Count buyers', chapters: [{ title: 'Queries', kpIds: points.map(kp => kp.id) }] })
+    for (const kp of points) await store.writeJson(paths.kp(kp.id), kp)
+    await store.writeJson(paths.reviews, { cards: { hidden: { card: { due: '2000-01-01' } } } })
+  })
+  const summary = await topics.summary(topic.topicId)
+  assert.deepEqual(summary, {
+    ...topic, courseName: 'Count buyers', mastered: 2, total: 4, due: 0,
+    next: { kind: 'continue', id: 'next', title: 'Nulls' },
+  })
+  await store.writeJson(paths.reviews, { cards: { 'old/model': { card: { due: '2000-01-01' } } } })
+  assert.deepEqual(await topics.summary(topic.topicId), { ...summary, due: 1, next: { kind: 'review' } })
+})
+
+test('coordinator writes require an owner message in this turn and reject shared, archived and delegated sessions', async (t) => {
+  const { base, ctx, sessions, saveSession, archives } = await fixture(t)
+  const topics = createLearningTopics(ctx, { topicsRoot: base })
+  t.after(() => topics.close())
+  saveSession('main', base, { agentPreset: 'superagent' })
+  const main = sessions.get('main')
+  const allowed = () => topics.allowsCoordinator(main, undefined, true)
+  main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'user' } } })
+  assert.equal(await allowed(), true)
+  main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'schedule' } } })
+  assert.equal(await allowed(), false)
+  assert.equal(await topics.allowsCoordinator(main), true, 'scheduled read-only briefings can summarize')
+  main.events.push({ type: 'user/message', data: { source: { kind: 'user', principal: { kind: 'shared' } } } })
+  assert.equal(await topics.allowsCoordinator(main), false)
+  main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'user' } } })
+  archives.push(main.id)
+  assert.equal(await allowed(), false)
+  archives.pop()
+  saveSession('main', base, { delegationDepth: 1 })
+  assert.equal(await topics.allowsCoordinator(main), false, 're-check the observed session')
+})
