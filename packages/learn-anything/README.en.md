@@ -65,7 +65,7 @@ Replace the aggregate with `COUNT(DISTINCT customer_id) + COUNT(*) - COUNT(custo
 
 </details>
 
-Keep experiments in a regular directory such as `playground/`. The tutor uses DSH's Bash or PowerShell sandbox. Execution depends on host permissions and a working OS backend. The verification environment had no usable sandbox backend, so DSH refused execution. You can check the synthetic example in local SQLite. Report local and sandbox results separately.
+Keep experiments in a regular directory such as `playground/`. The tutor uses DSH's Bash or PowerShell sandbox. Execution depends on host permissions and a working OS backend. Some containers restrict nested sandboxes. When DSH cannot isolate a command it refuses execution. Keep the permission settings intact and check the synthetic example in local SQLite. Report local and sandbox results separately.
 
 The tutor guards direct `write` and `edit` operations on `.learn/` and recognizes some obvious shell writes. This sandbox version has no per-directory write exclusion for `.learn/`. Command checks cannot cover indirect scripts and subprocesses. Use a trusted workspace, review DSH permissions and approvals, and maintain backups.
 
