@@ -8,6 +8,15 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 学习面板与待办、笔记的衔接验证
+
+源码提交 `ee0b913ae2992e340415d4054d0b422a5d1cfedb` 对应 Learn Anything `0.4.0-alpha.5`、Notes `0.15.0` 和 SuperAgent `0.6.3`。Todos 沿用 `0.13.0`。导师市场索引固定到该提交，合并时请保留此提交。三份候选包均通过打包检查和 SHA-256 校验。
+
+- Linux、Node.js 24.22.3、DSH 0.3.0-rc.1。四个包的测试全部通过，包括导师 254 项、Notes 70 项、Todos 66 项和 SuperAgent 18 项。另通过启动器 9 项、工具链 20 项和导师 9 个模拟场景。
+- 在临时 DSH Web profile 安装导师和 SuperAgent 候选包并加载 Notes 与 Todos 源码，用 Chromium 核对主会话绑定、工作区、工作目录和续学。修改下一步、指定日期并保存后，待办为全天任务且没有提醒。取消不写入。模拟收集箱写入成功后回执丢失，页面提示核对，收集箱中仅有一条目标记录。
+- 知识点有草稿时无法复制。预览不包括学习证据和历史归档。文件重名时原文保留，改名后核对了磁盘正文与预览一致，并从 Files.md 文件树找到新笔记。导师单独安装时隐藏两个入口。Notes 三组浏览器测试和旧应用的烟测、复核、同步浏览器测试也通过。
+- SuperAgent 启动检查捕获 8 次模拟请求。导师在 `LEARN_REQUIRE_SANDBOX=1` 下开启和关闭辅助决策，各完成 18 次调用并通过沙箱内的 SQLite 练习。`test:data:boot` 在临时实例重开后核对了主会话、导师会话、学习进度、材料与记忆。只使用合成数据和本地模拟模型，未验证真实模型或实体手机。
+
 ## 四插件实例数据管理验证
 
 [启动器与离线操作说明](../launcher/README.md)对应源码提交 `30944fb698d5afb55fd3caf64bf56327aaa22ea6`。Learn Anything `0.4.0-alpha.4` 的市场索引也固定到此提交，合并时请保留。SuperAgent 候选版本为 `0.6.2`。新实例将插件库归入 `data/`，旧实例只在显式离线迁移后切换。主会话的工作区关联规则不变。
