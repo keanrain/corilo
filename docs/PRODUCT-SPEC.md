@@ -12,7 +12,7 @@
 
 ## Notes
 
-Files.md 面板提供目录、正文、分栏、链接、日记、清单和附件。Agent 从 DSH 会话进入。保留 `Chat.md`、`Later.md`、`journal/`、`media/` 和 `config.json`。旧 `interface: classic` 记录警告后打开 Files.md。
+Files.md 面板提供目录、正文、分栏、链接、日记、清单和附件。Agent 从 DSH 会话进入。保留 `Chat.md`、`Later.md`、`journal/`、`media/` 和 `config.json`。仅支持 Files.md，升级前移除旧界面配置。
 
 - 磁盘文件为准。正文和设置上限 1 MiB，单个附件 16 MiB，单目录累计读取 64 MiB。扫描限制为 20,000 项、20 层和 10 秒。拒绝路径穿越、隐藏路径、软硬链接和特殊文件。
 - 保存校验实际读取的 SHA-256。移动和删除校验版本，已有目标不得覆盖。组字期间暂停提交。保存仅确认送出时的内容，随后新增输入会阻止依赖保存的导航。
@@ -21,7 +21,7 @@ Files.md 面板提供目录、正文、分栏、链接、日记、清单和附�
 
 ## Todos · Planner v3
 
-[兼容说明](../plugins/todos/README.md)适用于升级前检查。新实例设置 `planner: true` 并使用空目录。省略该项的旧实例保留 v1。v2 数据与 v3 不兼容，保留原库及 0.10.1。
+[兼容说明](../plugins/todos/README.md)适用于升级前检查。Todos 仅运行 Planner v3，无需配置 `planner`。已有 v3 库可沿用原目录。首次使用请指定空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。
 
 | 项目 | 当前规则 |
 |---|---|

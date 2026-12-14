@@ -244,11 +244,16 @@ test('npm tarball installs outside the checkout with production dependencies and
   assert.ok((await previousStore.search({ query: '蓝鲸' })).items.some(item => item.kind === 'content'));
 });
 
-test('a legacy classic interface value stays valid in generated overlays (the plugin ignores it with a warning)',async t=>{
- const base=await mkdtemp(path.join(os.tmpdir(),'corilo-classic-config-'));t.after(()=>rm(base,{recursive:true,force:true}));
- const original=path.join(base,'old.json'),next=path.join(base,'new.json');
- await initialize({root:path.join(base,'notes'),configPath:original,interface:'classic'});
- assert.equal((await inspect(original)).interface,'classic');
- await rebind(original,next);assert.equal((await inspect(next)).interface,'classic');
- await assert.rejects(initialize({root:path.join(base,'notes'),configPath:path.join(base,'bad.json'),interface:'unknown'}),/Unsupported workspace interface/);
+test('init, inspect and rebind reject unsupported interfaces without rewriting overlays', async t => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'corilo-config-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = path.join(base, 'notes'), configPath = path.join(base, 'old.json'), next = path.join(base, 'new.json');
+  await assert.rejects(initialize({ root, configPath, interface: 'classic' }), /Unsupported workspace interface/);
+  await initialize({ root, configPath, interface: 'filesmd' });
+  const invalid = (await readFile(configPath, 'utf8')).replace('"filesmd"', '"classic"');
+  await writeFile(configPath, invalid);
+  await assert.rejects(inspect(configPath), /Unsupported workspace interface/);
+  await assert.rejects(rebind(configPath, next), /Unsupported workspace interface/);
+  assert.equal(await readFile(configPath, 'utf8'), invalid);
+  await assert.rejects(access(next), { code: 'ENOENT' });
 });

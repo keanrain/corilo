@@ -4,6 +4,18 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.0
+
+- 修复任务详情保存失败时关闭编辑器导致输入丢失的问题。
+  The editor keeps unsaved changes visible when a save fails.
+
+- 默认启用 Planner v3，移除 v1 页面、工具和接口。连接失败时显示错误，不再切换到旧界面。
+  Todos always loads Planner v3. Removed the v1 UI, tools and routes. Initial connection failures display an error.
+- 已有 v3 目录与 `planner: true` 配置可沿用。v1、v2 数据库不会自动迁移，请分别保留 Todos 0.12.0、0.10.1 及原目录。
+  Keep existing v3 directories and configurations. Use Todos 0.12.0 for v1 and 0.10.1 for v2 in their original directories. No automatic migration.
+- `./store` 入口改为导出 `ScheduleService`。
+  The `./store` entry now exports `ScheduleService`.
+
 ## 0.12.0
 
 - 仅支持 DSH `0.3.0-rc.1` 和宿主提供的 React 19。需要 Node.js `^24.22.3 || >=26.13.1`。

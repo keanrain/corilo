@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.1` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.2` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.2.tgz
 ```
 
 Restart that DSH instance and create a session in a learning workspace. Select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
@@ -106,7 +106,7 @@ Moving an existing daily reminder to the Main Session requires an explicit reque
 
 The first learning write in a new workspace creates `.learn/learner.sqlite`. The v0.3 SQLite schema stays at version 1. Startup performs no schema upgrade. Earlier models and flashcards remain in their original records and appear in a read-only archive under Notes. Legacy proficiency maps to compatible progress. Current records use the stored verification flag.
 
-Existing JSON/JSONL workspaces keep their backend until explicit migration. `.learn/.backend.json` identifies the SQLite instance. A missing, mismatched, corrupt or incompatible database stops access. SQLite checks revisions and commits the learning record and review schedule together. The file backend offers a single-host write queue and per-file atomic replacement only.
+Learning records require SQLite. Both the plugin and evaluation tools refuse JSON/JSONL workspaces until you preview and explicitly migrate them as described below. `.learn/.backend.json` identifies the SQLite instance. A missing, mismatched, corrupt or incompatible database stops access. SQLite checks revisions and commits the learning record and review schedule together.
 
 **Before migration, export, recovery or restore, stop all services using this workspace and back up the complete workspace and required DSH data.** Keep `.backend.json`, the database and any remaining `-wal`, `-shm` and `-journal` files together. Never copy only a live database's main file. Materials live under `.learn/materials/`. The migration backup and learner export exclude materials, practice files, DSH sessions, credentials and external reminder tasks.
 

@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='corilo-review-') as temp:
     (notes/'same.md').write_text('target same text')
     config=base/'overlay.json'
     config.write_text(json.dumps([{'insert':[
-        {'id':'corilo-notes','name':str(ROOT/'index.mjs'),'config':{'root':str(notes),'interface':'classic','stateRoot':str(base/'history')}},
+        {'id':'corilo-notes','name':str(ROOT/'index.mjs'),'config':{'root':str(notes)}},
     ]},{'id':'workspace-controller','config':{'documentsDirectory':str(base/'workspace')}}]))
     logfile=base/'host.log'
     with logfile.open('w') as log:
@@ -38,14 +38,13 @@ with tempfile.TemporaryDirectory(prefix='corilo-review-') as temp:
                 page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click()
                 page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click()
                 page.get_by_role('button',name='笔记',exact=True).click()
-                # A leftover `interface: classic` boots and shows the Files.md workspace (the warning is unit-tested).
                 iframe=page.locator('iframe');expect(iframe).to_be_visible()
                 frame=iframe.content_frame
                 expect(frame.locator('#sidebar')).to_contain_text('same')
                 assert page.get_by_role('region',name='Corilo 笔记').count()==0
                 assert page.get_by_role('textbox',name='笔记正文').count()==0
                 origin=url.split('/?')[0]
-                # Endpoints that only served the removed classic page are gone; recovery/history ones never existed.
+                # The workspace exposes no standalone note editor or recovery endpoints.
                 for method in ['list','browse','search','read','create','save','rename','history','readRevision','restore','trash','listTrash','restoreTrash']:
                     response=context.request.post(origin+'/api/corilo-notes/'+method,data={})
                     assert response.status in [404,405], (method,response.status)
@@ -59,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='corilo-review-') as temp:
                 assert (notes/'same.md').read_text()=='target same text'
                 assert errors==[],errors
                 assert external==[],external
-                print('Core notes Harness passed: classic config falls back to Files.md; legacy state untouched; classic-only endpoints and unused vendor files are gone.')
+                print('PASS Files.md, independent history, route and vendor boundaries')
                 browser.close()
         finally:
             host.terminate();host.wait(timeout=20)

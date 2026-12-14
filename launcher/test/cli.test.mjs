@@ -5,7 +5,6 @@ import { promisify } from 'node:util';
 import { access, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as launcher from '../corilo.mjs';
 import * as compatibility from '../../scripts/corilo.mjs';
@@ -89,15 +88,14 @@ test('one-directory setup and read-only preflight preserve data and reject alter
   await assert.rejects(access(path.join(separate, 'notes.patch.json')), { code: 'ENOENT' });
 });
 
-for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'legacy'} launcher boots workspace / legacy two-plugin APIs, preserves home separation and forwards SIGTERM`, { timeout: 60000 }, async t => {
+for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'legacy'} launcher boots Notes and Planner v3, preserves home separation and forwards SIGTERM`, { timeout: 60000 }, async t => {
   const { base, instance, env, run } = await fixture(t, { cleanup: false });
   await run('init');
   const legacyDual = entry === legacyCli;
   if (legacyDual) {
     const configPath = path.join(instance, 'corilo.patch.json');
     const config = JSON.parse(await readFile(configPath, 'utf8'));
-    config[0].insert = config[0].insert.filter(e => e.id !== 'corilo-todos');
-    config[0].insert.push({ id: 'corilo-todos', name: path.join(checkout, 'plugins/todos/index.mjs'), config: { root: path.join(instance,'todos'), notesRoot: path.join(instance,'notes') } });
+    config[0].insert.find(plugin => plugin.id === 'corilo-todos').config.planner = true;
     await writeFile(configPath, JSON.stringify(config));
   }
   let child;
@@ -134,7 +132,6 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   };
   const notesIdentity = await call('notes', 'identity', {});
   assert.equal(notesIdentity.interface, 'filesmd');
-  const todoIdentity = legacyDual ? await call('todos', 'identity', {}) : null;
   // Notes are edited through the Files.md workspace file API.
   const fs = async (args) => {
     const response = await fetch(`${origin}/api/corilo-notes/workspace/fs`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'x-corilo-workspace-id': notesIdentity.workspaceId }, body: JSON.stringify(args) });
@@ -149,25 +146,18 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   };
   const saved = { path: '统一入口.md' };
   assert.equal(await writeNote(saved.path, '统一入口保存的虚构笔记'), '统一入口保存的虚构笔记');
-  if (legacyDual) {
-  const created = await call('todos', 'create', { requestId: randomUUID(), title: '统一入口的个人待办' }, todoIdentity.id);
-  const done = await call('todos', 'update', { requestId: randomUUID(), id: created.id, expected: created.version, patch: { status: 'done' } }, todoIdentity.id);
-  assert.equal(done.status, 'done');
-  assert.equal((await call('todos', 'list', { status: 'all' }, todoIdentity.id)).items.length, 1);
-  } else {
-    const plannerIdentity = await call('todos', 'v2/identity', {});
-    const task = await call('todos', 'v2/tasks/create', {value:{title:'新版任务'}}, plannerIdentity.id);
-    assert.equal((await call('todos', 'v2/tasks/read', {id:task.id}, plannerIdentity.id)).title, '新版任务');
-    assert.equal(await writeNote('Later.md', '- [ ] 统一工作区的个人待办\n'), '- [ ] 统一工作区的个人待办\n');
-  }
-  assert.equal((await fetch(origin + '/api/corilo-todos/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+  const plannerIdentity = await call('todos', 'v2/identity', {});
+  assert.equal(plannerIdentity.format, 3);
+  const task = await call('todos', 'v2/tasks/create', { value: { title: '新版任务' } }, plannerIdentity.id);
+  assert.equal((await call('todos', 'v2/tasks/read', { id: task.id }, plannerIdentity.id)).title, '新版任务');
+  assert.equal(await writeNote('Later.md', '- [ ] 统一工作区的个人待办\n'), '- [ ] 统一工作区的个人待办\n');
+  assert.equal((await fetch(origin + '/api/corilo-todos/v2/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
   child.kill('SIGTERM');
   const result = await Promise.race([exited, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('Unified host did not stop')), 15000); timer.unref(); })]);
   assert.equal(result.code, 0);
   await assert.rejects(fetch(origin));
   assert.equal(await readFile(path.join(instance, 'notes', saved.path), 'utf8'), '统一入口保存的虚构笔记');
-  if (legacyDual) await access(path.join(instance, 'todos/todos.sqlite'));
-  else await access(path.join(instance, 'todos/todos.sqlite'));
+  await access(path.join(instance, 'todos/todos.sqlite'));
   await access(path.join(instance, 'runtime/harness/.credentials.yaml'));
   await assert.rejects(access(env.DSH_HOME), { code: 'ENOENT' });
   assert.equal(JSON.parse((await run('check')).stdout).noteState, 'disabled');

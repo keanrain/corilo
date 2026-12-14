@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { TodoStore } from "./storage.mjs";
-import { scheduleSchema } from "./schedule-schema.mjs";
+import { SQLiteStore } from "./sqlite-store.mjs";
 import { fields, text, taskValue, classifyTask, taskClock } from "./task-service.mjs";
 import {
   installQueryFunctions,
@@ -11,15 +10,9 @@ import {
 } from "./schedule-queries.mjs";
 import { fail, Temporal, date, dayAt, instant, zone } from "./date-values.mjs";
 
-export class ScheduleService extends TodoStore {
+export class ScheduleService extends SQLiteStore {
   static async open(root, options = {}) {
-    const store = await TodoStore.open(root, {
-      ...options,
-      schemaDefinition: scheduleSchema,
-      compatibleDefinitions: [],
-      format: 3,
-      StoreClass: ScheduleService,
-    });
+    const store = await this.openDatabase(root, options);
     installQueryFunctions(store.db);
     return store;
   }

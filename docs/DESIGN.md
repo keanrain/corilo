@@ -30,4 +30,4 @@ Planner v3 的侧栏包含今天、未来、收集箱、全部、日历、提醒
 
 ## 验证
 
-分别记录 Files.md、Planner v3、旧版兼容界面、协调面板和导师工作区的浏览器结果。联动验证需在同一 profile 检查从主会话进入主题再返回的过程。窄屏模拟与物理手机分别记录。见[开发指南](DEVELOPMENT.md)与[交接记录](HANDOFF.md)。
+分别记录 Files.md、Planner v3、协调面板和导师工作区的浏览器结果。联动验证需在同一 profile 检查从主会话进入主题再返回的过程。窄屏模拟与物理手机分别记录。见[开发指南](DEVELOPMENT.md)与[交接记录](HANDOFF.md)。

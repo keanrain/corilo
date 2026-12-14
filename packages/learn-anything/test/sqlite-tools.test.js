@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { migrateStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 import { createSqliteSnapshot, inspectSqlite, sqliteIdentity } from '../src/host/sqlite-store.js'
 import { learnMap, learnNote, learnReview } from '../src/host/tools.js'
 import { withDecisionConfig } from '../src/host/gemini-service.js'
 
 // Synthetic snapshot produced with v0.3 tools at 23ba40b. The same payload
-// exercises the selected SQLite v1 database and an unmigrated JSON directory.
+// exercises the selected SQLite v1 database and an explicitly migrated JSON directory.
 const at = '2026-11-16T02:00:00.000Z'
 const question = '两次访问都缺少 ID。COUNT(id) 是多少？'
 const verificationId = 'v-mxm00cex91f1'
@@ -60,16 +61,17 @@ async function fixture(t, backend = 'sqlite') {
     for (const [file, data] of [[p.course, course], [p.kp('count'), count], [p.kp('null'), fact], [p.reviews, reviews], [p.verifications, verification]]) {
       await writeFile(file, JSON.stringify(data) + '\n')
     }
+    await migrateStore(cwd, { apply: true })
   }
   return { cwd, now: () => new Date('2026-12-02T02:00:00Z') }
 }
 
-for (const backend of ['sqlite', 'legacy']) {
+for (const backend of ['sqlite', 'migrated']) {
   test(`v0.3 ${backend} read projection is non-mutating and edits preserve the original evidence and card`, async t => {
     const env = await fixture(t, backend)
     const { cwd } = env
     const p = store.paths(cwd)
-    const before = backend === 'sqlite' && sqliteIdentity(p.database)
+    const before = sqliteIdentity(p.database)
     const { text, stats } = await learnMap.execute({ action: 'read' }, env)
     assert.match(text, /核对报表/)
     assert.equal(stats.mastered, 1)
@@ -80,7 +82,7 @@ for (const backend of ['sqlite', 'legacy']) {
     assert.match((await learnNote.execute({ action: 'read', kpId: 'null' }, env)).text, /空值如何表示？/)
     assert.deepEqual(await store.requireCourse(cwd), course)
     assert.deepEqual(await store.requireKp(cwd, 'count'), count)
-    if (before) assert.deepEqual(sqliteIdentity(p.database), before)
+    assert.deepEqual(sqliteIdentity(p.database), before)
 
     const chapters = [{ title: '统计', kps: [{ id: 'count', title: '计数' }, { id: 'null', title: '空值' }] }]
     await learnMap.execute({ action: 'save', goal: course.goal, chapters }, env)
@@ -110,13 +112,13 @@ for (const backend of ['sqlite', 'legacy']) {
     assert.deepEqual(await store.readJsonl(p.verifications), [verification])
     const exported = await learnNote.execute({ action: 'export' }, env)
     for (const s of ['只数非空', '空值不会计入', '两次访问都缺少 ID', '空值如何表示？']) assert.ok(exported.text.includes(s))
-    assert.equal(await store.backend(cwd), backend)
-    if (before) {
-      assert.equal(sqliteIdentity(p.database).version, 1)
-      assert.equal(sqliteIdentity(p.database).instanceId, before.instanceId)
-      assert.equal(inspectSqlite(p.database).integrity, 'ok')
+    assert.equal(await store.backend(cwd), 'sqlite')
+    assert.equal(sqliteIdentity(p.database).version, 1)
+    assert.equal(sqliteIdentity(p.database).instanceId, before.instanceId)
+    assert.equal(inspectSqlite(p.database).integrity, 'ok')
+    if (backend === 'sqlite') {
       for (const path of [p.course, p.kpDir, p.reviews, p.verifications]) await assert.rejects(access(path), { code: 'ENOENT' })
-    } else await assert.rejects(access(p.database), { code: 'ENOENT' })
+    } else assert.deepEqual(JSON.parse(await readFile(p.course, 'utf8')), course)
   })
 }
 
@@ -142,12 +144,12 @@ test('a failed transaction rolls back watchout, evidence, status and FSRS togeth
   assert.equal((await store.requireKp(env.cwd, 'null')).evidence.length, 1)
 })
 
-test('legacy JSON validates compound map changes before touching any file', async t => {
-  const env = await fixture(t, 'legacy')
+test('invalid compound map changes leave migrated SQLite and source files untouched', async t => {
+  const env = await fixture(t, 'migrated')
   const p = store.paths(env.cwd)
   const files = [p.course, p.kp('count'), p.kp('null'), p.reviews, p.verifications]
   const bytes = () => Promise.all(files.map(path => readFile(path)))
-  const initial = await bytes()
+  const initial = await bytes(), revision = sqliteIdentity(p.database).revision
   const updates = [
     {
       action: 'save', goal: 'New', learner: { watchouts: ['x'.repeat(201)] },
@@ -160,16 +162,17 @@ test('legacy JSON validates compound map changes before touching any file', asyn
   for (const args of updates) {
     await assert.rejects(learnMap.execute(args, env), { status: 400, code: 'INVALID_REQUEST' })
     assert.deepEqual(await bytes(), initial)
+    assert.equal(sqliteIdentity(p.database).revision, revision)
   }
 })
 
-test('a watchout exceeding the legacy profile limit, including during an optional decision, leaves FSRS and evidence alone', async t => {
-  const env = await fixture(t, 'legacy')
+test('a watchout exceeding the profile limit, including during an optional decision, leaves FSRS and evidence alone', async t => {
+  const env = await fixture(t, 'migrated')
   env.recentDialogue = () => 'Learner: I tried two visitors'
   const p = store.paths(env.cwd)
   const watchouts = Array.from({ length: 29 }, (_, i) => 'item ' + i)
   await store.writeJson(p.course, { ...course, learner: { ...course.learner, watchouts } })
-  const initial = [await readFile(p.kp('count')), await readFile(p.reviews)]
+  const initial = [await store.requireKp(env.cwd, 'count'), await store.readJson(p.reviews)]
   let calls = 0
   const service = { async decide() {
     calls++
@@ -180,7 +183,7 @@ test('a watchout exceeding the legacy profile limit, including during an optiona
   await withDecisionConfig({ enabled: true, service }, async () => {
     for (let retry = 0; retry < 2; retry++) {
       await assert.rejects(learnReview.execute(record, env), { status: 400, code: 'INVALID_REQUEST' })
-      assert.deepEqual([await readFile(p.kp('count')), await readFile(p.reviews)], initial)
+      assert.deepEqual([await store.requireKp(env.cwd, 'count'), await store.readJson(p.reviews)], initial)
     }
   })
   assert.equal(calls, 1, 'preflight detects the full profile on retry')

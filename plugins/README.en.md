@@ -7,10 +7,10 @@ The four plugins install and build independently. This source tree targets DSH `
 | Plugin | Source and guide | How to enable |
 |---|---|---|
 | Notes | [plugins/notes](notes/README.md) | [Source pair](../README.md#start-in-three-steps) or [Notes only](notes/QUICKSTART.en.md) |
-| Todos | [plugins/todos](todos/README.en.md) | The source pair enables Planner v3. For a separate installation set `planner: true` and use a fresh directory |
+| Todos | [plugins/todos](todos/README.en.md) | Both installation methods use Planner v3. Start with an empty directory |
 | SuperAgent | [packages/superagent](../packages/superagent/README.md) | Install in a Web profile and open the Main Session |
 | Learn Anything | [packages/learn-anything](../packages/learn-anything/README.en.md) | Install in a Web profile and choose the tutor preset |
 
-Keep Todos 0.10.1 for existing Planner v2 databases. Omitting `planner` selects legacy v1. The Notes utility `corilo-import-todos` only appends a one-way Markdown checklist export from v1.
+Keep Todos 0.10.1 for existing Planner v2 databases. Keep Todos 0.12.0 for v1. The Notes utility `corilo-import-todos` only appends a one-way Markdown checklist export from v1.
 
 [Versions and downloads](../docs/RELEASING.en.md) · [Developer commands](../docs/DEVELOPMENT.en.md) · [Storage and backups](../docs/TECHNICAL_DESIGN.en.md)

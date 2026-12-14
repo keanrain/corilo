@@ -2,15 +2,16 @@
 
 **简体中文** | [English](README.en.md)
 
-`@corilo/dsh-todos` 0.12.0 使用 Node.js `^24.22.3 || >=26.13.1` 和 DSH `0.3.0-rc.1`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
+`@corilo/dsh-todos` 0.13.0 使用 Node.js `^24.22.3 || >=26.13.1` 和 DSH `0.3.0-rc.1`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
 
 ## 先确认数据版本
 
 | 你的情况 | 配置与数据目录 |
 |---|---|
-| 首次使用 Planner v3 | 设 `planner: true`，让 `root` 指向新的空目录。源码启动器会为新实例配置此模式 |
+| 首次使用 Planner v3 | 将 `root` 指向空目录。随包示例与启动器均默认使用 Planner v3 |
+| 已有 Planner v3 实例 | 沿用原目录。已有的 `planner: true` 可保留 |
 | 已有 Planner v2 数据 | **保留 Todos 0.10.1 和原目录**。v3 无法打开或迁移 v2 数据。另建配置和空目录试用 v3 |
-| 已有 v1 实例 | 继续省略 `planner`，沿用原目录。随包的 `todos.patch.example.yml` 也使用此模式 |
+| 已有 v1 实例 | 保留 Todos 0.12.0、原目录和未设置 `planner` 的原配置。0.13.0 拒绝打开或迁移 v1。保留浏览器草稿，另建空目录使用 v3 |
 
 ## 安装与启动
 
@@ -19,7 +20,7 @@
 ```sh
 npm init -y
 npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1
-npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.12.0.tgz
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.13.0.tgz
 ```
 
 把下面的 **v3 配置**保存到 `todos.patch.yml`，将入口和资料目录换成自己的绝对路径。待办目录应与笔记、历史、凭据和会话目录分开。若已使用 Notes，可在 `config` 中增加 `notesRoot` 指向笔记目录，防止目录嵌套。该设置不会限制宿主其他工具的权限。
@@ -29,7 +30,6 @@ npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.12.0.tgz
     - id: corilo-todos
       name: /absolute/corilo-install/node_modules/@corilo/dsh-todos/index.mjs
       config:
-        planner: true
         root: /absolute/corilo-instance/todos-v3
 ```
 
@@ -50,18 +50,9 @@ npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.12.0.tgz
 
 v3 导出包含 `format: 3`、库身份、时间、清单和任务。完整恢复还需数据库文件。更新前保存输入，停止使用该库的所有服务，备份**整个待办目录**，包括 `todos.sqlite` 及其 WAL 等附属文件。恢复到新目录并用匹配版本验证。Notes 备份不包含待办。
 
-<details>
-<summary>v1 兼容模式与旧数据</summary>
-
-v1 可按标题和正文查找、编辑、完成与恢复任务，无日历或提醒。切换详情前先保存，冲突时保留输入。创建使用请求 UUID，修改检查版本，数据库保存回执。这些规则仅适用于 v1。
-
-`corilo-todos-v1` JSON 导出最多 10,000 条或 8 MiB，含原有取消记录和关联字段，超限会失败。导出不包含凭据、会话或请求回执。旧浏览器草稿应交由原版本读取，更新前勿清除站点数据。
-
-</details>
-
 ## 源码验证
 
-从仓库根目录运行。浏览器检查需先安装 `requirements-dev.txt` 和 Playwright Chromium。最后一项覆盖 v1 兼容页面。
+从仓库根目录运行。浏览器检查需先安装 `requirements-dev.txt` 和 Playwright Chromium。最后一项覆盖中英文切换。
 
 ```sh
 npm run setup:corilo

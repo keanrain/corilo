@@ -8,7 +8,6 @@
   "tab.notes": "笔记",
   "tab.refresh": "刷新学习记录",
   "tab.statusSummary": "{fluent}/{total} 用得顺",
-  "tab.decisionsBadge": "辅助复核已开启",
   "tab.loading": "正在读取学习记录…",
   "resume.heading": "接着上次学",
   "resume.continueBtn": "继续上次的实验",
@@ -39,7 +38,6 @@
   "map.selfMarkedSuffix": " · 自评",
   "map.freshDue": "待保鲜",
   "map.freshFading": "快淡忘",
-  "map.freshFresh": "记得清",
   "map.reviewNowBtn": "30 秒回访",
   "map.conflictReload": "放弃草稿，加载新版",
   "map.savedToast": "已保存路线",
@@ -134,6 +132,7 @@
   "error.noteLimitExceeded": "这份笔记超过了 180 KB。草稿还在，请缩短内容后再保存。",
   "error.mapLimitExceeded": "路线超过了 180 KB。草稿还在，请精简后再保存。",
   "error.payload": "本次修改过大，请分几次保存。",
+  "error.migrationRequired": "此工作区包含旧 JSON 学习记录。请停服并备份工作区，手动迁移到 SQLite 后再打开。",
   "error.unavailable": "暂时无法访问学习记录，请刷新后重试。",
   "error.emptyTitle": "请填写名称。",
   "error.preset": "请在学习导师会话里打开学习面板。"

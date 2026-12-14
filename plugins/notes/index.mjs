@@ -9,8 +9,7 @@ export const name = 'corilo-notes';
 export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
-  interface: z.union(['filesmd', 'classic']).default('filesmd').description('Always the Files.md workspace. The value classic is still accepted, logs a warning and is ignored: the classic page was removed.'),
-  stateRoot: z.string().description('Legacy recovery path accepted for existing configurations. The current plugin does not read, write or create history there.'),
+  interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
 });
 
 const string = { type: 'string', required: true };
@@ -27,7 +26,7 @@ const check = signal => signal?.throwIfAborted();
 export function noteTools(store) {
   return [
     defineTool({
-      name: 'corilo_notes_list', description: 'Legacy complete list with content versions, bounded to 2000 entries and 8 MiB. Prefer corilo_notes_browse for large libraries; read a note before editing.',
+      name: 'corilo_notes_list', description: 'List all Markdown files with content versions, bounded to 2000 entries and 8 MiB. Prefer corilo_notes_browse for large libraries; read a note before editing.',
       parameters: {},
       output: output({ type: 'object', additionalProperties: false, properties: {
         items: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
@@ -93,7 +92,6 @@ function registerWorkspace(ctx, root) {
 
 export async function apply(ctx, config) {
   const logger = ctx.logger('corilo-notes');
-  if (config.interface === 'classic') logger.warn('interface: classic was removed; the Files.md workspace is used instead. Remove the setting from the configuration.');
   const store = await NotesStore.open(config.root);
   for (const tool of noteTools(store)) ctx.tools.register(tool);
   const workspace = await WorkspaceStore.open(store);

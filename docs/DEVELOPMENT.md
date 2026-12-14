@@ -25,8 +25,8 @@
 
 | 浏览器范围 | 命令或工作流 |
 |---|---|
-| Files.md、旧配置回退及语言切换 | `npm --prefix plugins/notes run test:browser` |
-| Planner v3 与 v1 兼容界面 | 先 `npm run setup:corilo`，再分别运行 `npm --prefix plugins/todos run test:planner:browser` 和 `npm --prefix plugins/todos run test:browser` |
+| Files.md、接口范围及语言切换 | `npm --prefix plugins/notes run test:browser` |
+| Planner v3 与语言切换 | 先 `npm run setup:corilo`，再分别运行 `npm --prefix plugins/todos run test:planner:browser` 和 `npm --prefix plugins/todos run test:browser` |
 | 导师互动卡与 DSH 学习流程 | `npm --prefix packages/learn-anything run test:browser`。另跑 `npm --prefix packages/learn-anything run eval:mock` 核对四学科剧本，见[评测说明](../packages/learn-anything/eval/README.md) |
 | Notes、Todos、SuperAgent 和 Learn Anything 联合验证 | 按上表构建四个插件，安装 pnpm 和 Playwright 后运行 `python3 launcher/test/plugins_browser.py` |
 | SuperAgent | 在测试 profile 中检查主会话、派发、汇报与决策收件箱 |

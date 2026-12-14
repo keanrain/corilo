@@ -30,4 +30,4 @@ Select the tutor preset or choose **Enter learning** from the bound SuperAgent M
 
 ## Verification
 
-Check Files.md, Planner v3, legacy compatibility views, the coordinator panel and tutor workspace separately. For integration tests, enter a topic from the Main Session and return within the same profile. Record physical phone testing separately from narrow browser tests. See [development](DEVELOPMENT.en.md) and the [handoff (Chinese)](HANDOFF.md).
+Check Files.md, Planner v3, the coordinator panel and tutor workspace separately. For integration tests, enter a topic from the Main Session and return within the same profile. Record physical phone testing separately from narrow browser tests. See [development](DEVELOPMENT.en.md) and the [handoff (Chinese)](HANDOFF.md).

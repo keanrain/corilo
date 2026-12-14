@@ -61,8 +61,7 @@ async function update(args, cwd, now, options) {
   let { view } = state
   const { kpId, status, criterion, learnerPatch } = args
   const kps = view.chapters.flatMap(ch => ch.kps)
-  // Legacy JSON has a serial write queue but no multi-file rollback. Check
-  // every dependent edit before saving a criterion or changing a KP's status.
+  // Validate dependent edits before saving a criterion or changing a KP's status.
   if (learnerPatch !== undefined) applyLearnerPatch(view.learner, learnerPatch)
   const resume = args.resume === undefined ? undefined : buildResume(args.resume, {
     kps, stats: view.stats, resume: view.resume,

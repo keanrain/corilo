@@ -15,8 +15,8 @@ function fixture(t) {
   for (const [product, relative] of Object.entries(PRODUCTS)) {
     mkdirSync(join(repo, relative), { recursive: true })
     mkdirSync(join(input, product), { recursive: true })
-    const dsh = product === 'learn-anything' ? '0.2.2-rc.5' : '0.3.0-rc.1'
-    const node = product === 'learn-anything' ? '>=24.9.0' : '^24.22.3 || >=26.13.1'
+    const dsh = '0.3.0-rc.1'
+    const node = '^24.22.3 || >=26.13.1'
     const pkg = { name: `@corilo/${product}`, version: '1.2.3', engines: { node, dsh } }
     const bytes = Buffer.from(`synthetic validated archive for ${product}`)
     const report = { ...pkg, product, filename: `${product}.tgz`, published: false, dsh, node, fileCount: 3, checks: ['build', 'package-tests', 'package-content'], sha256: createHash('sha256').update(bytes).digest('hex') }
@@ -43,11 +43,14 @@ test('assembly preserves validated bytes and checksums every public asset', (t) 
   assert.equal(manifest.sourceSha, sourceSha)
   assert.equal(manifest.npmPublished, false)
   for (const pkg of manifest.packages) {
-    assert.equal(pkg.dsh, pkg.product === 'learn-anything' ? '0.2.2-rc.5' : '0.3.0-rc.1')
+    assert.equal(pkg.dsh, '0.3.0-rc.1')
+    assert.equal(pkg.node, '^24.22.3 || >=26.13.1')
   }
+  const notes = readFileSync(join(f.output, 'RELEASE_NOTES.md'), 'utf8')
+  for (const product of Object.keys(PRODUCTS)) assert.ok(notes.includes(`## ${product} 1.2.3`))
+  assert.equal(notes.split('Synthetic change.').length - 1, manifest.packages.length)
   const install = readFileSync(join(f.output, 'INSTALL.md'), 'utf8')
-  assert.ok(install.includes('0.3.0-rc.1 | ^24.22.3 \\|\\| >=26.13.1'))
-  assert.ok(install.includes('0.2.2-rc.5 | >=24.9.0'))
+  assert.equal(install.split('0.3.0-rc.1 | ^24.22.3 \\|\\| >=26.13.1').length - 1, manifest.packages.length)
   assert.doesNotMatch(JSON.stringify(manifest), new RegExp(f.input))
   assert.throws(() => assemblePackageRelease(f.input, f.output, sourceSha, f), /already exists/)
 })

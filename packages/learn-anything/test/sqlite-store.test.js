@@ -40,16 +40,28 @@ test('empty reads do not initialize; a first transaction persists only SQLite le
   assert.equal(inspectSqlite(p.database).integrity, 'ok')
 })
 
-test('legacy JSON remains authoritative until explicit migration', async (t) => {
+test('JSON input blocks reads and writes until explicit migration', async (t) => {
   const cwd = await workspace(t), p = store.paths(cwd)
   await store.writeJson(join(cwd, 'seed.json'), {})
   const { mkdir } = await import('node:fs/promises')
   await mkdir(p.root)
   await writeFile(p.course, JSON.stringify({ goal: 'Legacy' }))
-  await store.withWorkspaceWrite(cwd, () => store.writeJson(p.reviews, { cards: {} }))
-  assert.equal(await store.backend(cwd), 'legacy')
+  await assert.rejects(store.readJson(p.course), /explicit migration/)
+  await assert.rejects(store.writeJson(p.reviews, { cards: {} }), /explicit migration/)
+  await assert.rejects(store.appendJsonl(p.verifications, {}), /explicit migration/)
+  await assert.rejects(store.listKps(cwd), /explicit migration/)
+  for (const file of [p.reviews, p.verifications]) await assert.rejects(lstat(file), { code: 'ENOENT' })
   assert.equal(JSON.parse(await readFile(p.course, 'utf8')).goal, 'Legacy')
   await assert.rejects(lstat(p.database), { code: 'ENOENT' })
+})
+
+test('event helpers refuse to read or create standalone JSONL files', async t => {
+  const cwd = await workspace(t)
+  const file = join(cwd, 'unselected.jsonl')
+  await assert.rejects(store.appendJsonl(file, row('v1')), /learner event log/)
+  await assert.rejects(lstat(file), { code: 'ENOENT' })
+  await writeFile(file, '{}\n')
+  await assert.rejects(store.readJsonl(file), /learner event log/)
 })
 
 test('nested operations share one transaction and a thrown result rolls back all records', async (t) => {

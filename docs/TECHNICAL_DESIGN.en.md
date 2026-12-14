@@ -17,9 +17,9 @@ This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn
 
 The Notes UI and Agent share a write queue and check file versions. A persistent iframe loads pinned Files.md assets from `plugins/notes/vendor/filesmd/`. Adapters handle host authentication, lifecycle and file access. Preserve upstream source, licenses and CSP.
 
-Todos selects Planner v3 with `planner: true`. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
+Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
 
-**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send only `{ value }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Omit v2 `requestId` and version fields. The separate v1 path uses `TodoStore` and `core.mjs`. Startup never migrates old databases.
+**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send only `{ value }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Omit v2 `requestId` and version fields. A failed initial identity check displays an error without falling back to v1. Startup never migrates old databases.
 
 ## Coordination and learning
 
@@ -27,7 +27,7 @@ SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds th
 
 Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js). SuperAgent grants topic tools only to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 
-The first learning write in an empty workspace creates `.learn/learner.sqlite`. The route and each notebook have separate revisions. Saving a resume anchor leaves those revisions unchanged. A write transaction checks duplicate requests again and commits evidence, capability and FSRS updates together. DSH can schedule a daily reminder after the first card commits. Scheduling failures leave learning records intact. Existing JSON/JSONL data stays on the original backend until explicit migration. A database identity mismatch stops access. See [tutor storage and recovery](../packages/learn-anything/README.en.md#learner-storage-and-migration).
+The first learning write in an empty workspace creates `.learn/learner.sqlite`. The route and each notebook have separate revisions. Saving a resume anchor leaves those revisions unchanged. A write transaction checks duplicate requests again and commits evidence, capability and FSRS updates together. DSH can schedule a daily reminder after the first card commits. Scheduling failures leave learning records intact. JSON/JSONL learner records require explicit offline migration before use. A database identity mismatch stops access. See [tutor storage and recovery](../packages/learn-anything/README.en.md#learner-storage-and-migration).
 
 DSH supplies authentication and sandboxing. The tutor guards direct writes to `.learn/` and recognizable shell commands. The host cannot enforce a per-directory exclusion inside a workspace. Keep backups and stop execution if the sandbox is unavailable. The optional decision provider is off by default. Enabling it can share queries, material excerpts, recent dialogue and notes. Imported repository blocks require a separate opt-in.
 

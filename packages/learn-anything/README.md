@@ -8,7 +8,7 @@
 
 ## 安装
 
-这是 `@corilo/learn-anything@0.4.0-alpha.1` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
+这是 `@corilo/learn-anything@0.4.0-alpha.2` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
 
 升级前先停止访问工作区的服务，备份原 DSH profile、会话和完整工作区。旧版 DSH 及插件留在原处，在副本中先检查旧课、笔记与提醒。请勿让两个版本同时写同一工作区。若有自定义 profile 补丁，先核对是否仍引用旧考官、校验员、题卡或旧设置。
 
@@ -18,7 +18,7 @@
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.2.tgz
 ```
 
 重启该 DSH 实例，在学习工作区新建会话，选择唯一的学习预设「学习导师」(`learn-tutor`)。模型、权限和会话沿用 DSH 的配置。插件不创建专用 profile，不改默认预设或会话日志。
@@ -106,7 +106,7 @@ FROM orders WHERE status = 'paid';
 
 空工作区首次写入学习记录时创建 `.learn/learner.sqlite`。沿用 v0.3 的 SQLite 版本 1，启动不升级表结构。旧模型和记忆卡保留在原记录里，可在笔记中展开只读档案。旧版熟练度按兼容规则映射，已有新版记录直接读取保存的验证标志。
 
-已有 JSON／JSONL 工作区继续使用原后端，只有显式迁移后才切换。`.learn/.backend.json` 标识 SQLite 实例，数据库缺失、身份不符、损坏或版本不兼容会停止访问。SQLite 按修订号校验并在一次事务中提交学习记录与复习排期。旧文件后端仅提供单宿主写入队列和逐文件原子替换。
+学习记录仅使用 SQLite。若工作区只有旧 JSON／JSONL 记录，插件和评测工具都会停止访问。请先按下方步骤预览并显式迁移。`.learn/.backend.json` 标识 SQLite 实例，数据库缺失、身份不符、损坏或版本不兼容会停止访问。SQLite 按修订号校验并在一次事务中提交学习记录与复习排期。
 
 **迁移、导出、恢复或还原前停止所有使用该工作区的服务，备份完整工作区及所需的 DSH 数据。** 保留 `.backend.json`、数据库和仍存在的 `-wal`、`-shm`、`-journal` 文件。运行中不要只复制主库。教材位于 `.learn/materials/`。以下备份与导出仅覆盖学习记录，不含教材、练习作品、DSH 会话、凭据或外部提醒任务。
 

@@ -62,11 +62,14 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   const inFlight = useRef(new Map());
 
   async function closeEditor({ discard = false, focus = true } = {}) {
-    if (saving.current) await saving.current;
+    if (saving.current && !(await saving.current) && !discard) return false;
     const { editor } = get();
     if (!editor) return true;
-    if (!discard && editor.item && plannerDraftChanged(editor) && editor.value.title.trim()) {
-      await save();
+    if (!discard && editor.item && plannerDraftChanged(editor)) {
+      if (!(await save())) return false;
+      // Input can change while the save request is in flight.
+      const current = get().editor;
+      if (current && (current.item?.id !== editor.item.id || plannerDraftChanged(current))) return false;
     }
     set({ editor: null, error: "" });
     if (focus) returnFocus.current?.focus({ preventScroll: true });
@@ -229,7 +232,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
           text: uiText("已添加到「{target}」", { target: target.label }),
           actionLabel: uiText("查看"),
           onAction: () => {
-            void closeEditor({ focus: false }).then(() => {
+            void closeEditor({ focus: false }).then(closed => {
+              if (!closed) return;
               set({
                 view: target.view,
                 listId: target.listId,

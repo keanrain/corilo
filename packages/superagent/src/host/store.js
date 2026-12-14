@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { schema, checkSchema } from './schema.js';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -113,7 +114,7 @@ function hydrateTask(row) {
     brief: row.brief,
     cwd: row.cwd,
     status: row.status,
-    role: row.role || 'worker',
+    role: row.role,
     parentTaskId: row.parent_task_id || null,
     reviewEnabled: Boolean(row.review_enabled),
     reviewStatus: row.review_status || '',
@@ -190,134 +191,26 @@ export class SuperagentStore {
     if (dbPath !== ':memory:') {
       mkdirSync(dirname(dbPath), { recursive: true });
     }
+    const existing = dbPath !== ':memory:' && existsSync(dbPath);
+    if (existing) {
+      const source = new DatabaseSync(dbPath, { readOnly: true });
+      try { checkSchema(source); } finally { source.close(); }
+    }
     this.db = new DatabaseSync(dbPath);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-    this.initSchema(maxConcurrent);
-  }
-
-  ensureColumns(table, definitions) {
-    const existing = new Set(this.db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-    for (const [col, ddl] of definitions) {
-      if (!existing.has(col)) {
-        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
-      }
+    try {
+      if (existing) checkSchema(this.db);
+      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+      this.transaction(() => {
+        if (!existing) this.db.exec(schema);
+        this.initMeta(maxConcurrent);
+      });
+    } catch (error) {
+      this.db.close();
+      throw error;
     }
   }
 
-  initSchema(defaultMaxConcurrent) {
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS meta (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS tasks (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        brief TEXT NOT NULL,
-        cwd TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'worker',
-        parent_task_id TEXT,
-        review_enabled INTEGER NOT NULL DEFAULT 0,
-        review_status TEXT NOT NULL DEFAULT '',
-        worker_session_id TEXT,
-        provider TEXT,
-        model TEXT,
-        dedupe_key TEXT,
-        depends_on_json TEXT NOT NULL DEFAULT '[]',
-        isolate_worktree INTEGER NOT NULL DEFAULT 0,
-        worktree_path TEXT,
-        worktree_branch TEXT,
-        worktree_merged INTEGER NOT NULL DEFAULT 0,
-        worktree_cleaned INTEGER NOT NULL DEFAULT 0,
-        artifacts_json TEXT NOT NULL DEFAULT '[]',
-        decision_options_json TEXT NOT NULL DEFAULT '[]',
-        idle_nudges INTEGER NOT NULL DEFAULT 0,
-        transient_retries INTEGER NOT NULL DEFAULT 0,
-        input_tokens INTEGER NOT NULL DEFAULT 0,
-        output_tokens INTEGER NOT NULL DEFAULT 0,
-        total_tokens INTEGER NOT NULL DEFAULT 0,
-        turns INTEGER NOT NULL DEFAULT 0,
-        steps INTEGER NOT NULL DEFAULT 0,
-        last_summary TEXT NOT NULL DEFAULT '',
-        human_action TEXT NOT NULL DEFAULT '',
-        error TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        started_at TEXT,
-        finished_at TEXT
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_tasks_status_updated ON tasks(status, updated_at DESC);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_worker_session ON tasks(worker_session_id) WHERE worker_session_id IS NOT NULL;
-
-      CREATE TABLE IF NOT EXISTS reports (
-        id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-        kind TEXT NOT NULL,
-        summary TEXT NOT NULL,
-        human_action TEXT NOT NULL DEFAULT '',
-        artifacts_json TEXT NOT NULL DEFAULT '[]',
-        decision_options_json TEXT NOT NULL DEFAULT '[]',
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_reports_task_created ON reports(task_id, created_at ASC);
-
-      CREATE TABLE IF NOT EXISTS effects (
-        id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL,
-        task_id TEXT,
-        payload_json TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        attempts INTEGER NOT NULL DEFAULT 0,
-        next_at INTEGER NOT NULL,
-        last_error TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_effects_pending ON effects(status, next_at ASC, created_at ASC);
-
-      CREATE TABLE IF NOT EXISTS usage_daily (
-        day TEXT PRIMARY KEY,
-        input_tokens INTEGER NOT NULL DEFAULT 0,
-        output_tokens INTEGER NOT NULL DEFAULT 0,
-        total_tokens INTEGER NOT NULL DEFAULT 0,
-        turns INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
-      );
-    `);
-
-    // Additive columns for existing v0.1 / v0.2 databases
-    this.ensureColumns('tasks', [
-      ['role', "TEXT NOT NULL DEFAULT 'worker'"],
-      ['parent_task_id', 'TEXT'],
-      ['review_enabled', 'INTEGER NOT NULL DEFAULT 0'],
-      ['review_status', "TEXT NOT NULL DEFAULT ''"],
-      ['dedupe_key', 'TEXT'],
-      ['depends_on_json', "TEXT NOT NULL DEFAULT '[]'"],
-      ['isolate_worktree', 'INTEGER NOT NULL DEFAULT 0'],
-      ['worktree_path', 'TEXT'],
-      ['worktree_branch', 'TEXT'],
-      ['worktree_merged', 'INTEGER NOT NULL DEFAULT 0'],
-      ['worktree_cleaned', 'INTEGER NOT NULL DEFAULT 0'],
-      ['artifacts_json', "TEXT NOT NULL DEFAULT '[]'"],
-      ['decision_options_json', "TEXT NOT NULL DEFAULT '[]'"],
-      ['idle_nudges', 'INTEGER NOT NULL DEFAULT 0'],
-      ['transient_retries', 'INTEGER NOT NULL DEFAULT 0'],
-      ['input_tokens', 'INTEGER NOT NULL DEFAULT 0'],
-      ['output_tokens', 'INTEGER NOT NULL DEFAULT 0'],
-      ['total_tokens', 'INTEGER NOT NULL DEFAULT 0'],
-      ['turns', 'INTEGER NOT NULL DEFAULT 0'],
-      ['steps', 'INTEGER NOT NULL DEFAULT 0'],
-    ]);
-    this.ensureColumns('reports', [
-      ['artifacts_json', "TEXT NOT NULL DEFAULT '[]'"],
-      ['decision_options_json', "TEXT NOT NULL DEFAULT '[]'"],
-    ]);
-
+  initMeta(defaultMaxConcurrent) {
     const initMeta = this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
     initMeta.run('paused', '0');
     initMeta.run('max_concurrent', String(Math.max(1, Math.min(20, Number(defaultMaxConcurrent) || 3))));

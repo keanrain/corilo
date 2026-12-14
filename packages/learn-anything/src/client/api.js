@@ -64,6 +64,7 @@ export function download(filename, content, type = 'text/markdown') {
 
 export function errorLabel(error, t) {
   const label = {
+    MIGRATION_REQUIRED: 'error.migrationRequired',
     REVISION_CONFLICT: 'error.conflictRetained',
     NOTE_LIMIT_EXCEEDED: 'error.noteLimitExceeded',
     MAP_LIMIT_EXCEEDED: 'error.mapLimitExceeded',
