@@ -1,6 +1,6 @@
 {
   "name": "@corilo/dsh-todos",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,15 +10,13 @@
   },
   "exports": {
     ".": "./index.mjs",
-    "./store": "./storage.mjs",
+    "./store": "./schedule-service.mjs",
     "./client": "./lib/client.js",
     "./package.json": "./package.json"
   },
   "files": [
     "index.mjs",
-    "storage.mjs",
-    "api.mjs",
-    "core.mjs",
+    "sqlite-store.mjs",
     "lib/client.js",
     "README.md",
     "README.en.md",
@@ -40,8 +38,8 @@
     "build": "node build.mjs",
     "prepack": "npm run build",
     "pretest": "npm run build",
-    "test:browser": "python3 test/core_browser.py && python3 test/visual_browser.py && python3 test/flow_browser.py && python3 test/i18n_browser.py",
-    "test:planner:browser": "python3 test/planner_browser.py && python3 test/planner_visual_browser.py && python3 test/planner_conflict_browser.py"
+    "test:browser": "python3 test/i18n_browser.py",
+    "test:planner:browser": "python3 test/planner_browser.py"
   },
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1"
@@ -67,10 +65,9 @@
     "@fullcalendar/timegrid": "6.1.19",
     "esbuild": "0.25.12",
     "lucide-react": "1.70.0",
-    "react-textarea-autosize": "8.5.9",
-    "uuid": "11.1.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-textarea-autosize": "8.5.9"
   },
   "dsh": {
     "client": {

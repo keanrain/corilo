@@ -87,7 +87,7 @@ export async function initialize(input) {
   }
   await mkdir(locations.instance, { recursive: true, mode: 0o700 });
   await runNotes('init', locations);
-  await writeFile(locations.config, JSON.stringify(overlay(locations, false, true, true), null, 2) + '\n', { flag: 'wx', mode: 0o600 }).catch(() => fail('Could not create the combined configuration; notes.patch.json is preserved. No data was deleted or overwritten. Inspect the instance before retrying.'));
+  await writeFile(locations.config, JSON.stringify(overlay(locations, false, true), null, 2) + '\n', { flag: 'wx', mode: 0o600 }).catch(() => fail('Could not create the combined configuration; notes.patch.json is preserved. No data was deleted or overwritten. Inspect the instance before retrying.'));
   return locations;
 }
 export async function inspect(input) {

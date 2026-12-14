@@ -17,7 +17,7 @@ Already using DSH? Pick the packages you need from [GitHub Releases](https://git
 
 To try **Notes + Todos** from source, use Node.js `^24.22.3 || >=26.13.1` and the DSH `0.3.0-rc.1` dependencies pinned in each lockfile. Run these commands at the repository root with a new absolute instance path outside the checkout.
 
-**Keep Todos 0.10.1 and the original directory for existing Planner v2 data.** Planner v3 needs a new, empty data directory. There is no v2 migration tool. Older configurations that omit `planner` retain v1 behavior. See [Todos compatibility](plugins/todos/README.en.md).
+Todos runs Planner v3 without a `planner` flag. Reuse an existing v3 directory or start with an empty one. Keep v1 and v2 databases in their original directories with Todos 0.12.0 and 0.10.1 respectively. See [Todos compatibility](plugins/todos/README.en.md).
 
 ```sh
 npm run setup:corilo

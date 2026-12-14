@@ -8,7 +8,7 @@ This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn
 
 Read the [documentation index](docs/README.md), [product](docs/PRODUCT.md), [specification](docs/PRODUCT-SPEC.md), [technical design](docs/TECHNICAL_DESIGN.md) and [interaction design](docs/DESIGN.md). English counterparts use `.en.md`. Current delivery scope takes precedence over historical proposals. Check [developer commands](docs/DEVELOPMENT.en.md) and tie [verification records](docs/HANDOFF.md) to their commits.
 
-Planner v3 represents calendar entries as scheduled tasks. Initialize it in a new, empty directory. Keep v2 databases with Todos 0.10.1 and their original directories. Never migrate them automatically. Omitting `planner` keeps v1 mode. Reminders persist and browser alerts require permission and an open page. Recurrence, note-source links and external push are unavailable.
+Planner v3 represents calendar entries as scheduled tasks. Initialize it in a new, empty directory. Keep v2 databases with Todos 0.10.1 and their original directories. Never migrate them automatically. Use only Planner v3, even when `planner` is omitted. Keep v1 data with Todos 0.12.0. Reminders persist and browser alerts require permission and an open page. Recurrence, note-source links and external push are unavailable.
 
 ## Integration and data protection
 

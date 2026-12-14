@@ -21,7 +21,7 @@ The Files.md panel provides directories, text editing, split views, links, journ
 
 ## Todos · Planner v3
 
-Check [compatibility](../plugins/todos/README.en.md) before upgrading. New instances use `planner: true` and an empty directory. Legacy configurations without this flag run v1. Keep 0.10.1 and the original directory for v2 data, which v3 cannot open.
+Check [compatibility](../plugins/todos/README.en.md) before upgrading. Todos runs Planner v3 without a `planner` flag. Reuse an existing v3 directory or start with an empty one. Keep v1 and v2 databases in their original directories with Todos 0.12.0 and 0.10.1 respectively.
 
 | Area | Current behavior |
 |---|---|

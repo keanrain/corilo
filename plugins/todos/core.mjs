@@ -1,6 +1,4 @@
-// Current business boundary. The underlying v1 SQLite/JSON format stays intact
-// for existing records; retired cancellation/association fields are not exposed
-// as editing capabilities by either the page or Agent tools.
+// Source-only fixture for v1 record and pagination tests.
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const fields = (value, allowed) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw fail(400, '待办请求格式无效');

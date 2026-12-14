@@ -4,7 +4,7 @@ React and the Harness store engine come from the pinned host. Runtime packages r
 
 ## uuid 11.1.0 — MIT
 
-The browser bundle includes uuid, https://github.com/uuidjs/uuid.
+The retired v1 browser bundle included uuid, https://github.com/uuidjs/uuid.
 
 The MIT License (MIT)
 

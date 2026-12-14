@@ -7,10 +7,10 @@
 | 插件 | 源码与使用指南 | 启用方式 |
 |---|---|---|
 | Notes | [plugins/notes](notes/README.zh-CN.md) | [源码组合](../README.zh-CN.md#三步启动)或[单笔记实例](notes/QUICKSTART.zh-CN.md) |
-| Todos | [plugins/todos](todos/README.md) | 源码组合启用 Planner v3。独立安装时在 DSH 配置指定 `planner: true` 和新目录 |
+| Todos | [plugins/todos](todos/README.md) | 源码组合和独立安装均启用 Planner v3，首次使用请指定空目录 |
 | SuperAgent | [packages/superagent](../packages/superagent/README.md) | 将插件装入 Web profile，打开主会话 |
 | Learn Anything | [packages/learn-anything](../packages/learn-anything/README.md) | 将插件装入 Web profile，选择学习导师预设 |
 
-已有 Planner v2 库请保留 Todos 0.10.1。省略 `planner` 只适用于旧 v1 配置。笔记包的 `corilo-import-todos` 仅把 v1 数据单向追加为 Markdown 清单。
+已有 Planner v2 库请保留 Todos 0.10.1。已有 v1 库请保留 Todos 0.12.0。笔记包的 `corilo-import-todos` 仅把 v1 数据单向追加为 Markdown 清单。
 
 [版本与安装包](../docs/RELEASING.md) · [开发命令](../docs/DEVELOPMENT.md) · [存储与备份](../docs/TECHNICAL_DESIGN.md)

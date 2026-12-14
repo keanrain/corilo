@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { ScheduleService } from "../schedule-service.mjs";
 import { TodoStore } from "../storage.mjs";
@@ -69,8 +70,20 @@ test("v3 rejects old v1 database without changing its bytes", async (t) => {
   await old.create({ requestId: randomUUID(), title: "old" });
   old.close();
   const before = await readFile(root + "/todos.sqlite");
-  await assert.rejects(ScheduleService.open(root), /格式未知/);
+  await assert.rejects(ScheduleService.open(root), /v1.*0\.12\.0/);
   assert.deepEqual(await readFile(root + "/todos.sqlite"), before);
+});
+
+test("v3 rejects a v2 database marker without writing to the file", async (t) => {
+  const root = await mkdtemp("/tmp/corilo-v2-");
+  t.after(() => rm(root, { recursive: true }));
+  const file = root + "/todos.sqlite";
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA application_id=0x434f5444; PRAGMA user_version=2;");
+  db.close();
+  const before = await readFile(file);
+  await assert.rejects(ScheduleService.open(root), /v2.*0\.10\.1/);
+  assert.deepEqual(await readFile(file), before);
 });
 
 test("task fields persist across restart and validate time ranges", async (t) => {

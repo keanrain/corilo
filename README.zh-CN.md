@@ -17,7 +17,7 @@ Corilo 为 **DeepSeek Harness（DSH）** 提供四个独立插件。DSH 管理�
 
 从源码体验 **Notes + Todos**，使用 Node.js `^24.22.3 || >=26.13.1` 和各包锁定的 DSH `0.3.0-rc.1`。在仓库根目录执行，实例路径换成仓库之外的新绝对路径。
 
-**已有 Planner v2 数据的用户请保留 Todos 0.10.1 和原目录。** v3 需要新的空数据目录，暂无 v2 迁移工具。省略 `planner` 的旧配置继续使用 v1。详见[版本兼容说明](plugins/todos/README.md)。
+Todos 仅运行 Planner v3，无需配置 `planner`。已有 v3 库可沿用原目录。首次使用请指定空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。详见[版本兼容说明](plugins/todos/README.md)。
 
 ```sh
 npm run setup:corilo

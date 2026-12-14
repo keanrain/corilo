@@ -17,9 +17,9 @@ This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn
 
 The Notes UI and Agent share a write queue and check file versions. A persistent iframe loads pinned Files.md assets from `plugins/notes/vendor/filesmd/`. Adapters handle host authentication, lifecycle and file access. Preserve upstream source, licenses and CSP.
 
-Todos selects Planner v3 with `planner: true`. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
+Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
 
-**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send only `{ value }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Omit v2 `requestId` and version fields. The separate v1 path uses `TodoStore` and `core.mjs`. Startup never migrates old databases.
+**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send only `{ value }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Omit v2 `requestId` and version fields. A failed initial identity check displays an error without falling back to v1. Startup never migrates old databases.
 
 ## Coordination and learning
 

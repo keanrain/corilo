@@ -1,7 +1,7 @@
 import { build, transform } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)));
-// Reproduce the pinned Harness lazy-CJS contract; React/store identities come
+// Reproduce the pinned Harness lazy-CJS contract; React identities come
 // from the shell's frozen platform table, never a second bundled runtime.
 const result = await build({
   absWorkingDir: import.meta.dirname,
@@ -18,7 +18,7 @@ const result = await build({
   minify: true, legalComments: 'eof',
   define: { 'process.env.NODE_ENV': '"production"' },
   metafile: true,
-  external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', '@deepseek-ai/dsh-client-store'],
+  external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{var module={exports:{}};var exports=module.exports;` },
   footer: { js: 'return module.exports;}});' },
 });

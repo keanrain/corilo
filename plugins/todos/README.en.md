@@ -2,15 +2,16 @@
 
 [简体中文](README.md) | **English**
 
-`@corilo/dsh-todos` 0.12.0 uses Node.js `^24.22.3 || >=26.13.1` and DSH `0.3.0-rc.1`. Direct UI actions require no model key. Agent tools and the page share one personal task database, separate from DSH execution plans and Markdown checklists.
+`@corilo/dsh-todos` 0.13.0 uses Node.js `^24.22.3 || >=26.13.1` and DSH `0.3.0-rc.1`. Direct UI actions require no model key. Agent tools and the page share one personal task database, separate from DSH execution plans and Markdown checklists.
 
 ## Check the data version first
 
 | Situation | Configuration and data directory |
 |---|---|
-| First Planner v3 instance | Set `planner: true` and point `root` to a new, empty directory. New source-launcher instances select this mode |
+| First Planner v3 instance | Set `root` to an empty directory. The bundled example and launcher use Planner v3 by default |
+| Existing Planner v3 instance | Keep the same directory. Existing `planner: true` settings can stay |
 | Existing Planner v2 data | **Keep Todos 0.10.1 and the original directory.** v3 cannot open or migrate v2 data. Try v3 in a separate configuration with an empty directory |
-| Existing v1 instance | Continue to omit `planner` and use the original directory. The bundled `todos.patch.example.yml` also selects this mode |
+| Existing v1 instance | Keep Todos 0.12.0 with the original directory and omit `planner`. 0.13.0 refuses to open or migrate v1. Preserve browser drafts and use a separate empty directory for v3 |
 
 ## Installation and startup
 
@@ -19,7 +20,7 @@ For Notes and Todos together from source, follow the [three-step setup](https://
 ```sh
 npm init -y
 npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1
-npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.12.0.tgz
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.13.0.tgz
 ```
 
 Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths for the entry and data directory. Keep task storage separate from notes, history, credentials and session directories. With Notes, add `notesRoot` under `config` to reject overlapping paths. This setting does not restrict other host tools.
@@ -29,7 +30,6 @@ Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths f
     - id: corilo-todos
       name: /absolute/corilo-install/node_modules/@corilo/dsh-todos/index.mjs
       config:
-        planner: true
         root: /absolute/corilo-instance/todos-v3
 ```
 
@@ -50,18 +50,9 @@ Open the private authenticated URL printed by Harness and select Tasks in the si
 
 The v3 export contains `format: 3`, database identity, export time, lists and tasks. Full recovery requires the database as well. Save pending edits and stop all writers before an upgrade. Back up the **entire task directory**, including `todos.sqlite` and WAL sidecars. Restore into a fresh directory and check it with the matching version. Notes backups exclude Todos.
 
-<details>
-<summary>v1 compatibility and old data</summary>
-
-v1 supports searching titles and bodies, editing, completing and reopening tasks. It has no calendar or reminders. Save before changing details and preserve input on conflicts. Only v1 uses request UUIDs for creation, version checks for updates and persistent receipts.
-
-The `corilo-todos-v1` JSON export retains cancelled records and old links. It fails above 10,000 items or 8 MiB and excludes credentials, sessions and receipts. Use the original version to read old browser drafts. Preserve site data before upgrading.
-
-</details>
-
 ## Source verification
 
-Run from the repository root. Browser checks require `requirements-dev.txt` and Playwright Chromium. The last command covers v1 compatibility.
+Run from the repository root. Browser checks require `requirements-dev.txt` and Playwright Chromium. The last command checks live language switching.
 
 ```sh
 npm run setup:corilo

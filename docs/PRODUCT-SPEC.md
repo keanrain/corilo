@@ -21,7 +21,7 @@ Files.md 面板提供目录、正文、分栏、链接、日记、清单和附�
 
 ## Todos · Planner v3
 
-[兼容说明](../plugins/todos/README.md)适用于升级前检查。新实例设置 `planner: true` 并使用空目录。省略该项的旧实例保留 v1。v2 数据与 v3 不兼容，保留原库及 0.10.1。
+[兼容说明](../plugins/todos/README.md)适用于升级前检查。Todos 仅运行 Planner v3，无需配置 `planner`。已有 v3 库可沿用原目录。首次使用请指定空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。
 
 | 项目 | 当前规则 |
 |---|---|

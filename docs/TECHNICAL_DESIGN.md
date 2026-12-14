@@ -17,9 +17,9 @@
 
 Notes 界面与 Agent 共用文件写入队列，读写校验内容版本。固定的 Files.md 资源留在 `plugins/notes/vendor/filesmd/`，通过持久 iframe 加载。宿主鉴权、生命周期和文件访问由适配层处理，保留上游源码、许可与 CSP。
 
-Todos 用 `planner: true` 选择 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。
+Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。
 
-**路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 只接受 `{ value }`，`tasks/update` 接受 `{ id, patch }`。不要传 v2 的 `requestId` 或版本字段。旧 v1 分支单独使用 `TodoStore` 和 `core.mjs`。启动时不迁移旧库。
+**路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 只接受 `{ value }`，`tasks/update` 接受 `{ id, patch }`。不要传 v2 的 `requestId` 或版本字段。身份检查失败时显示错误，不回退到 v1。启动时不迁移旧库。
 
 ## 协调与学习
 

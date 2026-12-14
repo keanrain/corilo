@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-The [three-step setup](../README.md#start-in-three-steps) loads Notes and Todos Planner v3 in a new instance. Keep Todos 0.10.1 and its original data directory for v2. Legacy configurations without `planner` use v1. The launcher accepts known Notes-only and two-plugin configurations. Install [SuperAgent or Learn Anything](../plugins/README.en.md) in an existing DSH Web profile.
+The [three-step setup](../README.md#start-in-three-steps) loads Notes and Todos Planner v3 in a new instance. Keep the original directories and Todos 0.12.0 for v1 or 0.10.1 for v2. The launcher accepts known Notes-only and two-plugin configurations. Install [SuperAgent or Learn Anything](../plugins/README.en.md) in an existing DSH Web profile.
 
 ## Check an existing instance
 

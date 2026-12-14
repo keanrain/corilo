@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-[三步启动](../README.zh-CN.md#三步启动)会为新实例加载 Notes 和 Todos Planner v3。已有 v2 库请保留 Todos 0.10.1 和原数据目录。省略 `planner` 的旧配置使用 v1。启动器只接受已知的单笔记或双插件配置。要添加 [SuperAgent 或学习导师](../plugins/README.md)，请使用已有 DSH Web profile。
+[三步启动](../README.zh-CN.md#三步启动)会为新实例加载 Notes 和 Todos Planner v3。已有 v1、v2 库请分别保留 Todos 0.12.0、0.10.1 和原数据目录。启动器只接受已知的单笔记或双插件配置。要添加 [SuperAgent 或学习导师](../plugins/README.md)，请使用已有 DSH Web profile。
 
 ## 检查已有实例
 
