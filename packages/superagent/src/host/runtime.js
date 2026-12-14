@@ -162,15 +162,17 @@ export class SuperagentRuntime {
     return this.ctx.get?.('learningTopics') ?? null;
   }
 
-  async canUseLearning(agent, signal, requireUser = false) {
-    const topics = this.learningTopics;
-    return Boolean(topics && agent?.id && this.store.getMasterSessionId() === agent.id &&
-      !this.store.getTaskBySessionId(agent.id) && await topics.allowsCoordinator(agent.session, signal, requireUser));
+  isLearningCoordinator(agent) {
+    return Boolean(!this.stopped && agent?.id && agent.session?.id === agent.id &&
+      this.store.getMasterSessionId() === agent.id && !this.store.getTaskBySessionId(agent.id) &&
+      !this.learningChecks.get(agent)?.shared);
   }
 
-  async authorizeLearning(agent, signal, requireUser) {
+  async authorizeLearning(agent, signal, requireUser = false) {
     const topics = this.learningTopics;
-    if (!topics || !await this.canUseLearning(agent, signal, requireUser)) {
+    if (!topics || !this.isLearningCoordinator(agent) ||
+        !await topics.allowsCoordinator(agent.session, signal, requireUser) ||
+        topics !== this.learningTopics || !this.isLearningCoordinator(agent)) {
       throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
     }
     return topics;
@@ -201,17 +203,37 @@ export class SuperagentRuntime {
         const tools = createLearningTools(this);
         for (const tool of tools) disposers.push(registry.register(tool));
         disposers.push(scope.tools.include(registry));
-        // A late permission check must never re-enable tools after a rebind or disposal.
+        const names = tools.map(tool => tool.name);
+        // DSH captures the step's tools immediately after claiming its inbox,
+        // before pre-step hooks or user/message. Track peer input until the
+        // next turn, including mixed turns and claims not yet in the log.
+        const check = { shared: undefined, refresh: null };
         let generation = 0;
-        const refresh = async () => {
+        check.refresh = async (event) => {
+          if (event?.type === 'turn/start') check.shared = false;
+          if (event?.data?.source?.principal) check.shared = true;
           const current = ++generation;
           registry.set(agent, []);
-          const allowed = await this.canUseLearning(agent, this.abort.signal).catch(() => false);
-          if (allowed && current === generation) registry.set(agent, tools.map(tool => tool.name));
+          try {
+            const topics = this.learningTopics;
+            if (!topics || !this.isLearningCoordinator(agent)) return;
+            if (check.shared !== undefined && topics.allowsCoordinatorSession) {
+              if (topics.allowsCoordinatorSession(agent.session) === true) registry.set(agent, names);
+              return;
+            }
+            // On late attachment or with older tutors, observe the whole turn.
+            await this.authorizeLearning(agent, this.abort.signal);
+            if (current === generation) registry.set(agent, names);
+          } catch {
+            // A missing observation or a rejected permission leaves the tools hidden.
+          }
         };
-        this.learningChecks.set(agent, refresh);
+        this.learningChecks.set(agent, check);
+        disposers.push(scope.on('agent/inbox/claimed', ({ agent: source, message }) => {
+          if (source === agent && message.source?.principal) void check.refresh({ data: message });
+        }));
         disposers.unshift(() => { generation++; this.learningChecks.delete(agent); });
-        void refresh();
+        void check.refresh();
       }
       for (const def of createMasterTools(this)) {
         disposers.push(scope.tools.register(def));
@@ -312,7 +334,7 @@ export class SuperagentRuntime {
     if (this.stopped || !session?.id || !event?.type) return;
     if (['user/message', 'turn/start', 'agent-preset/selected'].includes(event.type)) {
       const agent = this.ctx.get('agents')?.get(session.id);
-      if (agent) void this.learningChecks.get(agent)?.();
+      if (agent) void this.learningChecks.get(agent)?.refresh(event);
     }
     if (event.type === 'agent-preset/selected' && event.data?.agentPreset === this.masterPreset) {
       const liveAgent = this.ctx.get?.('agents')?.get?.(session.id);
@@ -454,7 +476,7 @@ export class SuperagentRuntime {
 
   setMasterSession(sessionId) {
     this.store.setMasterSessionId(sessionId);
-    for (const refresh of this.learningChecks.values()) void refresh();
+    for (const check of this.learningChecks.values()) void check.refresh();
   }
 
   async bindMasterSession(sessionId) {

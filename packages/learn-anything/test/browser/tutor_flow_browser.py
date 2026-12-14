@@ -129,6 +129,20 @@ def click_save(page, panel, kind, status=200):
     return response
 
 
+def reopen_draft(page, panel):
+    # Closing a DSH pane actually unmounts it, even with keepMounted.
+    page.locator(f'[data-sidebar-right-session="{TUTOR}"] button[aria-label="关闭"]').first.click()
+    expect(panel).to_have_count(0)
+    assert page.evaluate("!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))")
+    expand = page.locator('[data-sidebar-right-expand]:visible')
+    if expand.count():
+        expand.click()
+    with page.expect_response(lambda r: r.url.endswith(API + 'map/read')) as loaded:
+        page.locator('[data-sidebar-right-guide-entry="corilo-learn"]').click()
+    assert loaded.value.status == 200
+    expect(panel.locator('.la-map')).to_be_visible()
+
+
 def check_map(page, panel, post, base):
     resume = panel.locator('.la-resume')
     for text in ['接着上次学', 'Counted the rows', 'Try the empty table', 'playground/orders.sql']:
@@ -161,7 +175,10 @@ def check_map(page, panel, post, base):
         field.fill(goal)
         return field
 
-    edit_goal('Guest analytics')
+    field = edit_goal('Guest analytics')
+    reopen_draft(page, panel)
+    expect(field).to_have_value('Guest analytics')
+    assert read_document(base, 'course')['goal'] != 'Guest analytics'
     rev = post('map/read')['revision']
     note = post('note/read', kpId='count')
     post('note/save', kpId='count', expected=note['revision'], intuition='Other tab changed this note.')
@@ -172,11 +189,23 @@ def check_map(page, panel, post, base):
     assert read_document(base, 'kp/count')['notebook']['intuition'] == 'Other tab changed this note.'
 
     field = edit_goal('Local map draft')
-    newer = post('map/save', expected=post('map/read')['revision'], patch={'goal': 'Concurrent goal'})
+    # A second browser page shares the authenticated profile and DSH
+    # session, but must see only the server value, never the first draft.
+    with page.context.new_page() as sibling:
+        sibling.goto(urlsplit(page.url)._replace(query='', fragment='').geturl())
+        sibling.get_by_text('Visitor lab', exact=True).first.click()
+        other = sibling.locator(f'[data-sidebar-right-session="{TUTOR}"] .la-learning')
+        other.locator('[data-action="edit-map"]').click()
+        expect(other.locator('[name="goal"]')).to_have_value('Guest analytics')
+        other.locator('[name="goal"]').fill('Concurrent goal')
+        newer = click_save(sibling, other, 'map').json()['value']
     conflict = click_save(page, panel, 'map', 409)
     assert conflict.json()['error']['latest']['revision'] == newer['revision']
     expect(field).to_have_value('Local map draft')
     assert read_document(base, 'course')['goal'] == 'Concurrent goal'
+    reopen_draft(page, panel)
+    expect(field).to_have_value('Local map draft')
+    expect(panel.locator('[data-action="save-map"]')).to_be_disabled()
     with page.expect_download() as backup:
         panel.locator('[role="alert"]').get_by_role('button', name='下载草稿').click()
     assert json.loads(backup.value.path().read_text())['goal'] == 'Local map draft'
@@ -187,6 +216,24 @@ def check_map(page, panel, post, base):
 
 def check_route_edits(page, panel, base):
     panel.locator('[data-action="edit-map"]').click()
+    criterion = panel.get_by_label('达成标准', exact=True).first
+    evidence = panel.get_by_label('实绩说明', exact=True).first
+    met = panel.locator('.la-checkbox input').first
+    task = panel.locator('.la-map-edit textarea').nth(1)
+    met.check()
+    evidence.fill('A learner demonstrated it.')
+    for field in [criterion, task]:
+        original = field.input_value()
+        field.fill(original + ' changed')
+        expect(met).not_to_be_checked()
+        expect(met).to_be_disabled()
+        expect(evidence).to_have_value('')
+        expect(evidence).to_be_disabled()
+        field.fill(original)
+        expect(met).to_be_checked()
+        expect(evidence).to_have_value('A learner demonstrated it.')
+    met.uncheck()
+    evidence.fill('')
     panel.get_by_role('button', name='添加章节').click()
     panel.locator('[name="chapter"]').last.fill('Joins')
     panel.locator('[name="topic"]').last.fill('Count unmatched rows')
@@ -264,12 +311,21 @@ def check_notes(page, panel, post, base):
     with page.expect_response(lambda r: r.url.endswith(API + 'note/read')):
         panel.locator('.la-toolbar select').select_option('count')
     expect(intuition).to_have_value('Never overwrite this draft')
+    reopen_draft(page, panel)
+    panel.locator('[data-kp="empty"]').click()
+    expect(intuition).to_have_value('')
+    panel.locator('.la-toolbar select').select_option('count')
+    expect(intuition).to_have_value('Never overwrite this draft')
     latest = post('note/save', kpId='count', expected=post('note/read', kpId='count')['revision'],
                   intuition='Another tab saved a newer note.')
     conflict = click_save(page, panel, 'note', 409)
     assert conflict.json()['error']['latest'] == latest
     expect(intuition).to_have_value('Never overwrite this draft')
     assert read_document(base, 'kp/count')['notebook']['intuition'] == latest['view']['intuition']
+    reopen_draft(page, panel)
+    panel.locator('[data-kp="count"]').click()
+    expect(intuition).to_have_value('Never overwrite this draft')
+    expect(panel.locator('[data-action="save-note"]')).to_be_disabled()
     panel.locator('[data-action="reload"]').click()
     expect(intuition).to_have_value('Another tab saved a newer note.')
 

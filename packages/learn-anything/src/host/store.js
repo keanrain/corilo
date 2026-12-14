@@ -8,7 +8,7 @@ import { join, dirname, resolve, basename } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { assertRecoveryLease, withRecoveryLease, canonicalRecoveryWorkspace } from './recovery-lock.js'
-import { emptySnapshot, createSqliteSnapshot, readSqliteSnapshot, commitSqliteSnapshot, validateSqliteFiles, snapshotDigest, inspectSqlite, sqliteIdentity, conflict } from './sqlite-store.js'
+import { emptySnapshot, createSqliteSnapshot, readSqliteSnapshot, readSqliteProgress, OMIT_FROM_PROGRESS, commitSqliteSnapshot, validateSqliteFiles, snapshotDigest, inspectSqlite, sqliteIdentity, conflict } from './sqlite-store.js'
 
 export const DIR = '.learn'
 const workspaceWrites = new Map()
@@ -105,9 +105,9 @@ export async function ensureSqliteIdentity(cwd, instanceId, { recoverIncomplete 
   return value
 }
 
-export function detectBackend(cwd) {
+function selectedBackend(cwd) {
   const p = paths(cwd)
-  if (!directory(p.root)) return 'empty'
+  if (!directory(p.root)) return { kind: 'empty' }
   if (missing(join(p.root, '.initialization.json'))) throw conflict('Learner initialization is in progress or interrupted; stop services and run explicit recovery.')
   if (missing(join(p.root, '.migration.lock'))) throw conflict('Learner migration is in progress or interrupted; stop services and inspect the migration lock before writing.')
   const identity = readBackendIdentity(p.backend)
@@ -116,7 +116,7 @@ export function detectBackend(cwd) {
     const actual = sqliteIdentity(p.database)
     if (!identity) throw new Error('Learner SQLite database has no selected backend identity; restore its matching identity marker or use explicit recovery')
     if (actual.instanceId !== identity.instanceId) throw new Error('Learner database identity does not match its selected backend')
-    return 'sqlite'
+    return { kind: 'sqlite', instanceId: actual.instanceId }
   }
   if (identity) throw new Error('Selected learner SQLite database is missing; legacy records will not be reopened')
   if (['-wal', '-shm', '-journal'].some((suffix) => missing(p.database + suffix))) throw new Error('Orphan learner database sidecars require manual inspection before initialization')
@@ -131,19 +131,50 @@ export function detectBackend(cwd) {
       status: 409, code: 'MIGRATION_REQUIRED',
     })
   }
-  return 'empty'
+  return { kind: 'empty' }
 }
-export async function backend(cwd) {
-  const kind = detectBackend(cwd)
+export function detectBackend(cwd) {
+  return selectedBackend(cwd).kind
+}
+function checkedBackend(cwd) {
+  const selected = selectedBackend(cwd)
   const tx = transactions.getStore()
   if (tx?.cwd === resolve(cwd)) {
     if (!tx.active) throw new Error('Learner transaction has already finished')
-    if (kind !== tx.kind) throw conflict('Learner storage changed during this operation; reload before retrying.')
+    if (selected.kind !== tx.kind || selected.instanceId !== tx.instanceId) {
+      throw conflict('Learner storage changed during this operation; reload before retrying.')
+    }
   }
-  return kind
+  return selected
+}
+export async function backend(cwd) {
+  return checkedBackend(cwd).kind
 }
 export async function validateStorePaths(cwd) {
-  if (await backend(cwd) === 'sqlite') readSqliteSnapshot(paths(cwd).database)
+  // Always check paths, sidecars, schema and identity. A current
+  // transaction already holds a validated snapshot of the selected database.
+  if (checkedBackend(cwd).kind === 'sqlite' && transactions.getStore()?.cwd !== resolve(cwd)) {
+    readSqliteSnapshot(paths(cwd).database)
+  }
+}
+
+/** Route data is derived from the caller's snapshot, including uncommitted
+ * writes. Outside a transaction, let SQLite omit the bulky notebook bodies.
+ */
+export async function readProgressDocuments(cwd) {
+  const { kind, instanceId } = checkedBackend(cwd)
+  const tx = transactions.getStore()
+  if (tx?.cwd === resolve(cwd)) {
+    const documents = Object.create(null)
+    for (const [key, value] of Object.entries(tx.snapshot.documents)) {
+      const row = { ...value }
+      if (key.startsWith('kp/')) for (const field of OMIT_FROM_PROGRESS) delete row[field]
+      documents[key] = clone(row)
+    }
+    return documents
+  }
+  if (kind === 'empty') return Object.create(null)
+  return readSqliteProgress(paths(cwd).database, instanceId)
 }
 
 function logicalPath(file) {

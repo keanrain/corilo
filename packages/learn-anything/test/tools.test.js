@@ -77,10 +77,10 @@ test('course save and profile are atomic, resume updates stay separate from map 
   assert.equal((await kp()).status, 'unread')
   await learnNote.execute({ action: 'save', kpId: 'count', intuition: '不重复计数' }, env)
   await record()
-  await learnMap.execute(plan, env)
+  const rewritten = await learnMap.execute({ ...plan, expected: (await readMapSnapshot(env.cwd)).revision }, env)
   assert.equal((await kp()).capability.lastLevel, 2)
   assert.equal((await kp()).notebook.intuition, '不重复计数')
-  const changed = await learnMap.execute({ action: 'update', kpId: 'count', status: 'skipped', resume: null }, env)
+  const changed = await learnMap.execute({ action: 'update', kpId: 'count', status: 'skipped', expected: rewritten.revision, resume: null }, env)
   assert.equal(changed.stats.total, 1)
   assert.equal(changed.stats.resume, null)
   assert.equal((await kp()).statusSource, 'system')
@@ -97,7 +97,7 @@ test('invalid course and resume requests never publish a partial route', async t
       [{ id: '../a', title: 'A' }], [{ id: 'a', title: 'A' }, { id: 'a', title: 'B' }],
       [{ id: 'a', title: 'A', prerequisites: ['missing'] }], [{ id: 'a', title: 'A', prerequisites: ['a'] }],
     ].map(kps => ({ ...plan, chapters: [{ title: 'Chapter', kps }] })),
-  ]) await assert.rejects(learnMap.execute(args, env), invalid)
+  ]) await assert.rejects(learnMap.execute({ ...args, expected: (await readMapSnapshot(env.cwd)).revision }, env), invalid)
   assert.equal(revision(), before)
 })
 
@@ -111,7 +111,7 @@ test('notes allow free edits and individual removals, with escaped Markdown and 
   const read = await learnNote.execute({ action: 'read', kpId: 'count' }, env)
   assert.match(read.text, /^活笔记 · 「计数」（2 条记录）/)
   assert.ok(read.text.includes(first.id))
-  await save({ removeEntryIds: [first.id], intuition: '' })
+  await save({ expected: read.revision, removeEntryIds: [first.id], intuition: '' })
   const single = await learnNote.execute({ action: 'export', kpId: 'count' }, env)
   assert.match(single.text, /^活笔记 · 已导出 Markdown（count.md）\n# 计数/)
   assert.doesNotMatch(single.text, /NULL 不计数|<b>|解释来自导师/)
@@ -332,7 +332,7 @@ test('a delayed decision runs outside the workspace queue and both dedupe checks
     const pending = Promise.all([record(first), record({ ...first }), record({ ...first, requestId: 'again' })])
     await entered.promise
     try {
-      await learnNote.execute({ action: 'save', kpId: 'count', intuition: '并发的新笔记' }, env)
+      await learnNote.execute({ action: 'save', kpId: 'count', addEntries: [{ kind: 'aha', text: '并发的新笔记' }] }, env)
       assert.equal(revision(), initial + 1, 'note saved while all three decisions were waiting')
     } finally {
       waiting.resolve()
@@ -345,7 +345,7 @@ test('a delayed decision runs outside the workspace queue and both dedupe checks
   assert.equal(calls, 3, 'preflight duplicates never invoke a decision')
   assert.equal(revision(), initial + 2)
   const updated = await kp()
-  assert.equal(updated.notebook.intuition, '并发的新笔记')
+  assert.equal(updated.notebook.entries[0].text, '并发的新笔记')
   assert.equal(updated.evidence.length, 1)
   assert.equal(updated.capability.verified, false)
   assert.equal((await reviews()).cards.count.card.reps, 1)
@@ -408,7 +408,7 @@ test('due review includes the most overdue point, local partners, context and op
   assert.match(fading.text, /0 项到期[\s\S]+即将到期 \[start\]/)
   advance(day)
   for (const point of kps.slice(1, -1)) await record({ kpId: point.id })
-  await learnMap.execute({ action: 'update', kpId: 'skip', status: 'skipped' }, env)
+  await learnMap.execute({ action: 'update', kpId: 'skip', status: 'skipped', expected: (await readMapSnapshot(env.cwd)).revision }, env)
   advance(day * 7)
   const local = await learnReview.execute({ action: 'due', limit: 3 }, env)
   assert.match(local.text, /^保鲜回访 · 7 项到期\n优先回访 \[start\].*8 天前.*先看字段.*不能漏掉游客.*重复访客/)
@@ -426,7 +426,7 @@ test('due review includes the most overdue point, local partners, context and op
     const remote = await learnReview.execute({ action: 'due', limit: 2 }, env)
     assert.match(remote.text, /交错搭档 \[j\]/)
     assert.equal(remote.text.split('\n').length, 3)
-    await learnMap.execute({ action: 'update', kpId: 'j', status: 'skipped' }, env)
+    await learnMap.execute({ action: 'update', kpId: 'j', status: 'skipped', expected: (await readMapSnapshot(env.cwd)).revision }, env)
     await learnReview.execute({ action: 'due' }, env)
   })
   assert.equal(calls, 1, 'five or fewer candidates do not invoke the service')

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import styles from './styles.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
-import { STATS_KEY, currentTopic, download, errorLabel, useDocument, usePrompt, useTutorSession } from './api.js'
+import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, useDocument, usePrompt, useTutorSession } from './api.js'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
@@ -22,7 +22,7 @@ function Notice({ doc, kind, t }) {
   if (doc.error) return (
     <div className="la-alert" role="alert">
       <span>{errorLabel(doc.error, t)}</span>
-      {doc.error.latest && <div className="la-flex">
+      {doc.error.latest !== undefined && <div className="la-flex">
         <button onClick={() => download(kind + '-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
           {t('error.keepCopy')}
         </button>
@@ -30,34 +30,37 @@ function Notice({ doc, kind, t }) {
       </div>}
     </div>
   )
+  if (doc.draft && doc.base?.view && !doc.busy) return <small className="la-muted">{t('tab.draftHint')}</small>
   if (doc.saved) return <span className="la-saved" role="status">{t(kind === 'map' ? 'map.savedToast' : 'notes.savedToast')}</span>
   return null
 }
 
 function LearningTab(props) {
   const sessionId = useTutorSession(props)
+  const cwd = props.useSessions(s => s.byId[sessionId]?.cwd)
   if (!sessionId) return <div className="la-learning"><p className="la-empty">{props.t('error.preset')}</p></div>
-  return <Desk {...props} key={sessionId} sessionId={sessionId} />
+  const editor = props.registry.forSession(sessionId, cwd)
+  return <Desk {...props} key={editor.key} sessionId={sessionId} editor={editor} />
 }
 
 function Desk(props) {
-  const { t, sessionId, useTabInfo, useProjection } = props
+  const { t, sessionId, useTabInfo, useProjection, editor } = props
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
   const [view, setView] = useState('map')
   const [target, setTarget] = useState('')
-  const [clueSeen, setClueSeen] = useState(null)
+  const { clueSeen } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const [tick, setTick] = useState(0)
   const refresh = () => setTick(n => n + 1)
-  const map = useDocument('map', sessionId, 'map', tab.visible, projection, tick)
+  const map = useDocument(editor, 'map', sessionId, 'map', tab.visible, projection, tick)
   const stats = map.view?.stats ?? projection
   const kpId = currentTopic(map.view, target)
-  const note = useDocument('note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
+  const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
   const drafts = [...note.pages].filter(([, page]) => page.draft)
   const topicIds = new Set(map.view?.chapters.flatMap(ch => ch.kps.map(kp => kp.id)))
-  const detached = drafts.filter(([id]) => !topicIds.has(id))
+  const detached = map.view ? drafts.filter(([id]) => !topicIds.has(id)) : []
   const dirty = drafts.length > 0
 
   function openNote(id) {
@@ -71,13 +74,6 @@ function Desk(props) {
     if (kpId || view === 'notes') openNote(kpId)
     else if (view === 'map') setView('map')
   }, [tab.navigation.revision])
-
-  useEffect(() => {
-    if (!map.draft && !dirty) return
-    function warn(event) { event.preventDefault(); event.returnValue = true }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [Boolean(map.draft), dirty])
 
   return (
     <section className="la-learning" aria-label={t('tab.title')}>
@@ -97,7 +93,7 @@ function Desk(props) {
       <Notice t={t} kind={view} doc={doc} />
       <div className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
         {view === 'notes' && detached.map(([id, page]) => <div key={id} className="la-sheet">
-          {t('notes.detached', { title: page.base.view.title })}
+          {t('notes.detached', { title: page.base.view?.title ?? page.title })}
           <div className="la-flex">
             <button onClick={() => download(id + '.json', JSON.stringify(page.draft, null, 2), 'application/json')}>
               {t('error.keepCopy')}
@@ -105,11 +101,11 @@ function Desk(props) {
             <button onClick={() => note.dismiss(id)}>{t('notes.discard')}</button>
           </div>
         </div>)}
-        {doc.base === undefined && (view === 'map' || kpId)
+        {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
             ? <MapView doc={map} t={t} locale={props.locale} prompt={prompt} openNote={openNote}
-                clueSeen={clueSeen} setClueSeen={setClueSeen} />
+                clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
             : <NotesView doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
                 goBack={() => setView('map')} anyDraft={drafts.length > detached.length} />}
       </div>
@@ -126,6 +122,8 @@ export function apply(ctx) {
     document.head.append(sheet)
     return () => sheet.remove()
   })
+  const registry = createDraftRegistry()
+  ctx.effect(() => registry.listen(window))
   const t = ctx.locale.bind(NS)
   const title = () => t('tab.title')
   ctx.effect(() => ctx.sidebarRightTabs.register({
@@ -135,7 +133,7 @@ export function apply(ctx) {
   function slot(name, options, component) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, ...options }, component))
   }
-  slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} locale={ctx.locale.getSnapshot().active} />)
+  slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} registry={registry} locale={ctx.locale.getSnapshot().active} />)
   slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><BookOpen size={14} /> {t('tab.title')}</>)
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)
   slot('conversation.hero.options', { id: TAB }, ReviewChip)

@@ -4,7 +4,7 @@ import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
 import {
   computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot,
 } from './model.js'
-import { withWorkspaceRead, withWorkspaceWrite } from './store.js'
+import { withWorkspaceWrite } from './store.js'
 import { createLearningTopics } from './topics.js'
 
 export const name = 'learn-anything-ui'
@@ -111,9 +111,8 @@ async function handle(ctx, action, request) {
     return invalid()
   }
   const options = { decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
-  const transaction = writing ? withWorkspaceWrite : withWorkspaceRead
   try {
-    const value = await transaction(cwd, async () => {
+    const run = async () => {
       request.signal.throwIfAborted()
       if (writing) {
         // A queued request may outlive a session, an archive or a preset change.
@@ -124,7 +123,10 @@ async function handle(ctx, action, request) {
       const value = await action.run(cwd, args, options)
       request.signal.throwIfAborted()
       return value
-    })
+    }
+    // Each read action owns one snapshot. An outer full read would fetch all
+    // notebooks and event history before a compact status or map request.
+    const value = await (writing ? withWorkspaceWrite(cwd, run) : run())
     return value instanceof Response ? value : Response.json({ ok: true, value }, { headers })
   } catch (error) {
     if (error.code === 'MIGRATION_REQUIRED') return failure(409, error.code, 'Migrate JSON learner records to SQLite before opening this workspace.')
@@ -137,7 +139,7 @@ async function handle(ctx, action, request) {
     if (error.status === 409 && writing) {
       // A competing process may win the SQLite CAS *after* the model's revision
       // check. Read a fresh snapshot outside the failed transaction. Never replay.
-      const latest = error.latest ?? await withWorkspaceRead(cwd, () => action.latest(cwd, args, options))
+      const latest = error.latest ?? await action.latest(cwd, args, options)
       if (latest) return failure(409, 'REVISION_CONFLICT', 'The saved version changed.', { latest })
       return failure(404, 'NOT_FOUND', 'Course unavailable.')
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- 搭配 Learn Anything `0.4.0-alpha.3` 时，已授权主会话可在每轮首次模型请求中使用学习工具。共享参与者的消息会停用当轮学习工具。执行工具和点击续学卡片时再次检查绑定和授权。
+  With Learn Anything `0.4.0-alpha.3`, authorized Main Sessions can use learning tools on the first model request of each turn. A shared participant’s message disables them for that turn. Tool execution and the resume card recheck the binding and permissions.
+
 ## 0.6.0
 
 - 启动不再为旧库补列。离线迁移工具可预览记录数并将数据复制到新库。

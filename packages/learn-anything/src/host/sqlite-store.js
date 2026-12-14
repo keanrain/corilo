@@ -47,7 +47,7 @@ function openDatabase(file, readOnly = true, options) {
   } catch (error) { db.close(); throw error }
 }
 
-function normalized(snapshot) {
+function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || !snapshot.documents || typeof snapshot.documents !== 'object' || Array.isArray(snapshot.documents) || !Array.isArray(snapshot.verifications) || !Array.isArray(snapshot.diagnoses)) throw new Error('Invalid learner snapshot')
   for (const [key, value] of Object.entries(snapshot.documents)) {
     if (!['course', 'reviews', 'reminder'].includes(key) && !/^kp\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$/.test(key)) throw new Error('Invalid learner document key')
@@ -56,6 +56,9 @@ function normalized(snapshot) {
   for (const rows of [snapshot.verifications, snapshot.diagnoses]) for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Learner events must be JSON objects')
   }
+}
+function normalized(snapshot) {
+  validateSnapshot(snapshot)
   return JSON.parse(JSON.stringify(snapshot))
 }
 function canonical(value) {
@@ -151,18 +154,59 @@ export function sqliteIdentity(file) {
   } finally { db.close() }
 }
 
-export function readSqliteSnapshot(file, options) {
+function readTransaction(file, options, read) {
   const db = openDatabase(file, true, options)
   try {
     db.exec('BEGIN')
     const meta = db.prepare('SELECT revision, instance_id FROM metadata WHERE singleton = 1').get()
-    const snapshot = emptySnapshot()
-    for (const row of db.prepare('SELECT key,payload FROM documents ORDER BY key').all()) snapshot.documents[row.key] = JSON.parse(row.payload)
-    snapshot.verifications = db.prepare('SELECT payload FROM verifications ORDER BY seq').all().map((row) => JSON.parse(row.payload))
-    snapshot.diagnoses = db.prepare('SELECT payload FROM diagnoses ORDER BY seq').all().map((row) => JSON.parse(row.payload))
+    const result = read(db, meta)
     db.exec('COMMIT')
-    return { snapshot: normalized(snapshot), revision: meta.revision, instanceId: meta.instance_id }
+    return result
   } finally { db.close() }
+}
+
+export function readSqliteSnapshot(file, options) {
+  return readTransaction(file, options, (db, meta) => {
+    // Each row is freshly parsed. A second JSON round trip copies the entire
+    // learner history without adding isolation.
+    const documents = Object.fromEntries(db.prepare('SELECT key,payload FROM documents ORDER BY key').all()
+      .map(row => [row.key, JSON.parse(row.payload)]))
+    const snapshot = {
+      documents,
+      verifications: db.prepare('SELECT payload FROM verifications ORDER BY seq').all().map(row => JSON.parse(row.payload)),
+      diagnoses: db.prepare('SELECT payload FROM diagnoses ORDER BY seq').all().map(row => JSON.parse(row.payload)),
+    }
+    validateSnapshot(snapshot)
+    return { snapshot, revision: meta.revision, instanceId: meta.instance_id }
+  })
+}
+
+// These keys are never consulted for a route or its status. Keep legacy
+// models: the v0.3 status fallback still examines their phase and examples.
+export const OMIT_FROM_PROGRESS = Object.freeze(['notebook', 'facts', 'evidence', 'reviewReceipts'])
+const progressPaths = OMIT_FROM_PROGRESS.map(field => "'$." + field + "'").join(', ')
+
+/** Read only the map documents in one SQLite snapshot. Validate skipped data
+ * in SQLite so a broken store cannot look like an empty or healthy course.
+ * Never expose this partial result as a writable learner snapshot.
+ */
+export function readSqliteProgress(file, instanceId) {
+  return readTransaction(file, undefined, (db, meta) => {
+    if (meta.instance_id !== instanceId) throw new Error('Learner database identity does not match its selected backend')
+    for (const table of ['verifications', 'diagnoses']) {
+      if (db.prepare(`SELECT 1 FROM ${table} WHERE NOT json_valid(payload) OR json_type(payload) != 'object' LIMIT 1`).get()) {
+        throw new Error('Learner events must be JSON objects')
+      }
+    }
+    const snapshot = emptySnapshot()
+    const rows = db.prepare(`SELECT key, CASE
+      WHEN NOT json_valid(payload) THEN NULL
+      WHEN substr(key, 1, 3) = 'kp/' THEN json_remove(payload, ${progressPaths})
+      ELSE payload END AS payload FROM documents ORDER BY key`)
+    for (const row of rows.iterate()) snapshot.documents[row.key] = JSON.parse(row.payload)
+    validateSnapshot(snapshot)
+    return snapshot.documents
+  })
 }
 
 /** Optimistic CAS: the caller has already performed all async work without a lock. */

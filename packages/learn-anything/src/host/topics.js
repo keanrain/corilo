@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { computeLearnStats } from './model.js'
+import { readMapSnapshot } from './model.js'
 import { retargetReviewReminder } from './reminder.js'
 
 const TUTOR = 'learn-tutor'
@@ -67,6 +67,25 @@ function validRequestId(requestId) {
 
 function publicTopic(topic) {
   return { topicId: topic.id, name: topic.name }
+}
+
+function nextAction(view) {
+  if (!view?.stats.total) return { next: { kind: 'plan' } }
+  const { stats } = view
+  const active = view.chapters.flatMap(ch => ch.kps).filter(kp => kp.status !== 'skipped')
+  // Only the public target may cross into the coordinator. The bookmark itself
+  // can contain hints, personal work and filenames meant for the tutor.
+  const bookmark = stats.resume && active.find(kp => kp.id === stats.resume.kpId)
+  if (stats.due) {
+    const review = { next: { kind: 'review' } }
+    if (bookmark) review.resume = { id: bookmark.id, title: bookmark.title }
+    return review
+  }
+  // The route cursor skips self-marked fluent points. Their capabilities may
+  // still be unverified when there are no more ordinary lessons to suggest.
+  const target = bookmark ?? stats.current ?? active.find(kp => !kp.verified)
+  if (target) return { next: { kind: 'continue', id: target.id, title: target.title } }
+  return { next: { kind: 'complete' } }
 }
 
 export function createLearningTopics(ctx, config = {}) {
@@ -215,16 +234,24 @@ export function createLearningTopics(ctx, config = {}) {
     return { ...publicTopic(topic), sessionId: receipt.session_id, created: Boolean(receipt.created) }
   }
 
+  // DSH captures tool declarations synchronously at the start of each step.
+  // Execution still needs the observed turn's permission check below.
+  function allowsCoordinatorSession(session) {
+    return Boolean(session?.id && session.header?.id === session.id &&
+      session.header.origin !== 'subagent' && !(session.header.delegationDepth > 0) &&
+      !ctx.get('workspaceRegistry')?.archivedSessionIds.includes(session.id))
+  }
+
   return {
     close,
+    allowsCoordinatorSession,
     async allowsCoordinator(session, signal, requireUser = false) {
-      if (!session?.id || session.header.origin === 'subagent' || session.header.delegationDepth > 0 ||
-          ctx.get('workspaceRegistry')?.archivedSessionIds.includes(session.id)) return false
+      if (!allowsCoordinatorSession(session)) return false
       using observation = await ctx.sessionQuery.observeSession(session.id, { signal, projectionMode: 'none' })
       // DSH has one owner per Host. Shared peers can contribute to a turn, but may
       // not use that turn to discover the owner's learning workspaces or sessions.
       const { events, header } = observation
-      if (header.id !== session.id || header.origin === 'subagent' || header.delegationDepth > 0) return false
+      if (!allowsCoordinatorSession({ id: session.id, header })) return false
       let ownerMessage = false
       for (let index = events.length - 1; index >= 0; index--) {
         const event = events[index]
@@ -338,16 +365,15 @@ export function createLearningTopics(ctx, config = {}) {
     async summary(topicId) {
       ready()
       const topic = getTopic(topicId)
-      const stats = await computeLearnStats(workspace(topic), new Date())
+      const view = (await readMapSnapshot(workspace(topic)))?.view
+      const stats = view?.stats
       return {
         ...publicTopic(topic),
         courseName: stats?.goal ?? null,
         mastered: stats?.mastered ?? 0,
         total: stats?.total ?? 0,
         due: stats?.due ?? 0,
-        next: stats?.due ? { kind: 'review' }
-          : stats?.current ? { kind: 'continue', id: stats.current.id, title: stats.current.title }
-          : { kind: stats?.total ? 'complete' : 'plan' },
+        ...nextAction(view),
       }
     },
   }

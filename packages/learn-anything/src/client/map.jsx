@@ -176,7 +176,20 @@ function Links({ label, selected, choices, update }) {
 function MapEditor({ doc, t }) {
   const { draft, view } = doc
   const all = draft.chapters.flatMap(ch => ch.kps)
-  const patch = mapPatch(view, draft)
+  // Evidence describes the saved task and wording. Keep it available if
+  // the learner undoes an edit, but never submit it for a new standard.
+  const prior = view.capstone
+  const changed = new Set()
+  const cap = draft.capstone && {
+    ...draft.capstone,
+    criteria: draft.capstone.criteria.map(row => {
+      const old = prior?.criteria.find(item => item.id === row.id)
+      if (!old || (prior.task.trim() === draft.capstone.task.trim() && old.text.trim() === row.text.trim())) return row
+      changed.add(row.id)
+      return { ...row, status: 'open', note: '' }
+    }),
+  }
+  const patch = mapPatch(view, { ...draft, capstone: cap })
   const change = mutate => {
     const next = structuredClone(draft)
     mutate(next)
@@ -185,7 +198,6 @@ function MapEditor({ doc, t }) {
   const removeLinks = (d, key, ids) => {
     for (const kp of d.chapters.flatMap(c => c.kps)) kp[key] = kp[key].filter(id => !ids.includes(id))
   }
-  const cap = draft.capstone
   const addCriterion = () => change(d => {
     d.capstone ??= { task: '', criteria: [] }
     d.capstone.criteria.push({ id: uniqueId('c'), text: '', status: 'open', note: '' })
@@ -200,7 +212,7 @@ function MapEditor({ doc, t }) {
       <div className="la-flex la-toolbar">
         <button type="button" disabled={doc.busy} onClick={doc.discard}>{t('map.cancelBtn')}</button>
         <button className="la-primary" data-action="save-map"
-          disabled={doc.busy || !!doc.error?.latest || !Object.keys(patch).length}>{t(doc.busy ? 'notes.saving' : 'map.saveBtn')}</button>
+          disabled={doc.busy || doc.error?.latest !== undefined || !Object.keys(patch).length}>{t(doc.busy ? 'notes.saving' : 'map.saveBtn')}</button>
       </div>
       <fieldset disabled={doc.busy}>
         <section className="la-sheet">
@@ -219,12 +231,13 @@ function MapEditor({ doc, t }) {
                   onChange={e => change(d => { d.capstone.criteria[i].text = e.target.value })} />
                 <button type="button" aria-label={t('map.removeBtn')} onClick={() => removeCriterion(i)}><Trash2 size={14} /></button>
               </div>
-              <label className="la-checkbox"><input type="checkbox" checked={criterion.status === 'met'}
+              <label className="la-checkbox"><input type="checkbox" checked={criterion.status === 'met'} disabled={changed.has(criterion.id)}
                 onChange={e => change(d => { d.capstone.criteria[i].status = e.target.checked ? 'met' : 'open' })} />
                 {t(criterion.status === 'met' ? 'map.criterionMet' : 'map.criterionOpen')}</label>
-              <input aria-label={t('map.criterionNote')} placeholder={t('map.criterionNote')} maxLength={400} value={criterion.note}
+              <input disabled={changed.has(criterion.id)} aria-label={t('map.criterionNote')} placeholder={t('map.criterionNote')} maxLength={400} value={criterion.note}
                 onChange={e => change(d => { d.capstone.criteria[i].note = e.target.value })} />
             </div>)}
+            {changed.size > 0 && <small className="la-muted">{t('map.criterionReset')}</small>}
           </>}
           <button type="button" disabled={cap?.criteria.length >= 8} onClick={addCriterion}>
             <Plus size={14} />{t(cap ? 'map.addCriterion' : 'map.addCapstone')}

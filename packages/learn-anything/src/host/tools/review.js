@@ -46,11 +46,52 @@ function parseRecord(args, env) {
   return { kpId, event, activeDifficulty, watchout: watchout?.trim() }
 }
 
-function duplicate(kp, event, now) {
-  return kp.evidence.some(previous => {
-    if (event.requestId && previous.requestId === event.requestId) return true
-    const age = now.getTime() - Date.parse(previous.at)
-    return previous.dedupeKey === event.dedupeKey && age >= 0 && age < 300_000
+// Once an observation leaves the visible history, retain only its retry
+// digests. Fingerprints expire independently of stable request IDs.
+const RECEIPT_LIMIT = 256
+const tail = values => Array.isArray(values) ? values.slice(-RECEIPT_LIMIT) : []
+const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+const recent = (at, now) => Number.isSafeInteger(at) && at <= now && now - at < 300_000
+
+function retryHistory(raw, evidence, now) {
+  const saved = raw.reviewReceipts
+  const ids = new Set(tail(saved?.ids).filter(digest))
+  const fingerprints = new Map(tail(saved?.fingerprints).filter(pair =>
+    Array.isArray(pair) && digest(pair[0]) && recent(pair[1], now)))
+  return {
+    has(event) {
+      if (event.requestId && ids.has(canonicalHash(event.requestId))) return true
+      if (fingerprints.has(event.dedupeKey)) return true
+      return evidence.some(previous =>
+        (event.requestId && previous.requestId === event.requestId) ||
+        (previous.dedupeKey === event.dedupeKey && recent(Date.parse(previous.at), now)))
+    },
+    retain(previous) {
+      if (previous.requestId) ids.add(canonicalHash(previous.requestId))
+      const at = Date.parse(previous.at)
+      if (digest(previous.dedupeKey) && recent(at, now)) fingerprints.set(previous.dedupeKey, at)
+    },
+    save(updated) {
+      if (ids.size || fingerprints.size) {
+        updated.reviewReceipts = { ids: tail([...ids]), fingerprints: tail([...fingerprints]) }
+      } else delete updated.reviewReceipts
+    },
+  }
+}
+
+// Bind a pending observation to what is being learned. Changes to unrelated
+// notes, profile, evidence or the resume anchor can still merge at commit.
+function targetRevision(kp, course) {
+  const criteria = kp.servesCriteria.map(id => [id, course.capstone?.criteria.find(c => c.id === id)?.text])
+  return canonicalHash([
+    course.goal, course.domain, kp.id, kp.title, kp.status === 'skipped',
+    kp.sources, kp.prerequisites, criteria, criteria.length ? course.capstone?.task : null,
+  ])
+}
+
+function changed() {
+  return Object.assign(new Error('Review target changed. Read learn_map and learn_note again before recording.'), {
+    status: 409, code: 'REVISION_CONFLICT',
   })
 }
 
@@ -76,7 +117,7 @@ async function ignored(kp, env, now) {
   }
 }
 
-function appendEvidence(kp, event, now, activeDifficulty) {
+function appendEvidence(kp, event, now, activeDifficulty, history) {
   const at = now.toISOString()
   const prev = kp.capability
   const { level, independentSuccess, verified } = assessEvidence(prev, event, now)
@@ -99,12 +140,13 @@ function appendEvidence(kp, event, now, activeDifficulty) {
   if (kp.evidence.length > LIMITS.evidenceMaxEntries) {
     // Retain the sole record of the peak, plus the most recent observations.
     const peak = kp.evidence.findLastIndex(e => e.level === kp.capability.peakLevel)
-    kp.evidence.splice(peak === 0 ? 1 : 0, 1)
+    const [evicted] = kp.evidence.splice(peak === 0 ? 1 : 0, 1)
+    history.retain(evicted)
   }
   return independentSuccess
 }
 
-function observations(kp, input, env, now, honesty) {
+function observations(kp, input, env, history, honesty) {
   const event = { ...input }
   if (event.source === 'self_report') return [event]
   if (honesty?.downgrade) {
@@ -120,15 +162,24 @@ function observations(kp, input, env, now, honesty) {
   if (event.recall !== 'forgot') return [demo]
   const failure = { kind: 'recall', source: event.source, assistance: 'none', recall: 'forgot', summary: event.summary }
   failure.dedupeKey = fingerprint(env.sessionId, { kpId: kp.id, ...failure })
-  return duplicate(kp, failure, now) ? [demo] : [failure, demo]
+  return history.has(failure) ? [demo] : [failure, demo]
 }
 
-async function commitRecord(input, env, honesty) {
+async function commitRecord(input, env, snapshot, honesty) {
   const { cwd, signal } = env
   signal?.throwIfAborted()
   const now = env.now()
   const { kp, raw, course } = await loadPoint(cwd, input.kpId)
-  if (duplicate(kp, input.event, now)) return ignored(kp, env, now)
+  const history = retryHistory(raw, kp.evidence, now.getTime())
+  if (history.has(input.event)) return ignored(kp, env, now)
+  // A first write may populate a previously absent legacy creation date.
+  if ((snapshot.createdAt && snapshot.createdAt !== kp.createdAt) || snapshot.target !== targetRevision(kp, course)) throw changed()
+  // A learner may have just chosen the same status as the system. Only a
+  // review started after that choice may supersede their self-assessment.
+  if (kp.statusSource === 'learner' && kp.status !== snapshot.learnerStatus) throw changed()
+  if (snapshot.recentDialogue?.trim() && snapshot.intuition !== kp.notebook.intuition) {
+    return { recheck: kp.notebook.intuition }
+  }
 
   const paths = store.paths(cwd)
   const reviews = await store.readJson(paths.reviews, emptyReviews())
@@ -136,8 +187,8 @@ async function commitRecord(input, env, honesty) {
   const prior = kpFreshnessMap(reviews, course, [{ id: kp.id }], now).get(kp.id)?.card
   const firstCard = Object.keys(reviews.cards).length === 0
   let graded = false
-  for (const event of observations(kp, input.event, env, now, honesty)) {
-    const independent = appendEvidence(kp, event, now, input.activeDifficulty)
+  for (const event of observations(kp, input.event, env, history, honesty)) {
+    const independent = appendEvidence(kp, event, now, input.activeDifficulty, history)
     const rating = reviewRating(event, independent, Boolean(prior))
     if (rating === null) continue
     grade(reviews, kp.id, rating, now, prior)
@@ -145,6 +196,7 @@ async function commitRecord(input, env, honesty) {
   }
   const { status, statusSource, capability, evidence } = kp
   const updated = mergeKpForWrite(raw, { status, statusSource, capability, evidence }, now.toISOString())
+  history.save(updated)
   signal?.throwIfAborted()
   // Validate the latest profile before staging a card update.
   if (input.watchout) await patchLearnerProfile(cwd, { addWatchout: input.watchout }, now)
@@ -164,19 +216,30 @@ async function record(args, env, decisions) {
     && assistance === 'none' && (kind === 'independent' || kind === 'transfer' || (kind === 'recall' && recall !== 'forgot'))
   const snapshot = await store.withWorkspaceRead(cwd, async () => {
     await store.validateStorePaths(cwd)
-    const { kp, course } = await loadPoint(cwd, input.kpId)
+    const { raw, kp, course } = await loadPoint(cwd, input.kpId)
     const now = env.now()
-    if (duplicate(kp, input.event, now)) return ignored(kp, env, now)
+    if (retryHistory(raw, kp.evidence, now.getTime()).has(input.event)) return ignored(kp, env, now)
     if (input.watchout) applyLearnerPatch(course.learner, { addWatchout: input.watchout })
-    return checkHonesty ? { kpTitle: kp.title, intuition: kp.notebook.intuition, recentDialogue: env.recentDialogue?.() } : {}
+    return {
+      target: targetRevision(kp, course), createdAt: kp.createdAt, kpTitle: kp.title, intuition: kp.notebook.intuition,
+      learnerStatus: kp.statusSource === 'learner' ? kp.status : null,
+      recentDialogue: checkHonesty ? env.recentDialogue?.() : null,
+    }
   })
   signal?.throwIfAborted()
   if (snapshot.idempotent) return snapshot
-  const honesty = checkHonesty ? await verifyHonesty({
-    ...snapshot, kind, source, assistance, summary, artifact, signal, ...decisions,
-  }) : null
-  signal?.throwIfAborted()
-  return store.withWorkspaceWrite(cwd, () => commitRecord(input, env, honesty))
+  // Only the intuition (not the entire notebook) is part of the provider
+  // input. Refresh it at most once and always release the write queue first.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const honesty = checkHonesty ? await verifyHonesty({
+      ...snapshot, kind, source, assistance, summary, artifact, signal, ...decisions,
+    }) : null
+    signal?.throwIfAborted()
+    const result = await store.withWorkspaceWrite(cwd, () => commitRecord(input, env, snapshot, honesty))
+    if (result.recheck === undefined) return result
+    snapshot.intuition = result.recheck
+  }
+  throw changed()
 }
 
 /** Time since the previous attempt in the host's local calendar. */

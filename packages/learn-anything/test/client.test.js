@@ -9,7 +9,7 @@ import { transformSync } from 'esbuild'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  changeDocument, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, notePatch, request, usePrompt,
+  changeDocument, createDraftRegistry, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, notePatch, request, usePrompt,
 } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
@@ -31,7 +31,8 @@ function plugin() {
   let module, tab, definition, dict
   const slots = new Map()
   const document = { head: { append() {} }, createElement: () => ({ dataset: {} }) }
-  const window = { __ModuleLoader__: { load: ({ factory }) => { module = factory(require) } } }
+  const window = new EventTarget()
+  window.__ModuleLoader__ = { load: ({ factory }) => { module = factory(require) } }
   runInNewContext(bundle, { window, document })
   module.apply({
     effect: fn => fn(),
@@ -161,6 +162,91 @@ test('notes show sources, linked criteria and collapsed historical records, and 
     removeEntryIds: ['3'],
   })
   assert.deepEqual(notePatch(note, { ...note, intuition: '' }), { intuition: '' })
+})
+
+test('panes share drafts only within one DSH client and session until discard or teardown', () => {
+  const registry = createDraftRegistry()
+  let warn
+  const stop = registry.listen({
+    addEventListener(name, listener) { assert.equal(name, 'beforeunload'); warn = listener },
+    removeEventListener(name, listener) { assert.equal(listener, warn); warn = undefined },
+  })
+  function unloadBlocked() {
+    let prevented = false
+    warn({ preventDefault() { prevented = true } })
+    return prevented
+  }
+  const pane = registry.forSession('s')
+  const sibling = registry.forSession('s')
+  const close = pane.subscribe(() => {})
+  let changes = 0
+  const closeSibling = sibling.subscribe(() => changes++)
+  const base = { revision: 'old', view: note }
+  const draft = { intuition: 'private', entries: [] }
+  pane.dispatch('note', 'a', { type: 'read', base })
+  pane.dispatch('note', 'b', { type: 'read', base })
+  pane.dispatch('note', 'a', { type: 'edit', draft })
+  pane.setClueSeen('clue')
+  close()
+  assert.equal(changes, 4)
+  assert.equal(sibling.snapshot().note.get('a').draft, draft)
+  assert.equal(sibling.snapshot().note.get('a').base, base)
+  assert.equal(sibling.snapshot().note.get('b').draft, undefined)
+  for (const other of [registry.forSession('other'), registry.forSession('s', '/other'), createDraftRegistry().forSession('s')]) {
+    assert.equal(other.snapshot().note.size, 0)
+    assert.equal(other.snapshot().clueSeen, null)
+  }
+  closeSibling()
+  assert.ok(unloadBlocked())
+  const reopened = registry.forSession('s')
+  const done = reopened.subscribe(() => {})
+  assert.equal(reopened.snapshot().clueSeen, 'clue')
+  assert.equal(reopened.snapshot().note.size, 1)
+  assert.equal(reopened.snapshot().note.get('a').base.view, undefined)
+  const newer = { revision: 'new', view: { ...note, intuition: 'remote' } }
+  reopened.dispatch('note', 'a', { type: 'read', base: newer })
+  const retained = reopened.snapshot().note.get('a')
+  assert.equal(retained.draft, draft)
+  assert.equal(retained.base.revision, 'old')
+  assert.equal(retained.error.latest, newer)
+  reopened.dispatch('note', 'a', { type: 'discard' })
+  assert.equal(reopened.snapshot().note.get('a').base, newer)
+  assert.equal(unloadBlocked(), false)
+  done()
+  stop()
+  assert.equal(warn, undefined)
+  assert.equal(registry.forSession('s').snapshot().clueSeen, null)
+})
+
+test('saves that settle after closing the last pane clear or retain only the intended draft', () => {
+  for (const type of ['saved', 'failed']) {
+    const registry = createDraftRegistry()
+    const pane = registry.forSession('s')
+    const close = pane.subscribe(() => {})
+    const base = { revision: 'old', view: map }
+    const draft = mapDraft(map)
+    draft.goal = 'Local goal'
+    pane.dispatch('map', 'map', { type: 'read', base })
+    pane.dispatch('map', 'map', { type: 'edit', draft })
+    pane.dispatch('map', 'map', { type: 'saving' })
+    close()
+    pane.dispatch('map', 'map', { type, base, error: new Error('offline') })
+    const restored = registry.forSession('s').snapshot().map.get('map')
+    if (type === 'saved') assert.equal(restored, undefined)
+    else {
+      assert.equal(restored.draft, draft)
+      assert.equal(restored.busy, false)
+      assert.deepEqual(restored.base, { revision: 'old' })
+    }
+  }
+})
+
+test('a removed course conflicts with a restored draft until the learner accepts the empty map', () => {
+  const pending = { base: { revision: 'old' }, draft: mapDraft(map) }
+  const retained = changeDocument(pending, { type: 'read', base: null })
+  assert.equal(retained.error.latest, null)
+  assert.equal(retained.draft, pending.draft)
+  assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: null })
 })
 
 test('an HTTP 409 or background refresh retains each draft and old revision until explicit reload', async t => {

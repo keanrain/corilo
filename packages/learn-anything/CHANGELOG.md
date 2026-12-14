@@ -4,6 +4,17 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.3
+
+- 导师改写路线、状态、验收标准或已有笔记前校验版本。恢复旧节点要明确指定原节点。任务或标准变更后重新验收。
+  The tutor checks revisions before replacing a route, changing status or criteria, or editing existing notes. Restoring a removed point requires an explicit choice. Changed tasks and criteria require fresh assessment.
+- 异步复核会核对最新学习目标与自评。可见记录之外另存有上限的请求摘要，减少重复计分。
+  Delayed reviews recheck the target and self-assessment. A bounded set of request hashes protects against retries after an observation leaves visible history.
+- 关闭学习标签后，同一页面、同一导师会话可以找回草稿和已查看线索的状态。重开时检查版本冲突。
+  Reopening the learning tab in the same page and tutor session restores drafts and hint usage and checks for conflicts.
+- 进度查询跳过笔记正文与历史证据。主会话优先提示到期复习，单独保留续学位置。
+  Progress reads omit notebook bodies and evidence history. The Main Session prioritizes due reviews and keeps the bookmark separate.
+
 ## 0.4.0-alpha.2
 
 - 学习记录只使用 SQLite。旧 JSON／JSONL 工作区须先显式迁移。

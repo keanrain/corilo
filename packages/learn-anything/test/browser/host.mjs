@@ -54,7 +54,8 @@ const summary = {
 await runProfile({
   work, driver: join(import.meta.dirname, 'driver.mjs'), timeout: 180_000,
   mock: { turns: all ? [first, summary] : [first, review, recall, continuation] },
-  plugins: all ? [join(repo, 'packages/superagent')] : [],
+  archive: process.env.LEARN_ANYTHING_ARCHIVE,
+  plugins: all ? [process.env.SUPERAGENT_ARCHIVE || join(repo, 'packages/superagent')] : [],
   env: { FOUR_PLUGINS: all ? '1' : '0' },
   patches: all ? [
     { id: 'corilo-superagent', config: { root: join(work, 'assistant') } },

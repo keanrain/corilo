@@ -25,12 +25,15 @@ export function superagentMethods(runtime) {
     ],
     'learning/resume': [
       ['topicId', 'requestId', 'coordinatorSessionId'],
-      ({ topicId, requestId, coordinatorSessionId }, signal) => {
-        const topics = runtime.learningTopics;
-        if (!topics) throw fail('学习入口不可用', 503);
+      async ({ topicId, requestId, coordinatorSessionId }, signal) => {
+        if (!runtime.learningTopics) throw fail('学习入口不可用', 503);
         if (!coordinatorSessionId || coordinatorSessionId !== runtime.store.getMasterSessionId()) {
           throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
         }
+        const resolved = await runtime.sessionController?.resolveAgent(coordinatorSessionId);
+        const agent = resolved?.agent;
+        if (agent?.id !== coordinatorSessionId) throw fail('学习主会话不可用', 403);
+        const topics = await runtime.authorizeLearning(agent, signal);
         return topics.open({ topicId, requestId, signal, mode: 'resume' });
       },
     ],

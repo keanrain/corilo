@@ -8,7 +8,7 @@
 
 ## 安装
 
-这是 `@corilo/learn-anything@0.4.0-alpha.2` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
+这是 `@corilo/learn-anything@0.4.0-alpha.3` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
 
 升级前先停止访问工作区的服务，备份原 DSH profile、会话和完整工作区。旧版 DSH 及插件留在原处，在副本中先检查旧课、笔记与提醒。请勿让两个版本同时写同一工作区。若有自定义 profile 补丁，先核对是否仍引用旧考官、校验员、题卡或旧设置。
 
@@ -18,7 +18,7 @@
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.2.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.3.tgz
 ```
 
 重启该 DSH 实例，在学习工作区新建会话，选择唯一的学习预设「学习导师」(`learn-tutor`)。模型、权限和会话沿用 DSH 的配置。插件不创建专用 profile，不改默认预设或会话日志。
@@ -29,6 +29,10 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.2.
 - **准备下次接着做**，可以说「今天到这，记下做过的事、文件路径和下次要试的边界」。下次打开「学习 → 路线」顶部的「接着上次学」。先试再看折叠线索。展开后用按钮继续，导师会收到已查看线索的提示。
 - **保留自己的发现**，在「笔记」修改直觉、踩坑和作品记录，保存后可复制或下载 Markdown。路线和各节点笔记分开校验版本。保存冲突时先下载草稿，再载入最新内容比对。路线和单节点笔记本各限 180,000 个 UTF-8 字节，超限请精简后重试。
 - **回访**，有到期项时可点输入框附近的入口，做一次约 30 秒的情境判断。先处理或清空输入框中的草稿和附件。你也可以跳过回访。
+
+关闭 DSH 的学习标签后，在同一网页重开同一导师会话，可继续编辑草稿。草稿只保存在当前页面内存中，刷新或离开网页前请保存或下载。其他窗口已保存修改时，先比对冲突再继续。
+
+导师替换路线、修改状态或验收标准、改写已有笔记或删除条目时也会核对版本。追加笔记可以合并。请给新知识点分配新 ID。导师恢复已移除的节点需提供原 ID、原名和 `restore: true`。改写终局任务会重置全部标准的达成状态和备注，改写单条标准只重置该条。
 
 导师有 8 个学习工具。文件、命令、预览和提问由 DSH 提供。
 
@@ -77,6 +81,8 @@ FROM orders WHERE status = 'paid';
 - 自述、提示后完成和完整示范都不能新增独立验证。后续求助保留已达到的能力峰值。完整示范不计回忆成绩。若先实际尝试却忘了，再看示范，前一次遗忘单独记入间隔复习（FSRS）。
 - 首次独立完成或迁移通常会建立复习卡。**创建首张卡后，若宿主有 DSH Schedule，可能自动安排每天 20:00（宿主本地时间）的提醒。** 在 DSH 中暂停或删除即可，后续常规学习不会重建。明确要求设置时间可新建或恢复提醒。提醒在记录提交后另行安排，记录保存成功不保证提醒送达。
 
+每个知识点最多保留 30 条可见证据。移出列表后，另保留最多 256 个请求 ID 的哈希和最多 256 个五分钟内的内容哈希。重试时复用原请求 ID。超出保留范围后不能保证去重。
+
 ## 可选的 Gemini Decisions
 
 [导师预设](cordis.patch.yml) 中 `@corilo/learn-anything/tools` 的默认配置是 `useDecisions: false`、`decisionsIncludeRepoBlocks: false`、`decisionTimeoutMs: 1200`。关闭时插件不向该辅助服务发送数据。正常导师对话、工具结果、联网检索和远程仓库下载仍遵循各自的 DSH 与网络配置。
@@ -87,7 +93,7 @@ FROM orders WHERE status = 'paid';
 
 ## 从个人助理继续学习
 
-在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent)，绑定并授权主会话。在主会话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」。点「进入学习」打开导师。默认继续原会话，也可明确要求新开导师会话。只有获授权并绑定的主会话可以使用这组主题工具。
+在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.1`，绑定并授权主会话。在主会话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」。点「进入学习」打开导师。默认继续原会话，也可明确要求新开导师会话。到期复习优先显示，续学位置单独保留。只有获授权并绑定的主会话可以使用这组主题工具。共享参与者发言后，该轮停用学习工具。
 
 默认根目录 `/var/lib/deepseek-harness/corilo/instance/learning/` 需由 DSH 运行账号读写。`topics.sqlite` 保存登记和请求回执，新主题各用 `<topicId>/`，改名保留原目录。备份登记及所引用的工作区。隔离测试可指定绝对路径 `topicsRoot`。默认部署允许管理员在 profile 补丁中登记历史笔记工作区，保留原有课程和材料。
 
@@ -153,4 +159,4 @@ npm run store -- recover --workspace /absolute/learning-workspace --apply
 | `npm run eval` | 用真实 `DEEPSEEK_API_KEY` 向模型发送合成对话，可能产生费用 |
 | `npm run eval:outcomes` | 本地汇总经审核的脱敏事件。输入格式和 `--as-of` 见源码 `eval/README.md`，不自动采集或上传遥测 |
 
-设置 `LEARN_ANYTHING_ARCHIVE` 为本地安装包的绝对路径，启动测试就会安装该包。设置 `LEARN_REQUIRE_SANDBOX=1` 可要求 SQL 在 DSH 沙箱内成功运行。模拟结果不能证明真实模型教学质量、跨周学习效果或用户回访率。
+设置 `LEARN_ANYTHING_ARCHIVE` 为本地安装包的绝对路径，启动和浏览器测试就会安装该包。四插件浏览器测试还可同时指定 `SUPERAGENT_ARCHIVE` 的绝对路径。设置 `LEARN_REQUIRE_SANDBOX=1` 可要求 SQL 在 DSH 沙箱内成功运行。模拟结果不能证明真实模型教学质量、跨周学习效果或用户回访率。

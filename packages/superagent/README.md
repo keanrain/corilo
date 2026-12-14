@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。从 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 下载并核对 `corilo-superagent-0.6.0.tgz`。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。从 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 下载并核对 `corilo-superagent-0.6.1.tgz`。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.1.tgz
 ```
 
 包内 `cordis.patch.yml` 注册总管、执行、只读调研和审查预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
@@ -20,7 +20,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.0.tgz
 
 ## 接续学习
 
-在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.2` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
+在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.3` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
 
 ## 调度与数据
 
@@ -49,7 +49,7 @@ Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. Download the [release arc
 
 Choose **Superagent → Open Main Session**. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
 
-Install Learn Anything `0.4.0-alpha.2` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
+Install Learn Anything `0.4.0-alpha.3` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
 
 The default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
 

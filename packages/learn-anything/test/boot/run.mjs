@@ -10,6 +10,11 @@ const learningTools = [
   'learn_map', 'learn_note', 'learn_review', 'learn_visual',
   'ingest_material', 'material_list', 'material_search', 'material_read',
 ]
+// Feed the model-visible revision from the preceding tool result back through
+// the real DSH argument schema. This also checks that the host forwards it.
+function lastRevision(request) {
+  return JSON.stringify(request.messages.at(-1)).match(/expected=([a-f0-9]{64})/)?.[1]
+}
 const plan = [
   { name: 'learn_map', input: { action: 'read' }, expect: /尚无课程/ },
   { name: 'write', input: { file_path: '.learn/blocked.txt', content: 'refuse' }, blocked: true },
@@ -23,8 +28,15 @@ const plan = [
   { name: 'material_list', input: {}, expect: /aggregate\.md/ },
   { name: 'material_search', input: { query: 'aggregate' }, expect: /m-[a-z0-9]+#\d+/ },
   { name: 'material_read', input: request => ({ blocks: [JSON.stringify(request.messages).match(/m-[a-z0-9]+#\d+/)?.[0]] }), expect: /MATERIAL_ONLY/ },
-  { name: 'learn_map', input: map },
-  { name: 'learn_note', input: { action: 'save', kpId: 'count', intuition: 'COUNT(*) includes guests.' } },
+  { name: 'learn_map', input: map, expect: /expected=[a-f0-9]{64}/ },
+  { name: 'learn_map', input: request => ({
+    ...map, expected: lastRevision(request),
+    capstone: { task: 'Test both tables', criteria: [{ id: 'visitor', text: 'Includes guests' }] },
+  }) },
+  { name: 'learn_note', input: { action: 'save', kpId: 'count', intuition: 'Count orders.' }, expect: /expected=[a-f0-9]{64}/ },
+  { name: 'learn_note', input: request => ({
+    action: 'save', kpId: 'count', expected: lastRevision(request), intuition: 'COUNT(*) includes guests.',
+  }) },
   { name: 'learn_visual', input: simulate },
   { name: 'learn_review', input: {
     action: 'record', kpId: 'count', kind: 'transfer', source: 'learner_action',
