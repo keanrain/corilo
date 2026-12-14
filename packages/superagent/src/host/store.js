@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { schema, checkSchema } from './schema.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -189,7 +189,13 @@ export class SuperagentStore {
     this.dbPath = dbPath;
     this.defaultCwd = defaultCwd ? resolve(defaultCwd) : '';
     if (dbPath !== ':memory:') {
-      mkdirSync(dirname(dbPath), { recursive: true });
+      mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        const file = lstatSync(dbPath + suffix, { throwIfNoEntry: false });
+        if (file && (!file.isFile() || file.nlink !== 1 || (suffix && !existsSync(dbPath)))) {
+          throw new Error('Unsafe SuperAgent database or orphan sidecar');
+        }
+      }
     }
     const existing = dbPath !== ':memory:' && existsSync(dbPath);
     if (existing) {
@@ -199,7 +205,7 @@ export class SuperagentStore {
     this.db = new DatabaseSync(dbPath);
     try {
       if (existing) checkSchema(this.db);
-      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+      this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
       this.transaction(() => {
         if (!existing) this.db.exec(schema);
         this.initMeta(maxConcurrent);

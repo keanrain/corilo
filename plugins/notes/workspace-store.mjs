@@ -122,6 +122,15 @@ export class WorkspaceStore {
   }
   read(input) { return this.serial(() => this.bytes(input)); }
   async copy(text, signal) { await this.resolve(''); return this.notes.create({text,signal}); }
+  // A copy from another panel is a new top-level file. Let NotesStore
+  // perform its normal validation and exclusive create in the same queue.
+  async namedCopy(name, text, signal) {
+    if (typeof name !== 'string' || name.includes('/') || !/\.md$/i.test(name)) throw fail(400, '请输入 Markdown 文件名');
+    return this.serial(async () => {
+      await this.resolve('');
+      return this.notes.write(name, text, null, signal);
+    });
+  }
   create(input, kind, signal) {
     return this.serial(async () => {
       check(signal);

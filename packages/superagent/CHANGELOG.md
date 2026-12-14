@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3
+
+- 概览区分「创建主 Session」和「打开主 Session」。显示绑定状态、DSH 报告的工作区关联及可用的工作目录，沿用现有绑定规则。
+  The overview distinguishes creating and opening a Main Session. It shows the binding, DSH workspace membership and available working directory. Binding rules stay the same.
+
+## 0.6.2
+
+- Corilo 新实例分别保存调度库和 Markdown 记忆。独立安装和显式配置的目录保持原样。打开 SQLite 前校验主文件和附属文件。
+  New Corilo instances separate the task database from Markdown memory. Standalone and explicit roots retain their layout. SQLite files and sidecars are checked before opening.
+
 ## 0.6.1
 
 - 搭配 Learn Anything `0.4.0-alpha.3` 时，已授权主会话可在每轮首次模型请求中使用学习工具。共享参与者的消息会停用当轮学习工具。执行工具和点击续学卡片时再次检查绑定和授权。

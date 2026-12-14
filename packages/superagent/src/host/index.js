@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname, isAbsolute, resolve } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
 import z from '@deepseek-ai/schemastery';
 import { SuperagentStore } from './store.js';
 import { SuperagentRuntime } from './runtime.js';
@@ -9,7 +10,7 @@ export const name = 'corilo-superagent';
 export const inject = ['tools', 'systemPrompt'];
 
 export const Config = z.object({
-  root: z.string().description('Absolute directory for the Superagent SQLite database. Defaults to ~/.dsh/corilo-superagent.'),
+  root: z.string().description('Absolute directory for the Superagent SQLite database. Defaults to the Corilo instance or ~/.dsh/corilo-superagent.'),
   defaultCwd: z.string().description('Optional default absolute working directory for Main and Worker Sessions.'),
   maxConcurrent: z.natural().min(1).max(20).default(3).description('Maximum concurrent running Worker Sessions.'),
   workerPreset: z.string().default('superagent-worker').description('DSH agent preset id for Worker Sessions.'),
@@ -18,9 +19,31 @@ export const Config = z.object({
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
 });
 
+// The launcher opts into instance storage. Preserve explicit standalone roots.
+export function storagePaths(config = {}, instance = process.env.CORILO_INSTANCE_ROOT) {
+  const custom = config.root?.trim();
+  if (custom || !instance) {
+    const dataRoot = custom || join(homedir(), '.dsh', 'corilo-superagent');
+    if (dataRoot !== ':memory:' && lstatSync(join(dataRoot, 'superagent.sqlite'), { throwIfNoEntry: false })) {
+      throw new Error('Managed SuperAgent database requires its original Corilo instance');
+    }
+    return { dataRoot, dbPath: dataRoot === ':memory:' ? ':memory:' : join(dataRoot, 'superagent.db') };
+  }
+  if (!isAbsolute(instance) || resolve(instance) === dirname(resolve(instance))) throw new Error('Invalid Corilo instance root');
+  const root = resolve(instance);
+  const dbRoot = join(root, 'data', 'superagent');
+  const dataRoot = join(root, 'assistant');
+  for (const dir of [root, join(root, 'data'), dbRoot, dataRoot]) {
+    const stat = lstatSync(dir, { throwIfNoEntry: false });
+    if (dir === root && !stat) throw new Error('Missing Corilo instance directory');
+    if (stat && (!stat.isDirectory() || realpathSync(dir) !== dir)) throw new Error('Unsafe Corilo instance directory');
+  }
+  if ([dbRoot, dataRoot, join(root, 'superagent')].some(dir => lstatSync(join(dir, 'superagent.db'), { throwIfNoEntry: false }))) throw new Error('Legacy SuperAgent database requires explicit offline migration');
+  return { dataRoot, dbPath: join(dbRoot, 'superagent.sqlite') };
+}
+
 export async function apply(ctx, config = {}) {
-  const dataRoot = config.root?.trim() || join(homedir(), '.dsh', 'corilo-superagent');
-  const dbPath = dataRoot === ':memory:' ? ':memory:' : join(dataRoot, 'superagent.db');
+  const { dataRoot, dbPath } = storagePaths(config);
 
   const store = new SuperagentStore(dbPath, {
     maxConcurrent: config.maxConcurrent ?? 3,
@@ -29,6 +52,7 @@ export async function apply(ctx, config = {}) {
 
   const runtime = new SuperagentRuntime(ctx, store, {
     dataRoot,
+    worktreeBaseDir: dataRoot === ':memory:' ? undefined : join(dataRoot, 'worktrees'),
     defaultCwd: config.defaultCwd || '',
     workerPreset: config.workerPreset || 'superagent-worker',
     researcherPreset: config.researcherPreset || 'superagent-researcher',

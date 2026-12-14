@@ -5,6 +5,7 @@
 import { mkdir, readFile, rename, writeFile, link, rm, open } from 'node:fs/promises'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname, resolve, basename } from 'node:path'
+import { recordRoot } from './instance.js'
 import { randomBytes } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { assertRecoveryLease, withRecoveryLease, canonicalRecoveryWorkspace } from './recovery-lock.js'
@@ -32,11 +33,12 @@ const directory = (path, optional = true) => {
  * are logical identifiers after SQLite selection, not files to copy or edit.
  */
 export function paths(cwd) {
-  const root = join(resolve(cwd), DIR)
-  return { root, database: join(root, 'learner.sqlite'), backend: join(root, '.backend.json'), course: join(root, 'course.json'), kpDir: join(root, 'kp'),
-    kp: (id) => join(root, 'kp', `${safeId(id)}.json`), verifications: join(root, 'verifications.jsonl'),
-    diagnoses: join(root, 'diagnoses.jsonl'), reviews: join(root, 'reviews.json'), reminder: join(root, 'reminder.json'),
-    materialsDir: join(root, 'materials'), material: (id) => join(root, 'materials', safeId(id)) }
+  const local = join(resolve(cwd), DIR)
+  const root = recordRoot(cwd)
+  return { root, database: join(root, 'learner.sqlite'), backend: join(root, '.backend.json'), course: join(local, 'course.json'), kpDir: join(local, 'kp'),
+    kp: (id) => join(local, 'kp', `${safeId(id)}.json`), verifications: join(local, 'verifications.jsonl'),
+    diagnoses: join(local, 'diagnoses.jsonl'), reviews: join(local, 'reviews.json'), reminder: join(local, 'reminder.json'),
+    materialsDir: join(local, 'materials'), material: (id) => join(local, 'materials', safeId(id)) }
 }
 
 export function safeId(id) {

@@ -11,7 +11,7 @@ Corilo 把个人资料、日程、学习和委派工作带到DSH 中。四个插
 | 记录研究过程，在两篇笔记间对照 | [Notes](../plugins/notes/README.zh-CN.md) 的 Files.md 文件树与分栏 | 主机上的 Markdown、日记和附件 |
 | 安排下次实验，在日历上调整时间 | [Todos](../plugins/todos/README.md) 的 Planner v3 | 待办专用 SQLite 库 |
 | 委派调研，把需要拍板的问题带回主会话 | [SuperAgent](../packages/superagent/README.md) 的总管预设 | 协调库保存任务、汇报和待投递消息，个人记忆另存 Markdown |
-| 学习一个主题，几天后继续原课程 | [Learn Anything](../packages/learn-anything/README.md) 的学习导师预设 | 工作区的 `.learn/`，另有持久主题登记 |
+| 学习一个主题，几天后继续原课程 | [Learn Anything](../packages/learn-anything/README.md) 的学习导师预设 | 各主题独立的学习库、工作区教材和主题登记库 |
 
 直接编辑笔记和任务无需模型。Markdown 清单、个人日程和 Agent 的执行任务各自独立。例如在日记中勾选「复习统计学」，不会完成日历中的任务，也不会改变导师记录的掌握度。
 

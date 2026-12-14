@@ -3,6 +3,7 @@ import {
   ArrowDown, ArrowRight, ArrowUp, Bookmark, Check, Circle, FileText, Flag, Leaf,
   Map as MapIcon, Pencil, Plus, RotateCcw, Trash2,
 } from 'lucide-react'
+import { PlanStep } from './handoff.jsx'
 import { mapDraft, mapPatch } from './api.js'
 
 const statuses = {
@@ -20,7 +21,7 @@ function lastStudied(iso, locale, t) {
   return t('resume.lastStudied', { time })
 }
 
-function Resume({ resume, t, locale, prompt, clueSeen, setClueSeen }) {
+function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSeen }) {
   const [open, setOpen] = useState(false)
   const time = lastStudied(resume.updatedAt, locale, t)
   const clue = JSON.stringify([resume.kpId, resume.updatedAt, resume.openQuestion])
@@ -44,11 +45,14 @@ function Resume({ resume, t, locale, prompt, clueSeen, setClueSeen }) {
         <summary>{t('resume.openQuestion')}</summary>
         {open && <p>{resume.openQuestion}</p>}
       </details>}
-      <button className="la-primary" data-action="resume" disabled={!prompt}
-        title={t(prompt ? 'chip.resumeTooltip' : 'chip.busy')}
-        onClick={() => prompt?.(t('prompt.resumeContinue', { kpId: resume.kpId }) + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
-        {t('resume.continueBtn')}<ArrowRight size={15} />
-      </button>
+      <div className="la-flex la-resume-actions">
+        <button className="la-primary" data-action="resume" disabled={!prompt}
+          title={t(prompt ? 'chip.resumeTooltip' : 'chip.busy')}
+          onClick={() => prompt?.(t('prompt.resumeContinue', { kpId: resume.kpId }) + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
+          {t('resume.continueBtn')}<ArrowRight size={15} />
+        </button>
+        {todos && <PlanStep key={todos.id} destination={todos} course={course} resume={resume} t={t} />}
+      </div>
     </section>
   )
 }
@@ -95,7 +99,7 @@ function Status({ kp, onChange, t, disabled }) {
   )
 }
 
-export function MapView({ doc, t, locale, prompt, openNote, clueSeen, setClueSeen }) {
+export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen }) {
   const { view, edit } = doc
   if (!view) return <div className="la-empty la-map">
     <MapIcon size={30} /><h3>{t('map.emptyTitle')}</h3><p>{t('map.emptyHint')}</p>
@@ -110,7 +114,7 @@ export function MapView({ doc, t, locale, prompt, openNote, clueSeen, setClueSee
 
   return (
     <div className="la-map">
-      {view.resume && <Resume key={view.resume.updatedAt} resume={view.resume} t={t} locale={locale}
+      {view.resume && <Resume todos={todos} course={view} key={view.resume.updatedAt} resume={view.resume} t={t} locale={locale}
         prompt={prompt} clueSeen={clueSeen} setClueSeen={setClueSeen} />}
       <Goal view={view} t={t} prompt={prompt} />
       <div className="la-flex la-map-head">

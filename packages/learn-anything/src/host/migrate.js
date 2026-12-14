@@ -1,4 +1,5 @@
 /** Explicit, offline learner-store migration. Never invoked by plugin startup. */
+import { recordRoot as rootOf } from './instance.js'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, readFile, link, unlink, realpath } from 'node:fs/promises'
 import { resolve, join, relative, sep, dirname, basename } from 'node:path'
@@ -12,7 +13,7 @@ const FILES = ['course.json', 'reviews.json', 'reminder.json', 'verifications.js
 const DOCUMENTS = new Set(['course.json', 'reviews.json', 'reminder.json'])
 const ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$/
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
-const rootOf = (cwd) => join(resolve(cwd), '.learn')
+
 const absent = async (path) => { try { await lstat(path); return false } catch (e) { if (e.code === 'ENOENT') return true; throw e } }
 const fail = (message) => { throw new Error(message) }
 
@@ -211,8 +212,10 @@ export async function exportStore(cwd, output) {
   const { snapshot, revision, instanceId } = readSqliteSnapshot(db)
   if (!(await backendIdentity(root, instanceId))) fail('Learner backend identity is missing; recover interrupted publication before export')
   validateSnapshot(snapshot)
-  const relativeOutput = relative(root, destination)
-  if (!relativeOutput || (!relativeOutput.startsWith('..' + sep) && relativeOutput !== '..' && !relativeOutput.startsWith(sep))) fail('Export directory must be outside the source .learn directory')
+  for (const source of new Set([root, join(cwd, '.learn')])) {
+    const relativeOutput = relative(source, destination)
+    if (!relativeOutput || (!relativeOutput.startsWith('..' + sep) && relativeOutput !== '..' && !relativeOutput.startsWith(sep))) fail('Export directory must be outside the source .learn directory')
+  }
   await directory(resolve(destination, '..'))
   await mkdir(destination, { mode: 0o700 }) // EEXIST intentionally refuses any existing destination.
   await mkdir(join(destination, '.learn'), { mode: 0o700 })

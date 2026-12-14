@@ -8,6 +8,25 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 学习面板与待办、笔记的衔接验证
+
+源码提交 `ee0b913ae2992e340415d4054d0b422a5d1cfedb` 对应 Learn Anything `0.4.0-alpha.5`、Notes `0.15.0` 和 SuperAgent `0.6.3`。Todos 沿用 `0.13.0`。导师市场索引固定到该提交，合并时请保留此提交。三份候选包均通过打包检查和 SHA-256 校验。
+
+- Linux、Node.js 24.22.3、DSH 0.3.0-rc.1。四个包的测试全部通过，包括导师 254 项、Notes 70 项、Todos 66 项和 SuperAgent 18 项。另通过启动器 9 项、工具链 20 项和导师 9 个模拟场景。
+- 在临时 DSH Web profile 安装导师和 SuperAgent 候选包并加载 Notes 与 Todos 源码，用 Chromium 核对主会话绑定、工作区、工作目录和续学。修改下一步、指定日期并保存后，待办为全天任务且没有提醒。取消不写入。模拟收集箱写入成功后回执丢失，页面提示核对，收集箱中仅有一条目标记录。
+- 知识点有草稿时无法复制。预览不包括学习证据和历史归档。文件重名时原文保留，改名后核对了磁盘正文与预览一致，并从 Files.md 文件树找到新笔记。导师单独安装时隐藏两个入口。Notes 三组浏览器测试和旧应用的烟测、复核、同步浏览器测试也通过。
+- SuperAgent 启动检查捕获 8 次模拟请求。导师在 `LEARN_REQUIRE_SANDBOX=1` 下开启和关闭辅助决策，各完成 18 次调用并通过沙箱内的 SQLite 练习。`test:data:boot` 在临时实例重开后核对了主会话、导师会话、学习进度、材料与记忆。只使用合成数据和本地模拟模型，未验证真实模型或实体手机。
+
+## 四插件实例数据管理验证
+
+[启动器与离线操作说明](../launcher/README.md)对应源码提交 `30944fb698d5afb55fd3caf64bf56327aaa22ea6`。Learn Anything `0.4.0-alpha.4` 的市场索引也固定到此提交，合并时请保留。SuperAgent 候选版本为 `0.6.2`。新实例将插件库归入 `data/`，旧实例只在显式离线迁移后切换。主会话的工作区关联规则不变。
+
+- Linux、Node.js 24.22.3、DSH 0.3.0-rc.1、临时目录、合成记录和本地模拟模型。启动器 9 项、工具链 20 项、Todos 66 项、SuperAgent 18 项、Learn Anything 254 项通过。Notes 通过 68 项，初次因缺少 restic 跳过 1 项。提供经 Debian 签名索引及 SHA-256 校验的 restic 后单独运行备份测试，3 项均通过，包括加密恢复。
+- `npm run test:data:boot` 在同一 DSH Web profile 中加载 Notes、Todos 和两个候选安装包。创建主会话、写入记忆、创建主题、导入教材和保存学习记录后停服。备份后移走原实例，恢复到原路径，重新加载原 profile。主会话、导师会话与主题 ID 保持一致，学习进度、原教材与记忆均可读。测试驱动补齐了 DSH 持久化消息所需的 ID。
+- 另用旧布局合成实例验证预览、显式迁移、单插件提取和完整回滚。检查了 SQLite WAL、配对标记、外部路径、链接、冲突库、遗失的主题登记库、被修改的快照和原目录保护。没有对运行中的真实资料进行迁移或断电演练。
+- 两个候选包通过 `prepare:release` 与 SHA-256 校验。SuperAgent 启动检查捕获 8 次模拟模型请求。指定学习导师安装包与 `LEARN_REQUIRE_SANDBOX=1`，在开启和关闭辅助决策时分别完成 18 次模拟调用及沙箱内 SQLite 练习。未调用真实模型。
+- Chromium 通过导师流程、同宿主四插件、旧应用 smoke、review 与 sync 测试。并发运行时旧应用 review 的重新加载命中版本冲突，单独重跑通过。未验证物理手机、NAS、跨路径重定位或线上部署。
+
 ## Learn Anything 0.4.0-alpha.3 与 SuperAgent 0.6.1 开发验证
 
 市场索引固定到源码提交 `04553cd6552c65f732c371c88acd5cf0dc5bb685`。合并时请保留该提交。主会话首轮调用学习工具的修复需要同时更新这两个包。导师仍可单独安装。旧 JSON 学习库继续要求[先离线迁移](../packages/learn-anything/README.md#显式迁移)。

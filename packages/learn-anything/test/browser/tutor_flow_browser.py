@@ -144,6 +144,7 @@ def reopen_draft(page, panel):
 
 
 def check_map(page, panel, post, base):
+    expect(panel.locator('[data-action="to-todos"]')).to_have_count(0)
     resume = panel.locator('.la-resume')
     for text in ['接着上次学', 'Counted the rows', 'Try the empty table', 'playground/orders.sql']:
         expect(resume).to_contain_text(text)
@@ -268,6 +269,7 @@ def check_route_edits(page, panel, base):
 
 
 def check_notes(page, panel, post, base):
+    expect(panel.locator('[data-action="to-notes"]')).to_have_count(0)
     panel.locator('[data-kp="count"]').click()
     intuition = panel.locator('textarea[name="intuition"]')
     expect(intuition).to_have_value('Other tab changed this note.')

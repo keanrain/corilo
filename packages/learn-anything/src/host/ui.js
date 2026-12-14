@@ -81,8 +81,10 @@ const actions = {
     latest: noteRead,
   },
   'note/export': {
-    fields: ['kpId'], valid: args => args.kpId === undefined || nonempty(args.kpId),
-    run: (cwd, { kpId }) => exportNoteMarkdown(cwd, kpId),
+    fields: ['kpId', 'notebookOnly'],
+    valid: ({ kpId, notebookOnly }) => (kpId === undefined || nonempty(kpId)) &&
+      (notebookOnly === undefined || (notebookOnly === true && nonempty(kpId))),
+    run: (cwd, { kpId, notebookOnly }) => exportNoteMarkdown(cwd, kpId, { notebookOnly }),
   },
 }
 

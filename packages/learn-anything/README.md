@@ -8,7 +8,7 @@
 
 ## 安装
 
-这是 `@corilo/learn-anything@0.4.0-alpha.3` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
+这是 `@corilo/learn-anything@0.4.0-alpha.5` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。此版本可以和兼容的 Notes、Todos、SuperAgent 一起安装。每个插件单独安装。
 
 升级前先停止访问工作区的服务，备份原 DSH profile、会话和完整工作区。旧版 DSH 及插件留在原处，在副本中先检查旧课、笔记与提醒。请勿让两个版本同时写同一工作区。若有自定义 profile 补丁，先核对是否仍引用旧考官、校验员、题卡或旧设置。
 
@@ -18,7 +18,7 @@
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.3.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.5.tgz
 ```
 
 重启该 DSH 实例，在学习工作区新建会话，选择唯一的学习预设「学习导师」(`learn-tutor`)。模型、权限和会话沿用 DSH 的配置。插件不创建专用 profile，不改默认预设或会话日志。
@@ -46,6 +46,15 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.3.
 | `material_search`、`material_read` | 按关键词检索，读取原文后引用块号 |
 
 材料支持工作区的 PDF、EPUB、TXT、Markdown、本地仓库目录或无内嵌凭据的 HTTPS Git URL。远程仓库导入会联网浅克隆默认分支，记录提交，不运行仓库代码。重复导入时，内容改变会产生新材料 ID，旧引用保留。检索用 BM25 排序。引用如 `m-ab12#3` 会检查原文块存在，仍需对照原文判断结论是否成立。
+
+## 安排下一次学习，保存单篇笔记
+
+在同一 DSH Web profile 里安装对应插件后，学习面板会显示以下入口。两项操作都要手动确认。
+
+- 在「接着上次学」点「加入待办」。修改标题，选今天、明天或其他日期，点「新建待办」。默认安排在本地时间的明天，属于全天任务。选「收集箱」或清空日期可暂不排期。提醒在 Todos 中另设。任务说明带上课程和知识点，折叠线索留在导师里。
+- 在知识点笔记中先保存草稿，再点「存到笔记」。核对 Markdown 预览和文件名后，点「新建笔记」。Notes 0.15.0 在根目录新建独立副本，重名时请改名。只带入当前笔记和来源，学习证据与历史归档留在导师里。两边的后续编辑各自保存。
+
+保存后可打开对应面板。若页面提示结果未确认，先去该面板核对，避免重复创建。
 
 ## SQL 微实验
 
@@ -93,7 +102,7 @@ FROM orders WHERE status = 'paid';
 
 ## 从个人助理继续学习
 
-在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.1`，绑定并授权主会话。在主会话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」。点「进入学习」打开导师。默认继续原会话，也可明确要求新开导师会话。到期复习优先显示，续学位置单独保留。只有获授权并绑定的主会话可以使用这组主题工具。共享参与者发言后，该轮停用学习工具。
+在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.3`，绑定并授权主会话。在主会话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」。点「进入学习」打开导师。默认继续原会话，也可明确要求新开导师会话。到期复习优先显示，续学位置单独保留。只有获授权并绑定的主会话可以使用这组主题工具。共享参与者发言后，该轮停用学习工具。
 
 默认根目录 `/var/lib/deepseek-harness/corilo/instance/learning/` 需由 DSH 运行账号读写。`topics.sqlite` 保存登记和请求回执，新主题各用 `<topicId>/`，改名保留原目录。备份登记及所引用的工作区。隔离测试可指定绝对路径 `topicsRoot`。默认部署允许管理员在 profile 补丁中登记历史笔记工作区，保留原有课程和材料。
 
@@ -110,7 +119,9 @@ FROM orders WHERE status = 'paid';
 
 ## 学习记录存储与迁移
 
-空工作区首次写入学习记录时创建 `.learn/learner.sqlite`。沿用 v0.3 的 SQLite 版本 1，启动不升级表结构。旧模型和记忆卡保留在原记录里，可在笔记中展开只读档案。旧版熟练度按兼容规则映射，已有新版记录直接读取保存的验证标志。
+经新版 Corilo 启动器管理时，`CORILO_INSTANCE_ROOT` 指向实例根目录。主题索引在 `data/learning/topics.sqlite`，学习记录在 `data/learning/topics/<id>/learner.sqlite`，练习和教材仍在 `learning/<id>/`。保留两边的 `.corilo-topic` 配对文件。运行下方离线工具时，传入相同的环境变量和原工作目录。先停服并按[实例指南](https://github.com/keanrain/corilo/blob/main/launcher/README.md)备份两边。已有独立主题目录请先按原配置使用。
+
+独立安装的空工作区首次写入学习记录时创建 `.learn/learner.sqlite`。沿用 v0.3 的 SQLite 版本 1，启动不升级表结构。旧模型和记忆卡保留在原记录里，可在笔记中展开只读档案。旧版熟练度按兼容规则映射，已有新版记录直接读取保存的验证标志。
 
 学习记录仅使用 SQLite。若工作区只有旧 JSON／JSONL 记录，插件和评测工具都会停止访问。请先按下方步骤预览并显式迁移。`.learn/.backend.json` 标识 SQLite 实例，数据库缺失、身份不符、损坏或版本不兼容会停止访问。SQLite 按修订号校验并在一次事务中提交学习记录与复习排期。
 

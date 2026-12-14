@@ -35,16 +35,19 @@ function redact(log, key) {
 
 export async function runProfile({
   work, driver, env = {}, useDecisions = false, mock, timeout = 120_000,
-  plugins = [], patches = [], onUrl, archive,
+  plugins = [], patches = [], onUrl, archive, reuseProfile = false,
 }) {
   if (mock == null) assert.ok(env.DEEPSEEK_API_KEY, 'A live run requires explicit model credentials')
   const dsh = runtimePath()
   const cwd = join(work, 'ws')
   const requests = join(work, 'requests')
   for (const dir of [cwd, requests]) mkdirSync(dir, { recursive: true })
+  const instance = env.CORILO_INSTANCE_ROOT
   const isolated = {
     PATH: process.env.PATH, LANG: process.env.LANG, npm_config_cache: process.env.npm_config_cache,
-    HOME: join(work, 'user'), DSH_HOME: join(work, 'dsh'), DSH_AGENTS_HOME: join(work, 'agents'),
+    HOME: join(work, 'user'),
+    DSH_HOME: instance ? join(instance, 'runtime/harness') : join(work, 'dsh'),
+    DSH_AGENTS_HOME: instance ? join(instance, 'runtime/agents') : join(work, 'agents'),
     XDG_CONFIG_HOME: join(work, 'config'), XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: join(work, 'cache'),
     DSH_PERMISSION_MODE: 'workspace-write',
   }
@@ -65,14 +68,16 @@ export async function runProfile({
   }
   assert.equal(cli('--version').trim(), pkg.engines.dsh, 'DSH version differs from package.json')
   const profile = ['--profile', 'check']
-  cli(...profile, '--from-default-profile', 'web', '--dump-config')
-  for (const path of [archive ? realpathSync(archive) : root, ...plugins]) cli('plugin', ...profile, 'add', path)
+  if (!reuseProfile) {
+    cli(...profile, '--from-default-profile', 'web', '--dump-config')
+    for (const path of [archive ? realpathSync(archive) : root, ...plugins]) cli('plugin', ...profile, 'add', path)
+  }
   const patch = join(work, 'patch.json')
   const layers = [
-    { id: 'workspace-controller', config: { documentsDirectory: join(work, 'documents') } },
-    { id: 'learn-anything-ui', config: {
+    { id: 'workspace-controller', config: { documentsDirectory: instance ? join(instance, 'workspace') : join(work, 'documents') } },
+    ...(instance ? [] : [{ id: 'learn-anything-ui', config: {
       topicsRoot: join(work, 'topics'), existingTopics: [{ name: 'SQL', cwd, sessionId: 'tutor-flow' }],
-    } },
+    } }]),
     { insert: [{ id: 'learn-driver', name: driver }] },
     ...patches,
   ]

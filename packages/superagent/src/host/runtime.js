@@ -738,11 +738,30 @@ export class SuperagentRuntime {
     }
   }
 
+  // A cwd can match a workspace without the session being attached.
+  // Listing the panel must never open a session or change its membership.
+  masterLocation(id) {
+    if (!id) return null;
+    const location = { cwd: null, workspaces: null };
+    try {
+      location.cwd = this.ctx.get?.('sessions')?.get?.(id)?.header?.cwd || null;
+      const list = this.workspaceRegistry?.list?.();
+      if (Array.isArray(list) && list.every(ws => Array.isArray(ws?.sessionIds))) {
+        location.workspaces = list.filter(ws => ws.sessionIds.includes(id)).map(ws => ws.title || ws.path);
+      }
+    } catch {
+      // A missing host service must not hide the queue or imply detachment.
+    }
+    return location;
+  }
+
   async getOverview({ status = 'all', limit = 50 } = {}) {
     const [schedules] = await Promise.all([this.listSchedules()]);
     const settings = this.store.getSettings();
+    const masterSessionId = this.store.getMasterSessionId();
     return {
-      masterSessionId: this.store.getMasterSessionId(),
+      masterSessionId,
+      masterLocation: this.masterLocation(masterSessionId),
       masterPreset: this.masterPreset,
       workerPreset: this.workerPreset,
       researcherPreset: this.researcherPreset,

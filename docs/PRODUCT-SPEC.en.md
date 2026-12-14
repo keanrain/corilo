@@ -9,6 +9,7 @@ This page covers current behavior. See [product scope](PRODUCT.en.md) for use ca
 - DSH owns authentication, permissions, models and sessions. Plugins are optional. Direct note and task edits do not invoke a model.
 - Markdown checkboxes, personal tasks, Agent plans and SuperAgent assignments have separate state. Agent writes to personal tasks require explicit user intent.
 - Preserve existing configuration and data without automatic cleanup or migration. A full backup needs each plugin’s storage plus DSH configuration, sessions and schedules.
+- New launcher instances share a storage root. Plugins retain independent stores. [Offline migration and restore](../launcher/README.en.md) preview by default and preserve existing workspace and session paths.
 
 ## Notes
 
@@ -40,6 +41,8 @@ Personal memory uses Markdown. Playbooks use DSH schedules independently of Todo
 
 ## Learn Anything and learning topics
 
-The tutor records observed work, assistance and recall separately. Only independent transfer or successful spaced retrieval can newly verify a point. Help, demonstrations, self-reports and note edits cannot verify it. Forgetting affects review scheduling and preserves peak ability. Tutor judgments can be wrong. A topic workspace stores learning records and materials. Existing JSON/JSONL records require explicit migration.
+The tutor records observed work, assistance and recall separately. Only independent transfer or successful spaced retrieval can newly verify a point. Help, demonstrations, self-reports and note edits cannot verify it. Forgetting affects review scheduling and preserves peak ability. Tutor judgments can be wrong. New Corilo instances keep learning records in the instance data directory and study materials in the topic workspace. Existing JSON/JSONL records require explicit migration.
 
 When both plugins run in one profile, learning tools are available only to the authorized, bound SuperAgent Main Session. Resume the original tutor session by default. Creating or renaming a topic, starting a fresh session and moving an existing daily reminder require explicit requests. Moving a reminder preserves paused status, never recreates a deleted reminder and defers changes during delivery or when due.
+
+Within one DSH Web profile, users can confirm adding a next step to Todos or copying the saved notebook and sources for one point to Notes. Tasks start without reminders. Copies exclude assessment evidence and archives. Neither action enables ongoing synchronization.

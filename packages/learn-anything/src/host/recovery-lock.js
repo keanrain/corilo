@@ -9,10 +9,12 @@ import { closeSync, lstatSync, openSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
+import { recordRoot } from './instance.js'
+
 const active = new AsyncLocalStorage()
 const locked = () => Object.assign(new Error('Another learner recovery is running; wait for it to finish and inspect the latest state before trying again.'), { status: 409, code: 'LEARN_RECOVERY_BUSY' })
 const rootOf = (cwd) => {
-  const path = join(resolve(cwd), '.learn')
+  const path = recordRoot(cwd)
   const info = lstatSync(path)
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Recovery store directory must not be linked or special')
   return realpathSync(path)

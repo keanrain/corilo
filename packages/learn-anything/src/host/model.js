@@ -771,7 +771,7 @@ function literalMarkdown(value) {
     .replace(/^([ \t]*\d*)([.=-])/gmu, '$1\\$2').replace(/:\/\//g, '\\://')
 }
 
-function noteLines(kp, heading) {
+function noteLines(kp, heading, notebookOnly = false) {
   const lit = literalMarkdown
   const { capability, evidence, notebook, legacyArchive } = kp
   const lines = [heading + ' ' + lit(kp.title)]
@@ -782,6 +782,7 @@ function noteLines(kp, heading) {
     const label = { aha: '顿悟', pitfall: '踩坑', work: '实作' }[entry.kind]
     lines.push('- ' + label + ' · ' + lit(entry.text) + (entry.source ? ' · ' + lit(entry.source) : ''))
   }
+  if (notebookOnly) return lines
   lines.push('', heading + '# 学习证据', '',
     (capability.verified ? '已证实' : '待证实') + ' · 最高等级 ' + capability.peakLevel + ' · 最近等级 ' + capability.lastLevel)
   if (capability.activeDifficulty) lines.push('', '当前难点 · ' + lit(capability.activeDifficulty))
@@ -809,11 +810,13 @@ function noteLines(kp, heading) {
   return lines
 }
 
-export function exportNoteMarkdown(cwd, kpId) {
+export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false } = {}) {
   return store.withWorkspaceRead(cwd, async () => {
     if (kpId !== undefined) {
       const kp = normalizeKp(await loadKp(cwd, kpId))
-      return { scope: 'kp', title: kp.title, filename: kp.id + '.md', markdown: noteLines(kp, '#').join('\n') }
+      const markdown = noteLines(kp, '#', notebookOnly).join('\n')
+      if (notebookOnly) return { scope: 'notebook', title: kp.title, revision: notebookHash(kp.id, kp.title, kp.notebook), markdown }
+      return { scope: 'kp', title: kp.title, filename: kp.id + '.md', markdown }
     }
     const { course, rawKps } = await loadMap(cwd)
     if (!course) throw notFound('Course')

@@ -4,6 +4,16 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.5
+
+- 在续学卡片确认下一步后，可安排全天待办或放入收集箱。预览当前知识点的已存笔记后，可在 Notes 里新建 Markdown 副本。两项操作都需要相应插件。
+  Schedule the next step from the resume card or add it to the inbox. Preview a saved point and create a Markdown copy in Notes. Each action requires its destination plugin.
+
+## 0.4.0-alpha.4
+
+- Corilo 新实例把主题索引和各主题的学习记录放到 `data/learning/`。会话工作目录和教材路径保持不变。独立安装沿用原路径。
+  New Corilo instances store the topic registry and per-topic records under `data/learning/`. Session working directories, materials and standalone storage keep their existing paths.
+
 ## 0.4.0-alpha.3
 
 - 导师改写路线、状态、验收标准或已有笔记前校验版本。恢复旧节点要明确指定原节点。任务或标准变更后重新验收。

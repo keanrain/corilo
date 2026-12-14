@@ -10,7 +10,7 @@ export function registerNotesApi(ctx, store, options = {}) {
     async fetch(request) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response('JSON required', { status: 415 });
       try { await request.json(); } catch { return new Response('Invalid JSON', { status: 400 }); }
-      const value = { id: libraryId, interface: 'filesmd', ...(options.workspace ? { workspaceId: options.workspace.identity } : {}) };
+      const value = { id: libraryId, interface: 'filesmd', ...(options.workspace ? { workspaceId: options.workspace.identity, namedCopy: true } : {}) };
       return Response.json({ ok: true, value }, { headers: { 'cache-control': 'no-store' } });
     },
   }));

@@ -7,7 +7,13 @@ on:
       - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
-      - 'launcher/test/plugins_browser.py'
+      - 'launcher/**'
+      - 'packages/superagent/**'
+      - 'plugins/notes/api.mjs'
+      - 'plugins/notes/workspace-api.mjs'
+      - 'plugins/notes/workspace-store.mjs'
+      - 'plugins/todos/schedule-api.mjs'
+      - 'plugins/todos/task-service.mjs'
       - '.github/workflows/learn-anything.yml'
   pull_request:
     paths:
@@ -15,7 +21,13 @@ on:
       - 'design/forest.css'
       - 'requirements-dev.txt'
       - 'package.json'
-      - 'launcher/test/plugins_browser.py'
+      - 'launcher/**'
+      - 'packages/superagent/**'
+      - 'plugins/notes/api.mjs'
+      - 'plugins/notes/workspace-api.mjs'
+      - 'plugins/notes/workspace-store.mjs'
+      - 'plugins/todos/schedule-api.mjs'
+      - 'plugins/todos/task-service.mjs'
       - '.github/workflows/learn-anything.yml'
   workflow_dispatch:
 
@@ -53,6 +65,7 @@ jobs:
         run: |
           export LEARN_ANYTHING_ARCHIVE="$(realpath corilo-learn-anything-*.tgz)"
           npm run test:boot:learn-anything
+          npm run test:data:boot
       - name: Check learning scenarios with synthetic data and a mock model
         run: npm --prefix packages/learn-anything run eval:mock
       - uses: actions/setup-python@v5
