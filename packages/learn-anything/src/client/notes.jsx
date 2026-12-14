@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Archive, ArrowLeft, Copy, Download, FileText, NotebookPen, Plus, Trash2 } from 'lucide-react'
+import { CopyNote } from './handoff.jsx'
 import { download, notePatch, request } from './api.js'
 
 const kinds = { aha: 'notes.kindAha', pitfall: 'notes.kindPitfall', work: 'notes.kindWork' }
@@ -74,7 +75,7 @@ function Export({ sessionId, kpId, t, dirty, anyDraft }) {
   )
 }
 
-export function NotesView({ doc, t, sessionId, course, openNote, goBack, anyDraft }) {
+export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft }) {
   const { view } = doc
   if (!view) return (
     <div className="la-empty la-notes">
@@ -116,6 +117,8 @@ export function NotesView({ doc, t, sessionId, course, openNote, goBack, anyDraf
         </div>}
         {criteria.map(c => <p className="la-muted" key={c.id}>{c.text}</p>)}
         <Export key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
+        {notes && <CopyNote key={JSON.stringify([notes.id, view.kpId, doc.base.revision])} destination={notes}
+          sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} disabled={dirty || doc.busy || !!doc.error} t={t} />}
         <label>{t('notes.intuitionLabel')}
           <textarea name="intuition" rows={5} maxLength={4000} disabled={doc.busy} value={draft.intuition}
             placeholder={t('notes.intuitionPlaceholder')} onChange={e => edit({ ...draft, intuition: e.target.value })} />

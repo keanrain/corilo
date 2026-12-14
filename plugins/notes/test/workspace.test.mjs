@@ -74,3 +74,17 @@ test('pinned Files.md assets match the recorded upstream hashes and keep their l
  assert.equal(source.commit,'9e948ba6071e320c41c866f92817cf96f9bb7ba6');
  for(const [file,expected] of Object.entries(source.sha256)){const data=await fs.readFile(path.join(base,file));assert.equal(createHash('sha256').update(data).digest('hex'),expected,file);}
 });
+
+test('named copies create Markdown exclusively in the root and preserve an existing note', async t => {
+  const { store, notes } = await fixture(t);
+  for (const name of ['../outside.md', 'folder/note.md', '.hidden.md', 'note.txt', 'a\\b.md']) {
+    await assert.rejects(store.namedCopy(name, 'test'), { status: 400 });
+  }
+  const name = '学习 · 聚合.md';
+  const copies = await Promise.allSettled([store.namedCopy(name, 'one'), store.namedCopy(name, 'two')]);
+  assert.equal(copies.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(copies.find(r => r.status === 'rejected').reason.status, 409);
+  const before = await notes.read(name);
+  await assert.rejects(store.namedCopy(name, 'overwrite'), { status: 409 });
+  assert.deepEqual(await notes.read(name), before);
+});

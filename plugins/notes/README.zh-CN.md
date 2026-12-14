@@ -4,7 +4,7 @@
 
 Corilo 自有界面跟随 DSH 语言设置（中文／English），切换不改变用户内容或草稿。
 
-**版本 0.14.0** · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · 尚未发布 npm。
+**版本 0.15.0** · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · 尚未发布 npm。
 
 一个插件在 Harness 中提供 Files.md 工作区：文件、Markdown 笔记、清单、日记、分栏编辑和媒体，只用于查看和编辑笔记。保留固定上游版本的完整 Web 目录与菜单。Harness 提供认证、原生 Agent 会话、模型配置和权限；不启动 Go 同步服务、Pi loop、Telegram 服务或独立模型界面。
 
@@ -23,7 +23,7 @@ node plugins/notes/cli.mjs start --config /absolute/corilo-instance/notes.patch.
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.14.0.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -31,6 +31,8 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 包内包含已构建客户端、固定 Files.md 资源与许可声明；生产安装不需要源码仓库、esbuild 或旧应用。使用 Harness 打印的私有鉴权地址，不分享 token。关闭模型密钥引导即可无模型编辑。已有 DSH 可使用 `notes.patch.example.yml`，将入口和 root 设为绝对路径。
 
 ## 工作区与 Agent
+
+在同一 DSH Web profile 里，可从学习导师的知识点笔记点「存到笔记」。确认预览后，在笔记根目录新建独立的 Markdown 文件，已有同名文件会保留。
 
 原生 Files.md 界面运行在持久 iframe 中。文件访问使用 Harness 鉴权路由，以主机磁盘为唯一权威；无需浏览器目录授权、本地镜像或外部同步。原生菜单、新建文件／目录、搜索、标题改名、移动／归档、链接、分栏、日记和清单保留；收集页与 Agent 按钮不提供。工作区打开较慢时显示加载提示。保存出现问题时，编辑器下方会显示原因和处理操作。外部嵌入媒体不会自动加载，本地媒体仍可使用。目录选择器说明目录在主机配置，外部机器人／API 操作会说明相关服务未连接。
 

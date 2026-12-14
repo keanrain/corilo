@@ -279,6 +279,15 @@ function SuperagentPanel({ ctx, t }) {
                 {data?.paused ? t('paused') : t('running')}
               </span>
             </div>
+            {data && <p className="corilo-sa-binding">
+              <span title={data.masterSessionId || undefined}>{t(data.masterSessionId ? 'masterBound' : 'masterUnbound')}</span>
+              {data.masterLocation && <span>{!data.masterLocation.workspaces
+                ? t('masterUnavailable')
+                : data.masterLocation.workspaces.length
+                  ? t('masterWorkspaces', { names: data.masterLocation.workspaces.join(' · ') })
+                  : t('masterDetached')}</span>}
+              {data.masterLocation?.cwd && <code title={data.masterLocation.cwd} dir="auto">{data.masterLocation.cwd}</code>}
+            </p>}
             <p className="corilo-sa-telemetry">
               <span>{t('telemetryActive')} <strong>{stats.running}/{data?.maxConcurrent ?? 3}</strong></span>
               <span>·</span>
@@ -293,7 +302,7 @@ function SuperagentPanel({ ctx, t }) {
 
         <div className="corilo-sa-actions">
           <button type="button" className="sa-primary" onClick={() => void openMaster()}>
-            <ExternalLink size={13} />{t('openMaster')}
+            <ExternalLink size={13} />{t(data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
           </button>
           <button type="button" onClick={() => setDispatchOpen(true)}>
             <Plus size={13} />{t('newTask')}

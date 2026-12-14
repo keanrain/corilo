@@ -4,15 +4,15 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。从 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 下载并核对 `corilo-superagent-0.6.2.tgz`。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.6.3.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.2.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.3.tgz
 ```
 
 包内 `cordis.patch.yml` 注册总管、执行、只读调研和审查预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
 
-1. 在左侧 **Superagent** 面板点「打开主 Session」。首次用「Superagent 总管」预设新建会话时，若还没有绑定的主会话，插件会绑定该会话。
+1. 在左侧 **Superagent** 面板查看绑定状态。首次点「创建主 Session」，已有绑定时点「打开主 Session」。工作区名称取自 DSH 的会话关联记录。即使工作目录相同，会话也可能显示「未关联工作区」。
 2. 试着说「派一个只读调研任务，概括当前工作区的 README，列出启动命令」。在概览查看状态，也可直接打开 Worker 会话。
 3. Worker 通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，打开决策收件箱答复。开启自动复核后，执行结果可交给独立的审查会话。
 
@@ -20,7 +20,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.2.tgz
 
 ## 接续学习
 
-在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.4` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
+在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.5` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
 
 ## 调度与数据
 
@@ -46,11 +46,11 @@ node src/host/migrate.js /absolute/old/superagent.db --apply /absolute/new/super
 
 Startup refuses older database schemas. Stop the service and back up the entire data directory before using the two commands above from the package directory. Preview the counts first. The second command writes a new database in a separate, existing directory and refuses to overwrite a file. Verify the copy before selecting the new directory. Keep memory files, sessions and schedules separately.
 
-Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. Download the [release archive](https://github.com/keanrain/corilo/releases), verify its checksum, then run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
+Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
 
-Choose **Superagent → Open Main Session**. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
+Choose **Create Main Session** on first use and **Open Main Session** once bound. The Superagent panel shows workspace membership reported by DSH separately from the working directory. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
 
-Install Learn Anything `0.4.0-alpha.4` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
+Install Learn Anything `0.4.0-alpha.5` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
 
 With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main Session workspace behavior is unchanged.
 

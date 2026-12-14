@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.0
+
+- 其他面板可通过工作区接口在根目录新建指定名称的 Markdown 副本。复用笔记写入队列，遇到同名文件要求改名。
+  Panels can create named Markdown copies in the workspace root. The shared Notes queue rejects existing filenames.
+
 ## 0.14.0
 
 - 仅支持 Files.md。旧界面配置在启动前须移除。保留显式待办导入和备份恢复工具。

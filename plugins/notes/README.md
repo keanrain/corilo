@@ -4,7 +4,7 @@
 
 Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
 
-**Version 0.14.0** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
+**Version 0.15.0** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
 
 One plugin supplies the Files.md workspace inside Harness: files, Markdown notes,
 checklists, journals, split editing and media, for reading and editing notes only. The complete pinned upstream
@@ -27,7 +27,7 @@ For a received tarball, in a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.14.0.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.0.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -39,6 +39,8 @@ Dismiss the model-key introduction to edit without a model. Existing DSH install
 can use `notes.patch.example.yml`, with absolute entry and root paths.
 
 ## Workspace and Agent
+
+In the same DSH Web profile, choose **Save to Notes** on a point in the tutor. Confirm the preview to create an independent Markdown file in the Notes root. Existing files are preserved.
 
 The native Files.md interface runs in a persistent iframe document. File access
 uses authenticated Harness routes and the host disk as the sole authority; no

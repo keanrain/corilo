@@ -187,11 +187,12 @@ export async function registerWorkspaceApi(ctx, store) {
       if (request.headers.get('x-corilo-workspace-id') !== store.identity) return json({ ok:false, error:{status:409,message:'工作区已切换，请重新加载页面'} });
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response('JSON required',{status:415});
       let args; try { args=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw Object.assign(new Error('无效 JSON'),{status:400}); }
-      const fields = {copy:['text'],list:['path'],browse:['path'],stat:['path'],version:['path'],read:['path'],create:['path','kind'],write:['path','data','expected'],rename:['from','to','expected'],remove:['path','recursive','expected']};
+      const fields = {copy:['text'],namedCopy:['name','text'],list:['path'],browse:['path'],stat:['path'],version:['path'],read:['path'],create:['path','kind'],write:['path','data','expected'],rename:['from','to','expected'],remove:['path','recursive','expected']};
       if (!args || typeof args !== 'object' || Array.isArray(args) || !Object.hasOwn(fields,args.method) || Object.keys(args).some(key=>key!=='method'&&!fields[args.method].includes(key)) || fields[args.method].some(key=> !Object.hasOwn(args,key) || (key==='recursive'? typeof args[key]!=='boolean':typeof args[key]!=='string'))) throw Object.assign(new Error('工作区请求格式无效'),{status:400});
       request.signal.throwIfAborted();
       let value;
       if(args.method==='copy')value=await store.copy(args.text,request.signal);
+      else if(args.method==='namedCopy')value=await store.namedCopy(args.name,args.text,request.signal);
       else if(args.method==='list')value=await store.list(args.path);
       else if(args.method==='browse')value=await store.list(args.path, { metadataOnly:true });
       else if(args.method==='stat')value=await store.stat(args.path);
@@ -206,7 +207,7 @@ export async function registerWorkspaceApi(ctx, store) {
       return json({ok:true,value});
     } catch(error) {
       const status = error.code==='ENOENT'?404:[400,404,409,413].includes(error.status)?error.status:503;
-      return json({ok:false,error:{status,message:status===503?'工作区暂不可用，结果可能未知，请核对文件后再操作':status===404?'文件不存在':error.message,committed:error.committed===true}});
+      return json({ok:false,error:{status,message:status===503?'工作区暂不可用，结果可能未知，请核对文件后再操作':status===404?'文件不存在':error.message,...(error.occupied ? {occupied:true} : {}),committed:error.committed===true}});
     }
   } });
 }

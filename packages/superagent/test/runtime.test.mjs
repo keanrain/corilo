@@ -102,9 +102,10 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   ctx.provide('sessionController');
   ctx.set('sessionController', sessionController);
 
+  let attached = [];
   ctx.provide('workspaceRegistry');
   ctx.set('workspaceRegistry', {
-    list() { return [{ id: 'ws-1', path: '/tmp', title: 'temp-ws', status: { kind: 'ok' } }]; },
+    list() { return [{ id: 'ws-1', path: '/tmp', title: 'temp-ws', sessionIds: attached, status: { kind: 'ok' } }]; },
   });
 
   const schedules = [
@@ -177,11 +178,18 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   assert.equal(caps.value.models[0].models.length, 2);
   assert.equal(caps.value.workspaces[0].title, 'temp-ws');
 
+  assert.equal((await callApi('overview')).value.masterLocation, null);
   // 1. Ensure Main Session
   const masterRes = await callApi('master/ensure', { cwd: '/tmp' });
   assert.equal(masterRes.ok, true);
   const masterId = masterRes.value.sessionId;
   assert.equal(masterId, 'sess-1');
+  // A matching /tmp path is not an attachment.
+  assert.deepEqual((await callApi('overview')).value.masterLocation.workspaces, []);
+  attached = undefined;
+  assert.equal((await callApi('overview')).value.masterLocation.workspaces, null);
+  attached = [masterId];
+  assert.deepEqual((await callApi('overview')).value.masterLocation.workspaces, ['temp-ws']);
 
   // Opening a second superagent-coordinator session does NOT hijack bound masterId
   await sessionController.create({ agentPreset: 'superagent-coordinator', cwd: '/tmp' });

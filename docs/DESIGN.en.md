@@ -22,11 +22,13 @@ Month, week, day and agenda views display scheduled tasks. Drag an unscheduled i
 
 ## SuperAgent
 
-**Open Main Session** returns to the coordinator. Overview shows the queue, dependencies and pending decisions. Chat cards display progress and results. Open the associated Worker to inspect its work. Playbooks, personal memory and settings have separate tabs.
+**Create Main Session** changes to **Open Main Session** once bound. The panel shows workspace membership and the available working directory separately. Overview shows the queue, dependencies and pending decisions. Chat cards display progress and results. Open the associated Worker to inspect its work. Playbooks, personal memory and settings have separate tabs.
 
 ## Learn Anything
 
 Select the tutor preset or choose **Enter learning** from the bound SuperAgent Main Session. The Learning pane shows the route and notes. A saved resume card leads with progress and keeps its clue collapsed. Manual status changes carry a self-assessment label. Conflicts preserve drafts. Notes export as Markdown. In chat, try a simulation or compare two to four items.
+
+**Add to Todos** on the resume card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **Save to Notes** shows the filename and Markdown preview. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
 
 ## Verification
 

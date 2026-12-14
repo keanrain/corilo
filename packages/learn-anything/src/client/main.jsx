@@ -5,6 +5,7 @@ import styles from './styles.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
 import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, useDocument, usePrompt, useTutorSession } from './api.js'
+import { useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
@@ -48,6 +49,8 @@ function Desk(props) {
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
+  const notes = useDestination(props.ctx, 'notes')
+  const todos = useDestination(props.ctx, 'todos')
   const [view, setView] = useState('map')
   const [target, setTarget] = useState('')
   const { clueSeen } = useSyncExternalStore(editor.subscribe, editor.snapshot)
@@ -104,9 +107,9 @@ function Desk(props) {
         {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
-            ? <MapView doc={map} t={t} locale={props.locale} prompt={prompt} openNote={openNote}
+            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} openNote={openNote}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
+            : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
                 goBack={() => setView('map')} anyDraft={drafts.length > detached.length} />}
       </div>
     </section>
@@ -133,7 +136,7 @@ export function apply(ctx) {
   function slot(name, options, component) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, ...options }, component))
   }
-  slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} registry={registry} locale={ctx.locale.getSnapshot().active} />)
+  slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} ctx={ctx} registry={registry} locale={ctx.locale.getSnapshot().active} />)
   slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><BookOpen size={14} /> {t('tab.title')}</>)
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)
   slot('conversation.hero.options', { id: TAB }, ReviewChip)

@@ -9,6 +9,11 @@ on:
       - 'package.json'
       - 'launcher/**'
       - 'packages/superagent/**'
+      - 'plugins/notes/api.mjs'
+      - 'plugins/notes/workspace-api.mjs'
+      - 'plugins/notes/workspace-store.mjs'
+      - 'plugins/todos/schedule-api.mjs'
+      - 'plugins/todos/task-service.mjs'
       - '.github/workflows/learn-anything.yml'
   pull_request:
     paths:
@@ -18,6 +23,11 @@ on:
       - 'package.json'
       - 'launcher/**'
       - 'packages/superagent/**'
+      - 'plugins/notes/api.mjs'
+      - 'plugins/notes/workspace-api.mjs'
+      - 'plugins/notes/workspace-store.mjs'
+      - 'plugins/todos/schedule-api.mjs'
+      - 'plugins/todos/task-service.mjs'
       - '.github/workflows/learn-anything.yml'
   workflow_dispatch:
 

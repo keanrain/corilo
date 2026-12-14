@@ -32,6 +32,10 @@ def check_panels(page, url, base):
 
     # Only the bound Main Session can resume from a learning summary.
     click('Superagent')
+    binding = page.locator('.corilo-sa-binding')
+    expect(binding).to_contain_text('主会话已绑定')
+    expect(binding).to_contain_text('工作区 · Assistant')
+    expect(binding).to_contain_text(str(base / 'coordinator'))
     click('打开主 Session')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
     expect(card).to_contain_text('已掌握 0/2')
@@ -49,11 +53,84 @@ def check_panels(page, url, base):
     assert result['sessionId'] == 'tutor-flow' and not result['created'], result
     expect(page.locator('.la-chip')).to_contain_text('今日保鲜 1 项')
     panel = open_learning(page)
+    # Only the visible next step flows into Planner, never the hidden clue or work paths.
+    writes = []
+    page.on('request', lambda req: writes.append(req) if req.url.endswith('/tasks/create') else None)
+    add = panel.locator('[data-action="to-todos"]')
+    add.click()
+    expect(panel.locator('[name="step-title"]')).to_have_value('Try the empty table')
+    panel.get_by_role('button', name='取消', exact=True).click()
+    assert not writes
+    add.click()
+    panel.locator('[name="step-title"]').fill('Review empty tables')
+    panel.locator('[name="step-day"]').fill('2031-01-02')
+    with page.expect_response(lambda r: r.url.endswith('/tasks/create')) as posted:
+        panel.locator('[data-action="createTask"]').click()
+    record = posted.value.json()['value']
+    assert record['startAt'] == '2031-01-02' and record['allDay'] and record['reminderAt'] is None
+    assert record['title'] == 'Review empty tables'
+    assert record['body'] == '学习 · SQL lab · Counting visitors', record['body']
+    expect(panel.locator('.la-handoff-result')).to_contain_text('2031-01-02')
+    assert len(writes) == 1
+
     panel.locator('[data-kp="count"]').click()
-    expect(panel.locator('[name="intuition"]')).to_have_value('Rows include guest orders.')
+    field = panel.locator('[name="intuition"]')
+    expect(field).to_have_value('Rows include guest orders.')
+    copy = panel.locator('[data-action="to-notes"]')
+    field.fill('not saved')
+    expect(copy).to_be_disabled()
+    field.fill('Rows include guest orders.')
+    copy.click()
+    filename = panel.locator('[name="copy-name"]')
+    expect(filename).to_have_value('学习 · Counting visitors.md')
+    preview = panel.locator('.la-handoff pre').inner_text()
+    assert 'Rows include guest orders.' in preview and 'Save this observation.' in preview
+    assert '历史渐构' not in preview and '学习证据' not in preview and 'not saved' not in preview
+    target = base / 'notes' / '学习 · Counting visitors.md'
+    assert not target.exists()
+    target.write_text('existing content')
+    submit = panel.locator('[data-action="createNote"]')
+    submit.click()
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
+    assert target.read_text() == 'existing content'
+    filename.fill('Visitor study.md')
+    submit.click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text('Visitor study.md')
+    assert (base / 'notes' / 'Visitor study.md').read_text() == preview
+    panel.locator('.la-handoff-result button').click()
+    expect(page.locator('iframe').content_frame.locator('#sidebar')).to_contain_text('Visitor study')
     click('Superagent')
     click('打开主 Session')
     expect(card).to_be_visible()
+    # A lost receipt after a committed write must not trigger a second task.
+    card.get_by_role('button', name='进入学习', exact=True).click()
+    expect(page.locator('.la-chip')).to_be_visible()
+    if not panel.is_visible():
+        if page.locator('[data-sidebar-right-expand]:visible').count():
+            page.locator('[data-sidebar-right-expand]:visible').click()
+        entry = page.locator('[data-sidebar-right-guide-entry="corilo-learn"]')
+        if entry.is_visible():
+            entry.click()
+    panel.locator('[data-view="map"]').click()
+    add.click()
+    panel.locator('[data-day="inbox"]').click()
+    expect(panel.locator('[name="step-day"]')).to_have_value('')
+    expect(panel.locator('.la-handoff')).to_contain_text('暂不排期')
+    panel.locator('[name="step-title"]').fill('Inbox lesson')
+
+    def lose_receipt(route):
+        committed = route.fetch().json()
+        assert committed['ok'] and committed['value']['startAt'] is None
+        route.fulfill(json={'ok': False, 'error': {'code': 'schedule/503'}})
+
+    page.route('**/api/corilo-todos/v2/tasks/create', lose_receipt)
+    panel.locator('[data-action="createTask"]').click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    expect(panel.locator('[data-action="createTask"]')).to_have_count(0)
+    panel.locator('.la-handoff-result button').click()
+    page.locator('button[data-view="inbox"]').click()
+    expect(page.locator('.planner-task-title').filter(has_text='Inbox lesson')).to_have_count(1)
+    assert len(writes) == 2
     assert not errors, errors
 
 

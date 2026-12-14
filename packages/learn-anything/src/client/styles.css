@@ -179,3 +179,21 @@ button.la-chip:not(:disabled):hover { background: var(--forest-selection); }
   .la-learning :is(input:not([type="checkbox"]),textarea,select) { font-size: 16px; }
   .la-scroll { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
 }
+
+/* Explicit copies into optional companion panels */
+.la-resume-actions { justify-content: flex-start; }
+.la-handoff, .la-handoff-result {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+  background: var(--forest-active); padding: 10px; border-radius: var(--forest-r-control);
+}
+.la-handoff label { display: grid; gap: 4px; }
+.la-handoff input { width: 100%; }
+.la-handoff pre {
+  font: inherit; white-space: pre-wrap; max-height: 12em; overflow: auto;
+  margin: 0; padding: 8px; border-radius: var(--forest-r-control); background: var(--forest-card);
+}
+.la-handoff-result { color: var(--forest-accent); }
+.la-handoff-result button { justify-self: start; }
+.la-handoff [role="alert"], .la-handoff-result[role="alert"] { color: var(--forest-warning); }
+.la-day-shortcuts { justify-content: start; }
+.la-day-shortcuts button[aria-pressed="true"] { background: var(--forest-card); color: var(--forest-accent); }
