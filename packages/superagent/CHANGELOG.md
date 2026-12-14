@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - 启动不再为旧库补列。离线迁移工具可预览记录数并将数据复制到新库。
   Startup rejects outdated schemas. Use the offline command to preview row counts and copy data into a new database.
+- 停服、备份后执行 `node src/host/migrate.js SOURCE` 预览，核对后追加 `--apply NEW_FILE`。
+  Stop the service and back up first. Preview with `node src/host/migrate.js SOURCE`, then append `--apply NEW_FILE` to write a new copy.
 
 ## 0.5.1
 

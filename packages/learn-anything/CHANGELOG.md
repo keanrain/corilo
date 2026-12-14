@@ -4,10 +4,12 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
-## Unreleased
+## 0.4.0-alpha.2
 
 - 学习记录只使用 SQLite。旧 JSON／JSONL 工作区须先显式迁移。
   The plugin and evaluator require SQLite. Migrate JSON/JSONL learner records explicitly before use.
+- 停服并备份后，运行 `corilo-learn-store migrate --workspace DIR` 预览，核对后追加 `--apply`。
+  Stop the service, back up and preview with `corilo-learn-store migrate --workspace DIR`. Append `--apply` to migrate.
 
 ## 0.4.0-alpha.1
 

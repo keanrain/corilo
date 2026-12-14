@@ -4,7 +4,7 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## Unreleased
+## 0.14.0
 
 - 仅支持 Files.md。旧界面配置在启动前须移除。保留显式待办导入和备份恢复工具。
   Files.md is the only interface. Remove obsolete interface settings before startup. Explicit task import and backup recovery remain available.

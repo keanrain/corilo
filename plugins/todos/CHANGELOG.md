@@ -6,6 +6,9 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## 0.13.0
 
+- 修复任务详情保存失败时关闭编辑器导致输入丢失的问题。
+  The editor keeps unsaved changes visible when a save fails.
+
 - 默认启用 Planner v3，移除 v1 页面、工具和接口。连接失败时显示错误，不再切换到旧界面。
   Todos always loads Planner v3. Removed the v1 UI, tools and routes. Initial connection failures display an error.
 - 已有 v3 目录与 `planner: true` 配置可沿用。v1、v2 数据库不会自动迁移，请分别保留 Todos 0.12.0、0.10.1 及原目录。
