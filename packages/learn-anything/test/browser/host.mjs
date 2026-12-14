@@ -60,7 +60,7 @@ await runProfile({
     { id: 'corilo-superagent', config: { root: join(work, 'assistant') } },
     { insert: [
       { id: 'corilo-notes', name: join(repo, 'plugins/notes/index.mjs'), config: { root: join(work, 'notes') } },
-      { id: 'corilo-todos', name: join(repo, 'plugins/todos/index.mjs'), config: { root: join(work, 'tasks'), planner: true } },
+      { id: 'corilo-todos', name: join(repo, 'plugins/todos/index.mjs'), config: { root: join(work, 'tasks') } },
     ] },
   ] : [],
   onUrl: url => writeFileSync(join(work, 'web.url'), url, { mode: 0o600 }),

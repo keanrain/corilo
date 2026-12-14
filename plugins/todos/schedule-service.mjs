@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { SQLiteStore } from "./sqlite-store.mjs";
-import { scheduleSchema } from "./schedule-schema.mjs";
 import { fields, text, taskValue, classifyTask, taskClock } from "./task-service.mjs";
 import {
   installQueryFunctions,
@@ -13,11 +12,7 @@ import { fail, Temporal, date, dayAt, instant, zone } from "./date-values.mjs";
 
 export class ScheduleService extends SQLiteStore {
   static async open(root, options = {}) {
-    const store = await this.openDatabase(root, {
-      ...options,
-      schemaDefinition: scheduleSchema,
-      format: 3,
-    });
+    const store = await this.openDatabase(root, options);
     installQueryFunctions(store.db);
     return store;
   }

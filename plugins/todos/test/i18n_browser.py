@@ -1,4 +1,4 @@
-"""Existing Planner configurations retain the full UI across locale switches."""
+"""Planner sessions retain the full UI across locale switches."""
 from playwright.sync_api import expect
 from browser_host import planner_page
 
@@ -11,7 +11,7 @@ def switch_language(page, current, target):
     page.get_by_role('button', name='关闭' if target == '中文' else 'Close', exact=True).last.click()
 
 
-with planner_page(english=True, explicit_flag=True) as page:
+with planner_page(english=True) as page:
     title = '保存 user content'
     quick = page.get_by_role('textbox', name='Quick add task', exact=True)
     quick.fill(title)

@@ -558,8 +558,7 @@ export function saveMapSnapshot(cwd, args, now = new Date(), options = {}) {
     byteLimit(editableMap(course, kps), LIMITS.mapMaxUtf8Bytes, 'MAP_LIMIT_EXCEEDED')
     await checkReferences(cwd, refs)
 
-    // Finish validation before touching the store, including for legacy JSON
-    // workspaces. Retain detached records for later reuse with the same ID.
+    // Retain detached records for later reuse with the same ID.
     const paths = store.paths(cwd)
     for (const [key, kp] of changed) {
       const raw = state.rawKps.get(key)
@@ -580,8 +579,7 @@ export function saveMapSnapshot(cwd, args, now = new Date(), options = {}) {
   }, () => readMapSnapshot(cwd, now, options))
 }
 
-// Legacy files are published one at a time. Tools combining several edits
-// can run these same pure validations before publishing their first document.
+// Validate dependent edits before staging the combined update.
 export function buildResume(value, { kps, stats, resume }, stamp) {
   if (value === null) return null
   fields(value, ['kpId', 'headline', 'lastAccomplished', 'nextStep', 'openQuestion', 'artifacts', 'updatedAt'])

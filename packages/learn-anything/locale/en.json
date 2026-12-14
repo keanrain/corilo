@@ -8,7 +8,6 @@
   "tab.notes": "Notes",
   "tab.refresh": "Refresh learning records",
   "tab.statusSummary": "{fluent}/{total} fluent",
-  "tab.decisionsBadge": "Extra checks on",
   "tab.loading": "Loading your work…",
   "resume.heading": "Pick up where you left off",
   "resume.continueBtn": "Continue the experiment",
@@ -39,7 +38,6 @@
   "map.selfMarkedSuffix": " · Self-rated",
   "map.freshDue": "Due for review",
   "map.freshFading": "Review soon",
-  "map.freshFresh": "Fresh",
   "map.reviewNowBtn": "30s review",
   "map.conflictReload": "Discard draft and reload",
   "map.savedToast": "Map saved",
@@ -134,6 +132,7 @@
   "error.noteLimitExceeded": "This notebook exceeds 180 KB. Your draft is intact. Shorten it before saving.",
   "error.mapLimitExceeded": "The map exceeds 180 KB. Your draft is intact. Shorten it before saving.",
   "error.payload": "This update is too large. Save in smaller batches.",
+  "error.migrationRequired": "This workspace contains JSON learning records. Stop the service, back up the workspace and migrate the records to SQLite.",
   "error.unavailable": "Learning records are unavailable. Refresh and try again.",
   "error.emptyTitle": "Please enter a title.",
   "error.preset": "Open the Learn panel in a Learning Tutor session."

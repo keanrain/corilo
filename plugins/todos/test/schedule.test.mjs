@@ -2,9 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
 import { ScheduleService } from "../schedule-service.mjs";
-import { TodoStore } from "../storage.mjs";
 import { date, localInstant, shiftStart, dueInstant } from "../date-values.mjs";
 import {
   scanReminders,
@@ -66,8 +64,8 @@ test("start changes retain timed duration and all-day day count", () => {
 test("v3 rejects old v1 database without changing its bytes", async (t) => {
   const root = await mkdtemp("/tmp/corilo-v1-");
   t.after(() => rm(root, { recursive: true }));
-  const old = await TodoStore.open(root);
-  await old.create({ requestId: randomUUID(), title: "old" });
+  const old = new DatabaseSync(root + "/todos.sqlite");
+  old.exec("PRAGMA application_id=0x434f5444; PRAGMA user_version=1; CREATE TABLE todos(title TEXT); INSERT INTO todos VALUES ('old');");
   old.close();
   const before = await readFile(root + "/todos.sqlite");
   await assert.rejects(ScheduleService.open(root), /v1.*0\.12\.0/);

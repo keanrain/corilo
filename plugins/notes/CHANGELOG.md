@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## Unreleased
+
+- 仅支持 Files.md。旧界面配置在启动前须移除。保留显式待办导入和备份恢复工具。
+  Files.md is the only interface. Remove obsolete interface settings before startup. Explicit task import and backup recovery remain available.
+
 ## 0.13.0
 
 - 仅支持 DSH `0.3.0-rc.1` 和宿主提供的 React 19。需要 Node.js `^24.22.3 || >=26.13.1`。

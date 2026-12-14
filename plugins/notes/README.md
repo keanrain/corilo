@@ -77,10 +77,8 @@ When the plugin applies, it registers `root` as a DSH workspace (if the host pro
 
 ## Existing installations and SQLite todos
 
-Old configs still load and always open the Files.md workspace. The earlier
-React/CodeMirror 6 notes page was removed: a config that still says
-`interface: classic` is accepted, logs one warning and uses Files.md; delete the
-setting. Old `stateRoot` is accepted but not used by the current plugin. Old history,
+Files.md is the only workspace. Remove `interface: classic` before launching.
+The offline history commands use `stateRoot` for existing backups. Old history,
 IndexedDB, SQLite, credentials and conversations are never automatically migrated
 or deleted. Recovery helpers remain for pre-existing data only.
 
@@ -139,7 +137,7 @@ npm pack --pack-destination /absolute/existing/output-directory
 ```
 
 `test/workspace_browser.py` covers the current real Harness workspace;
-`test/core_browser.py` covers the fallback from a leftover `interface: classic` config. Node tests cover storage,
+`test/core_browser.py` checks the workspace and its route boundaries. Node tests cover storage,
 Agent pipeline, host boot, isolated production installation, source hashes and
 SQLite migration. All use synthetic data and no models/external services. Physical
 phones, native IME/WebKit, microphone, real models, remote deployments, Linux

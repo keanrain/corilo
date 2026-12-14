@@ -127,6 +127,7 @@ async function handle(ctx, action, request) {
     })
     return value instanceof Response ? value : Response.json({ ok: true, value }, { headers })
   } catch (error) {
+    if (error.code === 'MIGRATION_REQUIRED') return failure(409, error.code, 'Migrate JSON learner records to SQLite before opening this workspace.')
     if (error.status === 400) return failure(400, 'INVALID_REQUEST', error.message)
     if (error.status === 404) return failure(404, 'NOT_FOUND', error.message)
     if (error.status === 413) {

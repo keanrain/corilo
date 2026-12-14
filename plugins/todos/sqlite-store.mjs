@@ -2,13 +2,14 @@ import path from 'node:path';
 import * as fs from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { scheduleSchema } from './schedule-schema.mjs';
 
+const FORMAT = 3;
 const APPLICATION = 0x434f5444;
 const DB_FILES = new Set(['todos.sqlite', 'todos.sqlite-wal', 'todos.sqlite-shm']);
-export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-export const fail = (status, message) => Object.assign(new Error(message), { status });
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const fail = (status, message) => Object.assign(new Error(message), { status });
 const overlap = (a, b) => a === b || b.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
-export const checkSignal = signal => signal?.throwIfAborted();
 
 async function directory(input, create = false) {
   if (typeof input !== 'string' || !path.isAbsolute(input) || input.includes('\0')) throw fail(400, '待办目录需为绝对路径');
@@ -32,22 +33,22 @@ async function files(root) {
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw fail(400, '待办数据库不支持链接或特殊文件');
   }
 }
-function validateDatabase(db, definition, format) {
+function validateDatabase(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   const app = db.prepare('PRAGMA application_id').get().application_id;
-  if (app === APPLICATION && format === 3 && (version === 1 || version === 2)) {
+  if (app === APPLICATION && (version === 1 || version === 2)) {
     const previous = version === 1 ? '0.12.0' : '0.10.1';
     throw fail(400, `检测到 v${version} 待办库。请保留原目录并使用 Todos ${previous} 打开，首次使用 Planner v3 请另选空目录。`);
   }
   const actual = db.prepare("SELECT sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY sql").all().map(row => row.sql).sort().join('\n');
-  const recognized = actual === [...definition].sort().join("\n");
-  if (version !== format || app !== APPLICATION || !recognized) throw fail(400, '待办数据库格式未知，请保留原文件并使用兼容版本');
+  const recognized = actual === [...scheduleSchema].sort().join('\n');
+  if (version !== FORMAT || app !== APPLICATION || !recognized) throw fail(400, '待办数据库格式未知，请保留原文件并使用兼容版本');
   const metadata = db.prepare('SELECT id, identity FROM metadata').all();
   if (metadata.length !== 1 || metadata[0].id !== 1 || !uuid(metadata[0].identity)) throw fail(400, '待办数据库身份无效');
   if (db.prepare('PRAGMA quick_check(1)').get().quick_check !== 'ok') throw fail(400, '待办数据库校验失败，请保留原文件');
   return metadata[0].identity;
 }
-export function sqliteFailure(error) {
+function sqliteFailure(error) {
   if (error.status || error.name === 'AbortError') return error;
   return fail(503, '待办数据库暂不可用，请核对后重试');
 }
@@ -55,7 +56,7 @@ export function sqliteFailure(error) {
 // SQLite provides persistence, locking and atomic transactions. This is a local
 // personal database, not a sandbox for default shell tools or external writers.
 export class SQLiteStore {
-  static async openDatabase(input, { notesRoot, schemaDefinition, format }) {
+  static async openDatabase(input, { notesRoot }) {
     let db;
     try {
       const root = await directory(input);
@@ -69,7 +70,7 @@ export class SQLiteStore {
       const exists = await fs.lstat(filename).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
       if (exists) {
         const inspect = new DatabaseSync(filename, { readOnly: true, enableDoubleQuotedStringLiterals: false });
-        try { validateDatabase(inspect, schemaDefinition, format); } finally { inspect.close(); }
+        try { validateDatabase(inspect); } finally { inspect.close(); }
       } else {
         // Exclusive creation prevents accidentally adopting a concurrent creator
         // or truncating a pre-existing, unrecognised database.
@@ -82,12 +83,12 @@ export class SQLiteStore {
       if (!exists) {
         db.exec('BEGIN IMMEDIATE');
         try {
-          for (const statement of schemaDefinition) db.exec(statement);
+          for (const statement of scheduleSchema) db.exec(statement);
           db.prepare('INSERT INTO metadata VALUES (1, ?)').run(randomUUID());
-          db.exec(`PRAGMA user_version=${format}; PRAGMA application_id=${APPLICATION}; COMMIT;`);
+          db.exec(`PRAGMA user_version=${FORMAT}; PRAGMA application_id=${APPLICATION}; COMMIT;`);
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       }
-      const identity = validateDatabase(db, schemaDefinition, format);
+      const identity = validateDatabase(db);
       await files(root);
       const stat = await fs.lstat(filename);
       return new this(root, db, identity, { dev: stat.dev, ino: stat.ino });
@@ -101,13 +102,10 @@ export class SQLiteStore {
     const stat = await fs.lstat(path.join(this.root, 'todos.sqlite'));
     if (stat.dev !== this.fileIdentity.dev || stat.ino !== this.fileIdentity.ino || this.db.prepare('SELECT identity FROM metadata WHERE id=1').get()?.identity !== this.identity) throw fail(503, '待办数据库已改变，请重新加载服务');
   }
-  transaction(operation, signal) {
-    checkSignal(signal);
+  transaction(operation) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      checkSignal(signal);
       const result = operation();
-      checkSignal(signal);
       this.db.exec('COMMIT');
       return result;
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }

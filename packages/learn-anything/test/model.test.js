@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { migrateStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 import {
   LIMITS, applyLearnerPatch, assessEvidence, buildResume, canonicalHash, computeLearnStats, currentKp, exportNoteMarkdown, kpFreshnessMap, mapRevision,
@@ -247,7 +248,7 @@ test('profile and resume are isolated from map drafts, explicit clear works and 
   assert.equal((await readMapSnapshot(cwd)).revision, changed.revision)
 })
 
-test('combined edits can validate profile and resume before the first legacy file write', () => {
+test('combined edits can validate profile and resume before the first write', () => {
   const profile = applyLearnerPatch(null, { watchouts: Array.from({ length: 30 }, (_, i) => 'Issue ' + i) })
   const before = structuredClone(profile)
   assert.throws(() => applyLearnerPatch(profile, { addStrength: 'Valid', addWatchout: 'Too much' }), invalid)
@@ -458,11 +459,13 @@ test('both limits count UTF-8 bytes of merged data, reject oversize edits atomic
   assert.deepEqual(await readNoteSnapshot(cwd, kpId), full)
 })
 
-test('legacy JSON remains on the original backend and archives are never serialized into KPs', async (t) => {
+test('explicit migration preserves original JSON and keeps archives out of saved KPs', async (t) => {
   const cwd = await workspace(t), paths = store.paths(cwd)
   await mkdir(paths.kpDir, { recursive: true })
   await writeFile(paths.course, JSON.stringify(oldCourse))
   await writeFile(paths.kp('axes'), JSON.stringify(oldKp))
+  await assert.rejects(readMapSnapshot(cwd), /explicit migration/)
+  await migrateStore(cwd, { apply: true })
   const map = await readMapSnapshot(cwd)
   const note = await readNoteSnapshot(cwd, 'axes')
   assert.equal(map.view.stats.mastered, 1)
@@ -474,7 +477,8 @@ test('legacy JSON remains on the original backend and archives are never seriali
   const saved = await saveMapSnapshot(cwd, { expected: map.revision, patch: { capstone: null } }, later)
   assert.equal(saved.view.capstone, null)
   await saveNoteSnapshot(cwd, { kpId: 'axes', expected: note.revision, intuition: 'Mine' }, later)
-  const raw = JSON.parse(await readFile(paths.kp('axes'), 'utf8'))
+  const raw = await store.requireKp(cwd, 'axes')
+  assert.equal(await readFile(paths.kp('axes'), 'utf8'), JSON.stringify(oldKp))
   assert.deepEqual(raw.models, oldKp.models)
   assert.deepEqual(raw.facts, oldKp.facts)
   assert.equal(raw.mastery, 'expert')
@@ -483,7 +487,7 @@ test('legacy JSON remains on the original backend and archives are never seriali
   assert.equal('legacyArchive' in raw, false)
   assert.equal((await store.requireCourse(cwd)).learner.purpose, 'Lab')
   assert.equal((await store.requireCourse(cwd)).capstoneTask, oldCourse.capstoneTask)
-  assert.equal(await store.backend(cwd), 'legacy')
+  assert.equal(await store.backend(cwd), 'sqlite')
 })
 
 test('linked learner files fail closed on map, note, profile, resume and export paths', async (t) => {

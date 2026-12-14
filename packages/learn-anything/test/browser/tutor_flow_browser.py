@@ -70,18 +70,20 @@ def check_access(page, url, base, post):
         assert received.status == 413 and json.load(received)['error']['code'] == 'PAYLOAD_TOO_LARGE'
     assert post('map/read')['revision'] == rev
 
-    # A write through a legacy JSON session must not select a new database.
-    legacy = {'kpId': 'count', 'sessionId': 'json-flow'}
-    old = post('note/read', **legacy)
-    post('note/save', expected=old['revision'], intuition='Legacy edit', **legacy)
-    conflict = post('note/save', 409, expected=old['revision'], intuition='Stale', **legacy)
-    assert conflict['latest']['view']['intuition'] == 'Legacy edit'
-    assert 'Legacy edit' in post('note/export', **legacy)['markdown']
-    record = json.loads((base / 'legacy/.learn/kp/count.json').read_text())
-    assert record['notebook']['intuition'] == 'Legacy edit' and record['models'][0]['id'] == 'old'
+    # Check all access paths against an unmigrated workspace without touching its files.
+    root = base / 'legacy/.learn'
+    def contents():
+        return {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    original = contents()
+    for action, fields in [('map/read', {}), ('note/read', {'kpId': 'count'}),
+                           ('note/save', {'kpId': 'count', 'expected': 'old', 'intuition': 'blocked'}),
+                           ('note/export', {'kpId': 'count'})]:
+        error = post(action, 409, sessionId='json-flow', **fields)
+        assert error['code'] == 'MIGRATION_REQUIRED', error
+    assert contents() == original
     assert not (base / 'legacy/.learn/learner.sqlite').exists()
     assert post('note/read', kpId='count')['view']['intuition'] == 'Rows include guest orders.'
-    print('Authenticated tutor routes, session isolation, traversal rejection and legacy JSON persistence passed.')
+    print('Authenticated tutor routes, session isolation, traversal rejection and unmigrated JSON protection passed.')
 
 
 def check_visuals(page):

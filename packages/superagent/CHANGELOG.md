@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- 启动不再为旧库补列。离线迁移工具可预览记录数并将数据复制到新库。
+  Startup rejects outdated schemas. Use the offline command to preview row counts and copy data into a new database.
+
 ## 0.5.1
 
 - 安装指南现已说明如何在同一个 DSH Web profile 中从主会话继续 Learn Anything `0.4.0-alpha.1` 的学习主题。运行代码和依赖保持不变。

@@ -1,8 +1,8 @@
-/** Learner persistence. Existing JSON/JSONL stores stay legacy until explicit
- * migration. Empty workspaces create native SQLite on their first learner write.
+/** SQLite learner persistence. JSON/JSONL input requires explicit offline migration.
+ * Empty workspaces initialize on the first learner write.
  * Public path helpers are logical keys for learner records; material files stay files.
  */
-import { mkdir, readFile, rename, writeFile, appendFile, readdir, link, rm, open } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile, link, rm, open } from 'node:fs/promises'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname, resolve, basename } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -28,7 +28,7 @@ const directory = (path, optional = true) => {
   return true
 }
 
-/** Paths remain useful to migration/export and legacy callers; learner paths
+/** Paths remain useful to migration and export; learner paths
  * are logical identifiers after SQLite selection, not files to copy or edit.
  */
 export function paths(cwd) {
@@ -39,7 +39,6 @@ export function paths(cwd) {
     materialsDir: join(root, 'materials'), material: (id) => join(root, 'materials', safeId(id)) }
 }
 
-/** Preserve the established identifier compatibility boundary. */
 export function safeId(id) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(id) || id.startsWith('.')) throw new Error(`invalid id ${JSON.stringify(id)}: use letters, digits, '.', '_' or '-'`)
   return id
@@ -106,7 +105,7 @@ export async function ensureSqliteIdentity(cwd, instanceId, { recoverIncomplete 
   return value
 }
 
-function detectBackend(cwd) {
+export function detectBackend(cwd) {
   const p = paths(cwd)
   if (!directory(p.root)) return 'empty'
   if (missing(join(p.root, '.initialization.json'))) throw conflict('Learner initialization is in progress or interrupted; stop services and run explicit recovery.')
@@ -121,11 +120,16 @@ function detectBackend(cwd) {
   }
   if (identity) throw new Error('Selected learner SQLite database is missing; legacy records will not be reopened')
   if (['-wal', '-shm', '-journal'].some((suffix) => missing(p.database + suffix))) throw new Error('Orphan learner database sidecars require manual inspection before initialization')
-  for (const path of [p.course, p.reviews, p.reminder, p.verifications, p.diagnoses]) {
-    if (missing(path)) { regular(path, false); return 'legacy' }
-  }
+  const files = [p.course, p.reviews, p.reminder, p.verifications, p.diagnoses]
   if (directory(p.kpDir)) {
-    for (const name of readdirSync(p.kpDir).filter((name) => name.endsWith('.json'))) { regular(join(p.kpDir, name), false); return 'legacy' }
+    for (const name of readdirSync(p.kpDir)) if (name.endsWith('.json')) files.push(join(p.kpDir, name))
+  }
+  let found = false
+  for (const file of files) if (regular(file)) found = true
+  if (found) {
+    throw Object.assign(new Error('JSON learner records require explicit migration. Stop services and run corilo-learn-store migrate before opening this workspace.'), {
+      status: 409, code: 'MIGRATION_REQUIRED',
+    })
   }
   return 'empty'
 }
@@ -138,17 +142,8 @@ export async function backend(cwd) {
   }
   return kind
 }
-/** Backend-aware safety for native UI and tooling. SQLite retained legacy files
- * are deliberately ignored: only the selected backend is authoritative.
- */
 export async function validateStorePaths(cwd) {
-  const kind = await backend(cwd)
-  const p = paths(cwd)
-  if (kind === 'sqlite') { readSqliteSnapshot(p.database); return }
-  if (kind === 'legacy') {
-    for (const file of [p.course, p.reviews, p.reminder, p.verifications, p.diagnoses]) regular(file)
-    if (directory(p.kpDir)) for (const name of readdirSync(p.kpDir).filter((name) => name.endsWith('.json'))) regular(join(p.kpDir, name), false)
-  }
+  if (await backend(cwd) === 'sqlite') readSqliteSnapshot(paths(cwd).database)
 }
 
 function logicalPath(file) {
@@ -163,21 +158,14 @@ function logicalPath(file) {
 async function contextFor(entry) {
   const kind = await backend(entry.cwd)
   const tx = transactions.getStore()
-  if (tx?.cwd === entry.cwd && kind !== 'legacy') return tx
+  if (tx?.cwd === entry.cwd) return tx
   if (kind === 'sqlite') return { kind, ...readSqliteSnapshot(paths(entry.cwd).database) }
   return { kind, snapshot: emptySnapshot() }
 }
-function checkLegacyPath(file, entry) {
-  const p = paths(entry.cwd)
-  directory(p.root, false)
-  if (entry.key.startsWith('kp/')) directory(p.kpDir)
-  regular(file)
-}
-async function readLogical(file, entry, fallback) {
+async function readLogical(entry, fallback) {
   const state = await contextFor(entry)
-  if (state.kind === 'legacy') { checkLegacyPath(file, entry); return null }
   const value = entry.log ? state.snapshot[entry.key] : state.snapshot.documents[entry.key]
-  return { value: value === undefined ? fallback : clone(value) }
+  return value === undefined ? fallback : clone(value)
 }
 async function writeLogical(entry, operation) {
   const outer = transactions.getStore()
@@ -185,14 +173,11 @@ async function writeLogical(entry, operation) {
   if (!outer) return withWorkspaceWrite(entry.cwd, () => writeLogical(entry, operation))
   const state = await contextFor(entry)
   if (state.readOnly) throw new Error('Cannot mutate a read-only learner snapshot')
-  if (state.kind === 'legacy') return false
   operation(state.snapshot)
   state.dirty = true
-  return true
 }
 
 /** Coherent read-only SQLite learner snapshot with no queue or retained SQL lock.
- * Legacy mode retains its existing independent file-read semantics.
  * Examiner reads can reuse a pending writer's snapshot without waiting on it.
  */
 export async function withWorkspaceRead(cwd, operation) {
@@ -360,8 +345,7 @@ export async function readJson(file, fallback) {
   const entry = logicalPath(file)
   if (entry) {
     if (entry.log) throw new Error('Use readJsonl for learner event logs')
-    const result = await readLogical(file, entry, fallback)
-    if (result) return result.value
+    return readLogical(entry, fallback)
   }
   try { return JSON.parse(await readFile(file, 'utf8')) } catch (error) {
     if (error.code === 'ENOENT') return fallback
@@ -374,10 +358,7 @@ export async function writeJson(file, value) {
   if (entry) {
     if (entry.log) throw new Error('Use appendJsonl for learner event logs')
     const data = clone(value)
-    if (await writeLogical(entry, (snapshot) => { snapshot.documents[entry.key] = data })) return
-    directory(paths(entry.cwd).root, false)
-    if (entry.key.startsWith('kp/')) directory(paths(entry.cwd).kpDir)
-    regular(file)
+    return writeLogical(entry, (snapshot) => { snapshot.documents[entry.key] = data })
   }
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
@@ -385,47 +366,26 @@ export async function writeJson(file, value) {
 }
 export async function appendJsonl(file, value) {
   const entry = logicalPath(file)
-  if (entry && !transactions.getStore()) return withWorkspaceWrite(entry.cwd, () => appendJsonl(file, value))
-  if (entry) {
-    if (!entry.log) throw new Error('Use writeJson for learner documents')
-    const data = clone(value)
-    if (await writeLogical(entry, (snapshot) => { snapshot[entry.key].push(data) })) return
-    checkLegacyPath(file, entry)
-  }
-  await mkdir(dirname(file), { recursive: true })
-  await appendFile(file, JSON.stringify(value) + '\n', 'utf8')
+  if (!entry?.log) throw new Error('Expected a learner event log')
+  const data = clone(value)
+  return writeLogical(entry, (snapshot) => { snapshot[entry.key].push(data) })
 }
 export async function readJsonl(file) {
   const entry = logicalPath(file)
-  if (entry) {
-    if (!entry.log) throw new Error('Use readJson for learner documents')
-    const result = await readLogical(file, entry, [])
-    if (result) return result.value
-  }
-  let text
-  try { text = await readFile(file, 'utf8') } catch (error) { if (error.code === 'ENOENT') return []; throw error }
-  return text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line))
+  if (!entry?.log) throw new Error('Expected a learner event log')
+  return readLogical(entry, [])
 }
 export async function listKps(cwd) {
   const state = await contextFor({ cwd: resolve(cwd) })
-  if (state.kind !== 'legacy') return Object.entries(state.snapshot.documents).filter(([key]) => key.startsWith('kp/')).map(([, value]) => clone(value))
-  const p = paths(cwd)
-  if (!directory(p.kpDir)) return []
-  const names = await readdir(p.kpDir)
-  return Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readJson(join(p.kpDir, name))))
+  return Object.entries(state.snapshot.documents).filter(([key]) => key.startsWith('kp/')).map(([, value]) => clone(value))
 }
 export async function requireCourse(cwd) {
   const course = await readJson(paths(cwd).course, null)
-  if (!course) throw new Error('no course in this workspace yet: plan one and save it with course_save first')
+  if (!course) throw new Error('no course in this workspace yet: plan one and save it with learn_map(action="save") first')
   return course
 }
 export async function requireKp(cwd, kpId) {
   const kp = await readJson(paths(cwd).kp(kpId), null)
-  if (!kp) throw new Error(`unknown knowledge point ${JSON.stringify(kpId)}: check course_get for valid ids`)
+  if (!kp) throw new Error(`unknown knowledge point ${JSON.stringify(kpId)}: check learn_map(action="read") for valid ids`)
   return kp
-}
-export function findModel(kp, modelId) {
-  const model = kp.models.find((m) => m.id === modelId)
-  if (!model) throw new Error(`knowledge point ${kp.id} has no model ${JSON.stringify(modelId)}; models: ${kp.models.map((m) => m.id).join(', ') || '(none — define them with kp_define_models)'}`)
-  return model
 }

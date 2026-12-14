@@ -17,8 +17,8 @@ test('language switches translate stored UI keys while retaining user text verba
     bind() { return (key, params) => registered[active][key].replace(/\{(\w+)\}/g, (whole, name) => params?.[name] ?? whole); },
   };
   const dispose = connectLocale(service);
-  const notice = '未找到回执，可重试原请求';
-  assert.equal(uiText(notice), 'No receipt found. You may retry the original request.');
+  const notice = '任务连接失败，请刷新';
+  assert.equal(uiText(notice), 'Could not connect to tasks. Refresh the page.');
   assert.equal(uiText('完成：{title}', { title: '保存' }), 'Complete: 保存');
   assert.equal(uiText('自定义任务内容'), '自定义任务内容');
   active = 'zh';

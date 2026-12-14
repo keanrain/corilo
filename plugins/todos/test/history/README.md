@@ -1,1 +1,0 @@
-These browser scenarios document the retired v1 task list and v2 event editor. Run them from their original location on a matching historical checkout. The active suites in the parent directory exercise Planner v3, which uses scheduled tasks for calendar entries.

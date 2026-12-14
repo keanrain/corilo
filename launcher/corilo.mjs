@@ -45,9 +45,9 @@ async function layout(input, existing = false) {
   return result;
 }
 const environment = locations => ({ ...process.env, DSH_HOME: locations.harness, DSH_AGENTS_HOME: locations.agents });
-const overlay = (locations, legacy = false, dual = false, planner = false) => [{ insert: [
-  { id: 'corilo-notes', name: path.join(notesRoot, 'index.mjs'), config: { root: locations.notes, ...(legacy ? { stateRoot: locations.state } : {}) } },
-  ...(dual ? [{ id: 'corilo-todos', name: path.join(todosRoot, 'index.mjs'), config: { root: locations.todos, notesRoot: locations.notes, ...(planner ? { planner: true } : {}) } }] : []),
+const overlay = (locations, withHistory = false, dual = false) => [{ insert: [
+  { id: 'corilo-notes', name: path.join(notesRoot, 'index.mjs'), config: { root: locations.notes, ...(withHistory ? { stateRoot: locations.state } : {}) } },
+  ...(dual ? [{ id: 'corilo-todos', name: path.join(todosRoot, 'index.mjs'), config: { root: locations.todos, notesRoot: locations.notes } }] : []),
 ] }, { id: 'workspace-controller', config: { documentsDirectory: locations.workspace } }];
 async function bundledClient(packageRoot, name) {
   const manifest = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
@@ -75,7 +75,11 @@ async function config(locations) {
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 65536) fail('The combined configuration must be a regular, unlinked file no larger than 64 KiB.');
   let data;
   try { data = JSON.parse(await readFile(locations.config, 'utf8')); } catch { fail('The combined configuration is invalid. Preserve and inspect the original file.'); }
-  if (![overlay(locations), overlay(locations, true), overlay(locations, false, true), overlay(locations, true, true), overlay(locations, false, true, true)].some(expected => isDeepStrictEqual(data, expected))) fail('The combined configuration does not match the current checkout or instance paths; no automatic migration or additional plugins will run.');
+  // An earlier v3 launcher wrote a redundant flag. Ignore only that known value
+  // during comparison, without rewriting the instance configuration.
+  const todos = data?.[0]?.insert?.[1];
+  if (todos?.id === 'corilo-todos' && todos.config?.planner === true) delete todos.config.planner;
+  if (![overlay(locations), overlay(locations, true), overlay(locations, false, true), overlay(locations, true, true)].some(expected => isDeepStrictEqual(data, expected))) fail('The combined configuration does not match the current checkout or instance paths; no automatic migration or additional plugins will run.');
   return data[0].insert.some(entry => entry.id === 'corilo-todos');
 }
 

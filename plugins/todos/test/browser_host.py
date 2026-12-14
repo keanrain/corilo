@@ -14,14 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def planner_page(*, english=False, explicit_flag=False, missing_identity=False):
+def planner_page(*, english=False, missing_identity=False):
     with tempfile.TemporaryDirectory(prefix='corilo-planner-') as tmp:
         base = Path(tmp)
         patch = base / 'patch.yml'
         example = (ROOT / 'todos.patch.example.yml').read_text()
         example = example.replace('/absolute/corilo-install/node_modules/@corilo/dsh-todos', str(ROOT))
-        if explicit_flag:
-            example = example.replace('      config:', '      config:\n        planner: true')
         example += f'- id: workspace-controller\n  config:\n    documentsDirectory: {base}/workspace\n'
         patch.write_text(example.replace('/absolute/corilo-instance', tmp))
         log = base / 'host.log'

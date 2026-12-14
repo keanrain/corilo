@@ -96,10 +96,9 @@ test('registers the notes root as a DSH workspace through the optional workspace
   assert.equal(ctx.tools.getAll().length, 7);
 });
 
-test('registers the workspace when a legacy classic interface is configured', async t => {
-  const calls = [];
-  await bootWithWorkspaceController(t, { create: async request => { calls.push(request); return { workspace: {}, created: false }; } }, { interface: 'classic' });
-  await waitFor(() => calls.length === 1, 'workspace create');
+test('the configuration rejects removed and unknown interfaces', () => {
+  for (const name of ['classic', 'unknown']) assert.throws(() => notes.Config({ root: '/notes', interface: name }));
+  assert.equal(notes.Config({ root: '/notes', interface: 'filesmd' }).interface, 'filesmd');
 });
 
 test('works unchanged when workspaceController is absent', async t => {
@@ -117,9 +116,9 @@ test('a failing workspace registration only warns and keeps the tools', async t 
   assert.equal(sync.ctx.tools.getAll().length, 7);
 });
 
-test('interface: classic is accepted, logs one warning and serves Files.md', async t => {
+test('a default installation serves only Files.md', async t => {
   const messages = [];
-  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-classic-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-filesmd-'));
   const ctx = new Context();
   ctx.logger.exporters.set('test', { export: message => messages.push(message) });
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
@@ -129,14 +128,12 @@ test('interface: classic is accepted, logs one warning and serves Files.md', asy
   ctx.tools.setRoot(new NativeToolRegistry());
   const routes = new Map();
   ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
-  await ctx.plugin(notes, { root, interface: 'classic' });
+  await ctx.plugin(notes, { root });
   assert.equal(ctx.tools.getAll().length, 7);
-  const classic = messages.filter(message => message.type === 'warn' && /classic was removed/.test(message.args.join(' ')));
-  assert.equal(classic.length, 1);
   await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');
   const identity = await (await routes.get('/api/corilo-notes/identity').fetch(new Request('http://host/api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))).json();
   assert.equal(identity.value.interface, 'filesmd');
   assert.ok(routes.has('/api/corilo-notes/workspace/index.html'));
-  assert.equal(messages.filter(message => message.type === 'warn').length, 1, 'no other warning');
-  for (const gone of ['list', 'browse', 'search', 'read', 'create', 'save', 'rename']) assert.ok(!routes.has('/api/corilo-notes/' + gone), `${gone} endpoint served only the classic page`);
+  assert.equal(messages.filter(message => message.type === 'warn').length, 0, 'no warning');
+  for (const gone of ['list', 'browse', 'search', 'read', 'create', 'save', 'rename']) assert.ok(!routes.has('/api/corilo-notes/' + gone), `${gone} endpoint is retired`);
 });

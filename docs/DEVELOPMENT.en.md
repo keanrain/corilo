@@ -25,7 +25,7 @@ Follow the [three-step setup](../README.md#start-in-three-steps) to run an insta
 
 | Browser scope | Command or workflow |
 |---|---|
-| Files.md, legacy configuration fallback and locale switching | `npm --prefix plugins/notes run test:browser` |
+| Files.md, route boundaries and locale switching | `npm --prefix plugins/notes run test:browser` |
 | Planner v3 and language switching | Run `npm run setup:corilo` then `npm --prefix plugins/todos run test:planner:browser` and `npm --prefix plugins/todos run test:browser` |
 | Tutor cards and learning flows | Run `npm --prefix packages/learn-anything run test:browser` and `npm --prefix packages/learn-anything run eval:mock`. See [evaluation](../packages/learn-anything/eval/README.md) |
 | Notes, Todos, SuperAgent and Learn Anything together | Build the four plugins above, install pnpm and Playwright, then run `python3 launcher/test/plugins_browser.py` |

@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## Unreleased
+
+- 学习记录只使用 SQLite。旧 JSON／JSONL 工作区须先显式迁移。
+  The plugin and evaluator require SQLite. Migrate JSON/JSONL learner records explicitly before use.
+
 ## 0.4.0-alpha.1
 
 本地构建适配 DSH `0.3.0-rc.1` 和 Node.js `^24.22.3 || >=26.13.1`。

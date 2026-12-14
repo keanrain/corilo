@@ -103,7 +103,7 @@ async function readConfig(configPath, { allowPreviousPackage = false } = {}) {
       !entry.config || Object.keys(entry.config).some(key => !['root', 'stateRoot', 'interface'].includes(key))) {
     fail('This command accepts a single Corilo notes overlay for this installed package. Use corilo-notes rebind to create a new overlay after moving installations.');
   }
-  if (entry.config.interface !== undefined && !['filesmd','classic'].includes(entry.config.interface)) fail('Unsupported workspace interface.');
+  if (entry.config.interface !== undefined && entry.config.interface !== 'filesmd') fail('Unsupported workspace interface. Remove the interface setting to use Files.md.');
   return { ...await locations(entry.config.root, entry.config.stateRoot, configPath), ...(entry.config.interface ? {interface:entry.config.interface} : {}) };
 }
 
@@ -140,7 +140,7 @@ async function gitVersion() {
 
 export async function initialize({ root, stateRoot, configPath, interface: ui }) {
   await runtime();
-  if (ui !== undefined && !['filesmd','classic'].includes(ui)) fail('Unsupported workspace interface.');
+  if (ui !== undefined && ui !== 'filesmd') fail('Unsupported workspace interface. Remove the interface setting to use Files.md.');
   const resolved = await locations(root, stateRoot, configPath);
   await homes(resolved);
   if (resolved.stateRoot) await stateBinding(resolved.root, resolved.stateRoot);

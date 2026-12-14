@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { migrate } from '../src/host/migrate.js';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -208,7 +209,7 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
   assert.equal(store.getStats().unmergedWorktrees, 0);
 });
 
-test('store incrementally migrates an existing v0.1/v0.2 SQLite database without data loss', (t) => {
+test('startup rejects older schemas unchanged and offline migration publishes a separate copy', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'corilo-sa-migrate-'));
   const dbPath = join(dir, 'legacy.db');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -257,8 +258,20 @@ test('store incrementally migrates an existing v0.1/v0.2 SQLite database without
     VALUES ('sa-legacy1', '历史任务', 'v0.1 记录', 'done', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
   `);
   legacy.close();
+  const original = readFileSync(dbPath);
+  assert.throws(() => new SuperagentStore(dbPath), /offline migration/);
+  assert.deepEqual(readFileSync(dbPath), original);
+  const preview = migrate(dbPath);
+  assert.equal(preview.applied, false);
+  assert.equal(preview.counts.tasks, 1);
+  const target = join(dir, 'new.db');
+  assert.equal(migrate(dbPath, target).applied, true);
+  const output = readFileSync(target);
+  assert.throws(() => migrate(dbPath, target), { code: 'EEXIST' });
+  assert.deepEqual(readFileSync(target), output);
+  assert.deepEqual(readFileSync(dbPath), original);
 
-  const store = new SuperagentStore(dbPath);
+  const store = new SuperagentStore(target);
   t.after(() => store.close());
   const old = store.getTask('sa-legacy1');
   assert.equal(old.title, '历史任务');

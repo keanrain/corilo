@@ -146,7 +146,7 @@ async function commitRecord(input, env, honesty) {
   const { status, statusSource, capability, evidence } = kp
   const updated = mergeKpForWrite(raw, { status, statusSource, capability, evidence }, now.toISOString())
   signal?.throwIfAborted()
-  // Validate the latest profile before any card write, including on legacy JSON.
+  // Validate the latest profile before staging a card update.
   if (input.watchout) await patchLearnerProfile(cwd, { addWatchout: input.watchout }, now)
   if (graded) await store.writeJson(paths.reviews, reviews)
   await store.writeJson(paths.kp(kp.id), updated)

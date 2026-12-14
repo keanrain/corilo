@@ -28,9 +28,22 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.5.1.tgz
 - **定时剧本**复用 DSH 调度，提供每日简报、每周回顾、仓库巡检和主题跟踪。可设置工作区别名、自动审查和预算。`maxConcurrent` 默认 3，范围 1–20。
 - **存储**默认在 `~/.dsh/corilo-superagent/`，`superagent.db` 保存队列、报告和设置。`memory.md` 可用 `superagent_memory_read` 与 `superagent_memory_update` 维护。备份时还要包含自定义记忆路径、工作资料和 DSH 会话与调度数据。
 
+### 旧库离线迁移
+
+启动时只接受当前表结构。若提示数据库版本不支持，先停止服务并备份整个数据目录。在 SuperAgent 包目录执行第一行预览记录数。核对后再执行第二行，将记录写入独立目录的新文件。请预先创建目标目录。
+
+```sh
+node src/host/migrate.js /absolute/old/superagent.db
+node src/host/migrate.js /absolute/old/superagent.db --apply /absolute/new/superagent.db
+```
+
+迁移工具只读源库，拒绝覆盖已有目标。核对新库后再将数据目录指向新位置。记忆文件、会话和调度数据需单独保留。
+
 设计参考 [dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype)。个人版未接入 GitHub 或飞书事件监听。
 
 ## English quick start
+
+Startup refuses older database schemas. Stop the service and back up the entire data directory before using the two commands above from the package directory. Preview the counts first. The second command writes a new database in a separate, existing directory and refuses to overwrite a file. Verify the copy before selecting the new directory. Keep memory files, sessions and schedules separately.
 
 Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. Download the [release archive](https://github.com/keanrain/corilo/releases), verify its checksum, then run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
 

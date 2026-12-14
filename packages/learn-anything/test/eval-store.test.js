@@ -15,20 +15,21 @@ test('evaluation reads selected SQLite state and refuses stale legacy fallback a
   assert.deepEqual(learnerEvents(cwd, 'verifications'), [])
   await writeFile(p.course, JSON.stringify({ goal: 'stale retained backup' }))
   await rm(p.database)
-  assert.throws(() => learnerDocument(cwd, 'course'), /selection is incomplete/)
+  assert.throws(() => learnerDocument(cwd, 'course'), /database is missing/)
 })
 
-test('evaluation supports intentional legacy stores and rejects orphaned SQLite without an identity', async (t) => {
+test('evaluation refuses unmigrated JSON and rejects orphaned SQLite without an identity', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'eval-legacy-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   await mkdir(store.paths(cwd).root)
   await writeFile(store.paths(cwd).course, JSON.stringify({ goal: 'legacy' }))
-  assert.equal(learnerDocument(cwd, 'course').goal, 'legacy')
+  assert.throws(() => learnerDocument(cwd, 'course'), /explicit migration/)
+  assert.throws(() => learnerEvents(cwd, 'diagnoses'), /explicit migration/)
   const sql = await mkdtemp(join(tmpdir(), 'eval-orphan-'))
   t.after(() => rm(sql, { recursive: true, force: true }))
   await store.writeJson(store.paths(sql).course, { goal: 'sqlite' })
   await rm(store.paths(sql).backend)
-  assert.throws(() => learnerDocument(sql, 'course'), /selection is incomplete/)
+  assert.throws(() => learnerDocument(sql, 'course'), /no selected backend identity/)
 })
 
 test('evaluation refuses pending initialization or migration even with a valid selected database', async (t) => {
@@ -38,7 +39,7 @@ test('evaluation refuses pending initialization or migration even with a valid s
   for (const name of ['.initialization.json', '.migration.lock']) {
     const marker = join(store.paths(cwd).root, name)
     await writeFile(marker, '{}')
-    assert.throws(() => learnerEvents(cwd, 'verifications'), /pending operation/)
+    assert.throws(() => learnerEvents(cwd, 'verifications'), /in progress or interrupted/)
     await rm(marker)
   }
 })

@@ -12,7 +12,7 @@ This page covers current behavior. See [product scope](PRODUCT.en.md) for use ca
 
 ## Notes
 
-The Files.md panel provides directories, text editing, split views, links, journals, checklists and attachments. Open the Agent through DSH. Preserve `Chat.md`, `Later.md`, `journal/`, `media/` and `config.json`. Legacy `interface: classic` logs a warning and opens Files.md.
+The Files.md panel provides directories, text editing, split views, links, journals, checklists and attachments. Open the Agent through DSH. Preserve `Chat.md`, `Later.md`, `journal/`, `media/` and `config.json`. Files.md is the only workspace. Remove obsolete interface settings before upgrading.
 
 - Host files are authoritative. Limits are 1 MiB for text and settings, 16 MiB per attachment and 64 MiB for a directory read. Scans are bounded to 20,000 entries, 20 levels and 10 seconds. Reject traversal, hidden paths, symbolic and hard links, and special files.
 - Check saves against the SHA-256 of the file read. Verify versions on moves and deletions. Never overwrite an existing destination. Pause submission during IME composition. A save acknowledges only the submitted snapshot. Further input blocks navigation that depends on that save.

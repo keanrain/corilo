@@ -48,7 +48,7 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 ## 已有安装与 SQLite 待办
 
-旧配置继续加载，始终使用 Files.md 界面。旧 React／CodeMirror 6 笔记页已移除：仍写有 `interface: classic` 的配置可以启动，只记录一条警告并改用 Files.md，请删除该设置。旧 `stateRoot` 可接受但当前插件不使用。旧历史、IndexedDB、SQLite、凭据和会话均不自动迁移或删除；恢复工具仅用于已有资料。
+仅支持 Files.md。启动前请删除配置中的 `interface: classic`。离线历史工具仍可通过 `stateRoot` 访问已有备份。旧历史、IndexedDB、SQLite、凭据和会话均不自动迁移或删除；恢复工具仅用于已有资料。
 
 上述包内 CLI 创建单笔记实例。仓库启动器 `npm run init:corilo` 创建 Notes + Todos，为新实例启用 Planner v3。原有 v2 数据库须继续使用 Todos 0.10.1 和原目录，v3 需另建空目录。旧单笔记与 v1 配置继续兼容。日历、提醒及新目录要求见 [todos 指南](https://github.com/keanrain/corilo/blob/main/plugins/todos/README.md)。以下单向导出仅适用于 v1。导入前停止源和目标服务，并备份目录。
 
@@ -76,4 +76,4 @@ npm --prefix plugins/notes run test:browser
 npm pack --pack-destination /absolute/existing/output-directory
 ```
 
-`test/workspace_browser.py` 覆盖当前真实 Harness 工作区，`test/core_browser.py` 覆盖遗留 `interface: classic` 配置回退到 Files.md。Node 测试覆盖存储、Agent 管线、宿主启动、隔离生产安装、来源哈希和 SQLite 迁移，均使用合成资料，不调用模型或外部服务。物理手机、原生输入法／WebKit、麦克风、真实模型、远程部署、Linux 服务／自启、NAS 和整实例恢复需单独验证。[Linux 指南](LINUX.zh-CN.md)；[旧恢复指南](BACKUP.zh-CN.md) 仅用于旧 notes/state 备份，不是完整 Harness 实例备份。
+`test/workspace_browser.py` 覆盖当前真实 Harness 工作区，`test/core_browser.py` 验证工作区与接口范围。Node 测试覆盖存储、Agent 管线、宿主启动、隔离生产安装、来源哈希和 SQLite 迁移，均使用合成资料，不调用模型或外部服务。物理手机、原生输入法／WebKit、麦克风、真实模型、远程部署、Linux 服务／自启、NAS 和整实例恢复需单独验证。[Linux 指南](LINUX.zh-CN.md)；[旧恢复指南](BACKUP.zh-CN.md) 仅用于旧 notes/state 备份，不是完整 Harness 实例备份。
