@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createLearningTopics } from '../src/host/topics.js'
+import { exportStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 
 async function fixture(t) {
@@ -259,4 +260,40 @@ test('coordinator writes require an owner message in this turn and reject shared
   archives.pop()
   saveSession('main', base, { delegationDepth: 1 })
   assert.equal(await topics.allowsCoordinator(main), false, 're-check the observed session')
+})
+
+test('instance topics keep independent databases across restart and refuse mismatched or missing bindings', async t => {
+  const { base, ctx } = await fixture(t)
+  const before = process.env.CORILO_INSTANCE_ROOT
+  t.after(() => {
+    if (before == null) delete process.env.CORILO_INSTANCE_ROOT
+    else process.env.CORILO_INSTANCE_ROOT = before
+  })
+  process.env.CORILO_INSTANCE_ROOT = base
+  let topics = createLearningTopics(ctx)
+  t.after(() => topics.close())
+  const cwd = id => join(base, 'learning', id)
+  const first = topics.create('Counting', 'one').topicId
+  const second = topics.create('Limits', 'two').topicId
+  const paths = store.paths(cwd(first))
+  assert.equal(paths.database, join(base, 'data/learning/topics', first, 'learner.sqlite'))
+  assert.equal(paths.materialsDir, join(cwd(first), '.learn/materials'))
+  await store.writeJson(paths.course, { goal: 'Counting', status: 'planning', chapters: [] })
+  assert.equal(store.detectBackend(cwd(second)), 'empty')
+  topics.close()
+  topics = createLearningTopics(ctx)
+  assert.equal(topics.list().length, 2)
+  assert.equal((await store.requireCourse(cwd(first))).goal, 'Counting')
+  await assert.rejects(exportStore(cwd(first), join(cwd(first), '.learn/export')), /outside/)
+  await exportStore(cwd(first), join(base, 'export'))
+  assert.equal(JSON.parse(await readFile(join(base, 'export/.learn/course.json'))).goal, 'Counting')
+  delete process.env.CORILO_INSTANCE_ROOT
+  assert.throws(() => store.paths(cwd(first)), /original Corilo/)
+  process.env.CORILO_INSTANCE_ROOT = base
+  await writeFile(join(cwd(first), '.learn/.corilo-topic'), await readFile(join(cwd(second), '.learn/.corilo-topic')))
+  await assert.rejects(topics.summary(first), /identity mismatch/)
+  assert.throws(() => store.paths(cwd(first)), /identity mismatch/)
+  topics.close()
+  await rename(join(base, 'data/learning/topics.sqlite'), join(base, 'saved'))
+  assert.throws(() => topics.list(), /without a registry/)
 })

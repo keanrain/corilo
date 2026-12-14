@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.3` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.4` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.3.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.4.tgz
 ```
 
 Restart that DSH instance and create a session in a learning workspace. Select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
@@ -93,7 +93,7 @@ The host manages the service credentials. Missing services, timeouts and malform
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.1` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress. Select **Enter learning** to open the tutor. By default it resumes the earlier session. You can explicitly request a fresh one. Due reviews take priority, with the bookmark available separately. Only the authorized, bound Main Session can use the topic integration. A shared participant’s message disables the learning tools for that turn.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.2` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress. Select **Enter learning** to open the tutor. By default it resumes the earlier session. You can explicitly request a fresh one. Due reviews take priority, with the bookmark available separately. Only the authorized, bound Main Session can use the topic integration. A shared participant’s message disables the learning tools for that turn.
 
 The DSH account needs write access to `/var/lib/deepseek-harness/corilo/instance/learning/` by default. Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. Isolated tests can set an absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
 
@@ -110,7 +110,9 @@ Moving an existing daily reminder to the Main Session requires an explicit reque
 
 ## Learner storage and migration
 
-The first learning write in a new workspace creates `.learn/learner.sqlite`. The v0.3 SQLite schema stays at version 1. Startup performs no schema upgrade. Earlier models and flashcards remain in their original records and appear in a read-only archive under Notes. Legacy proficiency maps to compatible progress. Current records use the stored verification flag.
+The Corilo launcher sets `CORILO_INSTANCE_ROOT` for new instances. It keeps the registry in `data/learning/topics.sqlite`, each database in `data/learning/topics/<id>/learner.sqlite` and exercises and materials in `learning/<id>/`. Keep both matching `.corilo-topic` files. Use the same variable and original workspace with the offline tools below. Stop services and [back up both directories](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md) first. Keep existing standalone topic roots on their original configuration.
+
+For standalone installations, the first learning write in a new workspace creates `.learn/learner.sqlite`. The v0.3 SQLite schema stays at version 1. Startup performs no schema upgrade. Earlier models and flashcards remain in their original records and appear in a read-only archive under Notes. Legacy proficiency maps to compatible progress. Current records use the stored verification flag.
 
 Learning records require SQLite. Both the plugin and evaluation tools refuse JSON/JSONL workspaces until you preview and explicitly migrate them as described below. `.learn/.backend.json` identifies the SQLite instance. A missing, mismatched, corrupt or incompatible database stops access. SQLite checks revisions and commits the learning record and review schedule together.
 

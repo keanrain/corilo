@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { bindTopic, instanceLayout, recordRoot } from './instance.js'
+import { topicSchema, checkTopicSchema } from './topic-schema.js'
 import { readMapSnapshot } from './model.js'
 import { retargetReviewReminder } from './reminder.js'
 
@@ -90,7 +92,9 @@ function nextAction(view) {
 
 export function createLearningTopics(ctx, config = {}) {
   if (config.topicsRoot && !isAbsolute(config.topicsRoot)) throw new Error('Learning root must be absolute')
-  const root = resolve(config.topicsRoot || LEARNING_ROOT)
+  const instance = instanceLayout()
+  const root = resolve(config.topicsRoot || instance?.workspaces || LEARNING_ROOT)
+  const managed = instance?.workspaces === root ? instance : null
   let db
 
   function transaction(operation) {
@@ -124,6 +128,7 @@ export function createLearningTopics(ctx, config = {}) {
       directory(root)
       cwd = join(root, id)
       mkdirSync(cwd, { mode: 0o700 })
+      if (managed) bindTopic(managed, id)
     }
     db.prepare('INSERT INTO topics (id, name, name_key, cwd, last_session_id) VALUES (?, ?, ?, ?, ?)')
       .run(id, name, key, cwd, lastSessionId)
@@ -131,41 +136,40 @@ export function createLearningTopics(ctx, config = {}) {
   }
 
   function initialize() {
+    if (!managed && root === join(dirname(root), 'learning') &&
+        lstatSync(join(dirname(root), 'data/learning/topics.sqlite'), { throwIfNoEntry: false })) {
+      throw new Error('Managed topic registry requires its original Corilo instance')
+    }
     ensureRoot(root)
-    const registry = join(root, 'topics.sqlite')
+    if (managed) {
+      if (lstatSync(join(root, 'topics.sqlite'), { throwIfNoEntry: false })) throw new Error('Legacy topics require explicit offline migration')
+      ensureRoot(join(managed.records, 'topics'))
+    }
+    const registry = join(managed?.records ?? root, 'topics.sqlite')
     const stat = lstatSync(registry, { throwIfNoEntry: false })
+    if (managed && !stat && (readdirSync(join(managed.records, 'topics')).length ||
+        readdirSync(root).some(name => /^[a-f0-9-]{36}$/.test(name)))) {
+      throw new Error('Managed topics exist without a registry. Restore the original registry before continuing.')
+    }
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Learning topic registry must be an unlinked ordinary file')
+    for (const suffix of ['-shm', '-wal', '-journal']) {
+      const extra = lstatSync(registry + suffix, { throwIfNoEntry: false })
+      if (extra && (!stat || !extra.isFile() || extra.nlink !== 1)) throw new Error('Unsafe topic registry sidecar')
+    }
     db = new DatabaseSync(registry)
     try {
-      db.exec(`
-        PRAGMA busy_timeout = 5000;
-        PRAGMA foreign_keys = ON;
-        CREATE TABLE IF NOT EXISTS topics (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          name_key TEXT NOT NULL UNIQUE,
-          cwd TEXT NOT NULL UNIQUE,
-          last_session_id TEXT
-        ) STRICT;
-        CREATE TABLE IF NOT EXISTS create_requests (
-          request_id TEXT PRIMARY KEY,
-          name_key TEXT NOT NULL,
-          topic_id TEXT NOT NULL REFERENCES topics(id)
-        ) STRICT;
-        CREATE TABLE IF NOT EXISTS open_requests (
-          request_id TEXT PRIMARY KEY,
-          topic_id TEXT NOT NULL REFERENCES topics(id),
-          mode TEXT NOT NULL,
-          session_id TEXT NOT NULL,
-          created INTEGER NOT NULL CHECK (created IN (0, 1)),
-          complete INTEGER NOT NULL CHECK (complete IN (0, 1))
-        ) STRICT;
-      `)
+      db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;')
+      if (managed) {
+        if (stat) checkTopicSchema(db)
+        db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;')
+      }
+      if (!managed || !stat) transaction(() => db.exec(topicSchema))
       transaction(() => {
         for (const entry of config.existingTopics ?? []) {
           if (!isAbsolute(entry.cwd ?? '')) throw new Error('Existing learning workspaces require an absolute host configuration path')
           const cwd = directory(resolve(entry.cwd))
-          if (root === LEARNING_ROOT && cwd !== HISTORICAL_NOTES) {
+          if (managed && cwd !== join(dirname(root), 'notes')) throw new Error('Managed instances may register only their own historical notes workspace')
+          if (!managed && root === LEARNING_ROOT && cwd !== HISTORICAL_NOTES) {
             throw new Error('Only the historical notes workspace can be registered outside the managed learning directory')
           }
           saveTopic(topicName(entry.name), cwd, entry.sessionId || null)
@@ -195,8 +199,9 @@ export function createLearningTopics(ctx, config = {}) {
 
   function workspace(topic) {
     const cwd = directory(topic.cwd)
-    const historical = root === LEARNING_ROOT ? cwd === HISTORICAL_NOTES : !contains(root, cwd)
+    const historical = managed ? cwd === join(dirname(root), 'notes') : root === LEARNING_ROOT ? cwd === HISTORICAL_NOTES : !contains(root, cwd)
     if (!historical && cwd !== join(root, topic.id)) throw new Error('Learning workspace is outside its topic directory')
+    if (managed && !historical) recordRoot(cwd, managed)
     return cwd
   }
 

@@ -38,7 +38,7 @@ test('legacy entry forwards exports, help, errors and existing instance configur
   const config = await readFile(path.join(instance, 'corilo.patch.json'));
   assert.deepEqual(JSON.parse((await legacy(['check', '--directory', instance])).stdout), JSON.parse((await run('check')).stdout));
   assert.deepEqual(await readFile(path.join(instance, 'corilo.patch.json')), config);
-  for (const location of ['notes', 'state', 'todos', 'runtime', 'workspace']) await assert.rejects(access(path.join(instance, location)), { code: 'ENOENT' });
+  for (const location of ['notes', 'state', 'todos', 'data', 'runtime', 'workspace']) await assert.rejects(access(path.join(instance, location)), { code: 'ENOENT' });
 });
 
 test('one-directory setup and read-only preflight preserve data and reject altered configs or unsafe paths', async t => {
@@ -54,7 +54,7 @@ test('one-directory setup and read-only preflight preserve data and reject alter
   assert.equal(report.harnessVersion, '0.3.0-rc.1');
   assert.equal(report.todosValidation, 'on-start');
   if (process.platform !== 'win32') assert.equal((await lstat(combined)).mode & 0o777, 0o600);
-  for (const location of ['notes', 'state', 'todos', 'runtime', 'workspace']) await assert.rejects(access(path.join(instance, location)), { code: 'ENOENT' });
+  for (const location of ['notes', 'state', 'todos', 'data', 'runtime', 'workspace']) await assert.rejects(access(path.join(instance, location)), { code: 'ENOENT' });
   await assert.rejects(access(env.DSH_HOME), { code: 'ENOENT' });
   await assert.rejects(run('init'), /Configuration already exists/);
   assert.deepEqual(await readFile(combined), initial);
@@ -95,7 +95,9 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   if (legacyDual) {
     const configPath = path.join(instance, 'corilo.patch.json');
     const config = JSON.parse(await readFile(configPath, 'utf8'));
-    config[0].insert.find(plugin => plugin.id === 'corilo-todos').config.planner = true;
+    Object.assign(config[0].insert.find(plugin => plugin.id === 'corilo-todos').config, {
+      planner: true, root: path.join(instance, 'todos'),
+    });
     await writeFile(configPath, JSON.stringify(config));
   }
   let child;
@@ -157,7 +159,7 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   assert.equal(result.code, 0);
   await assert.rejects(fetch(origin));
   assert.equal(await readFile(path.join(instance, 'notes', saved.path), 'utf8'), '统一入口保存的虚构笔记');
-  await access(path.join(instance, 'todos/todos.sqlite'));
+  await access(path.join(instance, legacyDual ? 'todos/todos.sqlite' : 'data/todos/todos.sqlite'));
   await access(path.join(instance, 'runtime/harness/.credentials.yaml'));
   await assert.rejects(access(env.DSH_HOME), { code: 'ENOENT' });
   assert.equal(JSON.parse((await run('check')).stdout).noteState, 'disabled');

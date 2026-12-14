@@ -11,7 +11,7 @@ Corilo brings personal files, scheduling, learning and delegated work into DSH. 
 | Record research and compare two notes side by side | [Notes](../plugins/notes/README.md) in Files.md | Markdown, journals and attachments on the host |
 | Schedule an experiment and adjust its time on the calendar | [Todos](../plugins/todos/README.en.md) in Planner v3 | A dedicated SQLite database |
 | Delegate research and bring decisions back to the Main Session | [SuperAgent](../packages/superagent/README.md) coordinator preset | Tasks, reports and queued messages in the coordinator database, personal memory in Markdown |
-| Study a topic and return to the course days later | [Learn Anything](../packages/learn-anything/README.en.md) tutor preset | Workspace `.learn/` data and a separate topic registry |
+| Study a topic and return to the course days later | [Learn Anything](../packages/learn-anything/README.en.md) tutor preset | A database per topic, workspace materials and a separate topic registry |
 
 Direct note and task editing works without a model. Markdown checklists, personal tasks and Agent work queues have independent state. Checking “Review statistics” in a journal leaves the calendar task open and the tutor’s mastery record unchanged.
 

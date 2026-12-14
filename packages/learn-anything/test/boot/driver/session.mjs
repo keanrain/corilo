@@ -17,7 +17,7 @@ export function events(agent, first = 0) {
 
 export async function send(agent, text) {
   const first = agent.session.seq
-  agent.followup({ role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
+  agent.followup({ id: crypto.randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } })
   await agent.whenIdle()
   return events(agent, first)
 }

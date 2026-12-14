@@ -10,8 +10,10 @@
 |---|---|---|
 | [Notes](../plugins/notes/index.mjs) | Files.md iframe → `workspace-api.mjs` → `WorkspaceStore` 和 `NotesStore` | 笔记根目录中的 Markdown、媒体和设置 |
 | [Todos](../plugins/todos/index.mjs) | Planner 页面或 Agent 工具 → `ScheduleService` → Node SQLite | 独立目录下的 `todos.sqlite` |
-| [SuperAgent](../packages/superagent/src/host/index.js) | 总管预设 → `SuperagentRuntime` → Worker 会话 → 异步汇报 | 默认 `~/.dsh/corilo-superagent/superagent.db`，另有可配置的 `memory.md` |
-| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | 单一 `learn-tutor` 预设 → 四个学习工具和四个材料工具 → 课程工作区 | `.learn/` 下的学习记录和教材，另有主题登记库 `topics.sqlite` |
+| [SuperAgent](../packages/superagent/src/host/index.js) | 总管预设 → `SuperagentRuntime` → Worker 会话 → 异步汇报 | 独立安装默认 `~/.dsh/corilo-superagent/superagent.db`，另有可配置的 `memory.md` |
+| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | 单一 `learn-tutor` 预设 → 四个学习工具和四个材料工具 → 课程工作区 | 每主题一个学习库，教材在 `.learn/materials/`，另有主题登记库 `topics.sqlite` |
+
+[新版启动器](../launcher/README.md)通过 `CORILO_INSTANCE_ROOT` 统一定位 `data/todos/`、`data/superagent/` 和 `data/learning/`。各插件独立维护 SQLite 表结构。宿主根据实例与主题 ID 定位学习库，校验工作区与库目录的配对标记。笔记、教材、记忆和 DSH 状态独立存放。
 
 ## 文件与日程
 
@@ -27,7 +29,7 @@ SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定�
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务。SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 
-学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。首次建立复习卡后可由 DSH 调度每日提醒，调度失败不回滚学习记录。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
+独立安装的学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。首次建立复习卡后可由 DSH 调度每日提醒，调度失败不回滚学习记录。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
 
 DSH 负责鉴权与沙箱。导师工具拦截直接写入 `.learn/` 和可识别的 Shell 命令，但宿主没有针对工作区子目录的硬隔离。保留备份，沙箱不可用时停止执行。附加决策服务默认关闭，启用后可能发送检索词、材料摘录、近期对话与笔记片段。导入仓库的代码块另需显式开启。
 

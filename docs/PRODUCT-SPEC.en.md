@@ -9,6 +9,7 @@ This page covers current behavior. See [product scope](PRODUCT.en.md) for use ca
 - DSH owns authentication, permissions, models and sessions. Plugins are optional. Direct note and task edits do not invoke a model.
 - Markdown checkboxes, personal tasks, Agent plans and SuperAgent assignments have separate state. Agent writes to personal tasks require explicit user intent.
 - Preserve existing configuration and data without automatic cleanup or migration. A full backup needs each plugin’s storage plus DSH configuration, sessions and schedules.
+- New launcher instances share a storage root. Plugins retain independent stores. [Offline migration and restore](../launcher/README.en.md) preview by default and preserve existing workspace and session paths.
 
 ## Notes
 

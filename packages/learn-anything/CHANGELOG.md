@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.4
+
+- Corilo 新实例把主题索引和各主题的学习记录放到 `data/learning/`。会话工作目录和教材路径保持不变。独立安装沿用原路径。
+  New Corilo instances store the topic registry and per-topic records under `data/learning/`. Session working directories, materials and standalone storage keep their existing paths.
+
 ## 0.4.0-alpha.3
 
 - 导师改写路线、状态、验收标准或已有笔记前校验版本。恢复旧节点要明确指定原节点。任务或标准变更后重新验收。

@@ -303,7 +303,7 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
     role: 'researcher',
     cwd: repoDir,
   });
-  await new Promise((r) => setTimeout(r, 40));
+  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(resTask.id).workerSessionId)));
   const resRunning = store.getTask(resTask.id);
   assert.equal(sessionController.get(resRunning.workerSessionId).agentPreset, 'superagent-researcher');
   assert.deepEqual(sessionController.get(resRunning.workerSessionId).model, { provider: 'deepseek', model: 'deepseek-chat' });
@@ -333,7 +333,7 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
     cwd: repoDir,
     isolateWorktree: true,
   });
-  await new Promise((r) => setTimeout(r, 50));
+  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(codingTask.id).workerSessionId)));
   const codingRunning = store.getTask(codingTask.id);
   assert.equal(sessionController.get(codingRunning.workerSessionId).agentPreset, 'superagent-worker');
   assert.ok(existsSync(codingRunning.worktreePath));
@@ -350,8 +350,7 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
   // Worker completes -> automatically creates Reviewer child task
   const reportRes = await runtime.handleWorkerReport(codingTask.id, { kind: 'ready', summary: '功能已完成' });
   assert.ok(reportRes.reviewTaskId);
-  await new Promise((r) => setTimeout(r, 50));
-
+  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(reportRes.reviewTaskId).workerSessionId)));
   const reviewTask = store.getTask(reportRes.reviewTaskId);
   assert.equal(reviewTask.role, 'reviewer');
   assert.equal(reviewTask.parentTaskId, codingTask.id);
