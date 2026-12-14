@@ -8,6 +8,16 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 四插件旧版回退清理验证
+
+源码提交为 `7f47e5653a73d9f30ed2e68f0b33b659c5a14d39`，验证环境使用 Node.js 24.22.3、DSH 0.3.0-rc.1 和临时合成数据。下方较早的记录仅描述各自提交。
+
+- Notes 仅启用 Files.md，移除 `interface: classic` 后再启动。Todos 仅启用 Planner v3。旧库保护和 Notes 的手动导入检查通过。
+- SuperAgent 遇到旧结构会停止启动。[离线命令](../packages/superagent/README.md#旧库离线迁移)的预览、新库复制、保留原库和拒绝覆盖均已验证。
+- Learn 的旧 JSON／JSONL 工作区需[先迁移](../packages/learn-anything/README.md#显式迁移)。未迁移时网页接口返回 `MIGRATION_REQUIRED`，原文件保持不变。已迁移记录、历史档案和备份恢复检查通过。
+- 四个包完成构建、内容检查与 SHA-256 校验。Todos 66 项、SuperAgent 15 项、Learn 228 项通过。Notes 打包测试通过 68 项，跳过的 restic 加密恢复测试已使用真实 restic 单独运行通过。
+- 20 项工具测试、4 项启动器测试、Chromium 四插件联调和旧应用三套浏览器检查通过。模型调用使用本地模拟服务，嵌套沙箱未能运行 Learn 的 SQL 练习。未测试真实模型或物理手机，未发布安装包。
+
 ## Todos 0.13.0 开发验证
 
 源码提交为 `78ce4ae49fb51c3a9815e52ab41ddc3b5942a8cb`。使用 Node.js 24.22.3、DSH 0.3.0-rc.1 和临时合成数据。
