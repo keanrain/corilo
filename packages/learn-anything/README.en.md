@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.2` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.3` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.2.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.3.tgz
 ```
 
 Restart that DSH instance and create a session in a learning workspace. Select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
@@ -29,6 +29,10 @@ Restart that DSH instance and create a session in a learning workspace. Select t
 - **Pause.** Ask the tutor to save what you tried, the file path and the next experiment. Open **Learn → Map → Pick up where you left off** to resume. Try the task before expanding the clue. If you expand it and then use the continue button, the message tells the tutor you saw it.
 - **Keep useful discoveries.** In **Notes**, edit your explanation, pitfalls and work samples. Save to copy or download Markdown. The map and each topic notebook have separate revisions. On a conflict, download your draft before loading the latest version to compare. The map and each notebook have a limit of 180,000 UTF-8 bytes each.
 - **Revisit a topic.** When a review is due, the shortcut near the composer asks for a 30-second scenario. Finish or clear your draft and attachments first. You can skip a review.
+
+Closing the DSH learning tab keeps drafts in memory for the same tutor session on this page. Save or download before reloading or leaving. If another window saves changes, compare the versions before continuing.
+
+The tutor checks revisions before replacing the map, changing status or criteria, replacing existing notes or deleting entries. New entries can merge. Use fresh IDs for new topics. To restore a removed topic, the tutor supplies its original ID and title with `restore: true`. Changing the final task resets the status and notes of all criteria. Changing one criterion resets only that row.
 
 The tutor has eight learning tools. DSH supplies file access, commands, previews and questions.
 
@@ -77,6 +81,8 @@ You can mark a topic fluent yourself. SuperAgent counts only active topics where
 - Self-reports, hints and demonstrations cannot establish independent success. Later help preserves earlier achievements. A full demonstration never grades recall. If you first try and forget, that separate lapse counts for spaced review (FSRS).
 - The first independent solution or transfer normally creates a review card. **The first card may start a daily reminder at 20:00 in the host's time zone if DSH Schedule is available.** Pause or delete it in DSH. Routine practice respects that choice. Explicitly setting a time can create or resume a reminder. Scheduling runs after the learning record commits, so a saved record does not guarantee delivery.
 
+Each topic retains up to 30 visible observations. For evicted observations the plugin also stores up to 256 request ID hashes and up to 256 content hashes from the past five minutes. Reuse the original request ID for retries. Deduplication cannot be guaranteed beyond those limits.
+
 ## Optional Gemini Decisions
 
 In the [preset](cordis.patch.yml), `@corilo/learn-anything/tools` defaults to `useDecisions: false`, `decisionsIncludeRepoBlocks: false` and `decisionTimeoutMs: 1200`. When disabled, the tutor sends nothing to this auxiliary service. Normal model conversations, tool results, web searches and remote repository downloads retain their own DSH and network settings.
@@ -87,7 +93,7 @@ The host manages the service credentials. Missing services, timeouts and malform
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress. Select **Enter learning** to open the tutor. By default it resumes the earlier session. You can explicitly request a fresh one. Only the authorized, bound Main Session can use the topic integration.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.1` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress. Select **Enter learning** to open the tutor. By default it resumes the earlier session. You can explicitly request a fresh one. Due reviews take priority, with the bookmark available separately. Only the authorized, bound Main Session can use the topic integration. A shared participant’s message disables the learning tools for that turn.
 
 The DSH account needs write access to `/var/lib/deepseek-harness/corilo/instance/learning/` by default. Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. Isolated tests can set an absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
 
@@ -153,4 +159,4 @@ Run from `packages/learn-anything/` in the source checkout. Update the committed
 | `npm run eval` | Send synthetic dialogue to the real provider using `DEEPSEEK_API_KEY`. Charges may apply |
 | `npm run eval:outcomes` | Summarize audited, redacted events locally. See `eval/README.md` in the checkout for the input format and `--as-of`. No automatic telemetry collection or upload |
 
-Set `LEARN_ANYTHING_ARCHIVE` to the absolute path of a local package to install that archive in the boot checks. Set `LEARN_REQUIRE_SANDBOX=1` to require successful SQL execution inside the DSH sandbox. Mock results cannot establish teaching quality, retention after a week or learner return rates.
+Set `LEARN_ANYTHING_ARCHIVE` to the absolute path of a local package to install it in both boot and browser checks. The four-plugin browser test also accepts an absolute path in `SUPERAGENT_ARCHIVE`. Set `LEARN_REQUIRE_SANDBOX=1` to require successful SQL execution inside the DSH sandbox. Mock results cannot establish teaching quality, retention after a week or learner return rates.

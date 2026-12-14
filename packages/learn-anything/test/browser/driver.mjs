@@ -64,8 +64,11 @@ async function prepareMain(ctx) {
   })
   const { agent } = await ctx.sessionController.resolveAgent(sessionId)
   const results = await send(agent, '请查看 SQL 主题的学习进度。')
-  const summary = results.find(e => e.data?.meta?.coriloLearning?.card === 'summary')
-  assert.equal(summary?.data.meta.coriloLearning.value.topicId, topic.topicId)
+  const [list, summary] = results.filter(e => e.type === 'tool/result')
+  assert.ok(!list.data.message.isError, JSON.stringify(list.data.message.content))
+  assert.ok(JSON.parse(list.data.message.content[0].text).topics.some(item => item.topicId === topic.topicId))
+  assert.equal(summary.data.meta?.coriloLearning?.card, 'summary')
+  assert.equal(summary.data.meta.coriloLearning.value.topicId, topic.topicId)
   await ctx.sessionController.create({
     workspaceId: workspace.id, agentPreset: 'superagent-coordinator', sessionId: 'unbound-main',
   })

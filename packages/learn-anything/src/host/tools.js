@@ -9,14 +9,21 @@ import { learnNote as note } from './tools/note.js'
 import { learnReview as review } from './tools/review.js'
 import { learnVisual as visual } from './tools/visual.js'
 
+// Host and direct calls must agree on the snapshot boundary. A map read
+// already obtains its outline, revision and stats in one SQLite transaction.
+export function withToolTransaction(tool, args, cwd, run) {
+  if (tool.managesTransaction) return run()
+  const readOnly = tool.isReadOnly?.(args) ?? tool.readOnly
+  if (readOnly && tool.managesReadTransaction) return run()
+  return readOnly ? withWorkspaceRead(cwd, run) : withWorkspaceWrite(cwd, run)
+}
+
 function atomic(tool) {
   if (tool.managesTransaction) return tool
   return {
     ...tool,
     execute(args, env) {
-      const readOnly = tool.isReadOnly?.(args) ?? tool.readOnly
-      const transaction = readOnly ? withWorkspaceRead : withWorkspaceWrite
-      return transaction(env.cwd, async () => {
+      return withToolTransaction(tool, args, env.cwd, async () => {
         env.signal?.throwIfAborted()
         const result = await tool.execute(args, env)
         env.signal?.throwIfAborted()

@@ -397,3 +397,81 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
   await settle();
   assert.equal(ctx.tools.get(tool.name, main), undefined);
 });
+
+test('learning is available at step capture and a peer claim blocks the entire turn, including the resume card', async (t) => {
+  const ctx = new Context();
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  const main = { id: 'main', ctx, session: { id: 'main' } };
+  const store = new superagent.SuperagentStore(':memory:');
+  const runtime = new superagent.SuperagentRuntime(ctx, store);
+  t.after(async () => { runtime.stop(); store.close(); await ctx.fiber.dispose(); });
+  let archived = false, owner = false, observedPeer = false;
+  const opened = [];
+  ctx.provide('agents', { list: () => [main], get: () => main });
+  ctx.provide('sessionController', { resolveAgent: async () => ({ agent: main }) });
+  ctx.provide('learningTopics', {
+    allowsCoordinatorSession: session => session === main.session && !archived,
+    allowsCoordinator: async (session, signal, requireUser) =>
+      session === main.session && !archived && !observedPeer && (owner || !requireUser),
+    open: args => opened.push(args),
+  });
+  runtime.setMasterSession(main.id);
+  runtime.start();
+  const signal = new AbortController().signal;
+  const resume = superagent.superagentMethods(runtime)['learning/resume'][1];
+  const args = { topicId: 'sql', requestId: 'enter', coordinatorSessionId: main.id };
+  const turn = () => runtime.handleSessionEvent(main.session, { type: 'turn/start' });
+  const list = () => ctx.tools.get('learning_topics_list', main);
+  const claim = source => ctx.emit('agent/inbox/claimed', { agent: main, message: { source } });
+
+  // DSH takes the snapshot before committing user/message, without awaiting any checks.
+  turn();
+  claim({ kind: 'schedule' });
+  const tool = list();
+  assert.ok(tool);
+  const create = ctx.tools.get('learning_topic_create', main);
+  await assert.rejects(create.execute({ name: 'SQL', request_id: 'create' }, { agent: main, signal }), { status: 403 });
+  await resume(args, signal);
+  assert.deepEqual(opened, [{ topicId: 'sql', requestId: 'enter', mode: 'resume', signal }]);
+
+  claim({ kind: 'user', principal: { kind: 'shared' } });
+  assert.equal(list(), undefined);
+  owner = true;
+  claim({ kind: 'user' });
+  runtime.handleSessionEvent(main.session, { type: 'user/message', data: { source: { kind: 'user' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(list(), undefined);
+  await assert.rejects(tool.execute({}, { agent: main, signal }), { status: 403 });
+  await assert.rejects(resume(args, signal), { status: 403 });
+
+  turn();
+  claim({ kind: 'user' });
+  assert.ok(list());
+  observedPeer = true;
+  await assert.rejects(resume(args, signal), { status: 403 });
+  observedPeer = false;
+  archived = true;
+  turn();
+  assert.equal(list(), undefined);
+  await assert.rejects(resume(args, signal), { status: 403 });
+  archived = false;
+  turn();
+  assert.ok(list());
+  await assert.rejects(resume({ ...args, coordinatorSessionId: 'other' }, signal), { status: 403 });
+  const pending = resume(args, signal);
+  await Promise.resolve(); // Rebind during the observed-session check.
+  runtime.setMasterSession('other');
+  await assert.rejects(pending, { status: 403 });
+  assert.equal(list(), undefined);
+
+  const task = store.createTask({ title: 'Worker', brief: 'Worker session' });
+  store.markTaskLaunching(task.id, main.id);
+  runtime.setMasterSession(main.id);
+  assert.equal(list(), undefined);
+  await assert.rejects(resume(args, signal), { status: 403 });
+  assert.equal(opened.length, 1);
+});

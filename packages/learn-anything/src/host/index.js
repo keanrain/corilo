@@ -8,9 +8,8 @@ import { z as zod } from 'zod'
 import { configureDecisions, useGeminiDecisions, withDecisionConfig } from './gemini-service.js'
 import { computeLearnStats, DOMAINS, KP_STATUSES } from './model.js'
 import { createReminders } from './reminder.js'
-import { withWorkspaceRead, withWorkspaceWrite } from './store.js'
 import { titleAfterGoal } from './title.js'
-import { ALL_TOOLS, INGEST_TOOLS } from './tools.js'
+import { ALL_TOOLS, INGEST_TOOLS, withToolTransaction } from './tools.js'
 
 export const name = 'learn-anything'
 export const inject = ['tools', 'systemPrompt', 'sessionProjections']
@@ -185,12 +184,8 @@ export async function apply(ctx, config = {}) {
           signal?.throwIfAborted()
           return { ...response, stats }
         }
-        // Review and search own their snapshot boundaries, so network waits
-        // cannot keep the workspace queue occupied.
-        const readOnly = tool.isReadOnly?.(args) ?? tool.readOnly
-        const transaction = readOnly ? withWorkspaceRead : withWorkspaceWrite
         const result = await withDecisionConfig({ ...decisions, service }, () =>
-          tool.managesTransaction ? run() : transaction(cwd, run))
+          withToolTransaction(tool, args, cwd, run))
         // Host side effects follow successful commits only.
         if (result.didSaveGoal && titles) {
           try { titleAfterGoal(titles, session, result.didSaveGoal) }

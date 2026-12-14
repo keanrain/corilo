@@ -176,7 +176,8 @@ test('host call identity deduplicates retries and both native side effects follo
   await assert.rejects(call('learn_map', { ...plan, learner: { background: 'x'.repeat(501) } }))
   assert.equal(titles.length, 0)
   await call('learn_map', plan)
-  await call('learn_map', { ...plan, goal: 'Count guests' })
+  const expected = (await call('learn_map', { action: 'read' })).text.match(/expected=([0-9a-f]{64})/)[1]
+  await call('learn_map', { ...plan, expected, goal: 'Count guests' })
   assert.deepEqual(titles, [{ goal: plan.goal, committed: plan.goal }])
   const exec = { callId: 'same-call' }
   await call('learn_review', record, exec)
@@ -435,4 +436,79 @@ test('unavailable native title and schedule services leave committed records int
   assert.equal((await requireKp(cwd, 'buyers')).capability.verified, true)
   assert.equal(await readJson(paths(cwd).reminder, null), null)
   assert.equal(warnings.length, 2)
+})
+
+function editToken(result) {
+  const match = result.text.match(/^expected=([a-f0-9]{64})$/m)
+  assert.ok(match, 'Native tutor receipts must expose a revision to the model')
+  return match[1]
+}
+
+test('a tutor with a stale map cannot overwrite a newer Web route or its status', async t => {
+  const { call, request } = await workspace(t)
+  const save = args => call('learn_map', args)
+  await save(plan)
+  const expected = editToken(await save({ action: 'read' }))
+  const chapters = [{ title: 'Orders', kps: [...plan.chapters[0].kps, { id: 'paid', title: 'Paid orders' }] }]
+  const web = await request('map/save', { expected, patch: { chapters } })
+  const profile = { action: 'update', learnerPatch: { addWatchout: 'Empty orders' } }
+  const receipt = await save(profile)
+  assert.doesNotMatch(receipt.text, /expected=/)
+  await assert.rejects(save({ ...profile, expected }), { status: 409, code: 'REVISION_CONFLICT' })
+  const status = { action: 'update', kpId: 'buyers', status: 'skipped' }
+  for (const patch of [plan, status]) {
+    await assert.rejects(save(patch), { status: 400, code: 'INVALID_REQUEST' })
+    await assert.rejects(save({ ...patch, expected }), { status: 409, code: 'REVISION_CONFLICT' })
+  }
+  assert.equal((await request('map/read')).revision, web.revision)
+  const fresh = await save({ action: 'read' })
+  assert.match(fresh.text, /Paid orders/)
+  await save({ action: 'update', learnerPatch: { addWatchout: 'Missing buyer' } })
+  await assert.rejects(save({ ...plan, expected: editToken(fresh), learner: { watchouts: [] } }), { status: 400 })
+  assert.deepEqual((await request('map/read')).view.learner.watchouts, ['Empty orders', 'Missing buyer'])
+  const updated = await save({ ...status, expected: editToken(fresh) })
+  const restored = await save({ ...plan, chapters, goal: 'Count paid buyers', expected: editToken(updated) })
+  assert.equal(restored.stats.skipped, 1)
+  assert.equal(restored.stats.total, 1)
+  assert.equal(editToken(restored), (await request('map/read')).revision)
+})
+
+test('a Web notebook edit survives stale tutor replacements and deletions while appends merge', async t => {
+  const { call, request } = await workspace(t)
+  await call('learn_map', plan)
+  const kpId = 'buyers'
+  const save = args => call('learn_note', { action: 'save', kpId, ...args })
+  const read = () => call('learn_note', { action: 'read', kpId })
+  const addEntries = [{ kind: 'work', text: 'Tutor entry' }]
+  await save({ intuition: 'Original', addEntries })
+  const expected = editToken(await read())
+  const [{ id }] = (await request('note/read', { kpId })).view.entries
+  const web = await request('note/save', { kpId, expected, intuition: 'Edited on the Web',
+    upsertEntries: [{ id, kind: 'work', text: 'Edited entry' }] })
+  for (const patch of [{ intuition: '' }, { intuition: 'Overwrite', addEntries }, { removeEntryIds: [id] }]) {
+    await assert.rejects(save(patch), { status: 400, code: 'INVALID_REQUEST' })
+    await assert.rejects(save({ ...patch, expected }), { status: 409, code: 'REVISION_CONFLICT' })
+  }
+  assert.equal((await request('note/read', { kpId })).revision, web.revision)
+  const appended = await save({ addEntries })
+  const merged = await request('note/read', { kpId })
+  assert.equal(merged.revision, editToken(appended))
+  assert.equal(merged.view.intuition, 'Edited on the Web')
+  assert.deepEqual(merged.view.entries.map(entry => entry.text), ['Edited entry', 'Tutor entry'])
+  await save({ expected: editToken(await read()), removeEntryIds: [id], intuition: 'Reconciled' })
+  const { view } = await request('note/read', { kpId })
+  assert.equal(view.intuition, 'Reconciled')
+  assert.equal(view.entries.length, 1)
+})
+
+test('two identically named points with empty notebooks cannot share a revision', async t => {
+  const { call, request } = await workspace(t)
+  const kps = ['one', 'two'].map(id => ({ id, title: 'Count' }))
+  await call('learn_map', { ...plan, chapters: [{ title: 'Counts', kps }] })
+  const expected = editToken(await call('learn_note', { action: 'read', kpId: 'one' }))
+  const other = await request('note/read', { kpId: 'two' })
+  assert.notEqual(other.revision, expected)
+  await assert.rejects(call('learn_note', { action: 'save', kpId: 'two', expected, intuition: 'Wrong point' }),
+    { status: 409, code: 'REVISION_CONFLICT' })
+  assert.deepEqual(await request('note/read', { kpId: 'two' }), other)
 })

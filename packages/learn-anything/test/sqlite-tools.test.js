@@ -4,6 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { migrateStore } from '../src/host/migrate.js'
+import { readMapSnapshot } from '../src/host/model.js'
 import * as store from '../src/host/store.js'
 import { createSqliteSnapshot, inspectSqlite, sqliteIdentity } from '../src/host/sqlite-store.js'
 import { learnMap, learnNote, learnReview } from '../src/host/tools.js'
@@ -84,8 +85,8 @@ for (const backend of ['sqlite', 'migrated']) {
     assert.deepEqual(await store.requireKp(cwd, 'count'), count)
     assert.deepEqual(sqliteIdentity(p.database), before)
 
-    const chapters = [{ title: '统计', kps: [{ id: 'count', title: '计数' }, { id: 'null', title: '空值' }] }]
-    await learnMap.execute({ action: 'save', goal: course.goal, chapters }, env)
+    const chapters = [{ title: '统计', kps: [{ id: 'count', title: '计数', renameFrom: 'COUNT' }, { id: 'null', title: '空值', renameFrom: 'NULL' }] }]
+    await learnMap.execute({ action: 'save', expected: (await readMapSnapshot(env.cwd)).revision, goal: course.goal, chapters }, env)
     await learnNote.execute({ action: 'save', kpId: 'count', intuition: '只数非空' }, env)
     await learnNote.execute({ action: 'save', kpId: 'null', addEntries: [{ kind: 'aha', text: 'NULL 不等于 0' }] }, env)
     const first = await learnReview.execute({ action: 'record', kpId: 'count', kind: 'independent', summary: '写出 COUNT' }, env)
@@ -160,7 +161,7 @@ test('invalid compound map changes leave migrated SQLite and source files untouc
     { action: 'update', criterion: { id: 'c1', status: 'met' }, learnerPatch: { style: 'x'.repeat(501) } },
   ]
   for (const args of updates) {
-    await assert.rejects(learnMap.execute(args, env), { status: 400, code: 'INVALID_REQUEST' })
+    await assert.rejects(learnMap.execute({ ...args, expected: (await readMapSnapshot(env.cwd)).revision }, env), { status: 400, code: 'INVALID_REQUEST' })
     assert.deepEqual(await bytes(), initial)
     assert.equal(sqliteIdentity(p.database).revision, revision)
   }
@@ -195,7 +196,7 @@ test('read actions see committed SQLite data without waiting for unrelated stage
   const started = Promise.withResolvers(), waiting = Promise.withResolvers()
   const writer = store.withWorkspaceWrite(env.cwd, async () => {
     await learnNote.execute({ action: 'save', kpId: 'count', intuition: 'pending intuition' }, env)
-    await learnMap.execute({ action: 'save', goal: 'pending goal', chapters: [{ title: 'Chapter', kps: [{ id: 'count', title: 'Count' }] }] }, env)
+    await learnMap.execute({ action: 'save', expected: (await readMapSnapshot(env.cwd)).revision, goal: 'pending goal', chapters: [{ title: 'Chapter', kps: [{ id: 'count', title: 'Count', renameFrom: 'COUNT' }] }] }, env)
     started.resolve()
     await waiting.promise
   })

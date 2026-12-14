@@ -107,6 +107,7 @@ async function check(ctx, calls) {
   const { documents } = readSqliteSnapshot(database).snapshot
   const kp = documents['kp/count']
   assert.equal(kp.notebook.intuition, 'COUNT(*) includes guests.')
+  assert.equal(documents.course.capstone.criteria[0].id, 'visitor')
   assert.equal(documents.course.resume.headline, resume.headline)
   assert.deepEqual(documents.course.resume.artifacts, resume.artifacts)
   const enabled = process.env.EXPECT_DECISIONS === '1'

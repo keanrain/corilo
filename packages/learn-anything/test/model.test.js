@@ -140,7 +140,7 @@ test('map and note revisions cover their respective editable data only', () => {
   const revision = mapRevision(course, points)
   assert.match(revision, /^[a-f0-9]{64}$/)
   const original = noteRevision(points[0])
-  assert.equal(original, canonicalHash({ title: points[0].title, notebook: points[0].notebook }))
+  assert.equal(original, canonicalHash({ kpId: points[0].id, title: points[0].title, notebook: points[0].notebook }))
   points[0].capability.verified = false
   points[0].evidence.push({ summary: 'New observation' })
   course.resume = { kpId: 'b' }
@@ -361,6 +361,71 @@ test('edits preserve review data, self-marking does not verify, skipped and deta
   assert.equal(restored.stats.skipped, 1)
   assert.equal(restored.view.chapters[0].kps[1].verified, true)
   assert.deepEqual((await store.requireKp(cwd, 'nulls')).evidence, evidence)
+})
+
+test('a detached ID cannot assign old notes, grades and verification to a different subject', async (t) => {
+  const cwd = await workspace(t), paths = store.paths(cwd)
+  await saveMapSnapshot(cwd, { patch: task }, now)
+  const original = await store.requireKp(cwd, 'nulls')
+  const historical = {
+    ...original, notebook: { intuition: 'Count non-null values', entries: [] },
+    evidence: [{ id: 'attempt', level: 3, summary: 'SQL query' }],
+    capability: { ...original.capability, peakLevel: 3, verified: true },
+  }
+  await store.writeJson(paths.kp('nulls'), historical)
+  await store.writeJson(paths.reviews, { cards: { nulls: { card: { due: timestamp } } } })
+  const chapters = (id, title, extra) => [{ title: 'New unit', kps: [{ id, title, ...extra }] }]
+  const removed = await saveMapSnapshot(cwd, { patch: { chapters: chapters('distinct', 'Distinct', { prerequisites: [] }) } }, now)
+  const restore = extra => saveMapSnapshot(cwd, { expected: removed.revision, patch: {
+    goal: 'English grammar', chapters: chapters('nulls', 'Past tense', extra),
+  } }, later)
+  await assert.rejects(restore(), /detached point/)
+  await assert.rejects(restore({ renameFrom: 'Null values' }), /detached point/)
+  assert.equal((await readMapSnapshot(cwd)).revision, removed.revision)
+  assert.deepEqual(await store.requireKp(cwd, 'nulls'), historical)
+  const fresh = await saveMapSnapshot(cwd, { expected: removed.revision, patch: {
+    goal: 'English grammar', chapters: chapters('tense', 'Past tense'),
+  } }, later)
+  assert.equal(fresh.stats.mastered, 0)
+  assert.equal(fresh.stats.due, 0)
+  assert.equal((await readNoteSnapshot(cwd, 'tense')).view.intuition, '')
+  const tutorRestore = (restore, id = 'nulls', title = 'Null values') => saveMapSnapshot(cwd, {
+    expected: fresh.revision, patch: { goal: task.goal, chapters: chapters(id, title, { restore }) },
+  }, later, { statusSource: 'system' })
+  await assert.rejects(tutorRestore(), /original title and restore: true/)
+  await assert.rejects(tutorRestore(false), /detached point/)
+  await assert.rejects(tutorRestore('true'), invalid)
+  await assert.rejects(tutorRestore(true, 'nulls', 'Past tense'), /detached point/)
+  await assert.rejects(tutorRestore(true, 'typo'), invalid)
+  await assert.rejects(tutorRestore(true, 'tense', 'Past tense'), invalid)
+  const restored = await tutorRestore(true)
+  assert.equal(restored.stats.mastered, 1)
+  assert.equal(restored.stats.due, 1)
+  const point = await store.requireKp(cwd, 'nulls')
+  assert.deepEqual(point.notebook, historical.notebook)
+  assert.deepEqual(point.evidence, historical.evidence)
+  assert.ok(!Object.hasOwn(point, 'restore'))
+})
+
+test('a tutor may rename an active point only by identifying the original title', async (t) => {
+  const cwd = await workspace(t)
+  const initial = await saveMapSnapshot(cwd, { patch: task }, now)
+  const note = await readNoteSnapshot(cwd, 'nulls')
+  await saveNoteSnapshot(cwd, { kpId: 'nulls', expected: note.revision, intuition: 'Ignore NULLs' }, now)
+  const rename = renameFrom => {
+    const chapters = structuredClone(task.chapters)
+    Object.assign(chapters[0].kps[1], { title: 'SQL NULLs', renameFrom })
+    return saveMapSnapshot(cwd, { expected: initial.revision, patch: { chapters } }, later, { statusSource: 'system' })
+  }
+  await assert.rejects(rename(), /renameFrom/)
+  await assert.rejects(rename('Different topic'), invalid)
+  await assert.rejects(rename(true), invalid)
+  assert.equal((await readMapSnapshot(cwd)).revision, initial.revision)
+  const renamed = await rename('Null values')
+  assert.equal(renamed.view.chapters[0].kps[1].title, 'SQL NULLs')
+  const point = await store.requireKp(cwd, 'nulls')
+  assert.equal(point.notebook.intuition, 'Ignore NULLs')
+  assert.ok(!Object.hasOwn(point, 'renameFrom'))
 })
 
 test('one competing draft commits and 409 returns the current snapshot including fields outside the revision', async (t) => {

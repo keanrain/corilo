@@ -173,6 +173,67 @@ test('a summary counts verified active points only and retains the SuperAgent ne
   assert.deepEqual(await topics.summary(topic.topicId), { ...summary, due: 1, next: { kind: 'review' } })
 })
 
+test('summary follows an active bookmark without forwarding tutor details, even when reviews are due', async (t) => {
+  const { base, ctx } = await fixture(t)
+  const topics = createLearningTopics(ctx, { topicsRoot: base })
+  t.after(() => topics.close())
+  const topic = topics.create('Visitors')
+  const cwd = join(base, topic.topicId)
+  const paths = store.paths(cwd)
+  const course = {
+    goal: 'Run a report', chapters: [{ title: 'Orders', kpIds: ['first', 'last'] }],
+    resume: {
+      kpId: 'last', headline: 'Private task', nextStep: 'Private instruction',
+      openQuestion: 'Private clue', artifacts: ['playground/private.sql'],
+    },
+  }
+  const first = { id: 'first', title: 'Count rows' }
+  const last = {
+    id: 'last', title: 'Count guests', status: 'fluent', statusSource: 'learner',
+    notebook: { intuition: 'Private note' }, capability: { activeDifficulty: 'Private difficulty', verified: false },
+  }
+  await store.withWorkspaceWrite(cwd, async () => {
+    await store.writeJson(paths.course, course)
+    await store.writeJson(paths.kp(first.id), first)
+    await store.writeJson(paths.kp(last.id), last)
+  })
+  const summary = () => topics.summary(topic.topicId)
+  const expected = { ...topic, courseName: course.goal, total: 2, mastered: 0, due: 0 }
+  const bookmark = { id: last.id, title: last.title }
+  assert.deepEqual(await summary(), { ...expected, next: { kind: 'continue', ...bookmark } })
+  await store.writeJson(paths.reviews, { cards: { last: { card: { due: '2000-01-01' } } } })
+  assert.deepEqual(await summary(), { ...expected, due: 1, next: { kind: 'review' }, resume: bookmark })
+
+  const fallback = { ...expected, total: 1, next: { kind: 'continue', ...first } }
+  await store.writeJson(paths.kp(last.id), { ...last, status: 'skipped' })
+  assert.deepEqual(await summary(), fallback, 'skipped bookmarks and their cards are hidden')
+  await store.writeJson(paths.course, { ...course, chapters: [{ title: 'Orders', kpIds: ['first'] }] })
+  await store.writeJson(paths.kp(last.id), last)
+  assert.deepEqual(await summary(), fallback, 'detached bookmarks and their cards are hidden')
+})
+
+test('summary requires verified progress to complete a nonempty route', async (t) => {
+  const { base, ctx } = await fixture(t)
+  const topics = createLearningTopics(ctx, { topicsRoot: base })
+  t.after(() => topics.close())
+  const topic = topics.create('Self assessment')
+  const cwd = join(base, topic.topicId)
+  const paths = store.paths(cwd)
+  const point = { id: 'count', title: 'Count rows', status: 'fluent', statusSource: 'learner' }
+  const summary = () => topics.summary(topic.topicId)
+  await store.withWorkspaceWrite(cwd, async () => {
+    await store.writeJson(paths.course, { goal: 'SQL', chapters: [{ title: 'Orders', kpIds: ['count'] }] })
+    await store.writeJson(paths.kp(point.id), point)
+  })
+  const expected = { ...topic, courseName: 'SQL', total: 1, mastered: 0, due: 0 }
+  assert.deepEqual(await summary(), { ...expected, next: { kind: 'continue', id: point.id, title: point.title } })
+  const verified = { ...point, statusSource: 'system', capability: { verified: true } }
+  await store.writeJson(paths.kp(point.id), verified)
+  assert.deepEqual(await summary(), { ...expected, mastered: 1, next: { kind: 'complete' } })
+  await store.writeJson(paths.kp(point.id), { ...verified, status: 'skipped' })
+  assert.deepEqual(await summary(), { ...expected, total: 0, next: { kind: 'plan' } })
+})
+
 test('coordinator writes require an owner message in this turn and reject shared, archived and delegated sessions', async (t) => {
   const { base, ctx, sessions, saveSession, archives } = await fixture(t)
   const topics = createLearningTopics(ctx, { topicsRoot: base })
@@ -180,6 +241,10 @@ test('coordinator writes require an owner message in this turn and reject shared
   saveSession('main', base, { agentPreset: 'superagent' })
   const main = sessions.get('main')
   const allowed = () => topics.allowsCoordinator(main, undefined, true)
+  assert.equal(topics.allowsCoordinatorSession(main), true)
+  for (const extra of [{ id: 'other' }, { origin: 'subagent' }, { delegationDepth: 1 }]) {
+    assert.equal(topics.allowsCoordinatorSession({ id: main.id, header: { ...main.header, ...extra } }), false)
+  }
   main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'user' } } })
   assert.equal(await allowed(), true)
   main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'schedule' } } })
@@ -189,6 +254,7 @@ test('coordinator writes require an owner message in this turn and reject shared
   assert.equal(await topics.allowsCoordinator(main), false)
   main.events.push({ type: 'turn/start' }, { type: 'user/message', data: { source: { kind: 'user' } } })
   archives.push(main.id)
+  assert.equal(topics.allowsCoordinatorSession(main), false)
   assert.equal(await allowed(), false)
   archives.pop()
   saveSession('main', base, { delegationDepth: 1 })

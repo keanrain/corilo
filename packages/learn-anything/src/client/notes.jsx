@@ -106,7 +106,7 @@ export function NotesView({ doc, t, sessionId, course, openNote, goBack, anyDraf
             {ch.kps.map(kp => <option key={kp.id} value={kp.id}>{doc.pages.get(kp.id)?.draft && '• '}{kp.title}</option>)}
           </optgroup>)}
         </select>
-        <button className="la-primary" data-action="save-note" disabled={!dirty || doc.busy || !!doc.error?.latest}
+        <button className="la-primary" data-action="save-note" disabled={!dirty || doc.busy || doc.error?.latest !== undefined}
           onClick={() => doc.save(patch)}>{t(doc.busy ? 'notes.saving' : 'notes.saveBtn')}</button>
       </div>
       <section className="la-sheet">

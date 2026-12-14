@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
 export const STATS_KEY = 'learn-anything/stats'
 
@@ -83,11 +83,14 @@ export function changeDocument(doc, action) {
     case 'read':
       if (doc.busy) return doc
       if (doc.draft && doc.base.revision !== action.base?.revision) {
-        return { ...doc, error: { code: 'REVISION_CONFLICT', latest: action.base } }
+        // After tab closure only the draft and its original revision remain.
+        // A fresh authorized read supplies display data but cannot rebase the edit.
+        const base = doc.base.view ? doc.base : { ...doc.base, view: action.base?.view }
+        return { ...doc, base, error: { code: 'REVISION_CONFLICT', latest: action.base } }
       }
       return { ...doc, base: action.base, error: null }
     case 'edit':
-      return { ...doc, draft: action.draft, saved: false, error: doc.error?.latest ? doc.error : null }
+      return { ...doc, draft: action.draft, saved: false, error: doc.error?.latest !== undefined ? doc.error : null }
     case 'saving':
       return { ...doc, busy: true, saved: false, error: null }
     case 'failed':
@@ -95,37 +98,110 @@ export function changeDocument(doc, action) {
     case 'saved':
       return { base: action.base, saved: true }
     case 'discard':
-      return { base: doc.error?.latest ?? doc.base }
+      return { base: doc.error?.latest !== undefined ? doc.error.latest : doc.base }
   }
 }
 
-function documents(state, { id, action }) {
-  const next = new Map(state)
-  next.set(id, changeDocument(state.get(id) ?? {}, action))
-  return next
+// One registry per mounted DSH client. Panes for a Session share edits and
+// pending saves. Nothing goes to browser storage or the learner workspace.
+export function createDraftRegistry() {
+  const sessions = new Map()
+  function forSession(sessionId, cwd) {
+    const key = JSON.stringify([sessionId, cwd])
+    if (sessions.has(key)) return sessions.get(key)
+    let state = { map: new Map(), note: new Map(), clueSeen: null }
+    const listeners = new Set()
+    function publish(patch) {
+      state = { ...state, ...patch }
+      for (const notify of listeners) notify()
+    }
+    function release() {
+      // Never show a cached notebook, map or archive on re-open. Restore
+      // edits only after reading the document through the authorized API.
+      for (const kind of ['map', 'note']) {
+        const pending = new Map()
+        for (const [id, doc] of state[kind]) {
+          if (doc.draft || doc.busy) pending.set(id, {
+            base: { revision: doc.base.revision }, draft: doc.draft, busy: doc.busy,
+            title: doc.base.view?.title ?? doc.title,
+          })
+        }
+        state = { ...state, [kind]: pending }
+      }
+      if (!state.map.size && !state.note.size && !state.clueSeen) sessions.delete(key)
+    }
+    const editor = {
+      key,
+      snapshot: () => state,
+      subscribe(notify) {
+        // React may subscribe again after a Strict Mode effect cleanup.
+        sessions.set(key, editor)
+        listeners.add(notify)
+        return () => {
+          listeners.delete(notify)
+          if (listeners.size) return
+          release()
+        }
+      },
+      dispatch(kind, id, action) {
+        const pages = new Map(state[kind])
+        pages.set(id, changeDocument(pages.get(id) ?? {}, action))
+        publish({ [kind]: pages })
+        if (!listeners.size) release() // a save settled after the last tab closed
+      },
+      setClueSeen: clueSeen => publish({ clueSeen }),
+    }
+    sessions.set(key, editor)
+    return editor
+  }
+
+  function warn(event) {
+    for (const session of sessions.values()) {
+      const { map, note } = session.snapshot()
+      if ([...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
+        event.preventDefault()
+        event.returnValue = true
+        return
+      }
+    }
+  }
+  function listen(target) {
+    target.addEventListener('beforeunload', warn)
+    return () => {
+      target.removeEventListener('beforeunload', warn)
+      sessions.clear()
+    }
+  }
+  return { forSession, listen }
 }
 
-export function useDocument(kind, sessionId, id, visible, projection, refresh) {
-  const [pages, dispatch] = useReducer(documents, new Map())
+export function useDocument(editor, kind, sessionId, id, visible, projection, refresh) {
+  const pages = editor.snapshot()[kind]
   const reading = useRef(null)
   const doc = pages.get(id) ?? {}
-  const send = action => dispatch({ id, action })
+  const send = action => editor.dispatch(kind, id, action)
   const params = kind === 'map' ? {} : { kpId: id }
+  const restoringSave = !!doc.busy && !doc.base?.view
 
   useEffect(() => {
     if (!visible || !sessionId || !id || doc.busy) return
     const controller = new AbortController()
     reading.current = controller
+    // A second pane can save or discard while this read is outstanding.
+    const current = () => {
+      const page = editor.snapshot()[kind].get(id)
+      return !controller.signal.aborted && !page?.busy && page?.base === doc.base
+    }
     request(kind + '/read', sessionId, params, controller.signal).then(base => {
-      if (!controller.signal.aborted) send({ type: 'read', base })
+      if (current()) send({ type: 'read', base })
     }).catch(error => {
-      if (!controller.signal.aborted) send({ type: 'failed', error })
+      if (current()) send({ type: 'failed', error })
     })
     return () => controller.abort()
-  }, [sessionId, kind, id, visible, projection, refresh])
+  }, [sessionId, kind, id, visible, projection, refresh, restoringSave])
 
   async function save(patch, draft) {
-    if (doc.busy || doc.error?.latest) return
+    if (doc.busy || doc.error?.latest !== undefined || editor.snapshot()[kind].get(id) !== doc) return
     reading.current?.abort()
     send({ type: 'saving' })
     try {
@@ -141,7 +217,7 @@ export function useDocument(kind, sessionId, id, visible, projection, refresh) {
     ...doc, save, pages, view: doc.base?.view,
     edit: draft => send({ type: 'edit', draft }),
     discard: () => send({ type: 'discard' }),
-    dismiss: key => dispatch({ id: key, action: { type: 'discard' } }),
+    dismiss: key => editor.dispatch(kind, key, { type: 'discard' }),
   }
 }
 
