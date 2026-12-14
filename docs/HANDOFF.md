@@ -4,9 +4,17 @@
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
-| 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。要继续使用 v2 数据，请保留 Todos 0.10.1 和原目录。 |
+| 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## Todos 0.13.0 开发验证
+
+源码提交为 `78ce4ae49fb51c3a9815e52ab41ddc3b5942a8cb`。使用 Node.js 24.22.3、DSH 0.3.0-rc.1 和临时合成数据。
+
+- `npm run prepare:release -- todos` 通过 75 项测试，包含独立安装、真实宿主工具调用和旧库保护。v1 样本和带 v2 版本标识的测试库均被拒绝，主库文件字节未变。
+- Chromium 验证了默认配置、已有 `planner: true` 配置、日历、即将到来的提醒、清单、任务编辑与导出、中英文切换及 390 像素窄屏。模拟身份接口 404 未进入旧页面，模拟保存失败后重试可保留内容。
+- 四插件联调、启动器、Notes 的 v1 导入测试及旧应用三套浏览器检查通过。联调使用模拟模型，未验证真实模型、物理手机或系统通知投递。
 
 ## 学习导师 0.4.0-alpha.1 开发验证
 
