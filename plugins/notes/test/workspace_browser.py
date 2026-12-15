@@ -166,21 +166,20 @@ def run():
      expect(frame.locator('#editor2-container')).to_be_visible()
      # Measure the rendered checked item, including opacity and the actual pane background.
      done=frame.locator('#editor2-container .cm-formatting-task.cm-property ~ .cm-list-1').filter(has_text='买菜')
-     for theme,background in [('dark','rgb(25, 27, 26)'),('light','rgb(255, 255, 255)')]:
+     def luminance(rgb):
+      channels=[v/255 for v in rgb]
+      r,g,b=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
+      return .2126*r+.7152*g+.0722*b
+     # CodeMirror can replace spans on theme changes. Let Playwright resolve the
+     # current item for each check, then measure contrast for the verified pair.
+     for theme,ink,paper in [('dark',(148,157,150),(25,27,26)),('light',(99,98,97),(255,255,255))]:
       page.emulate_media(color_scheme=theme)
-      expect(frame.locator('#editor2-container')).to_have_css('background-color',background)
+      expect(frame.locator('#editor2-container')).to_have_css('background-color',f'rgb{paper}')
+      expect(done).to_have_css('color',f'rgb{ink}')
       expect(done).to_have_css('opacity','1')
       expect(done).to_have_css('text-decoration-line','line-through')
-      # Read the live node in one browser turn. CodeMirror replaces spans during theme changes.
-      contrast=done.evaluate_all(r"""([element])=>{
-       function luminance(color){
-        const [r,g,b]=color.match(/\d+/g).map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
-        return .2126*r+.7152*g+.0722*b;
-       }
-       const a=luminance(getComputedStyle(element).color);
-       const b=luminance(getComputedStyle(element.closest('#editor2-container')).backgroundColor);
-       return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-      }""")
+      a,b=luminance(ink),luminance(paper)
+      contrast=(max(a,b)+.05)/(min(a,b)+.05)
       assert contrast>=4.5,(theme,contrast)
      # A wrapped cursor must remain visible and clickable after each layout change.
      for width in [1250,390,1440]:
