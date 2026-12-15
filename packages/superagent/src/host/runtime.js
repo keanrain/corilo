@@ -61,6 +61,7 @@ export class SuperagentRuntime {
     this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
     this.learningChecks = new Map();
     this.bindings = new Map(); // Agent -> (() => void)[]
+    this.pendingWorkerTasks = new Map(); // childSessionId -> { taskId, parentSessionId }
     this.reportedInTurn = new Set(); // taskId -> reported during current turn
     this.inMemoryContent = '';
     this.pumping = false;
@@ -99,15 +100,63 @@ export class SuperagentRuntime {
   }
 
   get sessionController() {
-    return this.ctx.get?.('sessionController') ?? this.ctx.sessionController ?? null;
+    return (typeof this.ctx.get === 'function' ? this.ctx.get('sessionController') : this.ctx.sessionController) ?? null;
+  }
+
+  get subagentService() {
+    return (typeof this.ctx.get === 'function' ? this.ctx.get('subagents') : this.ctx.subagents) ?? null;
+  }
+
+  supportsNativeSubagents() {
+    const svc = this.subagentService;
+    return Boolean(svc && typeof svc.startActivation === 'function' && svc.getProvider?.('spawn'));
+  }
+
+  resolveWorkerParentId(workerSessionId) {
+    if (!workerSessionId) return null;
+    const pending = this.pendingWorkerTasks.get(workerSessionId);
+    if (pending?.parentSessionId) return pending.parentSessionId;
+    const liveParent = this.ctx.get?.('sessions')?.get?.(workerSessionId)?.header?.parentSession;
+    if (liveParent) return liveParent;
+    return this.store.getWorkerParent(workerSessionId);
+  }
+
+  enrichTask(task) {
+    if (!task || typeof task !== 'object') return task;
+    const workerParentSessionId = task.workerSessionId ? this.resolveWorkerParentId(task.workerSessionId) : null;
+    const enriched = { ...task, workerParentSessionId };
+    if (Array.isArray(task.childReviews)) {
+      enriched.childReviews = task.childReviews.map((item) => this.enrichTask(item));
+    }
+    return enriched;
+  }
+
+  getTaskWithReports(id) {
+    return this.enrichTask(this.store.getTaskWithReports(id));
+  }
+
+  cancelWorkerSession(workerSessionId) {
+    if (!workerSessionId) return;
+    const parentId = this.resolveWorkerParentId(workerSessionId);
+    if (parentId && typeof this.subagentService?.interrupt === 'function') {
+      try {
+        this.subagentService.interrupt(workerSessionId, { kind: 'user' });
+        return;
+      } catch {}
+    }
+    if (this.sessionController) {
+      try {
+        this.sessionController.cancel({ sessionId: workerSessionId });
+      } catch {}
+    }
   }
 
   get scheduleService() {
-    return this.ctx.get?.('schedule') ?? this.ctx.schedule ?? null;
+    return (typeof this.ctx.get === 'function' ? this.ctx.get('schedule') : this.ctx.schedule) ?? null;
   }
 
   get workspaceRegistry() {
-    return this.ctx.get?.('workspaceRegistry') ?? this.ctx.workspaceRegistry ?? null;
+    return (typeof this.ctx.get === 'function' ? this.ctx.get('workspaceRegistry') : this.ctx.workspaceRegistry) ?? null;
   }
 
   resolveMemoryTarget() {
@@ -190,8 +239,12 @@ export class SuperagentRuntime {
     }
 
     const isMaster = Boolean((masterId && agent.id === masterId) || isCoordinatorPreset);
-    const task = isMaster ? null : this.store.getTaskBySessionId(agent.id);
+    const pending = isMaster ? null : this.pendingWorkerTasks.get(agent.id);
+    const task = isMaster ? null : (this.store.getTaskBySessionId(agent.id) ?? (pending ? this.store.getTask(pending.taskId) : null));
     if (!isMaster && !task) return false;
+    if (task && agent.session?.header?.parentSession && !this.store.getWorkerParent(agent.id)) {
+      this.store.setWorkerParent(agent.id, agent.session.header.parentSession);
+    }
 
     const scope = agent.ctx;
     if (!scope?.tools || !scope?.systemPrompt) return false;
@@ -294,8 +347,8 @@ export class SuperagentRuntime {
         humanAction: '任务已触发成本/轮次预算熔断器自动暂停。请在面板或下方选择处理方式：',
         options: ['在配置中调高预算并重试', '取消任务'],
       });
-      if (latest.workerSessionId && this.sessionController) {
-        try { this.sessionController.cancel({ sessionId: latest.workerSessionId }); } catch {}
+      if (latest.workerSessionId) {
+        this.cancelWorkerSession(latest.workerSessionId);
       }
       void this.pumpEffects();
       return true;
@@ -432,8 +485,8 @@ export class SuperagentRuntime {
           humanAction: '请检查 Worker Session 是否卡住，并决定继续、重试或取消。',
           options: ['继续并要求汇报进展', '取消任务'],
         });
-        if (task.workerSessionId && this.sessionController) {
-          try { this.sessionController.cancel({ sessionId: task.workerSessionId }); } catch {}
+        if (task.workerSessionId) {
+          this.cancelWorkerSession(task.workerSessionId);
         }
       } catch {}
     }
@@ -488,10 +541,22 @@ export class SuperagentRuntime {
     return { sessionId };
   }
 
+  async resolveMasterAgent({ cwd } = {}) {
+    const sc = this.sessionController;
+    if (!sc) throw new Error('DSH sessionController 不可用');
+    const ensured = await this.ensureMasterSession({ cwd });
+    const resolved = await sc.resolveAgent(ensured.sessionId);
+    if (resolved?.error || !resolved?.agent) {
+      throw new Error(resolved?.error?.message || '无法恢复主 Session');
+    }
+    this.decorateAgent(resolved.agent);
+    return { masterId: ensured.sessionId, masterAgent: resolved.agent };
+  }
+
   async dispatchTask(args) {
     const task = this.store.createTask(args);
     if (!task.deduplicated) void this.pumpEffects();
-    return task;
+    return this.enrichTask(task);
   }
 
   async handleWorkerReport(taskId, report) {
@@ -522,13 +587,14 @@ export class SuperagentRuntime {
     }
 
     void this.pumpEffects();
-    return reviewTaskId ? { ...result, reviewTaskId } : result;
+    const enrichedResult = { ...result, task: this.enrichTask(result.task) };
+    return reviewTaskId ? { ...enrichedResult, reviewTaskId } : enrichedResult;
   }
 
   async messageWorker(taskId, message) {
     const task = this.store.queueMessageToWorker(taskId, message);
     void this.pumpEffects();
-    return task;
+    return this.enrichTask(task);
   }
 
   async decideTask(taskId, choice, note = '') {
@@ -552,18 +618,16 @@ export class SuperagentRuntime {
   async retryTask(taskId, note = '') {
     const task = this.store.retryTask(taskId, note);
     void this.pumpEffects();
-    return task;
+    return this.enrichTask(task);
   }
 
   async cancelTask(taskId, reason = '') {
     const task = this.store.cancelTask(taskId, reason);
-    if (task.workerSessionId && this.sessionController) {
-      try {
-        this.sessionController.cancel({ sessionId: task.workerSessionId });
-      } catch {}
+    if (task.workerSessionId) {
+      this.cancelWorkerSession(task.workerSessionId);
     }
     void this.pumpEffects();
-    return task;
+    return this.enrichTask(task);
   }
 
   setPaused(paused) {
@@ -771,8 +835,8 @@ export class SuperagentRuntime {
       settings,
       stats: this.store.getStats(),
       usage: this.store.getUsageSummary(),
-      inbox: this.store.getDecisionInbox(),
-      tasks: this.store.listTasks({ status, limit }),
+      inbox: this.store.getDecisionInbox().map((item) => this.enrichTask(item)),
+      tasks: this.store.listTasks({ status, limit }).map((item) => this.enrichTask(item)),
       schedules,
       playbooks: PLAYBOOKS.map((p) => ({
         id: p.id,
@@ -843,6 +907,7 @@ export class SuperagentRuntime {
   async executeEffect(effect) {
     const sc = this.sessionController;
     if (!sc) return false;
+    const subagents = this.subagentService;
 
     if (effect.kind === 'launch_worker') {
       if (this.store.isPaused()) return false;
@@ -875,33 +940,141 @@ export class SuperagentRuntime {
       let sessionId = task.workerSessionId;
       let worktreePath = task.worktreePath;
       let worktreeBranch = task.worktreeBranch;
+      const settings = this.store.getSettings();
+      const { provider, model } = this.resolveModelForTask(task, settings);
+      const roleTag = task.role === 'researcher' ? '[Research]' : task.role === 'reviewer' ? '[Review]' : '[Task]';
 
+      // Retry an existing native subagent worker under its owning parent session.
       if (sessionId) {
-        const resolved = await sc.resolveAgent(sessionId);
-        if (resolved?.error?.code === 'session/not-found') {
-          sessionId = null;
-        } else if (resolved?.error) {
-          throw new Error(resolved.error.message || '无法恢复 Worker Session');
+        const existingParentId = this.resolveWorkerParentId(sessionId);
+        if (existingParentId && subagents && typeof subagents.sendMessage === 'function') {
+          const parentResolved = await sc.resolveAgent(existingParentId);
+          if (parentResolved?.error?.code === 'session/not-found') {
+            sessionId = null;
+          } else if (parentResolved?.error || !parentResolved?.agent) {
+            throw new Error(parentResolved?.error?.message || '无法恢复主 Session');
+          } else {
+            this.decorateAgent(parentResolved.agent);
+            if (provider && model && typeof subagents.selectModel === 'function') {
+              try {
+                await subagents.selectModel(sessionId, { provider, model }, { kind: 'user' }, this.abort.signal);
+              } catch {}
+            }
+            const text = formatWorkerInitialMessage(task, {
+              retry: Boolean(effect.payload.retry),
+              note: effect.payload.note || '',
+              upstreamTasks,
+            });
+            try {
+              this.reportedInTurn.delete(task.id);
+              await subagents.sendMessage(
+                parentResolved.agent,
+                sessionId,
+                [{ type: 'text', text }],
+                { signal: this.abort.signal },
+              );
+              this.store.markTaskLaunching(task.id, sessionId, {
+                worktreePath,
+                worktreeBranch,
+                parentSessionId: existingParentId,
+              });
+              const liveChild = this.ctx.get?.('agents')?.get?.(sessionId);
+              if (liveChild) this.decorateAgent(liveChild);
+              return true;
+            } catch (err) {
+              if (err?.code === 'CAPACITY_EXCEEDED') return false;
+              if (err?.code === 'NOT_FOUND' || err?.code === 'CONTINUATION_UNAVAILABLE' || err?.code === 'UNAUTHORIZED') {
+                sessionId = null;
+              } else {
+                throw err;
+              }
+            }
+          }
+        } else {
+          const resolved = await sc.resolveAgent(sessionId);
+          if (resolved?.error?.code === 'session/not-found') {
+            sessionId = null;
+          } else if (resolved?.error) {
+            throw new Error(resolved.error.message || '无法恢复 Worker Session');
+          }
         }
       }
 
       if (!sessionId) {
         let targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
-        if (task.isolateWorktree && !worktreePath && targetCwd) {
+        const preset = this.resolvePresetForTask(task);
+        const ensureWorktree = async () => {
+          if (!task.isolateWorktree || worktreePath || !targetCwd) return true;
           try {
             const wt = await createGitWorktree(targetCwd, task.id, this.worktreeBaseDir);
             worktreePath = wt.worktreePath;
             worktreeBranch = wt.worktreeBranch;
             targetCwd = worktreePath;
+            this.store.saveTaskWorktree(task.id, { worktreePath, worktreeBranch });
+            return true;
           } catch (err) {
             this.store.recordReport(task.id, {
               kind: 'failed',
               summary: `创建隔离 git worktree 失败：${err instanceof Error ? err.message : String(err)}`,
             });
+            return false;
+          }
+        };
+
+        if (this.supportsNativeSubagents()) {
+          const { masterId, masterAgent } = await this.resolveMasterAgent({ cwd: targetCwd });
+          if (typeof subagents.capacityOf === 'function') {
+            try {
+              const cap = subagents.capacityOf(masterAgent);
+              if (cap && cap.limit > 0 && cap.running >= cap.limit) return false;
+            } catch {}
+          }
+          if (!await ensureWorktree()) return true;
+
+          const taskForPrompt = {
+            ...task,
+            worktreePath: worktreePath ?? task.worktreePath,
+            worktreeBranch: worktreeBranch ?? task.worktreeBranch,
+          };
+          const text = formatWorkerInitialMessage(taskForPrompt, {
+            retry: Boolean(effect.payload.retry),
+            note: effect.payload.note || '',
+            upstreamTasks,
+          });
+          const childId = randomUUID();
+          this.pendingWorkerTasks.set(childId, { taskId: task.id, parentSessionId: masterId });
+          try {
+            this.reportedInTurn.delete(task.id);
+            const activation = await subagents.startActivation({
+              provider: 'spawn',
+              parent: masterAgent,
+              childId,
+              ...(targetCwd ? { cwd: targetCwd } : {}),
+              ...(preset ? { agentPreset: preset } : {}),
+              label: `${roleTag} ${task.title}`.slice(0, 160),
+              prompt: [{ type: 'text', text }],
+              ...(provider && model ? { agentOptions: { provider, model } } : {}),
+              signal: this.abort.signal,
+              delivery: 'caller',
+            });
+            sessionId = activation.childId;
+            this.store.markTaskLaunching(task.id, sessionId, {
+              worktreePath,
+              worktreeBranch,
+              parentSessionId: masterId,
+            });
+            const liveChild = this.ctx.get?.('agents')?.get?.(sessionId);
+            if (liveChild) this.decorateAgent(liveChild);
             return true;
+          } catch (err) {
+            if (err?.code === 'CAPACITY_EXCEEDED') return false;
+            throw err;
+          } finally {
+            this.pendingWorkerTasks.delete(childId);
           }
         }
-        const preset = this.resolvePresetForTask(task);
+
+        if (!await ensureWorktree()) return true;
         const created = await sc.create({
           ...(targetCwd ? { cwd: targetCwd } : {}),
           ...(preset ? { agentPreset: preset } : {}),
@@ -909,20 +1082,18 @@ export class SuperagentRuntime {
         sessionId = created.sessionId;
       }
 
+      this.reportedInTurn.delete(task.id);
       this.store.markTaskLaunching(task.id, sessionId, { worktreePath, worktreeBranch });
 
       const resolved = await sc.resolveAgent(sessionId);
       if (resolved?.agent) this.decorateAgent(resolved.agent);
 
-      const settings = this.store.getSettings();
-      const { provider, model } = this.resolveModelForTask(task, settings);
       if (provider && model && typeof sc.selectModel === 'function') {
         try {
           await sc.selectModel({ sessionId, provider, model });
         } catch {}
       }
 
-      const roleTag = task.role === 'researcher' ? '[Research]' : task.role === 'reviewer' ? '[Review]' : '[Task]';
       try {
         await sc.rename({ sessionId, title: `${roleTag} ${task.title}` });
       } catch {}
@@ -948,6 +1119,27 @@ export class SuperagentRuntime {
       if (this.store.isPaused()) return false;
       const task = this.store.getTask(effect.payload.taskId);
       if (!task || task.status === 'cancelled' || !task.workerSessionId) return true;
+
+      const parentId = this.resolveWorkerParentId(task.workerSessionId);
+      if (parentId && subagents && typeof subagents.sendMessage === 'function') {
+        const parentResolved = await sc.resolveAgent(parentId);
+        if (parentResolved?.error || !parentResolved?.agent) {
+          throw new Error(parentResolved?.error?.message || '主 Session 不可达');
+        }
+        this.decorateAgent(parentResolved.agent);
+        try {
+          await subagents.sendMessage(
+            parentResolved.agent,
+            task.workerSessionId,
+            [{ type: 'text', text: formatWorkerFollowupMessage(effect.payload.text) }],
+            { signal: this.abort.signal },
+          );
+          return true;
+        } catch (err) {
+          if (err?.code === 'CAPACITY_EXCEEDED') return false;
+          throw err;
+        }
+      }
 
       const resolved = await sc.resolveAgent(task.workerSessionId);
       if (resolved?.error) throw new Error(resolved.error.message || 'Worker Session 不可达');

@@ -163,6 +163,27 @@ function Desk(props) {
   )
 }
 
+function LearningGuideEntry(props) {
+  const sessionId = useTutorSession(props)
+  const { tab } = props.useTabInfo()
+  if (!sessionId) return null
+  const open = () => {
+    tab.actions.openTab(props.kind, { replaceTab: true })
+    tab.actions.close()
+  }
+  return (
+    <button type="button" className="la-guide-entry" data-sidebar-right-guide-entry={props.kind} onClick={open}>
+      <span className="la-guide-icon" aria-hidden="true">
+        <BookOpen size={props.description === undefined ? 22 : 26} />
+      </span>
+      <span className="la-guide-text">
+        <span className="la-guide-title">{props.title}</span>
+        {props.description !== undefined && <span className="la-guide-desc">{props.description}</span>}
+      </span>
+    </button>
+  )
+}
+
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }))
   ctx.effect(() => {
@@ -183,6 +204,7 @@ export function apply(ctx) {
   function slot(name, options, component) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, ...options }, component))
   }
+  slot('sidebar.right.tab.guide.entry', { key: TAB }, LearningGuideEntry)
   slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} ctx={ctx} registry={registry} locale={ctx.locale.getSnapshot().active} />)
   slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><BookOpen size={14} /> {t('tab.title')}</>)
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)

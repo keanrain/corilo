@@ -1,0 +1,90 @@
+"""Verify in real DSH Web that SuperAgent Workers spawn as native subagents (not ungrouped) and open in the right sidebar."""
+from pathlib import Path
+import sys
+import time
+
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'packages/learn-anything/test/browser'))
+from tutor_host import sign_in, web_profile
+
+
+def check(page, url, base):
+    sign_in(page, url)
+    origin = url.split('/?')[0]
+
+    # 1. SuperAgent Main Session (preset superagent-coordinator) must not show the Learning guide entry.
+    page.get_by_role('button', name='Superagent', exact=True).click()
+    page.get_by_role('button', name='打开主 Session', exact=True).click()
+    page.locator('[data-sidebar-right-expand]:visible').click()
+    expect(page.locator('[data-sidebar-right-guide]:visible')).to_be_visible()
+    expect(page.locator('[data-sidebar-right-guide-entry="corilo-learn"]')).to_have_count(0)
+
+    # 2. Dispatch a real SuperAgent researcher task and wait for its native subagent session.
+    title = '侧面板子对话验证'
+    res = page.request.post(
+        origin + '/api/corilo-superagent/tasks/dispatch',
+        headers={'content-type': 'application/json'},
+        data={'title': title, 'brief': '验证子代理不进入未分组并可在右侧面板打开。', 'role': 'researcher'},
+    )
+    assert res.status == 200 and res.json()['ok'], res.text()
+    task_id = res.json()['value']['id']
+
+    task = None
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        ov = page.request.post(
+            origin + '/api/corilo-superagent/overview',
+            headers={'content-type': 'application/json'},
+            data={'status': 'all', 'limit': 20},
+        ).json()
+        assert ov['ok'], ov
+        found = next((item for item in ov['value']['tasks'] if item['id'] == task_id), None)
+        if found and found.get('workerSessionId'):
+            task = found
+            break
+        time.sleep(0.2)
+
+    assert task is not None, 'Worker subagent did not launch within timeout'
+    assert task['workerParentSessionId'] == 'bound-main', task
+    worker_id = task['workerSessionId']
+
+    # 3. Ordinary left sidebar must omit the subagent worker (never placed under Ungrouped / 未分组).
+    expect(page.get_by_text(f'[Research] {title}', exact=False)).to_have_count(0)
+
+    # 4. Clicking "打开 Worker" from the Superagent panel switches to Main Session and opens the worker in the right sidebar.
+    page.get_by_role('button', name='Superagent', exact=True).click()
+    panel = page.locator('.corilo-sa')
+    row = panel.locator('.corilo-sa-row').filter(has_text=title)
+    expect(row).to_be_visible()
+    row.get_by_role('button', name='打开 Worker', exact=True).click()
+
+    right_panel = page.locator('[data-sidebar-right-session="bound-main"][data-sidebar-right-open]')
+    expect(right_panel).to_be_visible(timeout=15000)
+    # The right sidebar renders the subagent conversation (containing the task prompt or title).
+    expect(right_panel).to_contain_text(title, timeout=15000)
+    # Main Session remains active in the main area, and the worker never appears outside the right sidebar.
+    expect(page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')).to_be_visible()
+    outside_matches = page.evaluate(
+        """needle => {
+          const right = document.querySelector('[data-sidebar-right-panel]');
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          const hits = [];
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (right && right.contains(node)) continue;
+            if ((node.textContent || '').includes(needle)) hits.push(node.textContent.trim());
+          }
+          return hits;
+        }""",
+        f'[Research] {title}',
+    )
+    assert not outside_matches, f'Unexpected worker entry outside right sidebar: {outside_matches}'
+    print(f'SuperAgent subagent worker {worker_id} verified in DSH Web right sidebar without ungrouped sidebar clutter.')
+
+
+if __name__ == '__main__':
+    with web_profile(all_plugins=True) as args:
+        check(*args)
+    print('SuperAgent native subagent + right-sidebar browser check passed.')

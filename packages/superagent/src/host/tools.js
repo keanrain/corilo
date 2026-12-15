@@ -67,7 +67,7 @@ export function createMasterTools(runtime) {
       output,
       async execute(args, exec) {
         check(exec?.signal);
-        return runtime.store.getTaskWithReports(args.task_id);
+        return runtime.getTaskWithReports(args.task_id);
       },
     }),
     defineTool({

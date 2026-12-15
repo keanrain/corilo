@@ -154,7 +154,7 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel })
         </div>
         <div className="corilo-sa-actions">
           {task?.workerSessionId && (
-            <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId)}>
+            <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
               <ExternalLink size={11} />{t('openWorker')}
             </button>
           )}
