@@ -79,7 +79,21 @@ function useSave(destination, t) {
   )
   const message = state.reason === 'invalid' ? 'invalid.' + destination.kind : state.reason
   const warning = state.reason && <small role="alert">{t('send.' + message)}</small>
-  return { save, busy: state.busy, result, warning }
+  const trigger = useRef(null)
+  function cancel(setDraft) {
+    if (locked.current) return
+    set({})
+    setDraft(null)
+    requestAnimationFrame(() => trigger.current?.focus())
+  }
+  return { save, busy: state.busy, result, warning, trigger, cancel }
+}
+
+function dismiss(event, cancel) {
+  if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+  event.preventDefault()
+  event.stopPropagation()
+  cancel()
 }
 
 function Controls({ t, cancel, busy, disabled, action }) {
@@ -93,35 +107,38 @@ function Controls({ t, cancel, busy, disabled, action }) {
 
 export function CopyNote({ destination, sessionId, kpId, revision, disabled, t }) {
   const [draft, setDraft] = useState(null)
-  const { save, busy, warning, result } = useSave(destination, t)
+  const { save, busy, warning, result, trigger, cancel } = useSave(destination, t)
+  const close = () => cancel(setDraft)
   async function preview() {
     setDraft({ loading: true })
     try {
       const data = await request('note/export', sessionId, { kpId, notebookOnly: true })
       if (data.scope !== 'notebook' || data.revision !== revision) { setDraft({ stale: true }); return }
+      // Never pull the learner away from an editor they switched to while waiting.
+      const focus = document.activeElement === document.body || document.activeElement === trigger.current
       const title = data.title.replace(/[\\/<>:"|?*\u0000-\u001f]/gu, ' ').replace(/\s+/gu, ' ').trim()
-      setDraft({ name: t('send.prefix') + ' · ' + [...title].slice(0, 50).join('') + '.md', markdown: data.markdown })
+      setDraft({ name: t('send.prefix') + ' · ' + [...title].slice(0, 50).join('') + '.md', markdown: data.markdown, focus })
     } catch { setDraft({ error: true }) }
   }
   if (result) return result
   if (!draft?.markdown) return <>
-    <button type="button" data-action="to-notes" disabled={disabled || draft?.loading} onClick={preview}>
+    <button ref={trigger} type="button" data-action="to-notes" aria-busy={draft?.loading} disabled={disabled || draft?.loading} onClick={preview}>
       <FilePlus2 size={14} />{t('send.toNotes')}
     </button>
     {(draft?.error || draft?.stale) && <small role="alert">{t(draft.stale ? 'send.stale' : 'error.unavailable')}</small>}
   </>
   const name = draft.name.trim()
-  return <form className="la-handoff" onSubmit={e => {
+  return <form className="la-handoff" onKeyDown={e => dismiss(e, close)} onSubmit={e => {
     e.preventDefault()
     if (!disabled && name) save({ method: 'namedCopy', name, text: draft.markdown }, t('send.noteSaved', { name }))
   }}>
     <label>{t('send.filename')}
-      <input name="copy-name" required value={draft.name} disabled={busy} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      <input name="copy-name" autoFocus={draft.focus} required value={draft.name} disabled={busy} onChange={e => setDraft({ ...draft, name: e.target.value })} />
     </label>
     <pre>{draft.markdown}</pre>
-    <small>{t('send.copyHint')}</small>
+    <small>{t(disabled ? 'send.saveFirst' : 'send.copyHint')}</small>
     {warning}
-    <Controls t={t} cancel={() => setDraft(null)} busy={busy} disabled={disabled || !name} action="createNote" />
+    <Controls t={t} cancel={close} busy={busy} disabled={disabled || !name} action="createNote" />
   </form>
 }
 
@@ -132,29 +149,28 @@ function localDay(offset) {
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 }
 
-export function PlanStep({ destination, course, resume, t }) {
+export function PlanStep({ destination, goal, topic, step, t }) {
   const [draft, setDraft] = useState(null)
-  const { save, busy, warning, result } = useSave(destination, t)
+  const { save, busy, warning, result, trigger, cancel } = useSave(destination, t)
+  const close = () => cancel(setDraft)
   if (result) return result
   function prepare() {
-    const kp = course.chapters.flatMap(c => c.kps).find(k => k.id === resume.kpId)
-    const step = resume.nextStep || resume.headline
-    const title = [...step].length <= 200 ? step : [...(kp?.title || resume.headline)].slice(0, 200).join('')
-    const source = [course.goal, kp?.title].filter(Boolean).join(' · ')
+    const title = [...step].length <= 200 ? step : [...(topic || step)].slice(0, 200).join('')
+    const source = [goal, topic].filter(Boolean).join(' · ')
     const body = [t('send.source', { source }), step !== title ? step : ''].filter(Boolean).join('\n')
     setDraft({ title, day: localDay(1), body })
   }
-  if (!draft) return <button type="button" data-action="to-todos" onClick={prepare}>
+  if (!draft) return <button ref={trigger} type="button" data-action="to-todos" onClick={prepare}>
     <CalendarPlus size={14} />{t('send.toTodos')}
   </button>
   const title = draft.title.trim()
-  return <form className="la-handoff" onSubmit={e => {
+  return <form className="la-handoff" onKeyDown={e => dismiss(e, close)} onSubmit={e => {
     e.preventDefault()
     if (title) save({ value: { title, body: draft.body, startAt: draft.day || null, allDay: true } },
       t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }))
   }}>
     <label>{t('send.taskTitle')}
-      <input name="step-title" required maxLength={200} disabled={busy} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
+      <input name="step-title" autoFocus required maxLength={200} disabled={busy} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
     </label>
     <p className="la-muted">{draft.body}</p>
     <label>{t('send.day')}
@@ -169,6 +185,6 @@ export function PlanStep({ destination, course, resume, t }) {
     </div>
     <small>{t(draft.day ? 'send.taskHint' : 'send.inboxHint')}</small>
     {warning}
-    <Controls t={t} cancel={() => setDraft(null)} busy={busy} disabled={!title} action="createTask" />
+    <Controls t={t} cancel={close} busy={busy} disabled={!title} action="createTask" />
   </form>
 }

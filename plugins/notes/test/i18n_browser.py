@@ -57,6 +57,7 @@ def run():
                         expect(frame.locator('#open-sidebar')).to_have_attribute('aria-label', 'Open file list' if english else '打开文件列表')
                         # Files.md interface strings follow the language too; note names never do.
                         expect(frame.locator('#new-file')).to_have_attribute('aria-label', 'New File (⌘N)' if english else '新建笔记（⌘N）')
+                        expect(frame.locator('#corilo-new-label')).to_have_text('New note' if english else '新建笔记')
                         expect(frame.locator('#sidebar')).to_contain_text('Language')
                         # Change only the display language while the iframe holds unsaved text.
                         actual = page.frames[-1]
@@ -75,6 +76,7 @@ def run():
                         expect(frame.locator('#corilo-copy')).to_have_text('保存副本' if english else 'Save a copy')
                         expect(frame.locator('#open-sidebar')).to_have_attribute('aria-label', '打开文件列表' if english else 'Open file list')
                         expect(frame.locator('#new-file')).to_have_attribute('aria-label', '新建笔记（⌘N）' if english else 'New File (⌘N)')
+                        expect(frame.locator('#corilo-new-label')).to_have_text('新建笔记' if english else 'New note')
                         assert actual.evaluate('()=>editor.getValue()') == before
                         actual.evaluate('async()=>{await syncCurrentFile();}')
                         assert not errors, errors

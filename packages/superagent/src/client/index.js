@@ -4,78 +4,107 @@ id: "@corilo/superagent",
 factory: (require) => {
 var module = { exports: {} };
 var exports = module.exports;
-var Fa=Object.create;var Xe=Object.defineProperty;var qa=Object.getOwnPropertyDescriptor;var Oa=Object.getOwnPropertyNames;var Ua=Object.getPrototypeOf,Na=Object.prototype.hasOwnProperty;var Ha=(a,e)=>{for(var o in e)Xe(a,o,{get:e[o],enumerable:!0})},ra=(a,e,o,u)=>{if(e&&typeof e=="object"||typeof e=="function")for(let f of Oa(e))!Na.call(a,f)&&f!==o&&Xe(a,f,{get:()=>e[f],enumerable:!(u=qa(e,f))||u.enumerable});return a};var fe=(a,e,o)=>(o=a!=null?Fa(Ua(a)):{},ra(e||!a||!a.__esModule?Xe(o,"default",{value:a,enumerable:!0}):o,a)),Wa=a=>ra(Xe({},"__esModule",{value:!0}),a);var Ut={};Ha(Ut,{apply:()=>Ot,inject:()=>qt});module.exports=Wa(Ut);var s=fe(require("react"),1);var Ke=require("react");var sa=a=>a.replace(/([a-z0-9])([A-Z])/g,"$1-$2").toLowerCase(),za=a=>a.replace(/^([A-Z])|[\s-_]+(\w)/g,(e,o,u)=>u?u.toUpperCase():o.toLowerCase()),Qe=a=>{let e=za(a);return e.charAt(0).toUpperCase()+e.slice(1)},Re=(...a)=>a.filter((e,o,u)=>!!e&&e.trim()!==""&&u.indexOf(e)===o).join(" ").trim(),la=a=>{for(let e in a)if(e.startsWith("aria-")||e==="role"||e==="title")return!0};var Ae=require("react");var da={xmlns:"http://www.w3.org/2000/svg",width:24,height:24,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"};var ua=(0,Ae.forwardRef)(({color:a="currentColor",size:e=24,strokeWidth:o=2,absoluteStrokeWidth:u,className:f="",children:l,iconNode:p,...c},t)=>(0,Ae.createElement)("svg",{ref:t,...da,width:e,height:e,stroke:a,strokeWidth:u?Number(o)*24/Number(e):o,className:Re("lucide",f),...!l&&!la(c)&&{"aria-hidden":"true"},...c},[...p.map(([m,g])=>(0,Ae.createElement)(m,g)),...Array.isArray(l)?l:[l]]));var M=(a,e)=>{let o=(0,Ke.forwardRef)(({className:u,...f},l)=>(0,Ke.createElement)(ua,{ref:l,iconNode:e,className:Re(`lucide-${sa(Qe(a))}`,`lucide-${a}`,u),...f}));return o.displayName=Qe(a),o};var Ea=[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]],Pe=M("arrow-up-right",Ea);var Ga=[["path",{d:"M10.268 21a2 2 0 0 0 3.464 0",key:"vwvbt9"}],["path",{d:"M22 8c0-2.3-.8-4.3-2-6",key:"5bb3ad"}],["path",{d:"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",key:"11g9vi"}],["path",{d:"M4 2C2.8 3.7 2 5.7 2 8",key:"tap9e0"}]],Te=M("bell-ring",Ga);var Va=[["path",{d:"M12 7v14",key:"1akyts"}],["path",{d:"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",key:"ruj8y"}]],Ie=M("book-open",Va);var _a=[["path",{d:"M12 8V4H8",key:"hb8ula"}],["rect",{width:"16",height:"12",x:"4",y:"8",rx:"2",key:"enze0r"}],["path",{d:"M2 14h2",key:"vft8re"}],["path",{d:"M20 14h2",key:"4cs60a"}],["path",{d:"M15 13v2",key:"1xurst"}],["path",{d:"M9 13v2",key:"rq6x2g"}]],Z=M("bot",_a);var Xa=[["path",{d:"M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5",key:"1osxxc"}],["path",{d:"M16 2v4",key:"4m81vk"}],["path",{d:"M8 2v4",key:"1cmpym"}],["path",{d:"M3 10h5",key:"r794hk"}],["path",{d:"M17.5 17.5 16 16.3V14",key:"akvzfd"}],["circle",{cx:"16",cy:"16",r:"6",key:"qoo3c4"}]],de=M("calendar-clock",Xa);var Ra=[["path",{d:"M20 6 9 17l-5-5",key:"1gmf2c"}]],Be=M("check",Ra);var Ka=[["circle",{cx:"12",cy:"12",r:"10",key:"1mglay"}],["path",{d:"m15 9-6 6",key:"1uzhvr"}],["path",{d:"m9 9 6 6",key:"z0biqf"}]],ae=M("circle-x",Ka);var $a=[["path",{d:"M15 3h6v6",key:"1q9fwt"}],["path",{d:"M10 14 21 3",key:"gplh6r"}],["path",{d:"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",key:"a6xqqp"}]],j=M("external-link",$a);var ja=[["path",{d:"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",key:"1nclc0"}],["circle",{cx:"12",cy:"12",r:"3",key:"1v7zrd"}]],Fe=M("eye",ja);var Za=[["line",{x1:"6",x2:"6",y1:"3",y2:"15",key:"17qcm7"}],["circle",{cx:"18",cy:"6",r:"3",key:"1h7g24"}],["circle",{cx:"6",cy:"18",r:"3",key:"fqmcym"}],["path",{d:"M18 9a9 9 0 0 1-9 9",key:"n2h4wq"}]],te=M("git-branch",Za);var Ja=[["circle",{cx:"12",cy:"18",r:"3",key:"1mpf1b"}],["circle",{cx:"6",cy:"6",r:"3",key:"1lh9wr"}],["circle",{cx:"18",cy:"6",r:"3",key:"1h7g24"}],["path",{d:"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9",key:"1uq4wg"}],["path",{d:"M12 12v3",key:"158kv8"}]],Ce=M("git-fork",Ja);var Qa=[["circle",{cx:"18",cy:"18",r:"3",key:"1xkwt0"}],["circle",{cx:"6",cy:"6",r:"3",key:"1lh9wr"}],["path",{d:"M6 21V9a9 9 0 0 0 9 9",key:"7kw0sc"}]],ke=M("git-merge",Qa);var Ya=[["rect",{width:"7",height:"7",x:"3",y:"3",rx:"1",key:"1g98yp"}],["rect",{width:"7",height:"7",x:"3",y:"14",rx:"1",key:"1bb6yr"}],["path",{d:"M14 4h7",key:"3xa0d5"}],["path",{d:"M14 9h7",key:"1icrd9"}],["path",{d:"M14 15h7",key:"1mj8o2"}],["path",{d:"M14 20h7",key:"11slyb"}]],qe=M("layout-list",Ya);var et=[["rect",{x:"14",y:"4",width:"4",height:"16",rx:"1",key:"zuxfzm"}],["rect",{x:"6",y:"4",width:"4",height:"16",rx:"1",key:"1okwgv"}]],Se=M("pause",et);var at=[["path",{d:"M12 20h9",key:"t2du7b"}],["path",{d:"M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z",key:"1ykcvy"}]],ne=M("pen-line",at);var tt=[["polygon",{points:"6 3 20 12 6 21 6 3",key:"1oa8hb"}]],ce=M("play",tt);var ot=[["path",{d:"M5 12h14",key:"1ays0h"}],["path",{d:"M12 5v14",key:"s699le"}]],J=M("plus",ot);var rt=[["path",{d:"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",key:"v9h5vc"}],["path",{d:"M21 3v5h-5",key:"1q7to0"}],["path",{d:"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",key:"3uifl3"}],["path",{d:"M8 16H3v5",key:"1cv678"}]],Oe=M("refresh-cw",rt);var st=[["path",{d:"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",key:"1357e3"}],["path",{d:"M3 3v5h5",key:"1xhq8a"}]],ue=M("rotate-ccw",st);var lt=[["path",{d:"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",key:"1c8476"}],["path",{d:"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",key:"1ydtos"}],["path",{d:"M7 3v4a1 1 0 0 0 1 1h7",key:"t51u73"}]],we=M("save",lt);var dt=[["path",{d:"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",key:"1ffxy3"}],["path",{d:"m21.854 2.147-10.94 10.939",key:"12cjpa"}]],be=M("send",dt);var ut=[["path",{d:"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",key:"1qme2f"}],["circle",{cx:"12",cy:"12",r:"3",key:"1v7zrd"}]],Ue=M("settings",ut);var it=[["path",{d:"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",key:"4pj2yx"}],["path",{d:"M20 3v4",key:"1olli1"}],["path",{d:"M22 5h-4",key:"1gvqau"}],["path",{d:"M4 17v2",key:"vumght"}],["path",{d:"M5 18H3",key:"zchphs"}]],pe=M("sparkles",it);var ft=[["path",{d:"M3 6h18",key:"d0wm0j"}],["path",{d:"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",key:"4alrt4"}],["path",{d:"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",key:"v07s0e"}],["line",{x1:"10",x2:"10",y1:"11",y2:"17",key:"1uufr5"}],["line",{x1:"14",x2:"14",y1:"11",y2:"17",key:"xtxkd"}]],Q=M("trash-2",ft);var nt=[["path",{d:"M18 6 6 18",key:"1bl5f8"}],["path",{d:"m6 6 12 12",key:"d8bk6v"}]],oe=M("x",nt);var ia={learningEnter:"进入学习",learningMastered:"已掌握 {mastered}/{total}",learningDue:"待复习 {due} 项",panel:"Superagent",running:"运行中",paused:"已暂停",masterBound:"主会话已绑定",masterUnbound:"尚未绑定主会话",masterWorkspaces:"工作区 · {names}",masterUnavailable:"暂时无法读取工作区关联",masterDetached:"未关联工作区",createMaster:"创建主 Session",openMaster:"打开主 Session",newTask:"快速派发",pause:"暂停调度",resume:"恢复调度",refresh:"刷新",tabOverview:"概览",tabSchedules:"定时剧本",tabMemory:"记忆",tabSettings:"配置",telemetryActive:"并发",telemetryInbox:"待处理",telemetryDone:"已完成",telemetryTodayTokens:"今日 Token",filterGroupLabel:"任务筛选",filterAll:"全部",filterAttention:"待处理",filterActive:"执行中",filterFinished:"已结束",viewModeLabel:"视图切换",viewList:"列表",viewDag:"依赖图",dagStage:"阶段 {n}",dagEmptyTitle:"暂无依赖拓扑",dagEmptyHint:"当任务设置了 depends_on 上下游依赖或触发自动审查时，这里会展示清晰的执行依赖图。",statusQueued:"排队中",statusRunning:"执行中",statusWaiting:"待我确认",statusDone:"已完成",statusFailed:"已失败",statusCancelled:"已取消",roleWorker:"执行 Worker",roleWorkerShort:"执行",roleResearcher:"只读调研",roleResearcherShort:"调研",roleReviewer:"交叉审查",roleReviewerShort:"审查",reviewPending:"审查中",reviewApproved:"已通过审查",reviewChangesRequested:"需修改",queueWaitingDeps:"等上游 {n} 项",queueConcurrencyLimit:"并发排队中",mergedBadge:"已合并",inboxTitle:"需要你处理",openWorker:"打开 Worker",openPanelBtn:"打开面板",viewDetails:"查看详情",retry:"重试",cancel:"取消",close:"关闭",submit:"派发任务",send:"发送",save:"保存配置",saved:"配置已保存",cancelAction:"再想想",confirmAction:"确认",decisionSent:"已提交决策并唤醒 Worker",inlineReplyPlaceholder:"输入补充决策或指令，直接唤醒 Worker…",inspectDiff:"查看 Diff",mergeWorktree:"合并到主分支",cleanupWorktree:"清理 Worktree",confirmMergeTitle:"确认合并分支",confirmMergeDesc:"即将把隔离分支 {branch} 合并回主分支，合并前请确认已查看 Diff。",confirmCleanupTitle:"确认清理 Worktree",confirmCleanupDesc:"即将移除工作树目录 {path}。",worktreeMergedOk:"分支已干净合并回主分支",worktreeCleanedOk:"隔离 Worktree 已清理",loadingDiff:"正在生成 Git Diff…",commitsAhead:"领先 {n} 个提交",dirtyWorktree:"含未提交改动",diffTruncated:"Diff 内容过长，已截断显示前 64 KB",noDiffChanges:"当前隔离分支与主分支相比没有代码改动。",emptyTasks:"暂无任务记录",emptyTasksHint:"选择「Superagent 总管」预设新建会话，或点击右上角「打开主 Session」布置你的第一个任务。",taskRole:"执行角色",taskTitle:"任务标题",taskTitlePlaceholder:"例如：梳理认证模块技术债并补充单测",taskBrief:"任务说明",taskBriefPlaceholder:"描述目标、背景、约束与验收标准…",taskCwd:"工作目录",taskCwdCustom:"自定义绝对路径",taskCwdPlaceholder:"/abs/path/to/workspace",cwdDefaultOption:"使用默认工作目录",cwdCustomOption:"填写自定义绝对路径…",dependsOnSelect:"前置依赖任务（可选）",isolateWorktree:"使用独立 Git Worktree 分支隔离代码改动",autoReviewTask:"完工后自动触发只读 Reviewer 交叉审查",reports:"执行汇报",noReports:"暂无汇报，Worker 提交阶段或完工汇报后会显示在这里。",needsDecision:"需要你的决定",followupPlaceholder:"给 Worker 发送后续指令或你的决定…",usageTokens:"Token 消耗",usageInOut:"输入 {in} / 输出 {out}",usageTurns:"{turns} 轮 · {steps} 步",dependsOnLabel:"前置依赖",artifactsLabel:"交付产物",timeJustNow:"刚刚",timeMinsAgo:"{n} 分钟前",timeHoursAgo:"{n} 小时前",timeDaysAgo:"{n} 天前",playbooksTitle:"精选自动化剧本",enablePlaybook:"一键启用",confirmEnable:"启用定时剧本",playbookEnabled:"已创建原生定时任务",playbookTime:"触发时间",playbookWorkspace:"检查工作区",playbookTopicPlaceholder:"输入你关心的专题关键词（可选）",activeSchedulesTitle:"已启用的定时任务",emptySchedules:"还没有定时任务",emptySchedulesHint:"点击上方精选剧本一键开启，或在主 Session 中说「每天早上 9 点帮我整理今日待办与项目进展」。",scheduleUnavailable:"当前 DSH 环境未启用 dsh-schedule 服务。",targetsMaster:"唤醒主 Session",scheduleActive:"已启用",schedulePaused:"已暂停",nextRun:"下次触发",lastDelivered:"上次触发",runNow:"立即运行",pauseSchedule:"暂停",resumeSchedule:"恢复",deleteSchedule:"删除",scheduleTriggered:"已触发一次定时任务",scheduleDeleted:"已删除定时任务",confirmDeleteScheduleTitle:"删除定时任务",confirmDeleteScheduleDesc:"确定要永久删除定时任务「{title}」吗？",cadenceDaily:"每天",cadenceWeekly:"每周",cadenceEveryMins:"每 {n} 分钟",cadenceEveryHours:"每 {n} 小时",memoryTitle:"个人 Markdown 记忆",memoryHint:"所有记忆均以纯文本 Markdown 保存在本地，主 Session 对话时自动参考，你可随时编辑或导出到 Corilo Notes。",memoryPlaceholder:`# Superagent 个人记忆
+var Oa=Object.create;var je=Object.defineProperty;var Ua=Object.getOwnPropertyDescriptor;var Na=Object.getOwnPropertyNames;var Ha=Object.getPrototypeOf,Wa=Object.prototype.hasOwnProperty;var za=(a,e)=>{for(var t in e)je(a,t,{get:e[t],enumerable:!0})},ua=(a,e,t,d)=>{if(e&&typeof e=="object"||typeof e=="function")for(let u of Na(e))!Wa.call(a,u)&&u!==t&&je(a,u,{get:()=>e[u],enumerable:!(d=Ua(e,u))||d.enumerable});return a};var pe=(a,e,t)=>(t=a!=null?Oa(Ha(a)):{},ua(e||!a||!a.__esModule?je(t,"default",{value:a,enumerable:!0}):t,a)),Ea=a=>ua(je({},"__esModule",{value:!0}),a);var Gt={};za(Gt,{apply:()=>Et,inject:()=>zt});module.exports=Ea(Gt);var r=pe(require("react"),1);var Je=require("react");var ia=a=>a.replace(/([a-z0-9])([A-Z])/g,"$1-$2").toLowerCase(),Ga=a=>a.replace(/^([A-Z])|[\s-_]+(\w)/g,(e,t,d)=>d?d.toUpperCase():t.toLowerCase()),sa=a=>{let e=Ga(a);return e.charAt(0).toUpperCase()+e.slice(1)},Ze=(...a)=>a.filter((e,t,d)=>!!e&&e.trim()!==""&&d.indexOf(e)===t).join(" ").trim(),fa=a=>{for(let e in a)if(e.startsWith("aria-")||e==="role"||e==="title")return!0};var Ue=require("react");var na={xmlns:"http://www.w3.org/2000/svg",width:24,height:24,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"};var ca=(0,Ue.forwardRef)(({color:a="currentColor",size:e=24,strokeWidth:t=2,absoluteStrokeWidth:d,className:u="",children:f,iconNode:c,...l},s)=>(0,Ue.createElement)("svg",{ref:s,...na,width:e,height:e,stroke:a,strokeWidth:d?Number(t)*24/Number(e):t,className:Ze("lucide",u),...!f&&!fa(l)&&{"aria-hidden":"true"},...l},[...c.map(([x,I])=>(0,Ue.createElement)(x,I)),...Array.isArray(f)?f:[f]]));var w=(a,e)=>{let t=(0,Je.forwardRef)(({className:d,...u},f)=>(0,Je.createElement)(ca,{ref:f,iconNode:e,className:Ze(`lucide-${ia(sa(a))}`,`lucide-${a}`,d),...u}));return t.displayName=sa(a),t};var Va=[["path",{d:"M7 7h10v10",key:"1tivn9"}],["path",{d:"M7 17 17 7",key:"1vkiza"}]],Fe=w("arrow-up-right",Va);var _a=[["path",{d:"M10.268 21a2 2 0 0 0 3.464 0",key:"vwvbt9"}],["path",{d:"M22 8c0-2.3-.8-4.3-2-6",key:"5bb3ad"}],["path",{d:"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326",key:"11g9vi"}],["path",{d:"M4 2C2.8 3.7 2 5.7 2 8",key:"tap9e0"}]],Ne=w("bell-ring",_a);var Xa=[["path",{d:"M12 7v14",key:"1akyts"}],["path",{d:"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",key:"ruj8y"}]],ye=w("book-open",Xa);var Ra=[["path",{d:"M12 8V4H8",key:"hb8ula"}],["rect",{width:"16",height:"12",x:"4",y:"8",rx:"2",key:"enze0r"}],["path",{d:"M2 14h2",key:"vft8re"}],["path",{d:"M20 14h2",key:"4cs60a"}],["path",{d:"M15 13v2",key:"1xurst"}],["path",{d:"M9 13v2",key:"rq6x2g"}]],Y=w("bot",Ra);var Ka=[["path",{d:"M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5",key:"1osxxc"}],["path",{d:"M16 2v4",key:"4m81vk"}],["path",{d:"M8 2v4",key:"1cmpym"}],["path",{d:"M3 10h5",key:"r794hk"}],["path",{d:"M17.5 17.5 16 16.3V14",key:"akvzfd"}],["circle",{cx:"16",cy:"16",r:"6",key:"qoo3c4"}]],ue=w("calendar-clock",Ka);var $a=[["path",{d:"M20 6 9 17l-5-5",key:"1gmf2c"}]],He=w("check",$a);var ja=[["path",{d:"m6 9 6 6 6-6",key:"qrunsl"}]],We=w("chevron-down",ja);var Za=[["circle",{cx:"12",cy:"12",r:"10",key:"1mglay"}],["path",{d:"m15 9-6 6",key:"1uzhvr"}],["path",{d:"m9 9 6 6",key:"z0biqf"}]],re=w("circle-x",Za);var Ja=[["path",{d:"M15 3h6v6",key:"1q9fwt"}],["path",{d:"M10 14 21 3",key:"gplh6r"}],["path",{d:"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",key:"a6xqqp"}]],Z=w("external-link",Ja);var Qa=[["path",{d:"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",key:"1nclc0"}],["circle",{cx:"12",cy:"12",r:"3",key:"1v7zrd"}]],ze=w("eye",Qa);var Ya=[["line",{x1:"6",x2:"6",y1:"3",y2:"15",key:"17qcm7"}],["circle",{cx:"18",cy:"6",r:"3",key:"1h7g24"}],["circle",{cx:"6",cy:"18",r:"3",key:"fqmcym"}],["path",{d:"M18 9a9 9 0 0 1-9 9",key:"n2h4wq"}]],se=w("git-branch",Ya);var et=[["circle",{cx:"12",cy:"18",r:"3",key:"1mpf1b"}],["circle",{cx:"6",cy:"6",r:"3",key:"1lh9wr"}],["circle",{cx:"18",cy:"6",r:"3",key:"1h7g24"}],["path",{d:"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9",key:"1uq4wg"}],["path",{d:"M12 12v3",key:"158kv8"}]],Pe=w("git-fork",et);var at=[["circle",{cx:"18",cy:"18",r:"3",key:"1xkwt0"}],["circle",{cx:"6",cy:"6",r:"3",key:"1lh9wr"}],["path",{d:"M6 21V9a9 9 0 0 0 9 9",key:"7kw0sc"}]],Me=w("git-merge",at);var tt=[["rect",{width:"7",height:"7",x:"3",y:"3",rx:"1",key:"1g98yp"}],["rect",{width:"7",height:"7",x:"3",y:"14",rx:"1",key:"1bb6yr"}],["path",{d:"M14 4h7",key:"3xa0d5"}],["path",{d:"M14 9h7",key:"1icrd9"}],["path",{d:"M14 15h7",key:"1mj8o2"}],["path",{d:"M14 20h7",key:"11slyb"}]],Ee=w("layout-list",tt);var ot=[["rect",{x:"14",y:"4",width:"4",height:"16",rx:"1",key:"zuxfzm"}],["rect",{x:"6",y:"4",width:"4",height:"16",rx:"1",key:"1okwgv"}]],De=w("pause",ot);var rt=[["path",{d:"M12 20h9",key:"t2du7b"}],["path",{d:"M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z",key:"1ykcvy"}]],me=w("pen-line",rt);var st=[["polygon",{points:"6 3 20 12 6 21 6 3",key:"1oa8hb"}]],xe=w("play",st);var lt=[["path",{d:"M5 12h14",key:"1ays0h"}],["path",{d:"M12 5v14",key:"s699le"}]],J=w("plus",lt);var dt=[["path",{d:"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",key:"v9h5vc"}],["path",{d:"M21 3v5h-5",key:"1q7to0"}],["path",{d:"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",key:"3uifl3"}],["path",{d:"M8 16H3v5",key:"1cv678"}]],Ge=w("refresh-cw",dt);var ut=[["path",{d:"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",key:"1357e3"}],["path",{d:"M3 3v5h5",key:"1xhq8a"}]],ie=w("rotate-ccw",ut);var it=[["path",{d:"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",key:"1c8476"}],["path",{d:"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",key:"1ydtos"}],["path",{d:"M7 3v4a1 1 0 0 0 1 1h7",key:"t51u73"}]],Ae=w("save",it);var ft=[["path",{d:"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",key:"1ffxy3"}],["path",{d:"m21.854 2.147-10.94 10.939",key:"12cjpa"}]],Te=w("send",ft);var nt=[["path",{d:"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",key:"1qme2f"}],["circle",{cx:"12",cy:"12",r:"3",key:"1v7zrd"}]],Ve=w("settings",nt);var ct=[["path",{d:"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",key:"4pj2yx"}],["path",{d:"M20 3v4",key:"1olli1"}],["path",{d:"M22 5h-4",key:"1gvqau"}],["path",{d:"M4 17v2",key:"vumght"}],["path",{d:"M5 18H3",key:"zchphs"}]],ge=w("sparkles",ct);var pt=[["path",{d:"M3 6h18",key:"d0wm0j"}],["path",{d:"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",key:"4alrt4"}],["path",{d:"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",key:"v07s0e"}],["line",{x1:"10",x2:"10",y1:"11",y2:"17",key:"1uufr5"}],["line",{x1:"14",x2:"14",y1:"11",y2:"17",key:"xtxkd"}]],ee=w("trash-2",pt);var mt=[["path",{d:"M18 6 6 18",key:"1bl5f8"}],["path",{d:"m6 6 12 12",key:"d8bk6v"}]],le=w("x",mt);var pa={learningEnter:"进入学习",learningMastered:"已证实 {mastered}/{total}",learningDue:"待复习 {due} 项",panel:"Superagent",running:"运行中",paused:"已暂停",masterBound:"主会话已绑定",masterUnbound:"尚未绑定主会话",masterWorkspaces:"工作区 · {names}",masterUnavailable:"暂时无法读取工作区关联",masterDetached:"未关联工作区",createMaster:"创建主 Session",openMaster:"打开主 Session",newTask:"快速派发",pause:"暂停调度",resume:"恢复调度",refresh:"刷新",tabOverview:"概览",tabSchedules:"定时剧本",tabMemory:"记忆",tabSettings:"配置",telemetryActive:"并发",telemetryInbox:"待处理",telemetryDone:"已完成",telemetryTodayTokens:"今日 Token",filterGroupLabel:"任务筛选",filterAll:"全部",filterAttention:"待处理",filterActive:"执行中",filterFinished:"已结束",viewModeLabel:"视图切换",viewList:"列表",viewDag:"依赖图",dagStage:"阶段 {n}",dagEmptyTitle:"暂无依赖拓扑",dagEmptyHint:"当任务设置了 depends_on 上下游依赖或触发自动审查时，这里会展示清晰的执行依赖图。",statusQueued:"排队中",statusRunning:"执行中",statusWaiting:"待我确认",statusDone:"已完成",statusFailed:"已失败",statusCancelled:"已取消",roleWorker:"执行 Worker",roleWorkerShort:"执行",roleResearcher:"只读调研",roleResearcherShort:"调研",roleReviewer:"交叉审查",roleReviewerShort:"审查",reviewPending:"审查中",reviewApproved:"已通过审查",reviewChangesRequested:"需修改",queueWaitingDeps:"等上游 {n} 项",queueConcurrencyLimit:"并发排队中",mergedBadge:"已合并",inboxTitle:"需要你处理",openWorker:"打开 Worker",openPanelBtn:"打开面板",viewDetails:"查看详情",retry:"重试",cancel:"取消",close:"关闭",submit:"派发任务",send:"发送",save:"保存配置",saved:"配置已保存",cancelAction:"再想想",confirmAction:"确认",decisionSent:"已提交决策并唤醒 Worker",inlineReplyPlaceholder:"补充决定或指令…",inspectDiff:"查看 Diff",mergeWorktree:"合并到主分支",cleanupWorktree:"清理 Worktree",confirmMergeTitle:"确认合并分支",confirmMergeDesc:"即将把隔离分支 {branch} 合并回主分支，合并前请确认已查看 Diff。",confirmCleanupTitle:"确认清理 Worktree",confirmCleanupDesc:"即将移除工作树目录 {path}。",worktreeMergedOk:"分支已干净合并回主分支",worktreeCleanedOk:"隔离 Worktree 已清理",loadingDiff:"正在生成 Git Diff…",commitsAhead:"领先 {n} 个提交",dirtyWorktree:"含未提交改动",diffTruncated:"Diff 内容过长，已截断显示前 64 KB",noDiffChanges:"当前隔离分支与主分支相比没有代码改动。",emptyTasks:"还没有派发任务",emptyTasksHint:"描述目标和要求。Worker 在独立会话中执行，有问题会在这里请你决定。",firstTask:"派发第一项任务",showAllTasks:"查看全部任务",emptyAttention:"这里暂无待处理任务",emptyActive:"这里暂无执行中或排队的任务",emptyFinished:"这里暂无已结束任务",loadingOverview:"正在加载任务…",taskRole:"执行角色",taskTitle:"任务标题",taskTitlePlaceholder:"例如：梳理认证模块技术债并补充单测",taskBrief:"任务说明",taskBriefPlaceholder:"描述目标、背景、约束与验收标准…",taskCwd:"工作目录",taskCwdCustom:"自定义绝对路径",taskCwdPlaceholder:"/abs/path/to/workspace",cwdDefaultOption:"使用默认工作目录",cwdCustomOption:"填写自定义绝对路径…",dependsOnSelect:"前置依赖任务（可选）",isolateWorktree:"使用独立 Git Worktree 分支隔离代码改动",autoReviewTask:"完工后自动触发只读 Reviewer 交叉审查",reports:"执行汇报",noReports:"暂无汇报，Worker 提交阶段或完工汇报后会显示在这里。",needsDecision:"需要你的决定",followupPlaceholder:"给 Worker 发送后续指令或你的决定…",usageTokens:"Token 消耗",usageInOut:"输入 {in} / 输出 {out}",usageTurns:"{turns} 轮 · {steps} 步",dependsOnLabel:"前置依赖",artifactsLabel:"交付产物",timeJustNow:"刚刚",timeMinsAgo:"{n} 分钟前",timeHoursAgo:"{n} 小时前",timeDaysAgo:"{n} 天前",playbooksTitle:"精选自动化剧本",enablePlaybook:"一键启用",confirmEnable:"启用定时剧本",playbookEnabled:"已创建原生定时任务",playbookTime:"触发时间",playbookWorkspace:"检查工作区",playbookTopicPlaceholder:"输入你关心的专题关键词（可选）",activeSchedulesTitle:"已启用的定时任务",emptySchedules:"还没有定时任务",emptySchedulesHint:"点击上方精选剧本一键开启，或在主 Session 中说「每天早上 9 点帮我整理今日待办与项目进展」。",scheduleUnavailable:"当前 DSH 环境未启用 dsh-schedule 服务。",targetsMaster:"唤醒主 Session",scheduleActive:"已启用",schedulePaused:"已暂停",nextRun:"下次触发",lastDelivered:"上次触发",runNow:"立即运行",pauseSchedule:"暂停",resumeSchedule:"恢复",deleteSchedule:"删除",scheduleTriggered:"已触发一次定时任务",scheduleDeleted:"已删除定时任务",confirmDeleteScheduleTitle:"删除定时任务",confirmDeleteScheduleDesc:"确定要永久删除定时任务「{title}」吗？",cadenceDaily:"每天",cadenceWeekly:"每周",cadenceEveryMins:"每 {n} 分钟",cadenceEveryHours:"每 {n} 小时",memoryTitle:"个人 Markdown 记忆",memoryHint:"所有记忆均以纯文本 Markdown 保存在本地，主 Session 对话时自动参考，你可随时编辑或导出到 Corilo Notes。",memoryPlaceholder:`# Superagent 个人记忆
 
-记录你的工作习惯、项目约定或长期重点…`,memoryEmptyPreview:"记忆文件还是空的，切换到「编辑」写下你的长期偏好。",memoryEdit:"编辑",memoryPreview:"预览",insertTemplate:"插入推荐模板",saveMemory:"保存记忆",memorySaved:"个人记忆已保存",unsavedChanges:"未保存",settingsModelsTitle:"模型路由与交叉审查",settingsWorkerModelLabel:"默认执行 Worker 模型",settingsResearcherModelLabel:"只读调研 / 审查模型",inheritHostDefault:"跟随宿主默认模型",inheritWorkerModel:"跟随执行 Worker 模型",customModelOption:"手动填写 provider / model…",manualModelHint:"未读取到宿主模型目录，可在下方手动指定",settingsDefaultProvider:"Worker 模型提供方",settingsDefaultModel:"Worker 模型 ID",settingsResearcherProvider:"调研模型提供方",settingsResearcherModel:"调研模型 ID",settingsAutoReview:"使用 Git Worktree 隔离执行时默认开启 Maker-Checker 自动审查",settingsWorkspacesTitle:"工作区与路径别名",settingsDefaultCwd:"默认工作目录（绝对路径，留空使用宿主默认目录）",settingsWorkspaceAliases:"工作区快捷别名",addAliasRow:"新增别名",removeAliasRow:"移除别名",dshWorkspacesDetected:"从 DSH 工作区快速导入",settingsBudgetsTitle:"并发、看门狗与成本预算",settingsMaxConcurrent:"最大并发 Worker 数（1 - 20）",settingsMaxRuntime:"单任务无进展超时（分钟，0 不限）",settingsMaxTaskTokens:"单任务 Token 上限（0 不限）",settingsMaxDailyTokens:"每日总 Token 上限（0 不限）",settingsMaxTaskTurns:"单任务最大轮次（0 不限）",settingsMemoryPath:"自定义记忆文件路径（可选，需为 .md 绝对路径）",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"总管补充指令（自动注入主 Session 系统提示）",settingsCustomPromptPlaceholder:"例如：默认用中文简洁回复；代码修改务必运行单元测试。",settingsPresets:"预设角色与主 Session",settingsCoordinatorPreset:"总管预设",settingsWorkerPreset:"内部调度预设",settingsMasterSession:"当前主 Session",settingsUnbound:"尚未绑定（点击右上角「打开主 Session」或使用总管预设新建对话）",clearFinished:"清理已完成 / 已取消任务",clearedFinished:"已清理 {count} 条历史任务",confirmClearTitle:"清理历史任务",confirmClearDesc:"确定清理全部 {count} 条已完成或已取消的任务记录？",dispatchingTask:"正在派发任务…",toolLabelList:"查看任务队列",toolLabelMessage:"发送指令到 Worker",toolLabelMemoryUpdate:"更新个人记忆",chipActive:"{n} 运行中",chipInbox:"{n} 待处理"};var fa={learningEnter:"Enter learning",learningMastered:"Mastered {mastered}/{total}",learningDue:"{due} due for review",panel:"Superagent",running:"Active",paused:"Paused",masterBound:"Main Session bound",masterUnbound:"No Main Session bound",masterWorkspaces:"Workspace · {names}",masterUnavailable:"Workspace information unavailable",masterDetached:"No workspace attached",createMaster:"Create Main Session",openMaster:"Open Main Session",newTask:"Dispatch",pause:"Pause",resume:"Resume",refresh:"Refresh",tabOverview:"Overview",tabSchedules:"Playbooks",tabMemory:"Memory",tabSettings:"Settings",telemetryActive:"Active",telemetryInbox:"Inbox",telemetryDone:"Done",telemetryTodayTokens:"Today tokens",filterGroupLabel:"Filter tasks",filterAll:"All",filterAttention:"Attention",filterActive:"Active",filterFinished:"Finished",viewModeLabel:"View mode",viewList:"List",viewDag:"DAG Flow",dagStage:"Stage {n}",dagEmptyTitle:"No dependency graph yet",dagEmptyHint:"Tasks linked with depends_on or automatic Maker-Checker review render as a dependency flow here.",statusQueued:"Queued",statusRunning:"Running",statusWaiting:"Needs Input",statusDone:"Done",statusFailed:"Failed",statusCancelled:"Cancelled",roleWorker:"Worker",roleWorkerShort:"Worker",roleResearcher:"Researcher (RO)",roleResearcherShort:"Research",roleReviewer:"Reviewer (RO)",roleReviewerShort:"Review",reviewPending:"Reviewing",reviewApproved:"Review Passed",reviewChangesRequested:"Changes Needed",queueWaitingDeps:"Waiting on {n} upstream",queueConcurrencyLimit:"Queued by concurrency",mergedBadge:"Merged",inboxTitle:"Needs Your Action",openWorker:"Open Worker",openPanelBtn:"Open Panel",viewDetails:"Details",retry:"Retry",cancel:"Cancel",close:"Close",submit:"Dispatch Task",send:"Send",save:"Save Settings",saved:"Settings saved",cancelAction:"Cancel",confirmAction:"Confirm",decisionSent:"Decision sent to Worker",inlineReplyPlaceholder:"Send decision or follow-up to wake this Worker…",inspectDiff:"Inspect Diff",mergeWorktree:"Merge into Main",cleanupWorktree:"Clean Worktree",confirmMergeTitle:"Merge Branch",confirmMergeDesc:"Merge isolated branch {branch} into the main branch?",confirmCleanupTitle:"Remove Worktree",confirmCleanupDesc:"Remove the isolated git worktree directory at {path}?",worktreeMergedOk:"Branch merged cleanly",worktreeCleanedOk:"Worktree cleaned up",loadingDiff:"Loading git diff…",commitsAhead:"{n} commit(s) ahead",dirtyWorktree:"Uncommitted changes",diffTruncated:"Diff truncated to first 64 KB",noDiffChanges:"No diff between the isolated branch and base branch.",emptyTasks:"No tasks yet",emptyTasksHint:"Create a session with the 'Superagent Coordinator' preset, or click Open Main Session to assign work.",taskRole:"Role",taskTitle:"Task Title",taskTitlePlaceholder:"e.g. Audit auth middleware and add unit tests",taskBrief:"Brief",taskBriefPlaceholder:"Describe the goal, context, constraints, and acceptance criteria…",taskCwd:"Working Directory",taskCwdCustom:"Custom Absolute Path",taskCwdPlaceholder:"/abs/path/to/workspace",cwdDefaultOption:"Use default working directory",cwdCustomOption:"Custom absolute path…",dependsOnSelect:"Upstream Dependencies (optional)",isolateWorktree:"Isolate changes in a dedicated Git worktree & branch",autoReviewTask:"Automatically run Maker-Checker read-only review on completion",reports:"Reports",noReports:"No reports yet. Worker updates appear here.",needsDecision:"Needs Your Decision",followupPlaceholder:"Send follow-up instructions or your decision…",usageTokens:"Token Usage",usageInOut:"in {in} / out {out}",usageTurns:"{turns} turn(s) · {steps} step(s)",dependsOnLabel:"Depends on",artifactsLabel:"Artifacts",timeJustNow:"just now",timeMinsAgo:"{n}m ago",timeHoursAgo:"{n}h ago",timeDaysAgo:"{n}d ago",playbooksTitle:"One-Click Playbooks",enablePlaybook:"Enable",confirmEnable:"Enable Schedule",playbookEnabled:"Native DSH schedule created",playbookTime:"Trigger Time",playbookWorkspace:"Workspace",playbookTopicPlaceholder:"Topic to monitor (optional)",activeSchedulesTitle:"Active Schedules",emptySchedules:"No scheduled tasks",emptySchedulesHint:"Enable a Playbook above, or ask the Main Session to create a recurring schedule.",scheduleUnavailable:"DSH schedule service is not enabled in this host.",targetsMaster:"Wakes Main Session",scheduleActive:"Active",schedulePaused:"Paused",nextRun:"Next run",lastDelivered:"Last run",runNow:"Run Now",pauseSchedule:"Pause",resumeSchedule:"Resume",deleteSchedule:"Delete",scheduleTriggered:"Triggered schedule run",scheduleDeleted:"Schedule deleted",confirmDeleteScheduleTitle:"Delete Schedule",confirmDeleteScheduleDesc:"Permanently delete schedule '{title}'?",cadenceDaily:"Daily",cadenceWeekly:"Weekly",cadenceEveryMins:"Every {n}m",cadenceEveryHours:"Every {n}h",memoryTitle:"Personal Markdown Memory",memoryHint:"Stored transparently as plain Markdown on disk, referenced by Main Session, and editable anytime.",memoryPlaceholder:`# Superagent Personal Memory
+记录你的工作习惯、项目约定或长期重点…`,memoryEmptyPreview:"记忆文件还是空的，切换到「编辑」写下你的长期偏好。",memoryEdit:"编辑",memoryPreview:"预览",insertTemplate:"插入推荐模板",saveMemory:"保存记忆",memorySaved:"个人记忆已保存",unsavedChanges:"未保存",settingsModelsTitle:"模型路由与交叉审查",settingsWorkerModelLabel:"默认执行 Worker 模型",settingsResearcherModelLabel:"只读调研 / 审查模型",inheritHostDefault:"跟随宿主默认模型",inheritWorkerModel:"跟随执行 Worker 模型",customModelOption:"手动填写 provider / model…",manualModelHint:"未读取到宿主模型目录，可在下方手动指定",settingsDefaultProvider:"Worker 模型提供方",settingsDefaultModel:"Worker 模型 ID",settingsResearcherProvider:"调研模型提供方",settingsResearcherModel:"调研模型 ID",settingsAutoReview:"使用 Git Worktree 隔离执行时默认开启 Maker-Checker 自动审查",settingsWorkspacesTitle:"工作区与路径别名",settingsDefaultCwd:"默认工作目录（绝对路径，留空使用宿主默认目录）",settingsWorkspaceAliases:"工作区快捷别名",addAliasRow:"新增别名",removeAliasRow:"移除别名",dshWorkspacesDetected:"从 DSH 工作区快速导入",settingsBudgetsTitle:"并发、看门狗与成本预算",settingsMaxConcurrent:"最大并发 Worker 数（1 - 20）",settingsMaxRuntime:"单任务无进展超时（分钟，0 不限）",settingsMaxTaskTokens:"单任务 Token 上限（0 不限）",settingsMaxDailyTokens:"每日总 Token 上限（0 不限）",settingsMaxTaskTurns:"单任务最大轮次（0 不限）",settingsMemoryPath:"自定义记忆文件路径（可选，需为 .md 绝对路径）",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"总管补充指令（自动注入主 Session 系统提示）",settingsCustomPromptPlaceholder:"例如：默认用中文简洁回复；代码修改务必运行单元测试。",settingsPresets:"预设角色与主 Session",settingsCoordinatorPreset:"总管预设",settingsWorkerPreset:"内部调度预设",settingsMasterSession:"当前主 Session",settingsUnbound:"尚未绑定（点击右上角「打开主 Session」或使用总管预设新建对话）",clearFinished:"清理已完成 / 已取消任务",clearedFinished:"已清理 {count} 条历史任务",confirmClearTitle:"清理历史任务",confirmClearDesc:"确定清理全部 {count} 条已完成或已取消的任务记录？",dispatchingTask:"正在派发任务…",toolLabelList:"查看任务队列",toolLabelMessage:"发送指令到 Worker",toolLabelMemoryUpdate:"更新个人记忆",chipActive:"{n} 运行中",chipInbox:"{n} 待处理"};var ma={learningEnter:"Enter learning",learningMastered:"Verified {mastered}/{total}",learningDue:"{due} due for review",panel:"Superagent",running:"Active",paused:"Paused",masterBound:"Main Session bound",masterUnbound:"No Main Session bound",masterWorkspaces:"Workspace · {names}",masterUnavailable:"Workspace information unavailable",masterDetached:"No workspace attached",createMaster:"Create Main Session",openMaster:"Open Main Session",newTask:"Dispatch",pause:"Pause",resume:"Resume",refresh:"Refresh",tabOverview:"Overview",tabSchedules:"Playbooks",tabMemory:"Memory",tabSettings:"Settings",telemetryActive:"Active",telemetryInbox:"Inbox",telemetryDone:"Done",telemetryTodayTokens:"Today tokens",filterGroupLabel:"Filter tasks",filterAll:"All",filterAttention:"Attention",filterActive:"Active",filterFinished:"Finished",viewModeLabel:"View mode",viewList:"List",viewDag:"DAG Flow",dagStage:"Stage {n}",dagEmptyTitle:"No dependency graph yet",dagEmptyHint:"Tasks linked with depends_on or automatic Maker-Checker review render as a dependency flow here.",statusQueued:"Queued",statusRunning:"Running",statusWaiting:"Needs Input",statusDone:"Done",statusFailed:"Failed",statusCancelled:"Cancelled",roleWorker:"Worker",roleWorkerShort:"Worker",roleResearcher:"Researcher (RO)",roleResearcherShort:"Research",roleReviewer:"Reviewer (RO)",roleReviewerShort:"Review",reviewPending:"Reviewing",reviewApproved:"Review Passed",reviewChangesRequested:"Changes Needed",queueWaitingDeps:"Waiting on {n} upstream",queueConcurrencyLimit:"Queued by concurrency",mergedBadge:"Merged",inboxTitle:"Needs Your Action",openWorker:"Open Worker",openPanelBtn:"Open Panel",viewDetails:"Details",retry:"Retry",cancel:"Cancel",close:"Close",submit:"Dispatch Task",send:"Send",save:"Save Settings",saved:"Settings saved",cancelAction:"Cancel",confirmAction:"Confirm",decisionSent:"Decision sent to Worker",inlineReplyPlaceholder:"Your decision…",inspectDiff:"Inspect Diff",mergeWorktree:"Merge into Main",cleanupWorktree:"Clean Worktree",confirmMergeTitle:"Merge Branch",confirmMergeDesc:"Merge isolated branch {branch} into the main branch?",confirmCleanupTitle:"Remove Worktree",confirmCleanupDesc:"Remove the isolated git worktree directory at {path}?",worktreeMergedOk:"Branch merged cleanly",worktreeCleanedOk:"Worktree cleaned up",loadingDiff:"Loading git diff…",commitsAhead:"{n} commit(s) ahead",dirtyWorktree:"Uncommitted changes",diffTruncated:"Diff truncated to first 64 KB",noDiffChanges:"No diff between the isolated branch and base branch.",emptyTasks:"No tasks yet",emptyTasksHint:"Describe the goal and constraints. A Worker runs in its own session and asks for decisions here.",firstTask:"Dispatch your first task",showAllTasks:"View all tasks",emptyAttention:"No tasks need attention",emptyActive:"No tasks running or queued",emptyFinished:"No finished tasks",loadingOverview:"Loading tasks…",taskRole:"Role",taskTitle:"Task Title",taskTitlePlaceholder:"e.g. Audit auth middleware and add unit tests",taskBrief:"Brief",taskBriefPlaceholder:"Describe the goal, context, constraints, and acceptance criteria…",taskCwd:"Working Directory",taskCwdCustom:"Custom Absolute Path",taskCwdPlaceholder:"/abs/path/to/workspace",cwdDefaultOption:"Use default working directory",cwdCustomOption:"Custom absolute path…",dependsOnSelect:"Upstream Dependencies (optional)",isolateWorktree:"Isolate changes in a dedicated Git worktree & branch",autoReviewTask:"Automatically run Maker-Checker read-only review on completion",reports:"Reports",noReports:"No reports yet. Worker updates appear here.",needsDecision:"Needs Your Decision",followupPlaceholder:"Send follow-up instructions or your decision…",usageTokens:"Token Usage",usageInOut:"in {in} / out {out}",usageTurns:"{turns} turn(s) · {steps} step(s)",dependsOnLabel:"Depends on",artifactsLabel:"Artifacts",timeJustNow:"just now",timeMinsAgo:"{n}m ago",timeHoursAgo:"{n}h ago",timeDaysAgo:"{n}d ago",playbooksTitle:"One-Click Playbooks",enablePlaybook:"Enable",confirmEnable:"Enable Schedule",playbookEnabled:"Native DSH schedule created",playbookTime:"Trigger Time",playbookWorkspace:"Workspace",playbookTopicPlaceholder:"Topic to monitor (optional)",activeSchedulesTitle:"Active Schedules",emptySchedules:"No scheduled tasks",emptySchedulesHint:"Enable a Playbook above, or ask the Main Session to create a recurring schedule.",scheduleUnavailable:"DSH schedule service is not enabled in this host.",targetsMaster:"Wakes Main Session",scheduleActive:"Active",schedulePaused:"Paused",nextRun:"Next run",lastDelivered:"Last run",runNow:"Run Now",pauseSchedule:"Pause",resumeSchedule:"Resume",deleteSchedule:"Delete",scheduleTriggered:"Triggered schedule run",scheduleDeleted:"Schedule deleted",confirmDeleteScheduleTitle:"Delete Schedule",confirmDeleteScheduleDesc:"Permanently delete schedule '{title}'?",cadenceDaily:"Daily",cadenceWeekly:"Weekly",cadenceEveryMins:"Every {n}m",cadenceEveryHours:"Every {n}h",memoryTitle:"Personal Markdown Memory",memoryHint:"Stored transparently as plain Markdown on disk, referenced by Main Session, and editable anytime.",memoryPlaceholder:`# Superagent Personal Memory
 
-Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memory file is empty. Switch to Edit to add notes.",memoryEdit:"Edit",memoryPreview:"Preview",insertTemplate:"Insert Starter Template",saveMemory:"Save Memory",memorySaved:"Memory saved",unsavedChanges:"Unsaved",settingsModelsTitle:"Model Routing & Review",settingsWorkerModelLabel:"Default Worker Model",settingsResearcherModelLabel:"Read-only Researcher / Reviewer Model",inheritHostDefault:"Follow DSH Host Default",inheritWorkerModel:"Follow Worker Model",customModelOption:"Custom provider / model…",manualModelHint:"Host model catalog unavailable; specify manually below",settingsDefaultProvider:"Worker Provider",settingsDefaultModel:"Worker Model ID",settingsResearcherProvider:"Researcher Provider",settingsResearcherModel:"Researcher Model ID",settingsAutoReview:"Enable Maker-Checker auto-review by default for Git worktree tasks",settingsWorkspacesTitle:"Workspaces & Aliases",settingsDefaultCwd:"Default Working Directory (absolute path, optional)",settingsWorkspaceAliases:"Workspace Aliases",addAliasRow:"Add Alias",removeAliasRow:"Remove alias",dshWorkspacesDetected:"Import from DSH workspaces",settingsBudgetsTitle:"Concurrency, Watchdog & Budgets",settingsMaxConcurrent:"Max Concurrent Workers (1 - 20)",settingsMaxRuntime:"Watchdog Idle Timeout (minutes, 0 = off)",settingsMaxTaskTokens:"Per-Task Token Cap (0 = unlimited)",settingsMaxDailyTokens:"Daily Token Cap (0 = unlimited)",settingsMaxTaskTurns:"Per-Task Max Turns (0 = unlimited)",settingsMemoryPath:"Custom Memory File Path (optional .md path)",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"Custom Coordinator Instructions (injected into Main Session)",settingsCustomPromptPlaceholder:"e.g. Reply concisely; always include test results.",settingsPresets:"Presets & Main Session",settingsCoordinatorPreset:"Coordinator Preset",settingsWorkerPreset:"Internal Presets",settingsMasterSession:"Bound Main Session",settingsUnbound:"Not bound yet (click Open Main Session or start a Coordinator session)",clearFinished:"Clear Done / Cancelled Tasks",clearedFinished:"Cleared {count} finished task(s)",confirmClearTitle:"Clear Finished Tasks",confirmClearDesc:"Remove all {count} completed and cancelled task records?",dispatchingTask:"Dispatching task…",toolLabelList:"List Superagent Tasks",toolLabelMessage:"Message Worker",toolLabelMemoryUpdate:"Update Memory",chipActive:"{n} running",chipInbox:"{n} attention"};var na=`/* Corilo Forest visual tokens scoped to Superagent surfaces (synced from design/forest.css).
- * Uses light-dark() so Superagent inherits DSH's active light/dark color scheme cleanly. */
-:where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
-  color-scheme: light dark;
-  --forest-shell: light-dark(#f2f4f2, #1c1e1d);
-  --forest-card: light-dark(#ffffff, #222523);
-  --forest-surface: light-dark(#f8f9f8, #282c29);
-  --forest-surface-hover: light-dark(#f2f5f2, #303631);
-  --forest-surface-pressed: light-dark(#e9ede9, #39403a);
-  --forest-border: light-dark(#e3e6e3, #363c37);
-  --forest-border-strong: light-dark(#cfd5cf, #464e48);
-  --forest-grain-ink: light-dark(rgb(0 0 0 / .045), rgb(0 0 0 / .14));
-  --forest-shadow-card: 0 1px 2px light-dark(rgb(0 0 0 / .04), rgb(0 0 0 / .24));
-  --forest-shadow-pop: 0 12px 32px -8px light-dark(rgb(0 0 0 / .18), rgb(0 0 0 / .56)), 0 0 0 1px var(--forest-border);
-  --forest-text: light-dark(#141414, #e1e5e1);
-  --forest-muted: light-dark(#5f6360, #99a39b);
-  --forest-faint: light-dark(#838884, #6e7770);
-  --forest-hover: light-dark(rgba(0, 0, 0, .04), rgba(220, 240, 225, .05));
-  --forest-active: light-dark(rgba(75, 111, 90, .11), rgba(77, 156, 97, .2));
-  --forest-focus: light-dark(rgba(75, 111, 90, .48), rgba(142, 229, 161, .5));
-  --forest-accent: light-dark(#4b6f5a, #8ee5a1);
-  --forest-accent-tint: light-dark(rgba(75, 111, 90, .1), rgba(142, 229, 161, .12));
-  --forest-fill: light-dark(#4b6f5a, #4d9c61);
-  --forest-fill-hover: light-dark(#426450, #5fad74);
-  --forest-fill-pressed: light-dark(#385545, #418753);
-  --forest-fill-text: light-dark(#fdfdfd, #080807);
+Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memory file is empty. Switch to Edit to add notes.",memoryEdit:"Edit",memoryPreview:"Preview",insertTemplate:"Insert Starter Template",saveMemory:"Save Memory",memorySaved:"Memory saved",unsavedChanges:"Unsaved",settingsModelsTitle:"Model Routing & Review",settingsWorkerModelLabel:"Default Worker Model",settingsResearcherModelLabel:"Read-only Researcher / Reviewer Model",inheritHostDefault:"Follow DSH Host Default",inheritWorkerModel:"Follow Worker Model",customModelOption:"Custom provider / model…",manualModelHint:"Host model catalog unavailable; specify manually below",settingsDefaultProvider:"Worker Provider",settingsDefaultModel:"Worker Model ID",settingsResearcherProvider:"Researcher Provider",settingsResearcherModel:"Researcher Model ID",settingsAutoReview:"Enable Maker-Checker auto-review by default for Git worktree tasks",settingsWorkspacesTitle:"Workspaces & Aliases",settingsDefaultCwd:"Default Working Directory (absolute path, optional)",settingsWorkspaceAliases:"Workspace Aliases",addAliasRow:"Add Alias",removeAliasRow:"Remove alias",dshWorkspacesDetected:"Import from DSH workspaces",settingsBudgetsTitle:"Concurrency, Watchdog & Budgets",settingsMaxConcurrent:"Max Concurrent Workers (1 - 20)",settingsMaxRuntime:"Watchdog Idle Timeout (minutes, 0 = off)",settingsMaxTaskTokens:"Per-Task Token Cap (0 = unlimited)",settingsMaxDailyTokens:"Daily Token Cap (0 = unlimited)",settingsMaxTaskTurns:"Per-Task Max Turns (0 = unlimited)",settingsMemoryPath:"Custom Memory File Path (optional .md path)",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"Custom Coordinator Instructions (injected into Main Session)",settingsCustomPromptPlaceholder:"e.g. Reply concisely; always include test results.",settingsPresets:"Presets & Main Session",settingsCoordinatorPreset:"Coordinator Preset",settingsWorkerPreset:"Internal Presets",settingsMasterSession:"Bound Main Session",settingsUnbound:"Not bound yet (click Open Main Session or start a Coordinator session)",clearFinished:"Clear Done / Cancelled Tasks",clearedFinished:"Cleared {count} finished task(s)",confirmClearTitle:"Clear Finished Tasks",confirmClearDesc:"Remove all {count} completed and cancelled task records?",dispatchingTask:"Dispatching task…",toolLabelList:"List Superagent Tasks",toolLabelMessage:"Message Worker",toolLabelMemoryUpdate:"Update Memory",chipActive:"{n} running",chipInbox:"{n} attention"};var xa=`/* Neutral surfaces and light blue highlights. Keep the existing Forest custom property names for plugin compatibility.
+ * Original token structure based on Mayoi’s MIT-licensed Qoder palette.
+ * The plugin surfaces inherit the embedding document’s color scheme. */
+:where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
+  --forest-shell: light-dark(#f7f7f7, #141414);
+  --forest-card: light-dark(#ffffff, #1f1f1f);
+  --forest-surface: light-dark(#ffffff, #252525);
+  --forest-surface-hover: light-dark(#f5f5f5, #2c2c2c);
+  --forest-surface-pressed: light-dark(#eeeeee, #363636);
+  --forest-border: light-dark(#e7e7e7, #383838);
+  --forest-shadow-card: none;
+  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#191919, #f2f2f2);
+  --forest-muted: light-dark(#636363, #b5b5b5);
+  --forest-faint: light-dark(#787878, #999999);
+  --forest-hover: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
+  --forest-active: light-dark(#e4f3ff, #213a4d);
+  --forest-highlight: light-dark(#a6d6ff, #8fcaff);
+  --forest-selection: light-dark(rgb(117 193 255 / .32), rgb(128 199 255 / .29));
+  --forest-focus: light-dark(#4083b8, #9dd4ff);
+  --forest-accent: light-dark(#222222, #ededed);
+  --forest-fill: light-dark(#1c1c1c, #f2f2f2);
+  --forest-fill-hover: light-dark(#333333, #dedede);
+  --forest-fill-pressed: light-dark(#080808, #cccccc);
+  --forest-fill-text: light-dark(#ffffff, #111111);
   --forest-danger: light-dark(#c9363e, #ff6b70);
-  --forest-danger-fill: light-dark(#c9363e, #e55357);
+  --forest-danger-fill: light-dark(#c9363e, #ff4d4f);
   --forest-danger-text: light-dark(#ffffff, #080807);
+  --forest-warning: light-dark(#8a5a00, #faad14);
+  --forest-warning-mark: light-dark(#b77a0a, #faad14);
   --forest-danger-tint: color-mix(in srgb, var(--forest-danger) 10%, var(--forest-card));
-  --forest-warning: light-dark(#9a6200, #f5b433);
-  --forest-warning-tint: color-mix(in srgb, var(--forest-warning) 11%, var(--forest-card));
-  --forest-scrim: rgb(0 0 0 / .28);
-  --forest-added: light-dark(#2e7d4b, #73cd94);
-  --forest-added-bg: light-dark(rgba(46, 125, 75, .1), rgba(115, 205, 148, .12));
-  --forest-changed: light-dark(#3b78d8, #6aa6f0);
+  --forest-warning-tint: color-mix(in srgb, var(--forest-warning) 10%, var(--forest-card));
+  --forest-scrim: rgb(0 0 0 / .22);
+  --forest-added: light-dark(#579b6e, #73cd94);
+  --forest-changed: light-dark(#3b81e9, #5a9fe0);
+  --forest-series-1: light-dark(#3981ba, #93cbf9);
+  --forest-series-2: light-dark(#127579, #63cbcf);
+  --forest-series-3: light-dark(#5367a1, #9bacdb);
+  --forest-series-4: light-dark(#97642d, #dcaa72);
+  --forest-series-5: light-dark(#a84839, #ee9580);
   --forest-r-card: 10px;
   --forest-r-control: 6px;
   --forest-r-tag: 4px;
+  --forest-gap-card: 6px;
   --forest-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --forest-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --forest-t-xs: 12px;
+  --forest-t-sm: 13px;
+  --forest-t-md: 14px;
+  --forest-t-lg: 16px;
+  --forest-t-xl: 20px;
+  --forest-t-2xl: 26px;
+  --forest-s-1: 4px;
+  --forest-s-2: 8px;
+  --forest-s-3: 12px;
+  --forest-s-4: 16px;
+  --forest-s-5: 24px;
+  --forest-s-6: 32px;
+  --forest-row: 36px;
+  --forest-control: 32px;
+  --forest-hit: 44px;
+  --forest-check-text: var(--forest-fill-text);
+  --forest-body: 15px;
+  --forest-line: 1.7;
+  --forest-press: 120ms;
+  --forest-popup: 160ms;
   --forest-motion-duration: 150ms;
   --forest-motion: var(--forest-motion-duration) cubic-bezier(.2, 0, 0, 1);
+  --forest-reveal-delay: 250ms;
 }
 
-.corilo-sa-grain {
-  position: relative;
-  isolation: isolate;
-  background-color: var(--forest-shell);
-}
+:where(.corilo-notes-workspace) { color-scheme: light dark; }
 
-.corilo-sa-grain::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--forest-grain-ink);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
-  mask-size: 128px 128px;
+:is(.corilo-shell-grain, .la-learning) { position: relative; isolation: isolate; background-color: var(--forest-shell); }
+.corilo-forest-card {
+  background: var(--forest-card);
+  border: 1px solid var(--forest-border);
+  border-radius: var(--forest-r-card);
+  box-shadow: var(--forest-shadow-card);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-dock-chip) {
-    --forest-motion-duration: 0s;
+  :where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) { --forest-press: 0s; --forest-popup: 0s; --forest-motion-duration: 0s; --forest-reveal-delay: 0s; }
+}
+`;var ga=`/* SuperAgent extensions to design/forest.css. The host sets color-scheme. */
+:where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip) {
+  --forest-border-strong: color-mix(in srgb, var(--forest-border) 80%, var(--forest-muted));
+  --forest-added-bg: color-mix(in srgb, var(--forest-added) 12%, var(--forest-card));
+  --sa-control: var(--forest-control);
+}
+
+@media (pointer: coarse) {
+  :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip) {
+    --sa-control: var(--forest-hit);
   }
 }
-`;var ca=`/* Redesigned Forest visual styles for @corilo/superagent v0.3 */
+`;var La=`/* SuperAgent uses the shared theme in design/forest.css. */
 
 .corilo-sa {
   container-type: inline-size;
@@ -83,6 +112,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  overflow-y: auto;
   color: var(--forest-text);
   font-family: var(--forest-font);
   font-size: 13px;
@@ -92,6 +122,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa *,
 .corilo-sa-backdrop *,
 .corilo-sa-chat-card *,
+.corilo-sa-chat-row *,
 .corilo-sa-dock-chip * {
   box-sizing: border-box;
 }
@@ -99,43 +130,23 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa :focus-visible,
 .corilo-sa-backdrop :focus-visible,
 .corilo-sa-chat-card :focus-visible,
+.corilo-sa-chat-row :focus-visible,
 .corilo-sa-dock-chip:focus-visible {
   outline: 2px solid var(--forest-focus);
   outline-offset: 2px;
 }
 
-/* Header & Telemetry */
+/* Session and scheduling controls remain visible on every tab. */
 .corilo-sa-header {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  padding: 16px 24px 12px;
-  border-bottom: 1px solid var(--forest-border);
+  gap: 8px 24px;
+  padding: 14px 24px 8px;
   background: var(--forest-card);
 }
 
 .corilo-sa-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.corilo-sa-emblem {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--forest-accent-tint);
-  color: var(--forest-accent);
-  flex-shrink: 0;
-}
-
-.corilo-sa-title-wrap {
   min-width: 0;
 }
 
@@ -145,50 +156,96 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 8px;
 }
 
+.corilo-sa-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--forest-active);
+  color: var(--forest-accent);
+  flex-shrink: 0;
+}
+
 .corilo-sa-title-line h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--forest-t-xl);
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
 }
 
 .corilo-sa-binding {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  margin: 4px 0;
+  font-size: var(--forest-t-sm);
   color: var(--forest-muted);
-  font-size: 12px;
+  margin-left: 38px;
   overflow-wrap: anywhere;
 }
 
-.corilo-sa-binding code {
-  max-width: min(38ch, 100%);
+.corilo-sa-binding summary, div.corilo-sa-binding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.corilo-sa-binding summary {
+  list-style: none;
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--sa-control);
+  cursor: pointer;
+}
+
+.corilo-sa-binding summary::-webkit-details-marker { display: none; }
+.corilo-sa-binding summary:hover { color: var(--forest-accent); }
+.corilo-sa-binding summary svg { flex-shrink: 0; }
+.corilo-sa-binding[open] summary svg { transform: rotate(180deg); }
+
+details.corilo-sa-binding:not([open]) span {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+}
+.corilo-sa-binding span:first-child { flex-shrink: 0; }
+.corilo-sa-title-line .corilo-sa-pill { flex: none; white-space: nowrap; }
+
+.corilo-sa-binding code {
+  display: block;
+  color: var(--forest-text);
+  font: var(--forest-t-xs)/1.5 var(--forest-mono);
+  user-select: text;
+  max-height: 5em;
+  overflow-y: auto;
 }
 
 .corilo-sa-telemetry {
-  margin: 2px 0 0;
-  font-size: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 0;
+  margin: 0;
+  padding: 10px 0;
+  border-radius: var(--forest-r-card);
+  background: var(--forest-card);
+  font-size: var(--forest-t-sm);
   color: var(--forest-muted);
-  font-variant-numeric: tabular-nums;
+}
+
+.corilo-sa-telemetry > div {
   display: flex;
+  align-items: baseline;
+  gap: 2px 10px;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  padding-inline: 16px;
 }
 
-.corilo-sa-telemetry strong {
-  font-weight: 600;
+.corilo-sa-telemetry dd {
+  margin: 0;
   color: var(--forest-text);
+  font-size: var(--forest-t-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-
-.corilo-sa-telemetry-warn {
-  color: var(--forest-warning) !important;
-}
+.corilo-sa-telemetry dd[data-warn="true"] { color: var(--forest-warning); }
 
 .corilo-sa-actions {
   display: flex;
@@ -200,42 +257,45 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 /* Shared Buttons & Pills */
 .corilo-sa button,
 .corilo-sa-backdrop button,
-.corilo-sa-chat-card button {
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  min-height: var(--sa-control);
+  min-width: var(--sa-control);
+  max-width: 100%;
   padding: 0 12px;
   border-radius: var(--forest-r-control);
   border: 1px solid var(--forest-border);
   background: var(--forest-card);
   color: var(--forest-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   font-weight: 500;
   cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--forest-motion), border-color var(--forest-motion), transform var(--forest-motion);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background var(--forest-motion), border-color var(--forest-motion);
 }
 
 .corilo-sa button:hover:not(:disabled),
 .corilo-sa-backdrop button:hover:not(:disabled),
-.corilo-sa-chat-card button:hover:not(:disabled) {
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:hover:not(:disabled) {
   background: var(--forest-surface-hover);
   border-color: var(--forest-border-strong);
 }
 
 .corilo-sa button:disabled,
 .corilo-sa-backdrop button:disabled,
-.corilo-sa-chat-card button:disabled {
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 .corilo-sa button.sa-primary,
 .corilo-sa-backdrop button.sa-primary,
-.corilo-sa-chat-card button.sa-primary {
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary {
   background: var(--forest-fill);
   color: var(--forest-fill-text);
   border-color: var(--forest-fill);
@@ -243,7 +303,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa button.sa-primary:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-primary:hover:not(:disabled),
-.corilo-sa-chat-card button.sa-primary:hover:not(:disabled) {
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary:hover:not(:disabled) {
   background: var(--forest-fill-hover);
   border-color: var(--forest-fill-hover);
 }
@@ -275,16 +335,26 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa button.sa-sm,
 .corilo-sa-backdrop button.sa-sm,
-.corilo-sa-chat-card button.sa-sm {
-  height: 26px;
+:is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-sm {
   padding: 0 9px;
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
 }
 
 .corilo-sa button.sa-icon-btn,
 .corilo-sa-backdrop button.sa-icon-btn {
-  width: 32px;
+  width: var(--sa-control);
   padding: 0;
+}
+
+.corilo-sa button svg, .corilo-sa-chat-row button svg { flex-shrink: 0; }
+.corilo-sa button[aria-disabled="true"] { cursor: progress; }
+.corilo-sa-tabs button:focus-visible, .corilo-sa-segmented button:focus-visible { outline-offset: -3px; }
+
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .corilo-sa button.sa-primary {
+    transition: background var(--forest-motion), transform var(--forest-press) ease;
+  }
+  .corilo-sa button.sa-primary:active:not(:disabled):not(:focus-visible) { transform: scale(.97); }
 }
 
 /* Status Dots & Pills */
@@ -306,38 +376,36 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 20px;
+  min-height: 20px;
+  max-width: 100%;
   padding: 0 7px;
   border-radius: var(--forest-r-tag);
-  border: 1px solid var(--forest-border);
-  background: var(--forest-surface);
-  font-size: 11px;
+  background: var(--forest-shell);
+  font-size: var(--forest-t-xs);
   font-weight: 500;
   color: var(--forest-muted);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .corilo-sa-pill[data-tone="accent"] {
-  background: var(--forest-accent-tint);
-  border-color: color-mix(in srgb, var(--forest-accent) 30%, transparent);
+  background: var(--forest-active);
   color: var(--forest-accent);
 }
 
 .corilo-sa-pill[data-tone="warn"] {
   background: var(--forest-warning-tint);
-  border-color: color-mix(in srgb, var(--forest-warning) 30%, transparent);
   color: var(--forest-warning);
 }
 
 .corilo-sa-pill[data-tone="danger"] {
   background: var(--forest-danger-tint);
-  border-color: color-mix(in srgb, var(--forest-danger) 30%, transparent);
   color: var(--forest-danger);
 }
 
 /* Tabs */
 .corilo-sa-tabs {
   display: flex;
+  flex-shrink: 0;
   gap: 2px;
   padding: 0 24px;
   border-bottom: 1px solid var(--forest-border);
@@ -346,7 +414,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 }
 
 .corilo-sa-tabs button {
-  height: 40px;
+  min-height: max(40px, var(--sa-control));
   padding: 0 12px;
   border: none;
   border-bottom: 2px solid transparent;
@@ -364,7 +432,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-tabs button[aria-selected="true"] {
   color: var(--forest-accent);
-  border-bottom-color: var(--forest-accent);
+  border-bottom-color: var(--forest-highlight);
   font-weight: 600;
 }
 
@@ -376,8 +444,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   height: 17px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--forest-surface);
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
   font-variant-numeric: tabular-nums;
   color: var(--forest-muted);
 }
@@ -392,7 +459,9 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 24px 32px;
+  padding: 20px 24px max(32px, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  scroll-padding: 10px;
 }
 
 .corilo-sa-wrap {
@@ -408,9 +477,8 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 10px 14px;
   border-radius: var(--forest-r-card);
   background: var(--forest-danger-tint);
-  border: 1px solid color-mix(in srgb, var(--forest-danger) 28%, transparent);
   color: var(--forest-danger);
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   margin: 0;
 }
 
@@ -421,10 +489,9 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 8px;
   padding: 9px 14px;
   border-radius: var(--forest-r-card);
-  background: var(--forest-accent-tint);
-  border: 1px solid color-mix(in srgb, var(--forest-accent) 28%, transparent);
+  background: var(--forest-active);
   color: var(--forest-accent);
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   margin: 0;
 }
 
@@ -444,11 +511,9 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-section-head h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--forest-t-md);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--forest-muted);
+  color: var(--forest-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -461,20 +526,18 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 14px 16px;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
 }
 
 .corilo-sa-inbox-card[data-kind="waiting_human"] {
-  border-left: 3px solid var(--forest-warning);
+  border-inline-start: 2px solid var(--forest-warning-mark);
 }
 
 .corilo-sa-inbox-card[data-kind="worktree"] {
-  border-left: 3px solid var(--forest-accent);
+  border-inline-start: 2px solid var(--forest-accent);
 }
 
 .corilo-sa-inbox-card[data-kind="failed"] {
-  border-left: 3px solid var(--forest-danger);
+  border-inline-start: 2px solid var(--forest-danger);
 }
 
 .corilo-sa-inbox-top {
@@ -486,20 +549,12 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-inbox-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--forest-body);
   font-weight: 600;
-  cursor: pointer;
-}
-
-.corilo-sa-inbox-title:hover {
-  color: var(--forest-accent);
 }
 
 .corilo-sa-question {
-  padding: 9px 12px;
-  border-radius: var(--forest-r-control);
-  background: var(--forest-warning-tint);
-  font-size: 13px;
+  font-size: var(--forest-body);
   line-height: 1.5;
 }
 
@@ -509,21 +564,17 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 8px;
 }
 
-.corilo-sa-choice-btn {
-  border-color: color-mix(in srgb, var(--forest-accent) 36%, var(--forest-border)) !important;
-  color: var(--forest-accent) !important;
-  background: var(--forest-accent-tint) !important;
-  height: auto !important;
-  min-height: 30px;
-  padding: 4px 12px !important;
-  white-space: normal !important;
+:is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-sm {
+  border: none;
+  color: var(--forest-accent);
+  background: var(--forest-shell);
+  padding: 4px 12px;
   text-align: left;
 }
 
-.corilo-sa-choice-btn:hover:not(:disabled) {
-  background: var(--forest-fill) !important;
-  color: var(--forest-fill-text) !important;
-  border-color: var(--forest-fill) !important;
+:is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn:hover:not(:disabled) {
+  background: var(--forest-active);
+  color: var(--forest-accent);
 }
 
 .corilo-sa-inline-reply {
@@ -535,14 +586,14 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa-inline-reply input {
   flex: 1;
   min-width: 0;
-  height: 32px;
+  min-height: var(--sa-control);
   padding: 0 10px;
   border-radius: var(--forest-r-control);
   border: 1px solid var(--forest-border);
   background: var(--forest-surface);
   color: var(--forest-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
 }
 
 /* Filter + View Toolbar */
@@ -556,29 +607,42 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-segmented {
   display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
+  max-width: 100%;
+  align-items: stretch;
+  padding: 0;
   gap: 2px;
 }
 
 .corilo-sa-segmented button {
-  height: 26px;
+  font-variant-numeric: tabular-nums;
   padding: 0 10px;
   border: none;
   background: transparent;
   color: var(--forest-muted);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--forest-r-control);
+  font-size: var(--forest-t-sm);
 }
 
-.corilo-sa-segmented button[aria-pressed="true"] {
-  background: var(--forest-card);
-  color: var(--forest-text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .08);
+.corilo-sa-segmented button[aria-pressed="true"],
+.corilo-sa-segmented button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--forest-active);
+  color: var(--forest-accent);
   font-weight: 600;
+}
+
+/* Keep row actions visually secondary, including when another row is selected. */
+.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm {
+  border: none;
+  background: transparent;
+}
+.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger) {
+  color: var(--forest-accent);
+}
+.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:hover:not(:disabled) {
+  background: var(--forest-active);
+}
+.corilo-sa .corilo-sa-row-footer button.sa-danger:hover:not(:disabled) {
+  background: var(--forest-danger-tint);
 }
 
 /* Task Hairline List */
@@ -588,8 +652,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 0;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
   overflow: hidden;
 }
 
@@ -607,7 +669,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 }
 
 .corilo-sa-row:hover {
-  background: var(--forest-surface);
+  background: var(--forest-surface-hover);
 }
 
 .corilo-sa-row-top {
@@ -619,40 +681,56 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-row-main {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
+.corilo-sa-row-main .corilo-sa-dot { margin-top: calc((var(--sa-control) - 7px) / 2); }
+
 .corilo-sa-row-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--forest-body);
   font-weight: 600;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
-.corilo-sa-row-title:hover {
+.corilo-sa button.sa-task-link {
+  display: block;
+  padding: calc((var(--sa-control) - 1.5em) / 2) 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.corilo-sa button.sa-task-link:hover:not(:disabled) {
   color: var(--forest-accent);
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .corilo-sa-row-stats {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 55%;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  font-size: 12px;
-  color: var(--forest-faint);
+  font-size: var(--forest-t-sm);
+  color: var(--forest-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .corilo-sa-row-summary {
   margin: 0;
   padding-left: 15px;
-  font-size: 12.5px;
+  font-size: var(--forest-body);
   color: var(--forest-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -675,15 +753,16 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  font-size: 11.5px;
-  color: var(--forest-faint);
+  font-size: var(--forest-t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--forest-muted);
   min-width: 0;
 }
 
 .corilo-sa-meta code,
 .corilo-sa-kv code {
   font-family: var(--forest-mono);
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
   padding: 1px 6px;
   border-radius: var(--forest-r-tag);
   background: var(--forest-surface);
@@ -705,9 +784,8 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 6px;
   padding: 2px 8px;
   border-radius: var(--forest-r-tag);
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
-  font-size: 11px;
+  background: var(--forest-shell);
+  font-size: var(--forest-t-xs);
   max-width: 100%;
 }
 
@@ -725,8 +803,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 20px;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
 }
 
 .corilo-sa-dag-svg {
@@ -753,16 +829,17 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 }
 
 .corilo-sa-dag-col-label {
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--forest-faint);
+  color: var(--forest-muted);
   margin: 0 0 2px;
 }
 
-.corilo-sa-dag-node {
+.corilo-sa .corilo-sa-dag-node {
   display: flex;
+  align-items: stretch;
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
@@ -784,7 +861,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: var(--forest-t-sm);
 }
 
 .corilo-sa-dag-node-title {
@@ -795,10 +872,11 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-dag-node-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
   color: var(--forest-muted);
 }
 
@@ -816,8 +894,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 14px 16px;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
 }
 
 .corilo-sa-playbook-card h3 {
@@ -828,7 +904,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-playbook-card p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--forest-body);
   color: var(--forest-muted);
   flex: 1;
 }
@@ -848,9 +924,8 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 }
 
 .corilo-sa-weekday-row button {
-  height: 24px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--forest-t-xs);
 }
 
 .corilo-sa-weekday-row button[aria-pressed="true"] {
@@ -867,8 +942,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 16px 18px;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
 }
 
 .corilo-sa-memory-editor {
@@ -880,7 +953,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   background: var(--forest-surface);
   color: var(--forest-text);
   font-family: var(--forest-mono);
-  font-size: 12.5px;
+  font-size: var(--forest-body);
   line-height: 1.65;
   resize: vertical;
 }
@@ -890,7 +963,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 12px 16px;
   border-radius: var(--forest-r-control);
   background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -910,16 +982,15 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa-md-preview pre {
   padding: 10px 12px;
   border-radius: var(--forest-r-control);
-  background: var(--forest-card);
-  border: 1px solid var(--forest-border);
+  background: var(--forest-shell);
   overflow-x: auto;
   font-family: var(--forest-mono);
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
 }
 
 .corilo-sa-md-preview code {
   font-family: var(--forest-mono);
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--forest-card);
@@ -940,8 +1011,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   padding: 16px 18px;
   border-radius: var(--forest-r-card);
   background: var(--forest-card);
-  border: 1px solid var(--forest-border);
-  box-shadow: var(--forest-shadow-card);
 }
 
 .corilo-sa-settings-card h2 {
@@ -966,16 +1035,17 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   font-weight: 500;
   color: var(--forest-muted);
 }
 
 .corilo-sa-form label.corilo-sa-checkbox {
+  min-height: var(--sa-control);
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--forest-t-sm);
   color: var(--forest-text);
   cursor: pointer;
 }
@@ -992,6 +1062,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa-form textarea,
 .corilo-sa-playbook-form input,
 .corilo-sa-playbook-form select {
+  min-height: var(--sa-control);
   width: 100%;
   padding: 7px 10px;
   border-radius: var(--forest-r-control);
@@ -999,7 +1070,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   background: var(--forest-surface);
   color: var(--forest-text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--forest-t-sm);
 }
 
 .corilo-sa-alias-list {
@@ -1010,7 +1081,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-alias-row {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr) 32px;
+  grid-template-columns: 140px minmax(0, 1fr) var(--sa-control);
   gap: 8px;
   align-items: center;
 }
@@ -1027,7 +1098,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   grid-template-columns: 140px minmax(0, 1fr);
   gap: 8px 12px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--forest-t-sm);
 }
 
 .corilo-sa-kv dt {
@@ -1039,22 +1110,43 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 }
 
 /* Modals */
+dialog.corilo-sa-backdrop::backdrop { background: var(--forest-scrim); }
+dialog.corilo-sa-backdrop[open] { display: grid; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.corilo-sa-backdrop[open] {
+    transform-origin: var(--sa-origin, center);
+    animation: corilo-sa-open var(--forest-popup) ease-out;
+  }
+}
+@keyframes corilo-sa-open {
+  from { opacity: 0; transform: scale(.98); }
+}
 .corilo-sa-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
-  display: grid;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  box-sizing: border-box;
   place-items: center;
+  grid-template-columns: minmax(0, 1fr);
   padding: 16px;
-  background: var(--forest-scrim);
+  border: none;
+  background: transparent;
+  overflow-wrap: anywhere;
   color: var(--forest-text);
   font-family: var(--forest-font);
-  font-size: 13px;
+  font-size: var(--forest-body);
 }
 
 .corilo-sa-modal {
   width: min(640px, 100%);
   max-height: 88vh;
+  max-height: 88dvh;
+  min-width: 0;
+  overscroll-behavior: contain;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
@@ -1075,6 +1167,8 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   width: min(440px, 100%);
 }
 
+.corilo-sa-modal > * { flex-shrink: 0; }
+.corilo-sa-modal-head .sa-icon-btn { flex-shrink: 0; }
 .corilo-sa-modal-head {
   display: flex;
   align-items: center;
@@ -1090,6 +1184,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-modal-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -1109,9 +1204,8 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 5px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
-  font-size: 12.5px;
+  background: var(--forest-shell);
+  font-size: var(--forest-body);
 }
 
 /* Diff Viewer */
@@ -1122,7 +1216,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   background: var(--forest-surface);
   border: 1px solid var(--forest-border);
   font-family: var(--forest-mono);
-  font-size: 11.5px;
+  font-size: var(--forest-t-xs);
   line-height: 1.55;
   overflow-x: auto;
   max-height: 420px;
@@ -1157,7 +1251,6 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   gap: 8px;
   padding: 40px 20px;
   border-radius: var(--forest-r-card);
-  border: 1px dashed var(--forest-border);
   background: var(--forest-card);
   color: var(--forest-muted);
 }
@@ -1171,7 +1264,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 .corilo-sa-empty p {
   margin: 0;
   max-width: 460px;
-  font-size: 12.5px;
+  font-size: var(--forest-body);
 }
 
 /* Inline Chat Tool Card & Composer Dock Chip */
@@ -1185,7 +1278,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   background: var(--forest-card);
   border: 1px solid var(--forest-border);
   font-family: var(--forest-font);
-  font-size: 12.5px;
+  font-size: var(--forest-t-sm);
   color: var(--forest-text);
 }
 
@@ -1198,28 +1291,30 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 .corilo-sa-chat-row {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
   border-radius: var(--forest-r-control);
   background: var(--forest-surface);
   border: 1px solid var(--forest-border);
-  font-size: 12px;
+  font-size: var(--forest-t-sm);
   color: var(--forest-muted);
 }
 
 .corilo-sa-dock-chip {
   display: inline-flex;
+  min-height: var(--sa-control);
   align-items: center;
   gap: 6px;
-  height: 26px;
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--forest-border);
   background: var(--forest-card);
   color: var(--forest-text);
   font-family: var(--forest-font);
-  font-size: 11.5px;
+  font-size: var(--forest-t-xs);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -1237,27 +1332,32 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   background: var(--forest-surface-hover);
 }
 
-/* Container / Mobile Responsive */
-@container (max-width: 640px) {
+/* The plugin panel may be narrow even with a wide browser viewport. */
+@container (max-width: 740px) {
   .corilo-sa-header {
-    padding: 12px 14px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 14px 6px;
+    gap: 6px;
   }
-  .corilo-sa-tabs {
-    padding: 0 8px;
-    gap: 0;
-    scrollbar-width: none;
+  .corilo-sa-title-line .sa-pause { margin-left: auto; }
+  .corilo-sa-header .corilo-sa-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .corilo-sa-binding { margin-left: 0; }
+  .corilo-sa-body { padding: 14px 12px max(24px, env(safe-area-inset-bottom)); }
+  .corilo-sa-wrap { gap: 14px; }
+  .corilo-sa-row-top { flex-direction: column; align-items: stretch; gap: 4px; }
+  .corilo-sa-row-stats { max-width: none; padding-left: 15px; }
+  .corilo-sa-telemetry > div { padding-inline: 12px; }
+}
+
+@container (max-width: 640px) {
+  .corilo-sa-header, .corilo-sa-body, .corilo-sa-tabs, .corilo-sa-backdrop {
+    --sa-control: var(--forest-hit);
   }
-  .corilo-sa-tabs::-webkit-scrollbar {
-    display: none;
-  }
+  .corilo-sa-tabs { padding: 0 6px; gap: 0; }
   .corilo-sa-tabs button {
-    padding: 0 8px;
-    font-size: 12px;
+    flex: 1;
+    padding: 0 6px;
     gap: 4px;
-    min-height: 40px;
-  }
-  .corilo-sa-body {
-    padding: 14px;
   }
   .corilo-sa-playbooks,
   .corilo-sa-grid-2,
@@ -1265,15 +1365,42 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   .corilo-sa-alias-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .corilo-sa button {
-    min-height: 36px;
-  }
-  .corilo-sa button.sa-sm {
-    min-height: 30px;
-  }
+  .corilo-sa-inbox-top { flex-wrap: wrap; gap: 4px; }
+  .corilo-sa-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .corilo-sa-telemetry > div { justify-content: space-between; }
+  .corilo-sa-telemetry dd { font-size: var(--forest-t-md); }
+  .corilo-sa-toolbar { gap: 8px; }
+  .corilo-sa-toolbar .corilo-sa-segmented { width: 100%; }
+  .corilo-sa-toolbar .corilo-sa-segmented button { flex: 1; gap: 2px 4px; padding-inline: 4px; }
+  .corilo-sa-rows > li, .corilo-sa-inbox-card { padding: 10px 12px; }
+  .corilo-sa-row .corilo-sa-actions { gap: 5px; }
+  .corilo-sa .corilo-sa-row button.sa-sm { padding: 0 8px; }
+  .corilo-sa .corilo-sa-title-line { gap: 4px; }
+  .corilo-sa .corilo-sa-title-line button { padding: 0; }
+  .corilo-sa-tabs button svg { display: none; }
+  .corilo-sa :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px; }
+  .corilo-sa-backdrop { padding: 8px; }
+  .corilo-sa-modal { padding: 14px; }
 }
-`;var Ye=new Set;function Ne(a){return Ye.add(a),()=>Ye.delete(a)}function W(a={}){for(let e of Ye)try{e(a)}catch{}}async function F(a,e={}){let o=await fetch(`api/corilo-superagent/${a}`,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(e)});if(o.status===401||o.status===403){let f=typeof document<"u"&&document.documentElement?.lang||typeof navigator<"u"&&navigator.language||"",l=/^zh/i.test(f);throw new Error(l?`权限校验未通过（HTTP ${o.status}），请确认从宿主当前启动地址访问并刷新页面。`:`Authentication failed (HTTP ${o.status}). Open from the active host URL and reload.`)}if(!o.ok)throw new Error(`HTTP ${o.status}`);let u=await o.json();if(!u?.ok)throw new Error(u?.error?.message||"请求失败");return u.value}function Y(a){let e=Number(a)||0;return e<1e3?String(e):e<1e6?`${(e/1e3).toFixed(e>=1e4?0:1)}k`:`${(e/1e6).toFixed(2)}M`}function pa(a){let e=Number(a)||0;return e<1024?`${e} B`:`${(e/1024).toFixed(1)} KB`}function ie(a){if(!a)return"";try{return new Date(a).toLocaleString()}catch{return a}}function $e(a,e){if(!a)return"";let o=Date.parse(a);if(!Number.isFinite(o))return a;let u=Math.max(0,Math.floor((Date.now()-o)/1e3));if(u<60)return e("timeJustNow");let f=Math.floor(u/60);if(f<60)return e("timeMinsAgo").replace("{n}",String(f));let l=Math.floor(f/60);if(l<24)return e("timeHoursAgo").replace("{n}",String(l));let p=Math.floor(l/24);return p<7?e("timeDaysAgo").replace("{n}",String(p)):ie(a)}function Me(a,e={}){if(!a)return"";for(let[u,f]of Object.entries(e||{})){if(a===f)return u;if(a.startsWith(`${f}/`))return`${u}/${a.slice(f.length+1)}`}let o=a.split("/").filter(Boolean);return o.length<=2?a:`…/${o.slice(-2).join("/")}`}function me(a,e){switch(a){case"queued":return{label:e("statusQueued"),tone:"neutral"};case"running":return{label:e("statusRunning"),tone:"accent"};case"waiting_human":return{label:e("statusWaiting"),tone:"warn"};case"done":return{label:e("statusDone"),tone:"accent"};case"failed":return{label:e("statusFailed"),tone:"danger"};case"cancelled":return{label:e("statusCancelled"),tone:"muted"};default:return{label:a,tone:"neutral"}}}function xe(a,e){switch(a){case"researcher":return{label:e("roleResearcher"),short:e("roleResearcherShort"),tone:"neutral"};case"reviewer":return{label:e("roleReviewer"),short:e("roleReviewerShort"),tone:"neutral"};default:return{label:e("roleWorker"),short:e("roleWorkerShort"),tone:"neutral"}}}function De(a,e){switch(a){case"pending":return{label:e("reviewPending"),tone:"warn"};case"approved":return{label:e("reviewApproved"),tone:"accent"};case"changes_requested":return{label:e("reviewChangesRequested"),tone:"danger"};default:return null}}var Lt={1:"周一",2:"周二",3:"周三",4:"周四",5:"周五",6:"周六",7:"周日"},gt={1:"Mon",2:"Tue",3:"Wed",4:"Thu",5:"Fri",6:"Sat",7:"Sun"};function ma(a,e,o=!0){let u=a.time?a.time.slice(0,5):"",f=a.timeZone?` · ${a.timeZone}`:"";if(a.kind==="daily"&&u)return`${e("cadenceDaily")} ${u}${f}`;if(a.kind==="weekly"&&u){let l=o?Lt:gt;return`${(a.weekdays||[]).map(c=>l[c]||String(c)).join("、")||e("cadenceWeekly")} ${u}${f}`}if(a.kind==="every"&&a.everySeconds){let l=Math.round(a.everySeconds/60);return l>=60?`${e("cadenceEveryHours").replace("{n}",String(Math.round(l/60)))}`:`${e("cadenceEveryMins").replace("{n}",String(l))}`}return a.kind==="cron"&&a.expression?`cron: ${a.expression}${f}`:a.kind||""}var y=fe(require("react"),1);var r=fe(require("react"),1);function Le({open:a,title:e,message:o,confirmLabel:u,danger:f=!1,busy:l=!1,t:p,onConfirm:c,onCancel:t}){return(0,r.useEffect)(()=>{if(!a)return;let m=g=>{g.key==="Escape"&&!l&&(g.preventDefault(),t())};return window.addEventListener("keydown",m),()=>window.removeEventListener("keydown",m)},[a,l,t]),a?r.default.createElement("div",{className:"corilo-sa-backdrop",onPointerDown:m=>{m.target===m.currentTarget&&!l&&t()}},r.default.createElement("div",{className:"corilo-sa-modal corilo-sa-modal-sm",role:"alertdialog","aria-modal":"true","aria-label":e},r.default.createElement("div",{className:"corilo-sa-modal-head"},r.default.createElement("h2",null,e),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:t,disabled:l,"aria-label":p("close")},r.default.createElement(oe,{size:15}))),r.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},o),r.default.createElement("div",{className:"corilo-sa-modal-footer"},r.default.createElement("button",{type:"button",onClick:t,disabled:l},p("cancelAction")),r.default.createElement("button",{type:"button",className:f?"sa-danger":"sa-primary",disabled:l,onClick:c},u||p("confirmAction"))))):null}function xa({open:a,workspaces:e={},existingTasks:o=[],defaultAutoReview:u=!1,t:f,onClose:l,onCreated:p}){let[c,t]=(0,r.useState)(""),[m,g]=(0,r.useState)(""),[I,k]=(0,r.useState)("worker"),[b,D]=(0,r.useState)("__default__"),[T,A]=(0,r.useState)(""),[N,B]=(0,r.useState)([]),[i,S]=(0,r.useState)(!1),[U,E]=(0,r.useState)(u),[v,G]=(0,r.useState)(!1),[_,h]=(0,r.useState)("");if((0,r.useEffect)(()=>{a&&(t(""),g(""),k("worker"),D("__default__"),A(""),B([]),S(!1),E(!!u),G(!1),h(""))},[a,u]),(0,r.useEffect)(()=>{if(!a)return;let w=H=>{H.key==="Escape"&&!v&&(H.preventDefault(),l())};return window.addEventListener("keydown",w),()=>window.removeEventListener("keydown",w)},[a,v,l]),!a)return null;let X=Object.entries(e||{}),ee=(o||[]).filter(w=>w.status!=="cancelled").slice(0,12);function re(w){B(H=>H.includes(w)?H.filter(V=>V!==w):[...H,w])}async function x(w){if(w.preventDefault(),!(v||!c.trim()||!m.trim())){G(!0),h("");try{let H=b==="__custom__"?T.trim():b==="__default__"?"":b;await F("tasks/dispatch",{title:c.trim(),brief:m.trim(),role:I,...H?{cwd:H}:{},...N.length?{dependsOn:N}:{},...I==="worker"&&i?{isolateWorktree:!0}:{},...I==="worker"?{autoReview:U}:{}}),W({kind:"dispatch"}),p(),l()}catch(H){h(H.message)}finally{G(!1)}}}return r.default.createElement("div",{className:"corilo-sa-backdrop",onPointerDown:w=>{w.target===w.currentTarget&&!v&&l()}},r.default.createElement("div",{className:"corilo-sa-modal",role:"dialog","aria-modal":"true","aria-label":f("newTask")},r.default.createElement("div",{className:"corilo-sa-modal-head"},r.default.createElement("h2",null,f("newTask")),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:l,disabled:v,"aria-label":f("close")},r.default.createElement(oe,{size:15}))),r.default.createElement("form",{className:"corilo-sa-form",onSubmit:x},r.default.createElement("div",null,r.default.createElement("div",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)",marginBottom:6}},f("taskRole")),r.default.createElement("div",{className:"corilo-sa-segmented",role:"group"},r.default.createElement("button",{type:"button","aria-pressed":I==="worker",disabled:v,onClick:()=>k("worker")},f("roleWorker")),r.default.createElement("button",{type:"button","aria-pressed":I==="researcher",disabled:v,onClick:()=>{k("researcher"),S(!1)}},f("roleResearcher")))),r.default.createElement("label",null,f("taskTitle"),r.default.createElement("input",{autoFocus:!0,required:!0,maxLength:160,placeholder:f("taskTitlePlaceholder"),value:c,disabled:v,onChange:w=>t(w.target.value)})),r.default.createElement("label",null,f("taskBrief"),r.default.createElement("textarea",{required:!0,rows:5,placeholder:f("taskBriefPlaceholder"),value:m,disabled:v,onChange:w=>g(w.target.value)})),r.default.createElement("label",null,f("taskCwd"),r.default.createElement("select",{value:b,disabled:v,onChange:w=>D(w.target.value)},r.default.createElement("option",{value:"__default__"},f("cwdDefaultOption")),X.map(([w,H])=>r.default.createElement("option",{key:w,value:w},w," (",H,")")),r.default.createElement("option",{value:"__custom__"},f("cwdCustomOption")))),b==="__custom__"&&r.default.createElement("label",null,f("taskCwdCustom"),r.default.createElement("input",{placeholder:f("taskCwdPlaceholder"),value:T,disabled:v,onChange:w=>A(w.target.value)})),ee.length>0&&r.default.createElement("div",null,r.default.createElement("div",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)",marginBottom:6}},f("dependsOnSelect")),r.default.createElement("div",{className:"corilo-sa-choice-row"},ee.map(w=>{let H=N.includes(w.id);return r.default.createElement("button",{key:w.id,type:"button",className:"sa-sm","aria-pressed":H,style:H?{background:"var(--forest-fill)",color:"var(--forest-fill-text)",borderColor:"var(--forest-fill)"}:void 0,onClick:()=>re(w.id)},H&&r.default.createElement(Be,{size:11}),w.title)}))),I==="worker"&&r.default.createElement(r.default.Fragment,null,r.default.createElement("label",{className:"corilo-sa-checkbox"},r.default.createElement("input",{type:"checkbox",checked:i,disabled:v,onChange:w=>S(w.target.checked)}),r.default.createElement("span",null,f("isolateWorktree"))),r.default.createElement("label",{className:"corilo-sa-checkbox"},r.default.createElement("input",{type:"checkbox",checked:U,disabled:v,onChange:w=>E(w.target.checked)}),r.default.createElement("span",null,f("autoReviewTask")))),_&&r.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},_),r.default.createElement("div",{className:"corilo-sa-modal-footer"},r.default.createElement("button",{type:"button",disabled:v,onClick:l},f("close")),r.default.createElement("button",{type:"submit",className:"sa-primary",disabled:v||!c.trim()||!m.trim()},r.default.createElement(J,{size:14}),f("submit"))))))}function La({task:a,t:e,onClose:o,onMutated:u,onNotify:f}){let[l,p]=(0,r.useState)(null),[c,t]=(0,r.useState)(!1),[m,g]=(0,r.useState)(!1),[I,k]=(0,r.useState)(""),[b,D]=(0,r.useState)(""),T=(0,r.useCallback)(async()=>{if(a?.id){t(!0),k("");try{let i=await F("worktree/diff",{id:a.id});p(i)}catch(i){k(i.message)}finally{t(!1)}}},[a?.id]);if((0,r.useEffect)(()=>{p(null),a?.id&&T()},[a?.id,T]),(0,r.useEffect)(()=>{if(!a?.id)return;let i=S=>{S.key==="Escape"&&!m&&!b&&(S.preventDefault(),o())};return window.addEventListener("keydown",i),()=>window.removeEventListener("keydown",i)},[a?.id,m,b,o]),!a?.id)return null;async function A(){g(!0),k("");try{await F("worktree/merge",{id:a.id}),D(""),W({kind:"worktree_merge",id:a.id}),f?.(e("worktreeMergedOk")),u(),o()}catch(i){k(i.message),D("")}finally{g(!1)}}async function N(){g(!0),k("");try{await F("worktree/cleanup",{id:a.id,deleteBranch:!!a.worktreeMerged}),D(""),W({kind:"worktree_cleanup",id:a.id}),f?.(e("worktreeCleanedOk")),u(),o()}catch(i){k(i.message),D("")}finally{g(!1)}}let B=(l?.diff||"").split(`
-`);return r.default.createElement(r.default.Fragment,null,r.default.createElement("div",{className:"corilo-sa-backdrop",onPointerDown:i=>{i.target===i.currentTarget&&!m&&o()}},r.default.createElement("div",{className:"corilo-sa-modal corilo-sa-modal-wide",role:"dialog","aria-modal":"true","aria-label":e("inspectDiff")},r.default.createElement("div",{className:"corilo-sa-modal-head"},r.default.createElement("h2",{style:{display:"flex",alignItems:"center",gap:8}},r.default.createElement(te,{size:16}),r.default.createElement("span",null,a.title)),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:o,disabled:m,"aria-label":e("close")},r.default.createElement(oe,{size:15}))),I&&r.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},I),c&&r.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},e("loadingDiff")),l&&r.default.createElement(r.default.Fragment,null,r.default.createElement("div",{className:"corilo-sa-meta"},r.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},l.worktreeBranch," → ",l.baseBranch),r.default.createElement("span",null,e("commitsAhead").replace("{n}",String(l.aheadCount))),l.dirty&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("dirtyWorktree")),l.truncated&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("diffTruncated"))),l.stat&&r.default.createElement("pre",{className:"corilo-sa-diff-box",style:{padding:"8px 12px",maxHeight:140}},l.stat),l.diff?r.default.createElement("div",{className:"corilo-sa-diff-box",role:"region","aria-label":e("inspectDiff")},B.map((i,S)=>{let U=i.startsWith("+")&&!i.startsWith("+++")?"add":i.startsWith("-")&&!i.startsWith("---")?"del":i.startsWith("@@")?"hunk":"ctx";return r.default.createElement("span",{key:S,className:"corilo-sa-diff-line","data-kind":U},i||" ")})):r.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},e("noDiffChanges"))),r.default.createElement("div",{className:"corilo-sa-modal-footer"},!a.worktreeCleaned&&r.default.createElement("button",{type:"button",className:"sa-danger",disabled:m,onClick:()=>D("cleanup")},r.default.createElement(Q,{size:13}),e("cleanupWorktree")),!a.worktreeMerged&&!a.worktreeCleaned&&r.default.createElement("button",{type:"button",className:"sa-primary",disabled:m||l?.dirty,onClick:()=>D("merge")},r.default.createElement(ke,{size:13}),e("mergeWorktree")),r.default.createElement("button",{type:"button",disabled:m,onClick:o},e("close"))))),r.default.createElement(Le,{open:b==="merge",title:e("confirmMergeTitle"),message:e("confirmMergeDesc").replace("{branch}",a.worktreeBranch||""),confirmLabel:e("mergeWorktree"),busy:m,t:e,onConfirm:()=>{A()},onCancel:()=>D("")}),r.default.createElement(Le,{open:b==="cleanup",title:e("confirmCleanupTitle"),message:e("confirmCleanupDesc").replace("{path}",a.worktreePath||""),confirmLabel:e("cleanupWorktree"),danger:!0,busy:m,t:e,onConfirm:()=>{N()},onCancel:()=>D("")}))}function ga({taskId:a,workspaces:e={},t:o,openSession:u,onOpenDiff:f,onClose:l,onMutated:p,onNotify:c}){let[t,m]=(0,r.useState)(null),[g,I]=(0,r.useState)(""),[k,b]=(0,r.useState)(!1),[D,T]=(0,r.useState)(""),A=(0,r.useCallback)(async()=>{if(a)try{let h=await F("tasks/read",{id:a});m(h),T("")}catch(h){T(h.message)}},[a]);if((0,r.useEffect)(()=>{m(null),I(""),T(""),a&&A()},[a,A]),(0,r.useEffect)(()=>{if(!a)return;let h=X=>{X.key==="Escape"&&!k&&(X.preventDefault(),l())};return window.addEventListener("keydown",h),()=>window.removeEventListener("keydown",h)},[a,k,l]),!a)return null;async function N(h){if(h.preventDefault(),!(k||!g.trim())){b(!0),T("");try{await F("tasks/message",{id:a,message:g.trim()}),I(""),await A(),W({kind:"message",id:a}),p()}catch(X){T(X.message)}finally{b(!1)}}}async function B(h){b(!0),T("");try{await F("tasks/decide",{id:a,choice:h,note:g.trim()}),I(""),await A(),W({kind:"decide",id:a}),c?.(o("decisionSent")),p()}catch(X){T(X.message)}finally{b(!1)}}async function i(){b(!0);try{await F("tasks/retry",{id:a}),await A(),W({kind:"retry",id:a}),p()}catch(h){T(h.message)}finally{b(!1)}}async function S(){b(!0);try{await F("tasks/cancel",{id:a}),await A(),W({kind:"cancel",id:a}),p()}catch(h){T(h.message)}finally{b(!1)}}let U=t?me(t.status,o):null,E=t?xe(t.role,o):null,v=t?De(t.reviewStatus,o):null,G=t&&["failed","waiting_human","cancelled","done"].includes(t.status),_=t&&["queued","running","waiting_human"].includes(t.status);return r.default.createElement("div",{className:"corilo-sa-backdrop",onPointerDown:h=>{h.target===h.currentTarget&&!k&&l()}},r.default.createElement("div",{className:"corilo-sa-modal",role:"dialog","aria-modal":"true","aria-label":t?.title||a},r.default.createElement("div",{className:"corilo-sa-modal-head"},r.default.createElement("h2",null,t?.title||a),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:l,"aria-label":o("close")},r.default.createElement(oe,{size:15}))),D&&r.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},D),t&&r.default.createElement(r.default.Fragment,null,r.default.createElement("div",{className:"corilo-sa-meta"},r.default.createElement("span",{className:"corilo-sa-pill","data-tone":U.tone},r.default.createElement("span",{className:"corilo-sa-dot","data-tone":U.tone}),U.label),t.role!=="worker"&&r.default.createElement("span",{className:"corilo-sa-pill"},E.label),v&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":v.tone},v.label),r.default.createElement("span",null,t.id),t.worktreeBranch&&r.default.createElement("span",{className:"corilo-sa-pill"},t.worktreeBranch),t.worktreeMerged&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},o("mergedBadge")),(t.worktreePath||t.cwd)&&r.default.createElement("code",{title:t.worktreePath||t.cwd},Me(t.worktreePath||t.cwd,e))),r.default.createElement("div",{className:"corilo-sa-meta",style:{fontVariantNumeric:"tabular-nums"}},r.default.createElement("span",null,o("usageTokens"),": ",Y(t.totalTokens)," (",o("usageInOut").replace("{in}",Y(t.inputTokens)).replace("{out}",Y(t.outputTokens)),")"),r.default.createElement("span",null,o("usageTurns").replace("{turns}",String(t.turns||0)).replace("{steps}",String(t.steps||0))),t.createdAt&&r.default.createElement("span",null,ie(t.createdAt))),r.default.createElement("div",{className:"corilo-sa-actions"},t.workerSessionId&&r.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(t.workerSessionId)},r.default.createElement(j,{size:12}),o("openWorker")),t.worktreePath&&!t.worktreeCleaned&&r.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>f?.(t)},r.default.createElement(te,{size:12}),o("inspectDiff")),G&&r.default.createElement("button",{type:"button",className:"sa-sm",disabled:k,onClick:()=>{i()}},r.default.createElement(ue,{size:12}),o("retry")),_&&r.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:k,onClick:()=>{S()}},r.default.createElement(ae,{size:12}),o("cancel"))),r.default.createElement("p",{style:{margin:0,whiteSpace:"pre-wrap",color:"var(--forest-muted)"}},t.brief),t.dependsOn?.length>0&&r.default.createElement("div",{className:"corilo-sa-meta"},r.default.createElement("span",null,o("dependsOnLabel"),": ",t.dependsOn.join(", "))),t.artifacts?.length>0&&r.default.createElement("div",null,r.default.createElement("h3",{style:{margin:"0 0 6px",fontSize:12,color:"var(--forest-muted)"}},o("artifactsLabel")),r.default.createElement("div",{className:"corilo-sa-artifacts",style:{paddingLeft:0}},t.artifacts.map((h,X)=>r.default.createElement("span",{key:`${h.label}-${X}`,className:"corilo-sa-artifact"},r.default.createElement("strong",null,h.label),r.default.createElement("code",null,h.path))))),t.humanAction&&r.default.createElement("div",{className:"corilo-sa-question"},r.default.createElement("strong",null,o("needsDecision"),":")," ",t.humanAction,t.decisionOptions?.length>0&&r.default.createElement("div",{className:"corilo-sa-choice-row",style:{marginTop:8}},t.decisionOptions.map(h=>r.default.createElement("button",{key:h,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:k,onClick:()=>{B(h)}},h)))),r.default.createElement("div",null,r.default.createElement("h3",{style:{margin:"0 0 8px",fontSize:12,color:"var(--forest-muted)"}},o("reports")),t.reports?.length?r.default.createElement("ul",{className:"corilo-sa-reports"},t.reports.map(h=>r.default.createElement("li",{key:h.id},r.default.createElement("div",{className:"corilo-sa-meta"},r.default.createElement("strong",{style:{color:"var(--forest-text)"}},h.kind),r.default.createElement("span",null,ie(h.createdAt))),r.default.createElement("span",{style:{whiteSpace:"pre-wrap"}},h.summary),h.humanAction&&r.default.createElement("em",{style:{color:"var(--forest-warning)"}},h.humanAction)))):r.default.createElement("p",{style:{margin:0,color:"var(--forest-faint)"}},o("noReports"))),t.status!=="cancelled"&&r.default.createElement("form",{className:"corilo-sa-form",onSubmit:N},r.default.createElement("textarea",{rows:2,placeholder:o("followupPlaceholder"),value:g,disabled:k,onChange:h=>I(h.target.value)}),r.default.createElement("div",{className:"corilo-sa-modal-footer"},r.default.createElement("button",{type:"submit",className:"sa-primary",disabled:k||!g.trim()},r.default.createElement(be,{size:13}),o("send")))))))}function ha({inbox:a=[],workspaces:e={},t:o,openSession:u,onSelectTask:f,onOpenDiff:l,onMutated:p,onNotify:c,onError:t}){let[m,g]=(0,y.useState)({}),[I,k]=(0,y.useState)(""),[b,D]=(0,y.useState)(null);if(!a.length)return null;async function T(i,S){k(i);try{let U=(m[i]||"").trim();await F("tasks/decide",{id:i,choice:S,note:U}),g(E=>({...E,[i]:""})),W({kind:"decide",id:i}),c?.(o("decisionSent")),p()}catch(U){t?.(U.message)}finally{k("")}}async function A(i,S){i.preventDefault();let U=(m[S]||"").trim();if(U){k(S);try{await F("tasks/message",{id:S,message:U}),g(E=>({...E,[S]:""})),W({kind:"message",id:S}),c?.(o("decisionSent")),p()}catch(E){t?.(E.message)}finally{k("")}}}async function N(i){k(i);try{await F("tasks/retry",{id:i}),W({kind:"retry",id:i}),p()}catch(S){t?.(S.message)}finally{k("")}}async function B(){if(!b)return;let{kind:i,task:S}=b;k(S.id);try{i==="merge"?(await F("worktree/merge",{id:S.id}),c?.(o("worktreeMergedOk"))):(await F("worktree/cleanup",{id:S.id,deleteBranch:!!S.worktreeMerged}),c?.(o("worktreeCleanedOk"))),D(null),W({kind:i,id:S.id}),p()}catch(U){t?.(U.message),D(null)}finally{k("")}}return y.default.createElement("section",{className:"corilo-sa-inbox","aria-label":o("inboxTitle")},y.default.createElement("div",{className:"corilo-sa-section-head"},y.default.createElement("h2",null,y.default.createElement(Te,{size:13}),y.default.createElement("span",null,o("inboxTitle")),y.default.createElement("span",{className:"corilo-sa-tab-count","data-warn":"true"},a.length))),a.map(i=>{let S=i.status==="waiting_human",U=i.status==="failed",E=i.status==="done"&&i.isolateWorktree&&!i.worktreeMerged&&!i.worktreeCleaned,v=S?"waiting_human":E?"worktree":"failed",G=De(i.reviewStatus,o),_=I===i.id;return y.default.createElement("article",{key:i.id,className:"corilo-sa-inbox-card","data-kind":v},y.default.createElement("div",{className:"corilo-sa-inbox-top"},y.default.createElement("div",{style:{minWidth:0}},y.default.createElement("h3",{className:"corilo-sa-inbox-title",onClick:()=>f(i.id)},i.title),y.default.createElement("div",{className:"corilo-sa-meta",style:{marginTop:4}},y.default.createElement("span",null,i.id),i.worktreeBranch&&y.default.createElement("span",{className:"corilo-sa-pill"},i.worktreeBranch),G&&y.default.createElement("span",{className:"corilo-sa-pill","data-tone":G.tone},G.label),(i.worktreePath||i.cwd)&&y.default.createElement("code",{title:i.worktreePath||i.cwd},Me(i.worktreePath||i.cwd,e)),y.default.createElement("span",null,$e(i.updatedAt,o)))),y.default.createElement("div",{className:"corilo-sa-actions"},i.workerSessionId&&y.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(i.workerSessionId)},y.default.createElement(j,{size:12}),o("openWorker")))),S&&y.default.createElement(y.default.Fragment,null,i.humanAction&&y.default.createElement("div",{className:"corilo-sa-question"},i.humanAction),i.decisionOptions?.length>0&&y.default.createElement("div",{className:"corilo-sa-choice-row"},i.decisionOptions.map(h=>y.default.createElement("button",{key:h,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:_,onClick:()=>{T(i.id,h)}},h))),y.default.createElement("form",{className:"corilo-sa-inline-reply",onSubmit:h=>{A(h,i.id)}},y.default.createElement("input",{placeholder:o("inlineReplyPlaceholder"),value:m[i.id]||"",disabled:_,onChange:h=>g(X=>({...X,[i.id]:h.target.value}))}),y.default.createElement("button",{type:"submit",className:"sa-primary sa-sm",disabled:_||!(m[i.id]||"").trim()},y.default.createElement(be,{size:12}),o("send")))),E&&y.default.createElement(y.default.Fragment,null,i.lastSummary&&y.default.createElement("p",{style:{margin:0,fontSize:12.5,color:"var(--forest-muted)"}},i.lastSummary),y.default.createElement("div",{className:"corilo-sa-actions"},y.default.createElement("button",{type:"button",className:"sa-sm",disabled:_,onClick:()=>l(i)},y.default.createElement(te,{size:12}),o("inspectDiff")),y.default.createElement("button",{type:"button",className:"sa-sm sa-primary",disabled:_,onClick:()=>D({kind:"merge",task:i})},y.default.createElement(ke,{size:12}),o("mergeWorktree")),y.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:_,onClick:()=>D({kind:"cleanup",task:i})},y.default.createElement(Q,{size:12}),o("cleanupWorktree")))),U&&y.default.createElement(y.default.Fragment,null,(i.error||i.lastSummary)&&y.default.createElement("p",{style:{margin:0,fontSize:12.5,color:"var(--forest-danger)"}},i.error||i.lastSummary),y.default.createElement("div",{className:"corilo-sa-actions"},y.default.createElement("button",{type:"button",className:"sa-sm",disabled:_,onClick:()=>{N(i.id)}},y.default.createElement(ue,{size:12}),o("retry")),y.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>f(i.id)},o("viewDetails")))))}),y.default.createElement(Le,{open:!!b,title:b?.kind==="merge"?o("confirmMergeTitle"):o("confirmCleanupTitle"),message:b?.kind==="merge"?o("confirmMergeDesc").replace("{branch}",b?.task?.worktreeBranch||""):o("confirmCleanupDesc").replace("{path}",b?.task?.worktreePath||""),confirmLabel:b?.kind==="merge"?o("mergeWorktree"):o("cleanupWorktree"),danger:b?.kind==="cleanup",busy:!!I,t:o,onConfirm:()=>{B()},onCancel:()=>D(null)}))}var z=fe(require("react"),1);function ht(a){let e=new Map(a.map(t=>[t.id,t])),o=new Map,u=new Set;function f(t){if(o.has(t))return o.get(t);if(u.has(t))return 0;u.add(t);let m=e.get(t),g=-1;if(m){for(let k of m.dependsOn||[])e.has(k)&&(g=Math.max(g,f(k)));m.parentTaskId&&e.has(m.parentTaskId)&&(g=Math.max(g,f(m.parentTaskId)))}u.delete(t);let I=g+1;return o.set(t,I),I}let l=new Map,p=[];for(let t of a){let m=f(t.id);l.has(m)||l.set(m,[]),l.get(m).push(t);for(let g of t.dependsOn||[])e.has(g)&&p.push({from:g,to:t.id,kind:"dep",done:e.get(g)?.status==="done"});t.parentTaskId&&e.has(t.parentTaskId)&&p.push({from:t.parentTaskId,to:t.id,kind:"review",done:e.get(t.parentTaskId)?.status==="done"})}return{orderedCols:[...l.entries()].sort((t,m)=>t[0]-m[0]),edges:p}}function Ia({tasks:a=[],t:e,onSelectTask:o}){let u=(0,z.useRef)(null),[f,l]=(0,z.useState)([]),{orderedCols:p,edges:c}=(0,z.useMemo)(()=>ht(a),[a]);return(0,z.useLayoutEffect)(()=>{let t=u.current;if(!t||!c.length){l([]);return}let m=()=>{let I=t.getBoundingClientRect(),k=t.scrollLeft,b=t.scrollTop,D=new Map;for(let A of t.querySelectorAll("[data-dag-node]"))D.set(A.getAttribute("data-dag-node"),A.getBoundingClientRect());let T=[];for(let A of c){let N=D.get(A.from),B=D.get(A.to);if(!N||!B)continue;let i=N.right-I.left+k,S=N.top+N.height/2-I.top+b,U=B.left-I.left+k,E=B.top+B.height/2-I.top+b,v=Math.max(24,Math.abs(U-i)*.5);T.push({key:`${A.from}->${A.to}`,d:`M ${i} ${S} C ${i+v} ${S}, ${U-v} ${E}, ${U} ${E}`,kind:A.kind,done:A.done})}l(T)};if(m(),typeof ResizeObserver>"u")return;let g=new ResizeObserver(m);return g.observe(t),()=>g.disconnect()},[c,a]),a.length?z.default.createElement("div",{ref:u,className:"corilo-sa-dag-shell"},z.default.createElement("svg",{className:"corilo-sa-dag-svg",width:"100%",height:"100%","aria-hidden":"true"},f.map(t=>z.default.createElement("path",{key:t.key,d:t.d,fill:"none",stroke:t.done?"var(--forest-accent)":"var(--forest-border-strong)",strokeWidth:t.done?2:1.5,strokeDasharray:t.kind==="review"?"4 4":t.done?void 0:"5 3"}))),z.default.createElement("div",{className:"corilo-sa-dag-columns"},p.map(([t,m])=>z.default.createElement("div",{key:t,className:"corilo-sa-dag-col"},z.default.createElement("p",{className:"corilo-sa-dag-col-label"},e("dagStage").replace("{n}",String(t+1))),m.map(g=>{let I=me(g.status,e),k=xe(g.role,e);return z.default.createElement("button",{key:g.id,type:"button","data-dag-node":g.id,className:"corilo-sa-dag-node",onClick:()=>o(g.id)},z.default.createElement("div",{className:"corilo-sa-dag-node-top"},z.default.createElement("span",{className:"corilo-sa-dot","data-tone":I.tone}),z.default.createElement("span",{className:"corilo-sa-dag-node-title"},g.title)),z.default.createElement("div",{className:"corilo-sa-dag-node-meta"},z.default.createElement("span",null,I.label),g.role!=="worker"&&z.default.createElement("span",{className:"corilo-sa-pill"},k.short),g.queueReason==="waiting_deps"&&z.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("queueWaitingDeps").replace("{n}",String(g.waitingDeps?.length||0))),g.totalTokens>0&&z.default.createElement("span",null,Y(g.totalTokens)," tok")))}))))):z.default.createElement("div",{className:"corilo-sa-empty"},z.default.createElement(Ce,{size:26}),z.default.createElement("h2",null,e("dagEmptyTitle")),z.default.createElement("p",null,e("dagEmptyHint")))}var L=fe(require("react"),1);var It=[[1,"周一","Mon"],[2,"周二","Tue"],[3,"周三","Wed"],[4,"周四","Thu"],[5,"周五","Fri"],[6,"周六","Sat"],[7,"周日","Sun"]];function Ct(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Shanghai"}catch{return"Asia/Shanghai"}}function Ca({data:a,isZh:e=!0,t:o,onMutated:u,onNotify:f,onError:l}){let[p,c]=(0,L.useState)(""),[t,m]=(0,L.useState)("09:00"),[g,I]=(0,L.useState)([1,2,3,4,5]),[k,b]=(0,L.useState)(""),[D,T]=(0,L.useState)(""),[A,N]=(0,L.useState)(""),[B,i]=(0,L.useState)(null),S=a?.schedules||[],U=a?.playbooks||[],E=a?.settings?.workspaces||{},v=Ct();function G(x){if(p===x.id){c("");return}c(x.id),m(x.defaultTime||"09:00"),I(x.defaultWeekdays||[1,2,3,4,5]),b(a?.settings?.defaultCwd||Object.values(E)[0]||""),T("")}function _(x){I(w=>w.includes(x)?w.length>1?w.filter(H=>H!==x):w:[...w,x].sort((H,V)=>H-V))}async function h(x){N(x.id);try{await F("schedules/playbook",{playbookId:x.id,timeZone:v,time:t,...x.defaultKind==="weekly"?{weekdays:g}:{},...k?{cwd:k}:{},...D.trim()?{topic:D.trim()}:{}}),c(""),W({kind:"schedule_create"}),f?.(o("playbookEnabled")),u()}catch(w){l?.(w.message)}finally{N("")}}async function X(x){N(x);try{await F("schedules/run",{id:x}),W({kind:"schedule_run",id:x}),f?.(o("scheduleTriggered")),u()}catch(w){l?.(w.message)}finally{N("")}}async function ee(x){N(x.id);try{await F("schedules/toggle",{id:x.id,active:!x.active}),W({kind:"schedule_toggle",id:x.id}),u()}catch(w){l?.(w.message)}finally{N("")}}async function re(){if(B){N(B.id);try{await F("schedules/delete",{id:B.id}),i(null),W({kind:"schedule_delete"}),f?.(o("scheduleDeleted")),u()}catch(x){l?.(x.message),i(null)}finally{N("")}}}return a?.scheduleAvailable?L.default.createElement("div",{style:{display:"flex",flexDirection:"column",gap:24}},U.length>0&&L.default.createElement("section",{style:{display:"flex",flexDirection:"column",gap:10}},L.default.createElement("div",{className:"corilo-sa-section-head"},L.default.createElement("h2",null,L.default.createElement(pe,{size:13}),L.default.createElement("span",null,o("playbooksTitle")))),L.default.createElement("div",{className:"corilo-sa-playbooks"},U.map(x=>{let w=p===x.id,H=A===x.id;return L.default.createElement("article",{key:x.id,className:"corilo-sa-playbook-card"},L.default.createElement("div",{style:{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10}},L.default.createElement("h3",null,e?x.title:x.titleEn),L.default.createElement("span",{className:"corilo-sa-pill"},x.defaultTime)),L.default.createElement("p",null,e?x.description:x.descriptionEn),w?L.default.createElement("div",{className:"corilo-sa-playbook-form"},L.default.createElement("div",{className:"corilo-sa-grid-2"},L.default.createElement("label",{style:{fontSize:11.5,color:"var(--forest-muted)"}},o("playbookTime")," (",v,")",L.default.createElement("input",{type:"time",value:t,disabled:H,onChange:V=>m(V.target.value)})),x.needsCwd&&L.default.createElement("label",{style:{fontSize:11.5,color:"var(--forest-muted)"}},o("playbookWorkspace"),L.default.createElement("select",{value:k,disabled:H,onChange:V=>b(V.target.value)},L.default.createElement("option",{value:""},o("cwdDefaultOption")),Object.entries(E).map(([V,se])=>L.default.createElement("option",{key:V,value:se},V))))),x.defaultKind==="weekly"&&L.default.createElement("div",{className:"corilo-sa-weekday-row"},It.map(([V,se,le])=>L.default.createElement("button",{key:V,type:"button","aria-pressed":g.includes(V),disabled:H,onClick:()=>_(V)},e?se:le))),x.needsTopic&&L.default.createElement("input",{placeholder:o("playbookTopicPlaceholder"),value:D,disabled:H,onChange:V=>T(V.target.value)}),L.default.createElement("div",{className:"corilo-sa-actions",style:{justifyContent:"flex-end"}},L.default.createElement("button",{type:"button",className:"sa-sm",disabled:H,onClick:()=>c("")},o("cancelAction")),L.default.createElement("button",{type:"button",className:"sa-sm sa-primary",disabled:H,onClick:()=>{h(x)}},o("confirmEnable")))):L.default.createElement("div",null,L.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>G(x)},L.default.createElement(J,{size:12}),o("enablePlaybook"))))}))),L.default.createElement("section",{style:{display:"flex",flexDirection:"column",gap:10}},L.default.createElement("div",{className:"corilo-sa-section-head"},L.default.createElement("h2",null,L.default.createElement(de,{size:13}),L.default.createElement("span",null,o("activeSchedulesTitle")),L.default.createElement("span",{className:"corilo-sa-tab-count"},S.length))),S.length?L.default.createElement("ul",{className:"corilo-sa-rows"},S.map(x=>{let w=A===x.id;return L.default.createElement("li",{key:x.id,className:"corilo-sa-row"},L.default.createElement("div",{className:"corilo-sa-row-top"},L.default.createElement("div",{className:"corilo-sa-row-main"},L.default.createElement("span",{className:"corilo-sa-dot","data-tone":x.active?"accent":"muted"}),L.default.createElement("strong",{style:{fontSize:13.5}},x.title),L.default.createElement("span",{className:"corilo-sa-pill"},ma(x,o,e)),x.targetsMaster&&L.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},o("targetsMaster")),L.default.createElement("span",{className:"corilo-sa-pill","data-tone":x.active?"accent":"neutral"},x.active?o("scheduleActive"):o("schedulePaused")))),x.prompt&&L.default.createElement("p",{className:"corilo-sa-row-summary"},x.prompt),L.default.createElement("div",{className:"corilo-sa-row-footer"},L.default.createElement("div",{className:"corilo-sa-meta"},x.nextRunAt&&L.default.createElement("span",null,o("nextRun"),": ",ie(x.nextRunAt)),x.lastDeliveryAt&&L.default.createElement("span",null,o("lastDelivered"),": ",ie(x.lastDeliveryAt))),L.default.createElement("div",{className:"corilo-sa-actions"},L.default.createElement("button",{type:"button",className:"sa-sm",disabled:w||x.executionActive,onClick:()=>{X(x.id)}},L.default.createElement(ce,{size:11}),o("runNow")),x.status!=="ended"&&L.default.createElement("button",{type:"button",className:"sa-sm",disabled:w,onClick:()=>{ee(x)}},x.active?L.default.createElement(Se,{size:11}):L.default.createElement(ce,{size:11}),x.active?o("pauseSchedule"):o("resumeSchedule")),L.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:w,onClick:()=>i(x)},L.default.createElement(Q,{size:11}),o("deleteSchedule")))))})):L.default.createElement("div",{className:"corilo-sa-empty"},L.default.createElement(de,{size:26}),L.default.createElement("h2",null,o("emptySchedules")),L.default.createElement("p",null,o("emptySchedulesHint")))),L.default.createElement(Le,{open:!!B,title:o("confirmDeleteScheduleTitle"),message:o("confirmDeleteScheduleDesc").replace("{title}",B?.title||""),confirmLabel:o("deleteSchedule"),danger:!0,busy:!!A,t:o,onConfirm:()=>{re()},onCancel:()=>i(null)})):L.default.createElement("div",{className:"corilo-sa-empty"},L.default.createElement(de,{size:28}),L.default.createElement("h2",null,o("tabSchedules")),L.default.createElement("p",null,o("scheduleUnavailable")))}var P=fe(require("react"),1);var kt=`# Superagent 个人记忆
+
+@container (max-width: 450px) {
+  .corilo-sa-toolbar .corilo-sa-segmented:first-child button { flex-direction: column; line-height: 1.2; }
+  .corilo-sa-tabs button { padding: 0 4px; }
+  .corilo-sa-tabs .corilo-sa-tab-count { display: none; }
+  .corilo-sa-header .corilo-sa-actions { grid-template-columns: 1.35fr 1fr; }
+  .corilo-sa-header .corilo-sa-actions button { padding: 0 6px; }
+}
+
+@container (max-width: 370px) {
+  .corilo-sa-emblem, .corilo-sa .corilo-sa-title-line .sa-pause span { display: none; }
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .corilo-sa-dock-chip, .corilo-sa-chat-card, .corilo-sa-chat-row { --sa-control: var(--forest-hit); }
+  .corilo-sa :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px; }
+}
+`;var la=new Set;function _e(a){return la.add(a),()=>la.delete(a)}function W(a={}){for(let e of la)try{e(a)}catch{}}async function F(a,e={}){let t=await fetch(`api/corilo-superagent/${a}`,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(e)});if(t.status===401||t.status===403){let u=typeof document<"u"&&document.documentElement?.lang||typeof navigator<"u"&&navigator.language||"",f=/^zh/i.test(u);throw new Error(f?`权限校验未通过（HTTP ${t.status}），请确认从宿主当前启动地址访问并刷新页面。`:`Authentication failed (HTTP ${t.status}). Open from the active host URL and reload.`)}if(!t.ok)throw new Error(`HTTP ${t.status}`);let d=await t.json();if(!d?.ok)throw new Error(d?.error?.message||"请求失败");return d.value}function ae(a){let e=Number(a)||0;return e<1e3?String(e):e<1e6?`${(e/1e3).toFixed(e>=1e4?0:1)}k`:`${(e/1e6).toFixed(2)}M`}function ha(a){let e=Number(a)||0;return e<1024?`${e} B`:`${(e/1024).toFixed(1)} KB`}function fe(a){if(!a)return"";try{return new Date(a).toLocaleString()}catch{return a}}function Qe(a,e){if(!a)return"";let t=Date.parse(a);if(!Number.isFinite(t))return a;let d=Math.max(0,Math.floor((Date.now()-t)/1e3));if(d<60)return e("timeJustNow");let u=Math.floor(d/60);if(u<60)return e("timeMinsAgo").replace("{n}",String(u));let f=Math.floor(u/60);if(f<24)return e("timeHoursAgo").replace("{n}",String(f));let c=Math.floor(f/24);return c<7?e("timeDaysAgo").replace("{n}",String(c)):fe(a)}function qe(a,e={}){if(!a)return"";for(let[d,u]of Object.entries(e||{})){if(a===u)return d;if(a.startsWith(`${u}/`))return`${d}/${a.slice(u.length+1)}`}let t=a.split("/").filter(Boolean);return t.length<=2?a:`…/${t.slice(-2).join("/")}`}function Le(a,e){switch(a){case"queued":return{label:e("statusQueued"),tone:"neutral"};case"running":return{label:e("statusRunning"),tone:"accent"};case"waiting_human":return{label:e("statusWaiting"),tone:"warn"};case"done":return{label:e("statusDone"),tone:"accent"};case"failed":return{label:e("statusFailed"),tone:"danger"};case"cancelled":return{label:e("statusCancelled"),tone:"muted"};default:return{label:a,tone:"neutral"}}}function he(a,e){switch(a){case"researcher":return{label:e("roleResearcher"),short:e("roleResearcherShort"),tone:"neutral"};case"reviewer":return{label:e("roleReviewer"),short:e("roleReviewerShort"),tone:"neutral"};default:return{label:e("roleWorker"),short:e("roleWorkerShort"),tone:"neutral"}}}function Oe(a,e){switch(a){case"pending":return{label:e("reviewPending"),tone:"warn"};case"approved":return{label:e("reviewApproved"),tone:"accent"};case"changes_requested":return{label:e("reviewChangesRequested"),tone:"danger"};default:return null}}var Ct={1:"周一",2:"周二",3:"周三",4:"周四",5:"周五",6:"周六",7:"周日"},kt={1:"Mon",2:"Tue",3:"Wed",4:"Thu",5:"Fri",6:"Sat",7:"Sun"};function Ia(a,e,t=!0){let d=a.time?a.time.slice(0,5):"",u=a.timeZone?` · ${a.timeZone}`:"";if(a.kind==="daily"&&d)return`${e("cadenceDaily")} ${d}${u}`;if(a.kind==="weekly"&&d){let f=t?Ct:kt;return`${(a.weekdays||[]).map(l=>f[l]||String(l)).join("、")||e("cadenceWeekly")} ${d}${u}`}if(a.kind==="every"&&a.everySeconds){let f=Math.round(a.everySeconds/60);return f>=60?`${e("cadenceEveryHours").replace("{n}",String(Math.round(f/60)))}`:`${e("cadenceEveryMins").replace("{n}",String(f))}`}return a.kind==="cron"&&a.expression?`cron: ${a.expression}${u}`:a.kind||""}var S=pe(require("react"),1);var o=pe(require("react"),1);function Ye({children:a,label:e,role:t="dialog",busy:d,onDismiss:u}){let f=(0,o.useRef)(null);return(0,o.useLayoutEffect)(()=>{let c=f.current,l=document.activeElement,s=c.closest(".corilo-sa"),x=l?.getBoundingClientRect();return x&&c.style.setProperty("--sa-origin",`${x.x+x.width/2}px ${x.y+x.height/2}px`),c.showModal(),c.querySelector("[data-initial-focus]")?.focus(),()=>{c.close(),l&&!l.isConnected&&s?.querySelector('[role="tab"][aria-selected="true"]')?.focus()}},[]),o.default.createElement("dialog",{className:"corilo-sa-backdrop",ref:f,role:t,"aria-modal":"true","aria-label":e,onCancel:c=>{c.preventDefault(),d||u()},onClick:c=>{c.target===c.currentTarget&&!d&&u()}},a)}function Ie({open:a,title:e,message:t,confirmLabel:d,danger:u=!1,busy:f=!1,t:c,onConfirm:l,onCancel:s}){return a?o.default.createElement(Ye,{label:e,busy:f,onDismiss:s,role:"alertdialog"},o.default.createElement("div",{className:"corilo-sa-modal corilo-sa-modal-sm"},o.default.createElement("div",{className:"corilo-sa-modal-head"},o.default.createElement("h2",null,e),o.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:s,disabled:f,"aria-label":c("close")},o.default.createElement(le,{size:15}))),o.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},t),o.default.createElement("div",{className:"corilo-sa-modal-footer"},o.default.createElement("button",{type:"button",onClick:s,disabled:f},c("cancelAction")),o.default.createElement("button",{type:"button",className:u?"sa-danger":"sa-primary",disabled:f,onClick:l},d||c("confirmAction"))))):null}function Ca({open:a,workspaces:e={},existingTasks:t=[],defaultAutoReview:d=!1,t:u,onClose:f}){let[c,l]=(0,o.useState)(""),[s,x]=(0,o.useState)(""),[I,L]=(0,o.useState)("worker"),[b,m]=(0,o.useState)("__default__"),[T,U]=(0,o.useState)(""),[B,D]=(0,o.useState)([]),[n,A]=(0,o.useState)(!1),[v,H]=(0,o.useState)(d),[O,_]=(0,o.useState)(!1),[V,y]=(0,o.useState)("");if((0,o.useEffect)(()=>{a&&(l(""),x(""),L("worker"),m("__default__"),U(""),D([]),A(!1),H(!!d),_(!1),y(""))},[a,d]),!a)return null;let z=Object.entries(e||{}),$=(t||[]).filter(k=>k.status!=="cancelled").slice(0,12);function te(k){D(N=>N.includes(k)?N.filter(R=>R!==k):[...N,k])}async function h(k){if(k.preventDefault(),!(O||!c.trim()||!s.trim())){_(!0),y("");try{let N=b==="__custom__"?T.trim():b==="__default__"?"":b;await F("tasks/dispatch",{title:c.trim(),brief:s.trim(),role:I,...N?{cwd:N}:{},...B.length?{dependsOn:B}:{},...I==="worker"&&n?{isolateWorktree:!0}:{},...I==="worker"?{autoReview:v}:{}}),W({kind:"dispatch"}),f()}catch(N){y(N.message)}finally{_(!1)}}}return o.default.createElement(Ye,{label:u("newTask"),busy:O,onDismiss:f},o.default.createElement("div",{className:"corilo-sa-modal"},o.default.createElement("div",{className:"corilo-sa-modal-head"},o.default.createElement("h2",null,u("newTask")),o.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:f,disabled:O,"aria-label":u("close")},o.default.createElement(le,{size:15}))),o.default.createElement("form",{className:"corilo-sa-form",onSubmit:h},o.default.createElement("div",null,o.default.createElement("div",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)",marginBottom:6}},u("taskRole")),o.default.createElement("div",{className:"corilo-sa-segmented",role:"group"},o.default.createElement("button",{type:"button","aria-pressed":I==="worker",disabled:O,onClick:()=>L("worker")},u("roleWorker")),o.default.createElement("button",{type:"button","aria-pressed":I==="researcher",disabled:O,onClick:()=>{L("researcher"),A(!1)}},u("roleResearcher")))),o.default.createElement("label",null,u("taskTitle"),o.default.createElement("input",{"data-initial-focus":!0,required:!0,maxLength:160,placeholder:u("taskTitlePlaceholder"),value:c,disabled:O,onChange:k=>l(k.target.value)})),o.default.createElement("label",null,u("taskBrief"),o.default.createElement("textarea",{required:!0,rows:5,placeholder:u("taskBriefPlaceholder"),value:s,disabled:O,onChange:k=>x(k.target.value)})),o.default.createElement("label",null,u("taskCwd"),o.default.createElement("select",{value:b,disabled:O,onChange:k=>m(k.target.value)},o.default.createElement("option",{value:"__default__"},u("cwdDefaultOption")),z.map(([k,N])=>o.default.createElement("option",{key:k,value:k},k," (",N,")")),o.default.createElement("option",{value:"__custom__"},u("cwdCustomOption")))),b==="__custom__"&&o.default.createElement("label",null,u("taskCwdCustom"),o.default.createElement("input",{placeholder:u("taskCwdPlaceholder"),value:T,disabled:O,onChange:k=>U(k.target.value)})),$.length>0&&o.default.createElement("div",null,o.default.createElement("div",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)",marginBottom:6}},u("dependsOnSelect")),o.default.createElement("div",{className:"corilo-sa-choice-row"},$.map(k=>{let N=B.includes(k.id);return o.default.createElement("button",{key:k.id,type:"button",className:"sa-sm","aria-pressed":N,style:N?{background:"var(--forest-fill)",color:"var(--forest-fill-text)",borderColor:"var(--forest-fill)"}:void 0,onClick:()=>te(k.id)},N&&o.default.createElement(He,{size:11}),k.title)}))),I==="worker"&&o.default.createElement(o.default.Fragment,null,o.default.createElement("label",{className:"corilo-sa-checkbox"},o.default.createElement("input",{type:"checkbox",checked:n,disabled:O,onChange:k=>A(k.target.checked)}),o.default.createElement("span",null,u("isolateWorktree"))),o.default.createElement("label",{className:"corilo-sa-checkbox"},o.default.createElement("input",{type:"checkbox",checked:v,disabled:O,onChange:k=>H(k.target.checked)}),o.default.createElement("span",null,u("autoReviewTask")))),V&&o.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},V),o.default.createElement("div",{className:"corilo-sa-modal-footer"},o.default.createElement("button",{type:"button",disabled:O,onClick:f},u("close")),o.default.createElement("button",{type:"submit",className:"sa-primary",disabled:O||!c.trim()||!s.trim()},o.default.createElement(J,{size:14}),u("submit"))))))}function ka({task:a,t:e,onClose:t,onNotify:d}){let[u,f]=(0,o.useState)(null),[c,l]=(0,o.useState)(!1),[s,x]=(0,o.useState)(!1),[I,L]=(0,o.useState)(""),[b,m]=(0,o.useState)(""),T=(0,o.useCallback)(async()=>{if(a?.id){l(!0),L("");try{let n=await F("worktree/diff",{id:a.id});f(n)}catch(n){L(n.message)}finally{l(!1)}}},[a?.id]);if((0,o.useEffect)(()=>{f(null),a?.id&&T()},[a?.id,T]),!a?.id)return null;async function U(){x(!0),L("");try{await F("worktree/merge",{id:a.id}),m(""),W({kind:"worktree_merge",id:a.id}),d?.(e("worktreeMergedOk")),t()}catch(n){L(n.message),m("")}finally{x(!1)}}async function B(){x(!0),L("");try{await F("worktree/cleanup",{id:a.id,deleteBranch:!!a.worktreeMerged}),m(""),W({kind:"worktree_cleanup",id:a.id}),d?.(e("worktreeCleanedOk")),t()}catch(n){L(n.message),m("")}finally{x(!1)}}let D=(u?.diff||"").split(`
+`);return o.default.createElement(o.default.Fragment,null,o.default.createElement(Ye,{label:e("inspectDiff"),busy:s,onDismiss:t},o.default.createElement("div",{className:"corilo-sa-modal corilo-sa-modal-wide"},o.default.createElement("div",{className:"corilo-sa-modal-head"},o.default.createElement("h2",{style:{display:"flex",alignItems:"center",gap:8}},o.default.createElement(se,{size:16}),o.default.createElement("span",null,a.title)),o.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:t,disabled:s,"aria-label":e("close")},o.default.createElement(le,{size:15}))),I&&o.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},I),c&&o.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},e("loadingDiff")),u&&o.default.createElement(o.default.Fragment,null,o.default.createElement("div",{className:"corilo-sa-meta"},o.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},u.worktreeBranch," → ",u.baseBranch),o.default.createElement("span",null,e("commitsAhead").replace("{n}",String(u.aheadCount))),u.dirty&&o.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("dirtyWorktree")),u.truncated&&o.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("diffTruncated"))),u.stat&&o.default.createElement("pre",{className:"corilo-sa-diff-box",style:{padding:"8px 12px",maxHeight:140}},u.stat),u.diff?o.default.createElement("div",{className:"corilo-sa-diff-box",role:"region","aria-label":e("inspectDiff")},D.map((n,A)=>{let v=n.startsWith("+")&&!n.startsWith("+++")?"add":n.startsWith("-")&&!n.startsWith("---")?"del":n.startsWith("@@")?"hunk":"ctx";return o.default.createElement("span",{key:A,className:"corilo-sa-diff-line","data-kind":v},n||" ")})):o.default.createElement("p",{style:{margin:0,color:"var(--forest-muted)"}},e("noDiffChanges"))),o.default.createElement("div",{className:"corilo-sa-modal-footer"},!a.worktreeCleaned&&o.default.createElement("button",{type:"button",className:"sa-danger",disabled:s,onClick:()=>m("cleanup")},o.default.createElement(ee,{size:13}),e("cleanupWorktree")),!a.worktreeMerged&&!a.worktreeCleaned&&o.default.createElement("button",{type:"button",className:"sa-primary",disabled:s||u?.dirty,onClick:()=>m("merge")},o.default.createElement(Me,{size:13}),e("mergeWorktree")),o.default.createElement("button",{type:"button",disabled:s,onClick:t},e("close"))))),o.default.createElement(Ie,{open:b==="merge",title:e("confirmMergeTitle"),message:e("confirmMergeDesc").replace("{branch}",a.worktreeBranch||""),confirmLabel:e("mergeWorktree"),busy:s,t:e,onConfirm:()=>{U()},onCancel:()=>m("")}),o.default.createElement(Ie,{open:b==="cleanup",title:e("confirmCleanupTitle"),message:e("confirmCleanupDesc").replace("{path}",a.worktreePath||""),confirmLabel:e("cleanupWorktree"),danger:!0,busy:s,t:e,onConfirm:()=>{B()},onCancel:()=>m("")}))}function ba({taskId:a,workspaces:e={},t,openSession:d,onOpenDiff:u,onClose:f,onNotify:c}){let[l,s]=(0,o.useState)(null),[x,I]=(0,o.useState)(""),[L,b]=(0,o.useState)(!1),[m,T]=(0,o.useState)(""),U=(0,o.useCallback)(async()=>{if(a)try{let y=await F("tasks/read",{id:a});s(y),T("")}catch(y){T(y.message)}},[a]);if((0,o.useEffect)(()=>{s(null),I(""),T(""),a&&U()},[a,U]),!a)return null;async function B(y){if(y.preventDefault(),!(L||!x.trim())){b(!0),T("");try{await F("tasks/message",{id:a,message:x.trim()}),I(""),await U(),W({kind:"message",id:a})}catch(z){T(z.message)}finally{b(!1)}}}async function D(y){b(!0),T("");try{await F("tasks/decide",{id:a,choice:y,note:x.trim()}),I(""),await U(),W({kind:"decide",id:a}),c?.(t("decisionSent"))}catch(z){T(z.message)}finally{b(!1)}}async function n(){b(!0);try{await F("tasks/retry",{id:a}),await U(),W({kind:"retry",id:a})}catch(y){T(y.message)}finally{b(!1)}}async function A(){b(!0);try{await F("tasks/cancel",{id:a}),await U(),W({kind:"cancel",id:a})}catch(y){T(y.message)}finally{b(!1)}}let v=l?Le(l.status,t):null,H=l?he(l.role,t):null,O=l?Oe(l.reviewStatus,t):null,_=l&&["failed","waiting_human","cancelled","done"].includes(l.status),V=l&&["queued","running","waiting_human"].includes(l.status);return o.default.createElement(Ye,{label:l?.title||a,busy:L,onDismiss:f},o.default.createElement("div",{className:"corilo-sa-modal"},o.default.createElement("div",{className:"corilo-sa-modal-head"},o.default.createElement("h2",null,l?.title||a),o.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:f,disabled:L,"aria-label":t("close")},o.default.createElement(le,{size:15}))),m&&o.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},m),l&&o.default.createElement(o.default.Fragment,null,o.default.createElement("div",{className:"corilo-sa-meta"},o.default.createElement("span",{className:"corilo-sa-pill","data-tone":v.tone},o.default.createElement("span",{className:"corilo-sa-dot","data-tone":v.tone}),v.label),l.role!=="worker"&&o.default.createElement("span",{className:"corilo-sa-pill"},H.label),O&&o.default.createElement("span",{className:"corilo-sa-pill","data-tone":O.tone},O.label),o.default.createElement("span",null,l.id),l.worktreeBranch&&o.default.createElement("span",{className:"corilo-sa-pill"},l.worktreeBranch),l.worktreeMerged&&o.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},t("mergedBadge")),(l.worktreePath||l.cwd)&&o.default.createElement("code",{title:l.worktreePath||l.cwd},qe(l.worktreePath||l.cwd,e))),o.default.createElement("div",{className:"corilo-sa-meta",style:{fontVariantNumeric:"tabular-nums"}},o.default.createElement("span",null,t("usageTokens"),": ",ae(l.totalTokens)," (",t("usageInOut").replace("{in}",ae(l.inputTokens)).replace("{out}",ae(l.outputTokens)),")"),o.default.createElement("span",null,t("usageTurns").replace("{turns}",String(l.turns||0)).replace("{steps}",String(l.steps||0))),l.createdAt&&o.default.createElement("span",null,fe(l.createdAt))),o.default.createElement("div",{className:"corilo-sa-actions"},l.workerSessionId&&o.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>d(l.workerSessionId)},o.default.createElement(Z,{size:12}),t("openWorker")),l.worktreePath&&!l.worktreeCleaned&&o.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u?.(l)},o.default.createElement(se,{size:12}),t("inspectDiff")),_&&o.default.createElement("button",{type:"button",className:"sa-sm",disabled:L,onClick:()=>{n()}},o.default.createElement(ie,{size:12}),t("retry")),V&&o.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:L,onClick:()=>{A()}},o.default.createElement(re,{size:12}),t("cancel"))),o.default.createElement("p",{style:{margin:0,whiteSpace:"pre-wrap",color:"var(--forest-muted)"}},l.brief),l.dependsOn?.length>0&&o.default.createElement("div",{className:"corilo-sa-meta"},o.default.createElement("span",null,t("dependsOnLabel"),": ",l.dependsOn.join(", "))),l.artifacts?.length>0&&o.default.createElement("div",null,o.default.createElement("h3",{style:{margin:"0 0 6px",fontSize:12,color:"var(--forest-muted)"}},t("artifactsLabel")),o.default.createElement("div",{className:"corilo-sa-artifacts",style:{paddingLeft:0}},l.artifacts.map((y,z)=>o.default.createElement("span",{key:`${y.label}-${z}`,className:"corilo-sa-artifact"},o.default.createElement("strong",null,y.label),o.default.createElement("code",null,y.path))))),l.humanAction&&o.default.createElement("div",{className:"corilo-sa-question"},o.default.createElement("strong",null,t("needsDecision"),":")," ",l.humanAction,l.decisionOptions?.length>0&&o.default.createElement("div",{className:"corilo-sa-choice-row",style:{marginTop:8}},l.decisionOptions.map(y=>o.default.createElement("button",{key:y,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:L,onClick:()=>{D(y)}},y)))),o.default.createElement("div",null,o.default.createElement("h3",{style:{margin:"0 0 8px",fontSize:12,color:"var(--forest-muted)"}},t("reports")),l.reports?.length?o.default.createElement("ul",{className:"corilo-sa-reports"},l.reports.map(y=>o.default.createElement("li",{key:y.id},o.default.createElement("div",{className:"corilo-sa-meta"},o.default.createElement("strong",{style:{color:"var(--forest-text)"}},y.kind),o.default.createElement("span",null,fe(y.createdAt))),o.default.createElement("span",{style:{whiteSpace:"pre-wrap"}},y.summary),y.humanAction&&o.default.createElement("em",{style:{color:"var(--forest-warning)"}},y.humanAction)))):o.default.createElement("p",{style:{margin:0,color:"var(--forest-faint)"}},t("noReports"))),l.status!=="cancelled"&&o.default.createElement("form",{className:"corilo-sa-form",onSubmit:B},o.default.createElement("textarea",{rows:2,placeholder:t("followupPlaceholder"),value:x,disabled:L,onChange:y=>I(y.target.value)}),o.default.createElement("div",{className:"corilo-sa-modal-footer"},o.default.createElement("button",{type:"submit",className:"sa-primary",disabled:L||!x.trim()},o.default.createElement(Te,{size:13}),t("send")))))))}function wa({inbox:a=[],workspaces:e={},t,openSession:d,onSelectTask:u,onOpenDiff:f,onNotify:c,onError:l}){let[s,x]=(0,S.useState)({}),[I,L]=(0,S.useState)(""),[b,m]=(0,S.useState)(null);if(!a.length)return null;async function T(n,A){L(n);try{let v=(s[n]||"").trim();await F("tasks/decide",{id:n,choice:A,note:v}),x(H=>({...H,[n]:""})),W({kind:"decide",id:n}),c?.(t("decisionSent"))}catch(v){l?.(v.message)}finally{L("")}}async function U(n,A){n.preventDefault();let v=(s[A]||"").trim();if(v){L(A);try{await F("tasks/message",{id:A,message:v}),x(H=>({...H,[A]:""})),W({kind:"message",id:A}),c?.(t("decisionSent"))}catch(H){l?.(H.message)}finally{L("")}}}async function B(n){L(n);try{await F("tasks/retry",{id:n}),W({kind:"retry",id:n})}catch(A){l?.(A.message)}finally{L("")}}async function D(){if(!b)return;let{kind:n,task:A}=b;L(A.id);try{n==="merge"?(await F("worktree/merge",{id:A.id}),c?.(t("worktreeMergedOk"))):(await F("worktree/cleanup",{id:A.id,deleteBranch:!!A.worktreeMerged}),c?.(t("worktreeCleanedOk"))),m(null),W({kind:n,id:A.id})}catch(v){l?.(v.message),m(null)}finally{L("")}}return S.default.createElement("section",{className:"corilo-sa-inbox","aria-label":t("inboxTitle")},S.default.createElement("div",{className:"corilo-sa-section-head"},S.default.createElement("h2",null,S.default.createElement(Ne,{size:13}),S.default.createElement("span",null,t("inboxTitle")),S.default.createElement("span",{className:"corilo-sa-tab-count","data-warn":"true"},a.length))),a.map(n=>{let A=n.status==="waiting_human",v=n.status==="failed",H=n.status==="done"&&n.isolateWorktree&&!n.worktreeMerged&&!n.worktreeCleaned,O=A?"waiting_human":H?"worktree":"failed",_=Oe(n.reviewStatus,t),V=I===n.id;return S.default.createElement("article",{key:n.id,className:"corilo-sa-inbox-card","data-kind":O},S.default.createElement("div",{className:"corilo-sa-inbox-top"},S.default.createElement("div",{style:{minWidth:0}},S.default.createElement("h3",{className:"corilo-sa-inbox-title"},S.default.createElement("button",{type:"button",className:"sa-task-link","aria-haspopup":"dialog",onClick:()=>u(n.id)},n.title)),S.default.createElement("div",{className:"corilo-sa-meta",style:{marginTop:4}},S.default.createElement("span",null,n.id),n.worktreeBranch&&S.default.createElement("span",{className:"corilo-sa-pill"},n.worktreeBranch),_&&S.default.createElement("span",{className:"corilo-sa-pill","data-tone":_.tone},_.label),(n.worktreePath||n.cwd)&&S.default.createElement("code",{title:n.worktreePath||n.cwd},qe(n.worktreePath||n.cwd,e)),S.default.createElement("span",null,Qe(n.updatedAt,t)))),S.default.createElement("div",{className:"corilo-sa-actions"},n.workerSessionId&&S.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>d(n.workerSessionId)},S.default.createElement(Z,{size:12}),t("openWorker")))),A&&S.default.createElement(S.default.Fragment,null,n.humanAction&&S.default.createElement("div",{className:"corilo-sa-question"},n.humanAction),n.decisionOptions?.length>0&&S.default.createElement("div",{className:"corilo-sa-choice-row"},n.decisionOptions.map(y=>S.default.createElement("button",{key:y,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:V,onClick:()=>{T(n.id,y)}},y))),S.default.createElement("form",{className:"corilo-sa-inline-reply",onSubmit:y=>{U(y,n.id)}},S.default.createElement("input",{"aria-label":t("inlineReplyPlaceholder"),placeholder:t("inlineReplyPlaceholder"),value:s[n.id]||"",disabled:V,onChange:y=>x(z=>({...z,[n.id]:y.target.value}))}),S.default.createElement("button",{type:"submit",className:"sa-primary sa-sm",disabled:V||!(s[n.id]||"").trim()},S.default.createElement(Te,{size:12}),t("send")))),H&&S.default.createElement(S.default.Fragment,null,n.lastSummary&&S.default.createElement("p",{style:{margin:0,fontSize:12.5,color:"var(--forest-muted)"}},n.lastSummary),S.default.createElement("div",{className:"corilo-sa-actions"},S.default.createElement("button",{type:"button",className:"sa-sm",disabled:V,onClick:()=>f(n)},S.default.createElement(se,{size:12}),t("inspectDiff")),S.default.createElement("button",{type:"button",className:"sa-sm sa-primary",disabled:V,onClick:()=>m({kind:"merge",task:n})},S.default.createElement(Me,{size:12}),t("mergeWorktree")),S.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:V,onClick:()=>m({kind:"cleanup",task:n})},S.default.createElement(ee,{size:12}),t("cleanupWorktree")))),v&&S.default.createElement(S.default.Fragment,null,(n.error||n.lastSummary)&&S.default.createElement("p",{style:{margin:0,fontSize:12.5,color:"var(--forest-danger)"}},n.error||n.lastSummary),S.default.createElement("div",{className:"corilo-sa-actions"},S.default.createElement("button",{type:"button",className:"sa-sm",disabled:V,onClick:()=>{B(n.id)}},S.default.createElement(ie,{size:12}),t("retry")),S.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(n.id)},t("viewDetails")))))}),S.default.createElement(Ie,{open:!!b,title:b?.kind==="merge"?t("confirmMergeTitle"):t("confirmCleanupTitle"),message:b?.kind==="merge"?t("confirmMergeDesc").replace("{branch}",b?.task?.worktreeBranch||""):t("confirmCleanupDesc").replace("{path}",b?.task?.worktreePath||""),confirmLabel:b?.kind==="merge"?t("mergeWorktree"):t("cleanupWorktree"),danger:b?.kind==="cleanup",busy:!!I,t,onConfirm:()=>{D()},onCancel:()=>m(null)}))}var G=pe(require("react"),1);function bt(a){let e=new Map(a.map(s=>[s.id,s])),t=new Map,d=new Set;function u(s){if(t.has(s))return t.get(s);if(d.has(s))return 0;d.add(s);let x=e.get(s),I=-1;if(x){for(let b of x.dependsOn||[])e.has(b)&&(I=Math.max(I,u(b)));x.parentTaskId&&e.has(x.parentTaskId)&&(I=Math.max(I,u(x.parentTaskId)))}d.delete(s);let L=I+1;return t.set(s,L),L}let f=new Map,c=[];for(let s of a){let x=u(s.id);f.has(x)||f.set(x,[]),f.get(x).push(s);for(let I of s.dependsOn||[])e.has(I)&&c.push({from:I,to:s.id,kind:"dep",done:e.get(I)?.status==="done"});s.parentTaskId&&e.has(s.parentTaskId)&&c.push({from:s.parentTaskId,to:s.id,kind:"review",done:e.get(s.parentTaskId)?.status==="done"})}return{orderedCols:[...f.entries()].sort((s,x)=>s[0]-x[0]),edges:c}}function Sa({tasks:a=[],t:e,onSelectTask:t}){let d=(0,G.useRef)(null),[u,f]=(0,G.useState)([]),{orderedCols:c,edges:l}=(0,G.useMemo)(()=>bt(a),[a]);return(0,G.useLayoutEffect)(()=>{let s=d.current;if(!s||!l.length){f([]);return}let x=()=>{let L=s.getBoundingClientRect(),b=s.scrollLeft,m=s.scrollTop,T=new Map;for(let B of s.querySelectorAll("[data-dag-node]"))T.set(B.getAttribute("data-dag-node"),B.getBoundingClientRect());let U=[];for(let B of l){let D=T.get(B.from),n=T.get(B.to);if(!D||!n)continue;let A=D.right-L.left+b,v=D.top+D.height/2-L.top+m,H=n.left-L.left+b,O=n.top+n.height/2-L.top+m,_=Math.max(24,Math.abs(H-A)*.5);U.push({key:`${B.from}->${B.to}`,d:`M ${A} ${v} C ${A+_} ${v}, ${H-_} ${O}, ${H} ${O}`,kind:B.kind,done:B.done})}f(U)};if(x(),typeof ResizeObserver>"u")return;let I=new ResizeObserver(x);return I.observe(s),()=>I.disconnect()},[l,a]),a.length?G.default.createElement("div",{ref:d,className:"corilo-sa-dag-shell"},G.default.createElement("svg",{className:"corilo-sa-dag-svg",width:"100%",height:"100%","aria-hidden":"true"},u.map(s=>G.default.createElement("path",{key:s.key,d:s.d,fill:"none",stroke:s.done?"var(--forest-accent)":"var(--forest-border-strong)",strokeWidth:s.done?2:1.5,strokeDasharray:s.kind==="review"?"4 4":s.done?void 0:"5 3"}))),G.default.createElement("div",{className:"corilo-sa-dag-columns"},c.map(([s,x])=>G.default.createElement("div",{key:s,className:"corilo-sa-dag-col"},G.default.createElement("p",{className:"corilo-sa-dag-col-label"},e("dagStage").replace("{n}",String(s+1))),x.map(I=>{let L=Le(I.status,e),b=he(I.role,e);return G.default.createElement("button",{key:I.id,type:"button","data-dag-node":I.id,className:"corilo-sa-dag-node",onClick:()=>t(I.id)},G.default.createElement("div",{className:"corilo-sa-dag-node-top"},G.default.createElement("span",{className:"corilo-sa-dot","data-tone":L.tone}),G.default.createElement("span",{className:"corilo-sa-dag-node-title"},I.title)),G.default.createElement("div",{className:"corilo-sa-dag-node-meta"},G.default.createElement("span",null,L.label),I.role!=="worker"&&G.default.createElement("span",{className:"corilo-sa-pill"},b.short),I.queueReason==="waiting_deps"&&G.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("queueWaitingDeps").replace("{n}",String(I.waitingDeps?.length||0))),I.totalTokens>0&&G.default.createElement("span",null,ae(I.totalTokens)," tok")))}))))):G.default.createElement("div",{className:"corilo-sa-empty"},G.default.createElement(Pe,{size:26}),G.default.createElement("h2",null,e("dagEmptyTitle")),G.default.createElement("p",null,e("dagEmptyHint")))}var g=pe(require("react"),1);var wt=[[1,"周一","Mon"],[2,"周二","Tue"],[3,"周三","Wed"],[4,"周四","Thu"],[5,"周五","Fri"],[6,"周六","Sat"],[7,"周日","Sun"]];function St(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Shanghai"}catch{return"Asia/Shanghai"}}function va({data:a,isZh:e=!0,t,onNotify:d,onError:u}){let[f,c]=(0,g.useState)(""),[l,s]=(0,g.useState)("09:00"),[x,I]=(0,g.useState)([1,2,3,4,5]),[L,b]=(0,g.useState)(""),[m,T]=(0,g.useState)(""),[U,B]=(0,g.useState)(""),[D,n]=(0,g.useState)(null),A=a?.schedules||[],v=a?.playbooks||[],H=a?.settings?.workspaces||{},O=St();function _(h){if(f===h.id){c("");return}c(h.id),s(h.defaultTime||"09:00"),I(h.defaultWeekdays||[1,2,3,4,5]),b(a?.settings?.defaultCwd||Object.values(H)[0]||""),T("")}function V(h){I(k=>k.includes(h)?k.length>1?k.filter(N=>N!==h):k:[...k,h].sort((N,R)=>N-R))}async function y(h){B(h.id);try{await F("schedules/playbook",{playbookId:h.id,timeZone:O,time:l,...h.defaultKind==="weekly"?{weekdays:x}:{},...L?{cwd:L}:{},...m.trim()?{topic:m.trim()}:{}}),c(""),W({kind:"schedule_create"}),d?.(t("playbookEnabled"))}catch(k){u?.(k.message)}finally{B("")}}async function z(h){B(h);try{await F("schedules/run",{id:h}),W({kind:"schedule_run",id:h}),d?.(t("scheduleTriggered"))}catch(k){u?.(k.message)}finally{B("")}}async function $(h){B(h.id);try{await F("schedules/toggle",{id:h.id,active:!h.active}),W({kind:"schedule_toggle",id:h.id})}catch(k){u?.(k.message)}finally{B("")}}async function te(){if(D){B(D.id);try{await F("schedules/delete",{id:D.id}),n(null),W({kind:"schedule_delete"}),d?.(t("scheduleDeleted"))}catch(h){u?.(h.message),n(null)}finally{B("")}}}return a?.scheduleAvailable?g.default.createElement("div",{style:{display:"flex",flexDirection:"column",gap:24}},v.length>0&&g.default.createElement("section",{style:{display:"flex",flexDirection:"column",gap:10}},g.default.createElement("div",{className:"corilo-sa-section-head"},g.default.createElement("h2",null,g.default.createElement(ge,{size:13}),g.default.createElement("span",null,t("playbooksTitle")))),g.default.createElement("div",{className:"corilo-sa-playbooks"},v.map(h=>{let k=f===h.id,N=U===h.id;return g.default.createElement("article",{key:h.id,className:"corilo-sa-playbook-card"},g.default.createElement("div",{style:{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10}},g.default.createElement("h3",null,e?h.title:h.titleEn),g.default.createElement("span",{className:"corilo-sa-pill"},h.defaultTime)),g.default.createElement("p",null,e?h.description:h.descriptionEn),k?g.default.createElement("div",{className:"corilo-sa-playbook-form"},g.default.createElement("div",{className:"corilo-sa-grid-2"},g.default.createElement("label",{style:{fontSize:11.5,color:"var(--forest-muted)"}},t("playbookTime")," (",O,")",g.default.createElement("input",{type:"time",value:l,disabled:N,onChange:R=>s(R.target.value)})),h.needsCwd&&g.default.createElement("label",{style:{fontSize:11.5,color:"var(--forest-muted)"}},t("playbookWorkspace"),g.default.createElement("select",{value:L,disabled:N,onChange:R=>b(R.target.value)},g.default.createElement("option",{value:""},t("cwdDefaultOption")),Object.entries(H).map(([R,de])=>g.default.createElement("option",{key:R,value:de},R))))),h.defaultKind==="weekly"&&g.default.createElement("div",{className:"corilo-sa-weekday-row"},wt.map(([R,de,Ce])=>g.default.createElement("button",{key:R,type:"button","aria-pressed":x.includes(R),disabled:N,onClick:()=>V(R)},e?de:Ce))),h.needsTopic&&g.default.createElement("input",{placeholder:t("playbookTopicPlaceholder"),value:m,disabled:N,onChange:R=>T(R.target.value)}),g.default.createElement("div",{className:"corilo-sa-actions",style:{justifyContent:"flex-end"}},g.default.createElement("button",{type:"button",className:"sa-sm",disabled:N,onClick:()=>c("")},t("cancelAction")),g.default.createElement("button",{type:"button",className:"sa-sm sa-primary",disabled:N,onClick:()=>{y(h)}},t("confirmEnable")))):g.default.createElement("div",null,g.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>_(h)},g.default.createElement(J,{size:12}),t("enablePlaybook"))))}))),g.default.createElement("section",{style:{display:"flex",flexDirection:"column",gap:10}},g.default.createElement("div",{className:"corilo-sa-section-head"},g.default.createElement("h2",null,g.default.createElement(ue,{size:13}),g.default.createElement("span",null,t("activeSchedulesTitle")),g.default.createElement("span",{className:"corilo-sa-tab-count"},A.length))),A.length?g.default.createElement("ul",{className:"corilo-sa-rows"},A.map(h=>{let k=U===h.id;return g.default.createElement("li",{key:h.id,className:"corilo-sa-row"},g.default.createElement("div",{className:"corilo-sa-row-top"},g.default.createElement("div",{className:"corilo-sa-row-main"},g.default.createElement("span",{className:"corilo-sa-dot","data-tone":h.active?"accent":"muted"}),g.default.createElement("strong",{style:{fontSize:13.5}},h.title),g.default.createElement("span",{className:"corilo-sa-pill"},Ia(h,t,e)),h.targetsMaster&&g.default.createElement("span",{className:"corilo-sa-pill","data-tone":"accent"},t("targetsMaster")),g.default.createElement("span",{className:"corilo-sa-pill","data-tone":h.active?"accent":"neutral"},h.active?t("scheduleActive"):t("schedulePaused")))),h.prompt&&g.default.createElement("p",{className:"corilo-sa-row-summary"},h.prompt),g.default.createElement("div",{className:"corilo-sa-row-footer"},g.default.createElement("div",{className:"corilo-sa-meta"},h.nextRunAt&&g.default.createElement("span",null,t("nextRun"),": ",fe(h.nextRunAt)),h.lastDeliveryAt&&g.default.createElement("span",null,t("lastDelivered"),": ",fe(h.lastDeliveryAt))),g.default.createElement("div",{className:"corilo-sa-actions"},g.default.createElement("button",{type:"button",className:"sa-sm",disabled:k||h.executionActive,onClick:()=>{z(h.id)}},g.default.createElement(xe,{size:11}),t("runNow")),h.status!=="ended"&&g.default.createElement("button",{type:"button",className:"sa-sm",disabled:k,onClick:()=>{$(h)}},h.active?g.default.createElement(De,{size:11}):g.default.createElement(xe,{size:11}),h.active?t("pauseSchedule"):t("resumeSchedule")),g.default.createElement("button",{type:"button",className:"sa-sm sa-danger",disabled:k,onClick:()=>n(h)},g.default.createElement(ee,{size:11}),t("deleteSchedule")))))})):g.default.createElement("div",{className:"corilo-sa-empty"},g.default.createElement(ue,{size:26}),g.default.createElement("h2",null,t("emptySchedules")),g.default.createElement("p",null,t("emptySchedulesHint")))),g.default.createElement(Ie,{open:!!D,title:t("confirmDeleteScheduleTitle"),message:t("confirmDeleteScheduleDesc").replace("{title}",D?.title||""),confirmLabel:t("deleteSchedule"),danger:!0,busy:!!U,t,onConfirm:()=>{te()},onCancel:()=>n(null)})):g.default.createElement("div",{className:"corilo-sa-empty"},g.default.createElement(ue,{size:28}),g.default.createElement("h2",null,t("tabSchedules")),g.default.createElement("p",null,t("scheduleUnavailable")))}var P=pe(require("react"),1);var vt=`# Superagent 个人记忆
 
 ## 长期偏好
 - 代码改动完成后默认附上实际运行的测试结果。
@@ -1281,7 +1408,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 ## 关注项目与上下文
 - 在这里记录常用仓库约定、近期主攻方向或给定时剧本参考的背景信息。
-`,St=`# Superagent Personal Memory
+`,yt=`# Superagent Personal Memory
 
 ## Preferences
 - Include actual test output for coding changes.
@@ -1289,13 +1416,14 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
 
 ## Active Focus & Conventions
 - Record repository conventions, preferred approaches, and topics for scheduled playbooks.
-`;function He(a){return a.split(/(`[^`]+`)/g).map((o,u)=>o.startsWith("`")&&o.endsWith("`")&&o.length>2?P.default.createElement("code",{key:u},o.slice(1,-1)):o)}function wt({content:a}){let e=String(a||"").replace(/\r\n/g,`
+`;function Xe(a){return a.split(/(`[^`]+`)/g).map((t,d)=>t.startsWith("`")&&t.endsWith("`")&&t.length>2?P.default.createElement("code",{key:d},t.slice(1,-1)):t)}function Pt({content:a}){let e=String(a||"").replace(/\r\n/g,`
 `).split(`
-`),o=[],u=!1,f=[];for(let l=0;l<e.length;l++){let p=e[l];if(p.trim().startsWith("```")){u?(o.push(P.default.createElement("pre",{key:`code-${l}`},P.default.createElement("code",null,f.join(`
-`)))),u=!1):(u=!0,f=[]);continue}if(u){f.push(p);continue}p.startsWith("### ")?o.push(P.default.createElement("h3",{key:l},He(p.slice(4)))):p.startsWith("## ")?o.push(P.default.createElement("h2",{key:l},He(p.slice(3)))):p.startsWith("# ")?o.push(P.default.createElement("h1",{key:l},He(p.slice(2)))):/^\s*[-*]\s+/.test(p)?o.push(P.default.createElement("div",{key:l,style:{paddingLeft:14,position:"relative"}},P.default.createElement("span",{style:{position:"absolute",left:2,color:"var(--forest-faint)"}},"•"),P.default.createElement("span",null,He(p.replace(/^\s*[-*]\s+/,""))))):p.trim()?o.push(P.default.createElement("p",{key:l,style:{margin:"4px 0"}},He(p))):o.push(P.default.createElement("div",{key:l,style:{height:8}}))}return u&&f.length&&o.push(P.default.createElement("pre",{key:"code-tail"},P.default.createElement("code",null,f.join(`
-`)))),P.default.createElement("div",{className:"corilo-sa-md-preview"},o)}function ka({isZh:a=!0,t:e,onNotify:o,onError:u,onMutated:f}){let[l,p]=(0,P.useState)(null),[c,t]=(0,P.useState)(""),[m,g]=(0,P.useState)(""),[I,k]=(0,P.useState)("edit"),[b,D]=(0,P.useState)(!1),T=(0,P.useCallback)(async()=>{try{let B=await F("memory/read",{});p(B),t(B.content||""),g(B.content||"")}catch(B){u?.(B.message)}},[u]);(0,P.useEffect)(()=>{T()},[T]);let A=c!==m;async function N(){D(!0);try{let B=await F("memory/write",{content:c});p(B),g(B.content),W({kind:"memory"}),o?.(e("memorySaved")),f?.()}catch(B){u?.(B.message)}finally{D(!1)}}return P.default.createElement("div",{style:{maxWidth:820}},P.default.createElement("div",{className:"corilo-sa-memory-card"},P.default.createElement("div",{className:"corilo-sa-section-head",style:{flexWrap:"wrap"}},P.default.createElement("div",{style:{display:"flex",flexDirection:"column",gap:3}},P.default.createElement("h2",{style:{fontSize:14,textTransform:"none",letterSpacing:0,color:"var(--forest-text)"}},P.default.createElement(Ie,{size:14}),P.default.createElement("span",null,e("memoryTitle")),A&&P.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("unsavedChanges"))),P.default.createElement("div",{className:"corilo-sa-meta"},l?.path&&P.default.createElement("code",null,l.path),P.default.createElement("span",null,pa(l?.bytes||0)),l?.updatedAt&&P.default.createElement("span",null,ie(l.updatedAt)))),P.default.createElement("div",{className:"corilo-sa-actions"},P.default.createElement("div",{className:"corilo-sa-segmented",role:"group"},P.default.createElement("button",{type:"button","aria-pressed":I==="edit",onClick:()=>k("edit")},P.default.createElement(ne,{size:12}),e("memoryEdit")),P.default.createElement("button",{type:"button","aria-pressed":I==="preview",onClick:()=>k("preview")},P.default.createElement(Fe,{size:12}),e("memoryPreview"))),!c.trim()&&P.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>t(a?kt:St)},e("insertTemplate")),P.default.createElement("button",{type:"button",className:"sa-primary",disabled:b||!A,onClick:()=>{N()}},P.default.createElement(we,{size:13}),e("saveMemory")))),P.default.createElement("p",{style:{margin:0,fontSize:12,color:"var(--forest-muted)"}},e("memoryHint")),I==="edit"?P.default.createElement("textarea",{className:"corilo-sa-memory-editor",value:c,placeholder:e("memoryPlaceholder"),disabled:b,onChange:B=>t(B.target.value)}):c.trim()?P.default.createElement(wt,{content:c}):P.default.createElement("div",{className:"corilo-sa-empty"},P.default.createElement("p",null,e("memoryEmptyPreview")))))}var d=fe(require("react"),1);var wa="\0";function ve(a,e){return a&&e?`${a}${wa}${e}`:""}function je(a){if(!a)return{provider:"",model:""};let e=a.indexOf(wa);return e===-1?{provider:"",model:""}:{provider:a.slice(0,e),model:a.slice(e+1)}}function Sa(a){return Object.entries(a||{}).map(([e,o])=>({alias:e,path:o}))}function bt(a){let e={};for(let o of a){let u=o.alias.trim(),f=o.path.trim();if(!(!u&&!f)){if(!u||!f)throw new Error("工作区别名和路径需同时填写完整");e[u]=f}}return e}function ba({data:a,t:e,onOpenMaster:o,onSaved:u,onNotify:f,onError:l}){let[p,c]=(0,d.useState)({models:[],defaultModel:null,workspaces:[]}),[t,m]=(0,d.useState)(a?.settings?.defaultCwd||""),[g,I]=(0,d.useState)(String(a?.settings?.maxConcurrent??3)),[k,b]=(0,d.useState)(String(a?.settings?.maxRuntimeMinutes??60)),[D,T]=(0,d.useState)(String(a?.settings?.maxTaskTokens??0)),[A,N]=(0,d.useState)(String(a?.settings?.maxDailyTokens??0)),[B,i]=(0,d.useState)(String(a?.settings?.maxTaskTurns??0)),[S,U]=(0,d.useState)(!!a?.settings?.autoReview),[E,v]=(0,d.useState)(a?.settings?.memoryPath||""),[G,_]=(0,d.useState)(()=>ve(a?.settings?.defaultProvider,a?.settings?.defaultModel)),[h,X]=(0,d.useState)(()=>ve(a?.settings?.researcherProvider,a?.settings?.researcherModel)),[ee,re]=(0,d.useState)(a?.settings?.defaultProvider||""),[x,w]=(0,d.useState)(a?.settings?.defaultModel||""),[H,V]=(0,d.useState)(a?.settings?.researcherProvider||""),[se,le]=(0,d.useState)(a?.settings?.researcherModel||""),[q,$]=(0,d.useState)(()=>Sa(a?.settings?.workspaces)),[ze,aa]=(0,d.useState)(a?.settings?.customPrompt||""),[R,Ee]=(0,d.useState)(!1),[Ma,Ge]=(0,d.useState)(!1);(0,d.useEffect)(()=>{let n=!0;return F("capabilities",{}).then(O=>{n&&O&&c(O)}).catch(()=>{}),()=>{n=!1}},[]);let Da=JSON.stringify(a?.settings||{});(0,d.useEffect)(()=>{let n=a?.settings;n&&(m(n.defaultCwd||""),I(String(n.maxConcurrent??3)),b(String(n.maxRuntimeMinutes??60)),T(String(n.maxTaskTokens??0)),N(String(n.maxDailyTokens??0)),i(String(n.maxTaskTurns??0)),U(!!n.autoReview),v(n.memoryPath||""),_(ve(n.defaultProvider,n.defaultModel)),X(ve(n.researcherProvider,n.researcherModel)),re(n.defaultProvider||""),w(n.defaultModel||""),V(n.researcherProvider||""),le(n.researcherModel||""),$(Sa(n.workspaces)),aa(n.customPrompt||""))},[Da]);let ta=(0,d.useMemo)(()=>{let n=new Set;for(let O of p.models||[])for(let K of O.models||[])n.add(ve(O.id,K.id));return n},[p.models]),ye=(p.models||[]).some(n=>n.models?.length>0),Ve=G&&ta.has(G)?G:ee||x?"__custom__":"",_e=h&&ta.has(h)?h:H||se?"__custom__":"";function oa(n="",O=""){$(K=>[...K,{alias:n,path:O}])}function Aa(n){let O=(n.title||n.path.split("/").filter(Boolean).pop()||"ws").replace(/[/\\]/g,"-");q.some(K=>K.path===n.path)||oa(O,n.path)}async function Ta(n){n.preventDefault(),Ee(!0);try{let O=bt(q),K=Ve==="__custom__"||!ye?{provider:ee.trim(),model:x.trim()}:je(Ve),ge=_e==="__custom__"||!ye?{provider:H.trim(),model:se.trim()}:je(_e);await F("settings/update",{defaultCwd:t.trim(),maxConcurrent:Number(g),maxRuntimeMinutes:Number(k),maxTaskTokens:Number(D),maxDailyTokens:Number(A),maxTaskTurns:Number(B),autoReview:S,memoryPath:E.trim(),defaultProvider:K.provider,defaultModel:K.model,researcherProvider:ge.provider,researcherModel:ge.model,workspaces:O,customPrompt:ze.trim()}),W({kind:"settings"}),f?.(e("saved")),u()}catch(O){l?.(O.message)}finally{Ee(!1)}}async function Ba(){Ee(!0);try{let n=await F("tasks/clear-finished",{});Ge(!1),W({kind:"clear_finished"}),f?.(e("clearedFinished").replace("{count}",String(n.count))),u()}catch(n){l?.(n.message),Ge(!1)}finally{Ee(!1)}}let Ze=(a?.stats?.done||0)+(a?.stats?.cancelled||0);return d.default.createElement("form",{className:"corilo-sa-settings corilo-sa-form",onSubmit:Ta},d.default.createElement("section",{className:"corilo-sa-settings-card"},d.default.createElement("h2",null,e("settingsModelsTitle")),d.default.createElement("div",{className:"corilo-sa-grid-2"},d.default.createElement("label",null,e("settingsWorkerModelLabel"),ye?d.default.createElement("select",{value:Ve,disabled:R,onChange:n=>{let O=n.target.value;if(_(O),O!=="__custom__"){let K=je(O);re(K.provider),w(K.model)}}},d.default.createElement("option",{value:""},p.defaultModel?`${e("inheritHostDefault")} (${p.defaultModel.provider}/${p.defaultModel.model})`:e("inheritHostDefault")),p.models.map(n=>d.default.createElement("optgroup",{key:n.id,label:n.name||n.id},(n.models||[]).map(O=>d.default.createElement("option",{key:`${n.id}:${O.id}`,value:ve(n.id,O.id)},O.name||O.id)))),d.default.createElement("option",{value:"__custom__"},e("customModelOption"))):d.default.createElement("span",{style:{fontSize:12,color:"var(--forest-faint)"}},e("manualModelHint"))),d.default.createElement("label",null,e("settingsResearcherModelLabel"),ye?d.default.createElement("select",{value:_e,disabled:R,onChange:n=>{let O=n.target.value;if(X(O),O!=="__custom__"){let K=je(O);V(K.provider),le(K.model)}}},d.default.createElement("option",{value:""},e("inheritWorkerModel")),p.models.map(n=>d.default.createElement("optgroup",{key:n.id,label:n.name||n.id},(n.models||[]).map(O=>d.default.createElement("option",{key:`${n.id}:${O.id}`,value:ve(n.id,O.id)},O.name||O.id)))),d.default.createElement("option",{value:"__custom__"},e("customModelOption"))):d.default.createElement("span",{style:{fontSize:12,color:"var(--forest-faint)"}},e("manualModelHint")))),(Ve==="__custom__"||!ye)&&d.default.createElement("div",{className:"corilo-sa-grid-2"},d.default.createElement("label",null,e("settingsDefaultProvider"),d.default.createElement("input",{value:ee,placeholder:"deepseek",disabled:R,onChange:n=>re(n.target.value)})),d.default.createElement("label",null,e("settingsDefaultModel"),d.default.createElement("input",{value:x,placeholder:"deepseek-chat",disabled:R,onChange:n=>w(n.target.value)}))),(_e==="__custom__"||!ye)&&d.default.createElement("div",{className:"corilo-sa-grid-2"},d.default.createElement("label",null,e("settingsResearcherProvider"),d.default.createElement("input",{value:H,placeholder:"deepseek",disabled:R,onChange:n=>V(n.target.value)})),d.default.createElement("label",null,e("settingsResearcherModel"),d.default.createElement("input",{value:se,placeholder:"deepseek-chat",disabled:R,onChange:n=>le(n.target.value)}))),d.default.createElement("label",{className:"corilo-sa-checkbox"},d.default.createElement("input",{type:"checkbox",checked:S,disabled:R,onChange:n=>U(n.target.checked)}),d.default.createElement("span",null,e("settingsAutoReview")))),d.default.createElement("section",{className:"corilo-sa-settings-card"},d.default.createElement("h2",null,e("settingsWorkspacesTitle")),d.default.createElement("label",null,e("settingsDefaultCwd"),d.default.createElement("input",{value:t,placeholder:e("taskCwdPlaceholder"),disabled:R,onChange:n=>m(n.target.value)})),d.default.createElement("div",null,d.default.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}},d.default.createElement("span",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)"}},e("settingsWorkspaceAliases")),d.default.createElement("button",{type:"button",className:"sa-sm",disabled:R,onClick:()=>oa()},d.default.createElement(J,{size:12}),e("addAliasRow"))),q.length>0&&d.default.createElement("div",{className:"corilo-sa-alias-list"},q.map((n,O)=>d.default.createElement("div",{key:O,className:"corilo-sa-alias-row"},d.default.createElement("input",{placeholder:"alias",value:n.alias,disabled:R,onChange:K=>$(ge=>ge.map((he,Je)=>Je===O?{...he,alias:K.target.value}:he))}),d.default.createElement("input",{placeholder:"/abs/path",value:n.path,disabled:R,onChange:K=>$(ge=>ge.map((he,Je)=>Je===O?{...he,path:K.target.value}:he))}),d.default.createElement("button",{type:"button",className:"sa-icon-btn sa-danger",disabled:R,"aria-label":e("removeAliasRow"),onClick:()=>$(K=>K.filter((ge,he)=>he!==O))},d.default.createElement(Q,{size:13}))))),p.workspaces?.length>0&&d.default.createElement("div",{className:"corilo-sa-chip-suggestions",style:{marginTop:8}},d.default.createElement("span",{style:{fontSize:11.5,color:"var(--forest-faint)"}},e("dshWorkspacesDetected"),":"),p.workspaces.map(n=>{let O=q.some(K=>K.path===n.path);return d.default.createElement("button",{key:n.id,type:"button",className:"sa-sm",disabled:R||O,onClick:()=>Aa(n)},d.default.createElement(J,{size:11}),n.title)})))),d.default.createElement("section",{className:"corilo-sa-settings-card"},d.default.createElement("h2",null,e("settingsBudgetsTitle")),d.default.createElement("div",{className:"corilo-sa-grid-2"},d.default.createElement("label",null,e("settingsMaxConcurrent"),d.default.createElement("input",{type:"number",min:1,max:20,required:!0,value:g,disabled:R,onChange:n=>I(n.target.value)})),d.default.createElement("label",null,e("settingsMaxRuntime"),d.default.createElement("input",{type:"number",min:0,max:1440,required:!0,value:k,disabled:R,onChange:n=>b(n.target.value)})),d.default.createElement("label",null,e("settingsMaxTaskTokens"),d.default.createElement("input",{type:"number",min:0,max:5e7,step:1e3,required:!0,value:D,disabled:R,onChange:n=>T(n.target.value)})),d.default.createElement("label",null,e("settingsMaxDailyTokens"),d.default.createElement("input",{type:"number",min:0,max:2e8,step:5e3,required:!0,value:A,disabled:R,onChange:n=>N(n.target.value)})),d.default.createElement("label",null,e("settingsMaxTaskTurns"),d.default.createElement("input",{type:"number",min:0,max:500,required:!0,value:B,disabled:R,onChange:n=>i(n.target.value)})),d.default.createElement("label",null,e("settingsMemoryPath"),d.default.createElement("input",{value:E,placeholder:e("settingsMemoryPathPlaceholder"),disabled:R,onChange:n=>v(n.target.value)}))),d.default.createElement("label",null,e("settingsCustomPrompt"),d.default.createElement("textarea",{rows:3,value:ze,placeholder:e("settingsCustomPromptPlaceholder"),disabled:R,onChange:n=>aa(n.target.value)})),d.default.createElement("div",{className:"corilo-sa-modal-footer"},d.default.createElement("button",{type:"submit",className:"sa-primary",disabled:R},d.default.createElement(we,{size:14}),e("save")))),d.default.createElement("section",{className:"corilo-sa-settings-card"},d.default.createElement("h2",null,e("settingsPresets")),d.default.createElement("dl",{className:"corilo-sa-kv"},d.default.createElement("dt",null,e("settingsCoordinatorPreset")),d.default.createElement("dd",null,d.default.createElement("code",null,a?.masterPreset||"superagent-coordinator")),d.default.createElement("dt",null,e("settingsWorkerPreset")),d.default.createElement("dd",null,d.default.createElement("div",{style:{display:"flex",flexWrap:"wrap",gap:6}},d.default.createElement("code",null,a?.workerPreset||"superagent-worker"),d.default.createElement("code",null,a?.researcherPreset||"superagent-researcher"),d.default.createElement("code",null,a?.reviewerPreset||"superagent-reviewer"))),d.default.createElement("dt",null,e("settingsMasterSession")),d.default.createElement("dd",null,a?.masterSessionId?d.default.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:8,flexWrap:"wrap"}},d.default.createElement("code",null,a.masterSessionId),d.default.createElement("button",{type:"button",className:"sa-sm",onClick:o},d.default.createElement(j,{size:12}),e("openMaster"))):d.default.createElement("span",{style:{color:"var(--forest-muted)"}},e("settingsUnbound")))),d.default.createElement("div",{className:"corilo-sa-actions",style:{paddingTop:6,borderTop:"1px solid var(--forest-border)"}},d.default.createElement("button",{type:"button",className:"sa-danger",disabled:R||Ze===0,onClick:()=>Ge(!0)},d.default.createElement(Q,{size:14}),e("clearFinished")," (",Ze,")"))),d.default.createElement(Le,{open:Ma,title:e("confirmClearTitle"),message:e("confirmClearDesc").replace("{count}",String(Ze)),confirmLabel:e("clearFinished"),danger:!0,busy:R,t:e,onConfirm:()=>{Ba()},onCancel:()=>Ge(!1)}))}var C=fe(require("react"),1);function ya(a){if(!a||a.kind!=="tool-result"||a.isError)return null;let e=[];for(let o of a.content||[])o?.type==="text"&&o.text&&e.push(o.text);if(!e.length)return null;try{return JSON.parse(e.join(`
-`))}catch{return null}}function vt(a){let e=a?.argsRaw||a?.call?.argsRaw;if(!e||typeof e!="string")return{};try{return JSON.parse(e)}catch{return{}}}function yt({block:a,phase:e,toolName:o,t:u,openSession:f,openPanel:l}){let p=e==="result",c=p?ya(a):null,t=vt(a),m=c?.id||t?.task_id||"",[g,I]=(0,C.useState)(c?.id?c:null),[k,b]=(0,C.useState)(""),[D,T]=(0,C.useState)(""),A=(0,C.useCallback)(async()=>{if(m)try{let h=await F("tasks/read",{id:m});I(h),T("")}catch{}},[m]);(0,C.useEffect)(()=>{c?.id&&I(c)},[c?.id,c?.status,c?.updatedAt]);let N=g?.status,B=!!(m&&(!N||["queued","running","waiting_human"].includes(N)));(0,C.useEffect)(()=>{if(!m)return;A();let h=Ne(()=>{A()});if(!B)return h;let X=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&A()},4e3);return()=>{h(),clearInterval(X)}},[m,B,A]);async function i(h){if(!(!m||k)){b(h),T("");try{await F("tasks/decide",{id:m,choice:h,note:""}),W({kind:"decide",id:m}),await A()}catch(X){T(X.message)}finally{b("")}}}if(p&&a?.isError)return C.default.createElement("div",{className:"corilo-sa-chat-row",style:{color:"var(--forest-danger)"}},C.default.createElement(Z,{size:14}),C.default.createElement("span",null,o,": ",a.error?.reason||a.error?.code||u("statusFailed")));let S=g||c,U=S?.title||t?.title||(e==="preparing"?u("dispatchingTask"):m||o),E=S?.status||"queued",v=me(E,u),G=S?.role||t?.role||"worker",_=xe(G,u);return C.default.createElement("div",{className:"corilo-sa-chat-card","aria-label":U},C.default.createElement("div",{className:"corilo-sa-chat-card-top"},C.default.createElement("div",{style:{display:"flex",alignItems:"center",gap:7,minWidth:0}},C.default.createElement("span",{className:"corilo-sa-dot","data-tone":v.tone}),C.default.createElement("strong",{style:{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},U),G!=="worker"&&C.default.createElement("span",{className:"corilo-sa-pill"},_.short),S?.worktreeBranch&&C.default.createElement("span",{className:"corilo-sa-pill"},S.worktreeBranch)),C.default.createElement("span",{className:"corilo-sa-pill","data-tone":v.tone},v.label)),(S?.lastSummary||t?.brief)&&C.default.createElement("div",{style:{fontSize:12,color:"var(--forest-muted)",overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical"}},S?.lastSummary||t.brief),S?.status==="waiting_human"&&S.humanAction&&C.default.createElement("div",{className:"corilo-sa-question",style:{padding:"7px 10px",fontSize:12}},C.default.createElement("strong",null,u("needsDecision"),":")," ",S.humanAction,S.decisionOptions?.length>0&&C.default.createElement("div",{className:"corilo-sa-choice-row",style:{marginTop:6}},S.decisionOptions.map(h=>C.default.createElement("button",{key:h,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:!!k,onClick:()=>{i(h)}},h)))),D&&C.default.createElement("div",{className:"corilo-sa-alert",style:{padding:"6px 10px"}},D),C.default.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}},C.default.createElement("div",{className:"corilo-sa-meta"},m&&C.default.createElement("span",null,m),S?.totalTokens>0&&C.default.createElement("span",null,Y(S.totalTokens)," tok")),C.default.createElement("div",{className:"corilo-sa-actions"},S?.workerSessionId&&C.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>f(S.workerSessionId)},C.default.createElement(j,{size:11}),u("openWorker")),C.default.createElement("button",{type:"button",className:"sa-sm",onClick:l},C.default.createElement(Pe,{size:11}),u("openPanelBtn")))))}function Pt(a,e){return function({block:u,phase:f,t:l}){let p=l(a);if(f!=="result")return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement(Z,{size:13}),C.default.createElement("span",null,p,"…"));if(u?.isError)return C.default.createElement("div",{className:"corilo-sa-chat-row",style:{color:"var(--forest-danger)"}},C.default.createElement(Z,{size:13}),C.default.createElement("span",null,p,"：",u.error?.reason||u.error?.code||l("statusFailed")));let c=ya(u),t=e(c,l);return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement(Z,{size:13}),C.default.createElement("span",null,p,t?` · ${t}`:""))}}function Mt({t:a,onOpenPanel:e}){let[o,u]=(0,C.useState)(null),f=(0,C.useCallback)(async()=>{try{let t=await F("overview",{status:"active",limit:1});u(t)}catch{}},[]);(0,C.useEffect)(()=>{f();let t=Ne(()=>{f()}),m=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&f()},8e3);return()=>{t(),clearInterval(m)}},[f]);let l=o?.stats?.active||0,p=o?.stats?.inbox||0;if(!l&&!p)return null;let c=[];return l>0&&c.push(a("chipActive").replace("{n}",String(l))),p>0&&c.push(a("chipInbox").replace("{n}",String(p))),C.default.createElement("button",{type:"button",className:"corilo-sa-dock-chip","data-attention":p>0?"true":"false",onClick:e,title:a("openPanelBtn")},C.default.createElement("span",{className:"corilo-sa-dot","data-tone":p>0?"warn":"accent"}),C.default.createElement("span",null,c.join(" · ")))}var va={kind:"corilo-learning-entry",target:"chat",match(a){return a.type==="tool/result"&&a.surfaceOp==="append"&&a.data.meta?.coriloLearning?.value?.topicId?{id:String(a.seq),role:"start"}:null},start:(a,{event:e})=>({anchorSeq:e.seq,...e.data.meta.coriloLearning}),buildViewNode(a){return{key:a.key,id:a.id,kind:"corilo-learning-entry",target:"chat",anchorSeq:a.state.anchorSeq,location:a.start?.location??{kind:"unresolved"},groupTree:"turn",visibility:"visible",data:a.state}}};function Dt({data:a,t:e,openSession:o,summary:u,useSession:f}){let l=f(b=>b.sessionId),[p,c]=(0,C.useState)(""),[t,m]=(0,C.useState)(!1),[g,I]=(0,C.useState)("");if(!a?.topicId||!u&&!a.sessionId)return null;async function k(){if(a.sessionId){o(a.sessionId);return}I(""),m(!0);try{let b=p||globalThis.crypto.randomUUID();c(b);let D=await F("learning/resume",{topicId:a.topicId,requestId:b,coordinatorSessionId:l});o(D.sessionId),c("")}catch(b){I(b.message)}finally{m(!1)}}return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement("span",null,a.courseName||a.name,u&&a.courseName&&` · ${e("learningMastered",{mastered:a.mastered,total:a.total})} · ${e("learningDue",{due:a.due})}`),C.default.createElement("button",{type:"button",className:"sa-sm",onClick:k,disabled:t},e("learningEnter")," ",C.default.createElement(Pe,{size:14,"aria-hidden":"true"})),g&&C.default.createElement("span",{role:"alert"},g))}function Pa(a,{NS:e,fallbackT:o,openSession:u,openPanel:f}){let l=c=>c.t||o;for(let c of["superagent_dispatch","superagent_read"])a.slots.inject("tool.call.toolview",()=>a.slots.register({name:"tool.call.toolview",key:c,locale:e},t=>C.default.createElement(yt,{block:t.block,phase:t.phase,toolName:c,t:l(t),openSession:u,openPanel:f})));a.effect(()=>a.uiConversation.events.register(va),"corilo-superagent: learning entry"),a.slots.inject("conversation.chat.node",()=>a.slots.register({name:"conversation.chat.node",key:va.kind,locale:e},c=>C.default.createElement(Dt,{data:c.node.data.value,t:l(c),openSession:u,summary:c.node.data.card==="summary",useSession:c.useSession})));let p={superagent_list:["toolLabelList",(c,t)=>c?.stats?`${t("statusRunning")} ${c.stats.running} · ${t("inboxTitle")} ${c.stats.inbox??c.stats.attention??0}`:""],superagent_message:["toolLabelMessage",c=>c?.title||c?.id||""],superagent_memory_update:["toolLabelMemoryUpdate",c=>c?.path||""]};for(let[c,[t,m]]of Object.entries(p)){let g=Pt(t,m);a.slots.inject("tool.call.toolview",()=>a.slots.register({name:"tool.call.toolview",key:c,locale:e},I=>C.default.createElement(g,{block:I.block,phase:I.phase,t:l(I)})))}a.slots.inject("conversation.composer.dock",()=>a.slots.register({name:"conversation.composer.dock",id:"corilo-superagent",order:-2,locale:e},c=>C.default.createElement(Mt,{t:l(c),onOpenPanel:f})))}var We="coriloSuperagent",ea="corilo-superagent";function At({size:a=18}){return s.default.createElement(Z,{size:a,strokeWidth:1.8,"aria-hidden":"true"})}function Tt(a,e){if(a.status!=="queued")return null;switch(a.queueReason){case"waiting_deps":return{text:e("queueWaitingDeps").replace("{n}",String(a.waitingDeps?.length||1)),tone:"warn"};case"paused":return{text:e("paused"),tone:"warn"};case"concurrency_limit":return{text:e("queueConcurrencyLimit"),tone:"neutral"};default:return null}}function Bt({tasks:a,workspaces:e,t:o,openSession:u,onSelectTask:f,onOpenDiff:l,onRetry:p,onCancel:c}){return a.length?s.default.createElement("ul",{className:"corilo-sa-rows"},a.map(t=>{let m=me(t.status,o),g=xe(t.role,o),I=De(t.reviewStatus,o),k=Tt(t,o),b=["failed","waiting_human","cancelled","done"].includes(t.status),D=["queued","running","waiting_human"].includes(t.status);return s.default.createElement("li",{key:t.id,className:"corilo-sa-row"},s.default.createElement("div",{className:"corilo-sa-row-top"},s.default.createElement("div",{className:"corilo-sa-row-main"},s.default.createElement("span",{className:"corilo-sa-dot","data-tone":m.tone,title:m.label}),s.default.createElement("h3",{className:"corilo-sa-row-title",onClick:()=>f(t.id)},t.title),t.role!=="worker"&&s.default.createElement("span",{className:"corilo-sa-pill"},g.short),I&&s.default.createElement("span",{className:"corilo-sa-pill","data-tone":I.tone},I.label),k&&s.default.createElement("span",{className:"corilo-sa-pill","data-tone":k.tone},k.text)),s.default.createElement("div",{className:"corilo-sa-row-stats"},t.totalTokens>0&&s.default.createElement("span",null,Y(t.totalTokens)," tok"),s.default.createElement("span",null,$e(t.updatedAt,o)),s.default.createElement("span",{className:"corilo-sa-pill","data-tone":m.tone},m.label))),(t.lastSummary||t.brief)&&s.default.createElement("p",{className:"corilo-sa-row-summary"},t.lastSummary||t.brief),t.artifacts?.length>0&&s.default.createElement("div",{className:"corilo-sa-artifacts"},t.artifacts.slice(0,3).map((T,A)=>s.default.createElement("span",{key:`${T.label}-${A}`,className:"corilo-sa-artifact"},s.default.createElement("strong",null,T.label),s.default.createElement("code",null,T.path)))),s.default.createElement("div",{className:"corilo-sa-row-footer"},s.default.createElement("div",{className:"corilo-sa-meta"},s.default.createElement("span",null,t.id),t.worktreeBranch&&s.default.createElement("span",{className:"corilo-sa-pill","data-tone":t.worktreeMerged?"accent":"neutral"},t.worktreeBranch,t.worktreeMerged?` · ${o("mergedBadge")}`:""),(t.worktreePath||t.cwd)&&s.default.createElement("code",{title:t.worktreePath||t.cwd},Me(t.worktreePath||t.cwd,e))),s.default.createElement("div",{className:"corilo-sa-actions"},t.worktreePath&&!t.worktreeCleaned&&s.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>l(t)},s.default.createElement(te,{size:11}),o("inspectDiff")),t.workerSessionId&&s.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(t.workerSessionId)},s.default.createElement(j,{size:11}),o("openWorker")),b&&s.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>p(t.id)},s.default.createElement(ue,{size:11}),o("retry")),D&&s.default.createElement("button",{type:"button",className:"sa-sm sa-danger",onClick:()=>c(t.id)},s.default.createElement(ae,{size:11}),o("cancel")))))})):s.default.createElement("div",{className:"corilo-sa-empty"},s.default.createElement(Z,{size:28}),s.default.createElement("h2",null,o("emptyTasks")),s.default.createElement("p",null,o("emptyTasksHint")))}function Ft({ctx:a,t:e}){let[o,u]=(0,s.useState)("overview"),[f,l]=(0,s.useState)("all"),[p,c]=(0,s.useState)("list"),[t,m]=(0,s.useState)(null),[g,I]=(0,s.useState)(""),[k,b]=(0,s.useState)(""),[D,T]=(0,s.useState)(!1),[A,N]=(0,s.useState)(!1),[B,i]=(0,s.useState)(""),[S,U]=(0,s.useState)(null),E=e("panel")==="Superagent"&&e("tabOverview")==="概览",v=(0,s.useCallback)(async()=>{T(!0);try{let q=await F("overview",{status:p==="dag"?"all":f,limit:100});m(q),I("")}catch(q){I(q.message)}finally{T(!1)}},[f,p]);(0,s.useEffect)(()=>{v();let q=Ne(()=>{v()}),$=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&v()},5e3);return()=>{q(),clearInterval($)}},[v]);let G=(0,s.useCallback)(q=>{b(q)},[]);(0,s.useEffect)(()=>{if(!k)return;let q=setTimeout(()=>b(""),4e3);return()=>clearTimeout(q)},[k]);let _=(0,s.useCallback)(q=>{if(q)try{a.uiWorkspace?.openSession?.(q)}catch($){I($.message||String($))}},[a]);async function h(){try{let q=await F("master/ensure",{});_(q.sessionId),v()}catch(q){I(q.message)}}async function X(){try{await F("pause",{paused:!t?.paused}),W({kind:"pause"}),await v()}catch(q){I(q.message)}}async function ee(q){try{await F("tasks/retry",{id:q}),W({kind:"retry",id:q}),await v()}catch($){I($.message)}}async function re(q){try{await F("tasks/cancel",{id:q}),W({kind:"cancel",id:q}),await v()}catch($){I($.message)}}let x=t?.stats||{total:0,running:0,queued:0,inbox:0,attention:0,active:0,done:0,cancelled:0},w=t?.usage?.today?.totalTokens||0,H=t?.schedules||[],V=t?.settings?.workspaces||{},se=t?.inbox||[],le=t?.tasks||[];return s.default.createElement("section",{className:"corilo-sa corilo-sa-grain","aria-label":e("panel")},s.default.createElement("header",{className:"corilo-sa-header"},s.default.createElement("div",{className:"corilo-sa-brand"},s.default.createElement("span",{className:"corilo-sa-emblem"},s.default.createElement(Z,{size:17})),s.default.createElement("div",{className:"corilo-sa-title-wrap"},s.default.createElement("div",{className:"corilo-sa-title-line"},s.default.createElement("h1",null,e("panel")),s.default.createElement("span",{className:"corilo-sa-pill","data-tone":t?.paused?"warn":"accent"},s.default.createElement("span",{className:"corilo-sa-dot","data-tone":t?.paused?"warn":"accent"}),t?.paused?e("paused"):e("running"))),t&&s.default.createElement("p",{className:"corilo-sa-binding"},s.default.createElement("span",{title:t.masterSessionId||void 0},e(t.masterSessionId?"masterBound":"masterUnbound")),t.masterLocation&&s.default.createElement("span",null,t.masterLocation.workspaces?t.masterLocation.workspaces.length?e("masterWorkspaces",{names:t.masterLocation.workspaces.join(" · ")}):e("masterDetached"):e("masterUnavailable")),t.masterLocation?.cwd&&s.default.createElement("code",{title:t.masterLocation.cwd,dir:"auto"},t.masterLocation.cwd)),s.default.createElement("p",{className:"corilo-sa-telemetry"},s.default.createElement("span",null,e("telemetryActive")," ",s.default.createElement("strong",null,x.running,"/",t?.maxConcurrent??3)),s.default.createElement("span",null,"·"),s.default.createElement("span",null,e("telemetryInbox")," ",s.default.createElement("strong",{className:x.inbox>0?"corilo-sa-telemetry-warn":void 0},x.inbox??x.attention)),s.default.createElement("span",null,"·"),s.default.createElement("span",null,e("telemetryDone")," ",s.default.createElement("strong",null,x.done)),s.default.createElement("span",null,"·"),s.default.createElement("span",null,e("telemetryTodayTokens")," ",s.default.createElement("strong",null,Y(w)))))),s.default.createElement("div",{className:"corilo-sa-actions"},s.default.createElement("button",{type:"button",className:"sa-primary",onClick:()=>{h()}},s.default.createElement(j,{size:13}),e(t&&!t.masterSessionId?"createMaster":"openMaster")),s.default.createElement("button",{type:"button",onClick:()=>N(!0)},s.default.createElement(J,{size:13}),e("newTask")),s.default.createElement("button",{type:"button",onClick:()=>{X()}},t?.paused?s.default.createElement(ce,{size:13}):s.default.createElement(Se,{size:13}),t?.paused?e("resume"):e("pause")),s.default.createElement("button",{type:"button",className:"sa-icon-btn",onClick:()=>{v()},disabled:D,"aria-label":e("refresh")},s.default.createElement(Oe,{size:13})))),s.default.createElement("nav",{className:"corilo-sa-tabs",role:"tablist"},s.default.createElement("button",{type:"button",role:"tab","aria-selected":o==="overview",onClick:()=>u("overview")},s.default.createElement("span",null,e("tabOverview")),s.default.createElement("span",{className:"corilo-sa-tab-count","data-warn":x.inbox>0?"true":"false"},x.total)),s.default.createElement("button",{type:"button",role:"tab","aria-selected":o==="schedules",onClick:()=>u("schedules")},s.default.createElement(de,{size:13,"aria-hidden":"true"}),s.default.createElement("span",null,e("tabSchedules")),s.default.createElement("span",{className:"corilo-sa-tab-count"},H.length)),s.default.createElement("button",{type:"button",role:"tab","aria-selected":o==="memory",onClick:()=>u("memory")},s.default.createElement(Ie,{size:13,"aria-hidden":"true"}),s.default.createElement("span",null,e("tabMemory"))),s.default.createElement("button",{type:"button",role:"tab","aria-selected":o==="settings",onClick:()=>u("settings")},s.default.createElement(Ue,{size:13,"aria-hidden":"true"}),s.default.createElement("span",null,e("tabSettings")))),s.default.createElement("div",{className:"corilo-sa-body"},s.default.createElement("div",{className:"corilo-sa-wrap"},g&&s.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},g),k&&s.default.createElement("p",{className:"corilo-sa-notice",role:"status"},s.default.createElement("span",null,k),s.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost sa-sm",onClick:()=>b(""),"aria-label":e("close")},s.default.createElement(oe,{size:12}))),o==="overview"&&s.default.createElement(s.default.Fragment,null,s.default.createElement(ha,{inbox:se,workspaces:V,t:e,openSession:_,onSelectTask:i,onOpenDiff:U,onMutated:()=>{v()},onNotify:G,onError:I}),s.default.createElement("div",{className:"corilo-sa-toolbar"},s.default.createElement("div",{className:"corilo-sa-segmented",role:"group","aria-label":e("filterGroupLabel")},[["all",e("filterAll"),x.total],["attention",e("filterAttention"),x.inbox??x.attention],["active",e("filterActive"),x.active],["finished",e("filterFinished"),x.done+x.cancelled]].map(([q,$,ze])=>s.default.createElement("button",{key:q,type:"button","aria-pressed":f===q,disabled:p==="dag",onClick:()=>l(q)},$," (",ze,")"))),s.default.createElement("div",{className:"corilo-sa-segmented",role:"group","aria-label":e("viewModeLabel")},s.default.createElement("button",{type:"button","aria-pressed":p==="list",onClick:()=>c("list")},s.default.createElement(qe,{size:12}),e("viewList")),s.default.createElement("button",{type:"button","aria-pressed":p==="dag",onClick:()=>c("dag")},s.default.createElement(Ce,{size:12}),e("viewDag")))),p==="list"?s.default.createElement(Bt,{tasks:le,workspaces:V,t:e,openSession:_,onSelectTask:i,onOpenDiff:U,onRetry:q=>{ee(q)},onCancel:q=>{re(q)}}):s.default.createElement(Ia,{tasks:le,t:e,onSelectTask:i})),o==="schedules"&&s.default.createElement(Ca,{data:t,isZh:E,t:e,onMutated:()=>{v()},onNotify:G,onError:I}),o==="memory"&&s.default.createElement(ka,{isZh:E,t:e,onMutated:()=>{v()},onNotify:G,onError:I}),o==="settings"&&s.default.createElement(ba,{data:t,t:e,onOpenMaster:()=>{h()},onSaved:()=>{v()},onNotify:G,onError:I}))),s.default.createElement(xa,{open:A,workspaces:V,existingTasks:le,defaultAutoReview:!!t?.settings?.autoReview,t:e,onClose:()=>N(!1),onCreated:()=>{v()}}),s.default.createElement(ga,{taskId:B,workspaces:V,t:e,openSession:_,onOpenDiff:U,onClose:()=>i(""),onMutated:()=>{v()},onNotify:G}),s.default.createElement(La,{task:S,t:e,onClose:()=>U(null),onMutated:()=>{v()},onNotify:G}))}var qt=["slots","locale","connection","uiWorkspace","uiConversation"];function Ot(a){a.effect(()=>a.locale.register(We,{zh:ia,en:fa})),a.effect(()=>{let l=document.createElement("style");return l.dataset.plugin="corilo-superagent",l.textContent=`${na}
-${ca}`,document.head.append(l),()=>l.remove()});let e=a.locale.bind(We),o=l=>{l&&a.uiWorkspace?.openSession?.(l)},u=null;a.inject(["layout"],l=>{l.effect(()=>(u=l.layout,()=>{u===l.layout&&(u=null)}))});let f=()=>{u?.selectPanel?.(ea)};a.slots.inject("main",()=>a.slots.register({name:"main",key:ea,locale:We,inject:()=>({})},l=>s.default.createElement(Ft,{ctx:a,t:l.t||e}))),a.slots.inject("sidebar.panellist",()=>a.slots.register({name:"sidebar.panellist",id:ea,order:8,label:()=>e("panel"),locale:We},At)),Pa(a,{NS:We,fallbackT:e,openSession:o,openPanel:f})}
+`),t=[],d=!1,u=[];for(let f=0;f<e.length;f++){let c=e[f];if(c.trim().startsWith("```")){d?(t.push(P.default.createElement("pre",{key:`code-${f}`},P.default.createElement("code",null,u.join(`
+`)))),d=!1):(d=!0,u=[]);continue}if(d){u.push(c);continue}c.startsWith("### ")?t.push(P.default.createElement("h3",{key:f},Xe(c.slice(4)))):c.startsWith("## ")?t.push(P.default.createElement("h2",{key:f},Xe(c.slice(3)))):c.startsWith("# ")?t.push(P.default.createElement("h1",{key:f},Xe(c.slice(2)))):/^\s*[-*]\s+/.test(c)?t.push(P.default.createElement("div",{key:f,style:{paddingLeft:14,position:"relative"}},P.default.createElement("span",{style:{position:"absolute",left:2,color:"var(--forest-faint)"}},"•"),P.default.createElement("span",null,Xe(c.replace(/^\s*[-*]\s+/,""))))):c.trim()?t.push(P.default.createElement("p",{key:f,style:{margin:"4px 0"}},Xe(c))):t.push(P.default.createElement("div",{key:f,style:{height:8}}))}return d&&u.length&&t.push(P.default.createElement("pre",{key:"code-tail"},P.default.createElement("code",null,u.join(`
+`)))),P.default.createElement("div",{className:"corilo-sa-md-preview"},t)}function ya({isZh:a=!0,t:e,onNotify:t,onError:d}){let[u,f]=(0,P.useState)(null),[c,l]=(0,P.useState)(""),[s,x]=(0,P.useState)(""),[I,L]=(0,P.useState)("edit"),[b,m]=(0,P.useState)(!1),T=(0,P.useCallback)(async()=>{try{let D=await F("memory/read",{});f(D),l(D.content||""),x(D.content||"")}catch(D){d?.(D.message)}},[d]);(0,P.useEffect)(()=>{T()},[T]);let U=c!==s;async function B(){m(!0);try{let D=await F("memory/write",{content:c});f(D),x(D.content),W({kind:"memory"}),t?.(e("memorySaved"))}catch(D){d?.(D.message)}finally{m(!1)}}return P.default.createElement("div",{style:{maxWidth:820}},P.default.createElement("div",{className:"corilo-sa-memory-card"},P.default.createElement("div",{className:"corilo-sa-section-head",style:{flexWrap:"wrap"}},P.default.createElement("div",{style:{display:"flex",flexDirection:"column",gap:3}},P.default.createElement("h2",{style:{fontSize:14,textTransform:"none",letterSpacing:0,color:"var(--forest-text)"}},P.default.createElement(ye,{size:14}),P.default.createElement("span",null,e("memoryTitle")),U&&P.default.createElement("span",{className:"corilo-sa-pill","data-tone":"warn"},e("unsavedChanges"))),P.default.createElement("div",{className:"corilo-sa-meta"},u?.path&&P.default.createElement("code",null,u.path),P.default.createElement("span",null,ha(u?.bytes||0)),u?.updatedAt&&P.default.createElement("span",null,fe(u.updatedAt)))),P.default.createElement("div",{className:"corilo-sa-actions"},P.default.createElement("div",{className:"corilo-sa-segmented",role:"group"},P.default.createElement("button",{type:"button","aria-pressed":I==="edit",onClick:()=>L("edit")},P.default.createElement(me,{size:12}),e("memoryEdit")),P.default.createElement("button",{type:"button","aria-pressed":I==="preview",onClick:()=>L("preview")},P.default.createElement(ze,{size:12}),e("memoryPreview"))),!c.trim()&&P.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>l(a?vt:yt)},e("insertTemplate")),P.default.createElement("button",{type:"button",className:"sa-primary",disabled:b||!U,onClick:()=>{B()}},P.default.createElement(Ae,{size:13}),e("saveMemory")))),P.default.createElement("p",{style:{margin:0,fontSize:12,color:"var(--forest-muted)"}},e("memoryHint")),I==="edit"?P.default.createElement("textarea",{className:"corilo-sa-memory-editor",value:c,placeholder:e("memoryPlaceholder"),disabled:b,onChange:D=>l(D.target.value)}):c.trim()?P.default.createElement(Pt,{content:c}):P.default.createElement("div",{className:"corilo-sa-empty"},P.default.createElement("p",null,e("memoryEmptyPreview")))))}var i=pe(require("react"),1);var Ma="\0";function Be(a,e){return a&&e?`${a}${Ma}${e}`:""}function ea(a){if(!a)return{provider:"",model:""};let e=a.indexOf(Ma);return e===-1?{provider:"",model:""}:{provider:a.slice(0,e),model:a.slice(e+1)}}function Pa(a){return Object.entries(a||{}).map(([e,t])=>({alias:e,path:t}))}function Mt(a){let e={};for(let t of a){let d=t.alias.trim(),u=t.path.trim();if(!(!d&&!u)){if(!d||!u)throw new Error("工作区别名和路径需同时填写完整");e[d]=u}}return e}function Da({data:a,t:e,onOpenMaster:t,onNotify:d,onError:u}){let[f,c]=(0,i.useState)({models:[],defaultModel:null,workspaces:[]}),[l,s]=(0,i.useState)(a?.settings?.defaultCwd||""),[x,I]=(0,i.useState)(String(a?.settings?.maxConcurrent??3)),[L,b]=(0,i.useState)(String(a?.settings?.maxRuntimeMinutes??60)),[m,T]=(0,i.useState)(String(a?.settings?.maxTaskTokens??0)),[U,B]=(0,i.useState)(String(a?.settings?.maxDailyTokens??0)),[D,n]=(0,i.useState)(String(a?.settings?.maxTaskTurns??0)),[A,v]=(0,i.useState)(!!a?.settings?.autoReview),[H,O]=(0,i.useState)(a?.settings?.memoryPath||""),[_,V]=(0,i.useState)(()=>Be(a?.settings?.defaultProvider,a?.settings?.defaultModel)),[y,z]=(0,i.useState)(()=>Be(a?.settings?.researcherProvider,a?.settings?.researcherModel)),[$,te]=(0,i.useState)(a?.settings?.defaultProvider||""),[h,k]=(0,i.useState)(a?.settings?.defaultModel||""),[N,R]=(0,i.useState)(a?.settings?.researcherProvider||""),[de,Ce]=(0,i.useState)(a?.settings?.researcherModel||""),[ke,j]=(0,i.useState)(()=>Pa(a?.settings?.workspaces)),[Ke,be]=(0,i.useState)(a?.settings?.customPrompt||""),[X,ne]=(0,i.useState)(!1),[we,ce]=(0,i.useState)(!1);(0,i.useEffect)(()=>{let p=!0;return F("capabilities",{}).then(q=>{p&&q&&c(q)}).catch(()=>{}),()=>{p=!1}},[]);let aa=JSON.stringify(a?.settings||{});(0,i.useEffect)(()=>{let p=a?.settings;p&&(s(p.defaultCwd||""),I(String(p.maxConcurrent??3)),b(String(p.maxRuntimeMinutes??60)),T(String(p.maxTaskTokens??0)),B(String(p.maxDailyTokens??0)),n(String(p.maxTaskTurns??0)),v(!!p.autoReview),O(p.memoryPath||""),V(Be(p.defaultProvider,p.defaultModel)),z(Be(p.researcherProvider,p.researcherModel)),te(p.defaultProvider||""),k(p.defaultModel||""),R(p.researcherProvider||""),Ce(p.researcherModel||""),j(Pa(p.workspaces)),be(p.customPrompt||""))},[aa]);let M=(0,i.useMemo)(()=>{let p=new Set;for(let q of f.models||[])for(let K of q.models||[])p.add(Be(q.id,K.id));return p},[f.models]),E=(f.models||[]).some(p=>p.models?.length>0),Q=_&&M.has(_)?_:$||h?"__custom__":"",oe=y&&M.has(y)?y:N||de?"__custom__":"";function $e(p="",q=""){j(K=>[...K,{alias:p,path:q}])}function ta(p){let q=(p.title||p.path.split("/").filter(Boolean).pop()||"ws").replace(/[/\\]/g,"-");ke.some(K=>K.path===p.path)||$e(q,p.path)}async function Fa(p){p.preventDefault(),ne(!0);try{let q=Mt(ke),K=Q==="__custom__"||!E?{provider:$.trim(),model:h.trim()}:ea(Q),Se=oe==="__custom__"||!E?{provider:N.trim(),model:de.trim()}:ea(oe);await F("settings/update",{defaultCwd:l.trim(),maxConcurrent:Number(x),maxRuntimeMinutes:Number(L),maxTaskTokens:Number(m),maxDailyTokens:Number(U),maxTaskTurns:Number(D),autoReview:A,memoryPath:H.trim(),defaultProvider:K.provider,defaultModel:K.model,researcherProvider:Se.provider,researcherModel:Se.model,workspaces:q,customPrompt:Ke.trim()}),W({kind:"settings"}),d?.(e("saved"))}catch(q){u?.(q.message)}finally{ne(!1)}}async function qa(){ne(!0);try{let p=await F("tasks/clear-finished",{});ce(!1),W({kind:"clear_finished"}),d?.(e("clearedFinished").replace("{count}",String(p.count)))}catch(p){u?.(p.message),ce(!1)}finally{ne(!1)}}let oa=(a?.stats?.done||0)+(a?.stats?.cancelled||0);return i.default.createElement("form",{className:"corilo-sa-settings corilo-sa-form",onSubmit:Fa},i.default.createElement("section",{className:"corilo-sa-settings-card"},i.default.createElement("h2",null,e("settingsModelsTitle")),i.default.createElement("div",{className:"corilo-sa-grid-2"},i.default.createElement("label",null,e("settingsWorkerModelLabel"),E?i.default.createElement("select",{value:Q,disabled:X,onChange:p=>{let q=p.target.value;if(V(q),q!=="__custom__"){let K=ea(q);te(K.provider),k(K.model)}}},i.default.createElement("option",{value:""},f.defaultModel?`${e("inheritHostDefault")} (${f.defaultModel.provider}/${f.defaultModel.model})`:e("inheritHostDefault")),f.models.map(p=>i.default.createElement("optgroup",{key:p.id,label:p.name||p.id},(p.models||[]).map(q=>i.default.createElement("option",{key:`${p.id}:${q.id}`,value:Be(p.id,q.id)},q.name||q.id)))),i.default.createElement("option",{value:"__custom__"},e("customModelOption"))):i.default.createElement("span",{style:{fontSize:12,color:"var(--forest-faint)"}},e("manualModelHint"))),i.default.createElement("label",null,e("settingsResearcherModelLabel"),E?i.default.createElement("select",{value:oe,disabled:X,onChange:p=>{let q=p.target.value;if(z(q),q!=="__custom__"){let K=ea(q);R(K.provider),Ce(K.model)}}},i.default.createElement("option",{value:""},e("inheritWorkerModel")),f.models.map(p=>i.default.createElement("optgroup",{key:p.id,label:p.name||p.id},(p.models||[]).map(q=>i.default.createElement("option",{key:`${p.id}:${q.id}`,value:Be(p.id,q.id)},q.name||q.id)))),i.default.createElement("option",{value:"__custom__"},e("customModelOption"))):i.default.createElement("span",{style:{fontSize:12,color:"var(--forest-faint)"}},e("manualModelHint")))),(Q==="__custom__"||!E)&&i.default.createElement("div",{className:"corilo-sa-grid-2"},i.default.createElement("label",null,e("settingsDefaultProvider"),i.default.createElement("input",{value:$,placeholder:"deepseek",disabled:X,onChange:p=>te(p.target.value)})),i.default.createElement("label",null,e("settingsDefaultModel"),i.default.createElement("input",{value:h,placeholder:"deepseek-chat",disabled:X,onChange:p=>k(p.target.value)}))),(oe==="__custom__"||!E)&&i.default.createElement("div",{className:"corilo-sa-grid-2"},i.default.createElement("label",null,e("settingsResearcherProvider"),i.default.createElement("input",{value:N,placeholder:"deepseek",disabled:X,onChange:p=>R(p.target.value)})),i.default.createElement("label",null,e("settingsResearcherModel"),i.default.createElement("input",{value:de,placeholder:"deepseek-chat",disabled:X,onChange:p=>Ce(p.target.value)}))),i.default.createElement("label",{className:"corilo-sa-checkbox"},i.default.createElement("input",{type:"checkbox",checked:A,disabled:X,onChange:p=>v(p.target.checked)}),i.default.createElement("span",null,e("settingsAutoReview")))),i.default.createElement("section",{className:"corilo-sa-settings-card"},i.default.createElement("h2",null,e("settingsWorkspacesTitle")),i.default.createElement("label",null,e("settingsDefaultCwd"),i.default.createElement("input",{value:l,placeholder:e("taskCwdPlaceholder"),disabled:X,onChange:p=>s(p.target.value)})),i.default.createElement("div",null,i.default.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}},i.default.createElement("span",{style:{fontSize:12,fontWeight:500,color:"var(--forest-muted)"}},e("settingsWorkspaceAliases")),i.default.createElement("button",{type:"button",className:"sa-sm",disabled:X,onClick:()=>$e()},i.default.createElement(J,{size:12}),e("addAliasRow"))),ke.length>0&&i.default.createElement("div",{className:"corilo-sa-alias-list"},ke.map((p,q)=>i.default.createElement("div",{key:q,className:"corilo-sa-alias-row"},i.default.createElement("input",{placeholder:"alias",value:p.alias,disabled:X,onChange:K=>j(Se=>Se.map((ve,ra)=>ra===q?{...ve,alias:K.target.value}:ve))}),i.default.createElement("input",{placeholder:"/abs/path",value:p.path,disabled:X,onChange:K=>j(Se=>Se.map((ve,ra)=>ra===q?{...ve,path:K.target.value}:ve))}),i.default.createElement("button",{type:"button",className:"sa-icon-btn sa-danger",disabled:X,"aria-label":e("removeAliasRow"),onClick:()=>j(K=>K.filter((Se,ve)=>ve!==q))},i.default.createElement(ee,{size:13}))))),f.workspaces?.length>0&&i.default.createElement("div",{className:"corilo-sa-chip-suggestions",style:{marginTop:8}},i.default.createElement("span",{style:{fontSize:11.5,color:"var(--forest-faint)"}},e("dshWorkspacesDetected"),":"),f.workspaces.map(p=>{let q=ke.some(K=>K.path===p.path);return i.default.createElement("button",{key:p.id,type:"button",className:"sa-sm",disabled:X||q,onClick:()=>ta(p)},i.default.createElement(J,{size:11}),p.title)})))),i.default.createElement("section",{className:"corilo-sa-settings-card"},i.default.createElement("h2",null,e("settingsBudgetsTitle")),i.default.createElement("div",{className:"corilo-sa-grid-2"},i.default.createElement("label",null,e("settingsMaxConcurrent"),i.default.createElement("input",{type:"number",min:1,max:20,required:!0,value:x,disabled:X,onChange:p=>I(p.target.value)})),i.default.createElement("label",null,e("settingsMaxRuntime"),i.default.createElement("input",{type:"number",min:0,max:1440,required:!0,value:L,disabled:X,onChange:p=>b(p.target.value)})),i.default.createElement("label",null,e("settingsMaxTaskTokens"),i.default.createElement("input",{type:"number",min:0,max:5e7,step:1e3,required:!0,value:m,disabled:X,onChange:p=>T(p.target.value)})),i.default.createElement("label",null,e("settingsMaxDailyTokens"),i.default.createElement("input",{type:"number",min:0,max:2e8,step:5e3,required:!0,value:U,disabled:X,onChange:p=>B(p.target.value)})),i.default.createElement("label",null,e("settingsMaxTaskTurns"),i.default.createElement("input",{type:"number",min:0,max:500,required:!0,value:D,disabled:X,onChange:p=>n(p.target.value)})),i.default.createElement("label",null,e("settingsMemoryPath"),i.default.createElement("input",{value:H,placeholder:e("settingsMemoryPathPlaceholder"),disabled:X,onChange:p=>O(p.target.value)}))),i.default.createElement("label",null,e("settingsCustomPrompt"),i.default.createElement("textarea",{rows:3,value:Ke,placeholder:e("settingsCustomPromptPlaceholder"),disabled:X,onChange:p=>be(p.target.value)})),i.default.createElement("div",{className:"corilo-sa-modal-footer"},i.default.createElement("button",{type:"submit",className:"sa-primary",disabled:X},i.default.createElement(Ae,{size:14}),e("save")))),i.default.createElement("section",{className:"corilo-sa-settings-card"},i.default.createElement("h2",null,e("settingsPresets")),i.default.createElement("dl",{className:"corilo-sa-kv"},i.default.createElement("dt",null,e("settingsCoordinatorPreset")),i.default.createElement("dd",null,i.default.createElement("code",null,a?.masterPreset||"superagent-coordinator")),i.default.createElement("dt",null,e("settingsWorkerPreset")),i.default.createElement("dd",null,i.default.createElement("div",{style:{display:"flex",flexWrap:"wrap",gap:6}},i.default.createElement("code",null,a?.workerPreset||"superagent-worker"),i.default.createElement("code",null,a?.researcherPreset||"superagent-researcher"),i.default.createElement("code",null,a?.reviewerPreset||"superagent-reviewer"))),i.default.createElement("dt",null,e("settingsMasterSession")),i.default.createElement("dd",null,a?.masterSessionId?i.default.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:8,flexWrap:"wrap"}},i.default.createElement("code",null,a.masterSessionId),i.default.createElement("button",{type:"button",className:"sa-sm",onClick:t},i.default.createElement(Z,{size:12}),e("openMaster"))):i.default.createElement("span",{style:{color:"var(--forest-muted)"}},e("settingsUnbound")))),i.default.createElement("div",{className:"corilo-sa-actions",style:{paddingTop:6,borderTop:"1px solid var(--forest-border)"}},i.default.createElement("button",{type:"button",className:"sa-danger",disabled:X||oa===0,onClick:()=>ce(!0)},i.default.createElement(ee,{size:14}),e("clearFinished")," (",oa,")"))),i.default.createElement(Ie,{open:we,title:e("confirmClearTitle"),message:e("confirmClearDesc").replace("{count}",String(oa)),confirmLabel:e("clearFinished"),danger:!0,busy:X,t:e,onConfirm:()=>{qa()},onCancel:()=>ce(!1)}))}var C=pe(require("react"),1);function Ta(a){if(!a||a.kind!=="tool-result"||a.isError)return null;let e=[];for(let t of a.content||[])t?.type==="text"&&t.text&&e.push(t.text);if(!e.length)return null;try{return JSON.parse(e.join(`
+`))}catch{return null}}function Dt(a){let e=a?.argsRaw||a?.call?.argsRaw;if(!e||typeof e!="string")return{};try{return JSON.parse(e)}catch{return{}}}function At({block:a,phase:e,toolName:t,t:d,openSession:u,openPanel:f}){let c=e==="result",l=c?Ta(a):null,s=Dt(a),x=l?.id||s?.task_id||"",[I,L]=(0,C.useState)(l?.id?l:null),[b,m]=(0,C.useState)(""),[T,U]=(0,C.useState)(""),B=(0,C.useCallback)(async()=>{if(x)try{let z=await F("tasks/read",{id:x});L(z),U("")}catch{}},[x]);(0,C.useEffect)(()=>{l?.id&&L(l)},[l?.id,l?.status,l?.updatedAt]);let D=I?.status,n=!!(x&&(!D||["queued","running","waiting_human"].includes(D)));(0,C.useEffect)(()=>{if(!x)return;B();let z=_e(()=>{B()});if(!n)return z;let $=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&B()},4e3);return()=>{z(),clearInterval($)}},[x,n,B]);async function A(z){if(!(!x||b)){m(z),U("");try{await F("tasks/decide",{id:x,choice:z,note:""}),W({kind:"decide",id:x}),await B()}catch($){U($.message)}finally{m("")}}}if(c&&a?.isError)return C.default.createElement("div",{className:"corilo-sa-chat-row",style:{color:"var(--forest-danger)"}},C.default.createElement(Y,{size:14}),C.default.createElement("span",null,t,": ",a.error?.reason||a.error?.code||d("statusFailed")));let v=I||l,H=v?.title||s?.title||(e==="preparing"?d("dispatchingTask"):x||t),O=v?.status||"queued",_=Le(O,d),V=v?.role||s?.role||"worker",y=he(V,d);return C.default.createElement("div",{className:"corilo-sa-chat-card","aria-label":H},C.default.createElement("div",{className:"corilo-sa-chat-card-top"},C.default.createElement("div",{style:{display:"flex",alignItems:"center",gap:7,minWidth:0}},C.default.createElement("span",{className:"corilo-sa-dot","data-tone":_.tone}),C.default.createElement("strong",{style:{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},H),V!=="worker"&&C.default.createElement("span",{className:"corilo-sa-pill"},y.short),v?.worktreeBranch&&C.default.createElement("span",{className:"corilo-sa-pill"},v.worktreeBranch)),C.default.createElement("span",{className:"corilo-sa-pill","data-tone":_.tone},_.label)),(v?.lastSummary||s?.brief)&&C.default.createElement("div",{style:{fontSize:12,color:"var(--forest-muted)",overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical"}},v?.lastSummary||s.brief),v?.status==="waiting_human"&&v.humanAction&&C.default.createElement("div",{className:"corilo-sa-question",style:{padding:"7px 10px",fontSize:12}},C.default.createElement("strong",null,d("needsDecision"),":")," ",v.humanAction,v.decisionOptions?.length>0&&C.default.createElement("div",{className:"corilo-sa-choice-row",style:{marginTop:6}},v.decisionOptions.map(z=>C.default.createElement("button",{key:z,type:"button",className:"sa-sm corilo-sa-choice-btn",disabled:!!b,onClick:()=>{A(z)}},z)))),T&&C.default.createElement("div",{className:"corilo-sa-alert",style:{padding:"6px 10px"}},T),C.default.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}},C.default.createElement("div",{className:"corilo-sa-meta"},x&&C.default.createElement("span",null,x),v?.totalTokens>0&&C.default.createElement("span",null,ae(v.totalTokens)," tok")),C.default.createElement("div",{className:"corilo-sa-actions"},v?.workerSessionId&&C.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(v.workerSessionId)},C.default.createElement(Z,{size:11}),d("openWorker")),C.default.createElement("button",{type:"button",className:"sa-sm",onClick:f},C.default.createElement(Fe,{size:11}),d("openPanelBtn")))))}function Tt(a,e){return function({block:d,phase:u,t:f}){let c=f(a);if(u!=="result")return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement(Y,{size:13}),C.default.createElement("span",null,c,"…"));if(d?.isError)return C.default.createElement("div",{className:"corilo-sa-chat-row",style:{color:"var(--forest-danger)"}},C.default.createElement(Y,{size:13}),C.default.createElement("span",null,c,"：",d.error?.reason||d.error?.code||f("statusFailed")));let l=Ta(d),s=e(l,f);return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement(Y,{size:13}),C.default.createElement("span",null,c,s?` · ${s}`:""))}}function Bt({t:a,onOpenPanel:e}){let[t,d]=(0,C.useState)(null),u=(0,C.useCallback)(async()=>{try{let s=await F("overview",{status:"active",limit:1});d(s)}catch{}},[]);(0,C.useEffect)(()=>{u();let s=_e(()=>{u()}),x=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&u()},8e3);return()=>{s(),clearInterval(x)}},[u]);let f=t?.stats?.active||0,c=t?.stats?.inbox||0;if(!f&&!c)return null;let l=[];return f>0&&l.push(a("chipActive").replace("{n}",String(f))),c>0&&l.push(a("chipInbox").replace("{n}",String(c))),C.default.createElement("button",{type:"button",className:"corilo-sa-dock-chip","data-attention":c>0?"true":"false",onClick:e,title:a("openPanelBtn")},C.default.createElement("span",{className:"corilo-sa-dot","data-tone":c>0?"warn":"accent"}),C.default.createElement("span",null,l.join(" · ")))}var Aa={kind:"corilo-learning-entry",target:"chat",match(a){return a.type==="tool/result"&&a.surfaceOp==="append"&&a.data.meta?.coriloLearning?.value?.topicId?{id:String(a.seq),role:"start"}:null},start:(a,{event:e})=>({anchorSeq:e.seq,...e.data.meta.coriloLearning}),buildViewNode(a){return{key:a.key,id:a.id,kind:"corilo-learning-entry",target:"chat",anchorSeq:a.state.anchorSeq,location:a.start?.location??{kind:"unresolved"},groupTree:"turn",visibility:"visible",data:a.state}}};function Ft({data:a,t:e,openSession:t,summary:d,useSession:u}){let f=u(m=>m.sessionId),[c,l]=(0,C.useState)(""),[s,x]=(0,C.useState)(!1),[I,L]=(0,C.useState)("");if(!a?.topicId||!d&&!a.sessionId)return null;async function b(){if(a.sessionId){t(a.sessionId);return}L(""),x(!0);try{let m=c||globalThis.crypto.randomUUID();l(m);let T=await F("learning/resume",{topicId:a.topicId,requestId:m,coordinatorSessionId:f});t(T.sessionId),l("")}catch(m){L(m.message)}finally{x(!1)}}return C.default.createElement("div",{className:"corilo-sa-chat-row"},C.default.createElement("span",null,a.courseName||a.name,d&&a.courseName&&` · ${e("learningMastered",{mastered:a.mastered,total:a.total})} · ${e("learningDue",{due:a.due})}`),C.default.createElement("button",{type:"button",className:"sa-sm",onClick:b,disabled:s},e("learningEnter")," ",C.default.createElement(Fe,{size:14,"aria-hidden":"true"})),I&&C.default.createElement("span",{role:"alert"},I))}function Ba(a,{NS:e,fallbackT:t,openSession:d,openPanel:u}){let f=l=>l.t||t;for(let l of["superagent_dispatch","superagent_read"])a.slots.inject("tool.call.toolview",()=>a.slots.register({name:"tool.call.toolview",key:l,locale:e},s=>C.default.createElement(At,{block:s.block,phase:s.phase,toolName:l,t:f(s),openSession:d,openPanel:u})));a.effect(()=>a.uiConversation.events.register(Aa),"corilo-superagent: learning entry"),a.slots.inject("conversation.chat.node",()=>a.slots.register({name:"conversation.chat.node",key:Aa.kind,locale:e},l=>C.default.createElement(Ft,{data:l.node.data.value,t:f(l),openSession:d,summary:l.node.data.card==="summary",useSession:l.useSession})));let c={superagent_list:["toolLabelList",(l,s)=>l?.stats?`${s("statusRunning")} ${l.stats.running} · ${s("inboxTitle")} ${l.stats.inbox??l.stats.attention??0}`:""],superagent_message:["toolLabelMessage",l=>l?.title||l?.id||""],superagent_memory_update:["toolLabelMemoryUpdate",l=>l?.path||""]};for(let[l,[s,x]]of Object.entries(c)){let I=Tt(s,x);a.slots.inject("tool.call.toolview",()=>a.slots.register({name:"tool.call.toolview",key:l,locale:e},L=>C.default.createElement(I,{block:L.block,phase:L.phase,t:f(L)})))}a.slots.inject("conversation.composer.dock",()=>a.slots.register({name:"conversation.composer.dock",id:"corilo-superagent",order:-2,locale:e},l=>C.default.createElement(Bt,{t:f(l),onOpenPanel:u})))}var Re="coriloSuperagent",da="corilo-superagent";function qt({size:a=18}){return r.default.createElement(Y,{size:a,strokeWidth:1.8,"aria-hidden":"true"})}function Ot(a,e){if(a.status!=="queued")return null;switch(a.queueReason){case"waiting_deps":return{text:e("queueWaitingDeps").replace("{n}",String(a.waitingDeps?.length||1)),tone:"warn"};case"paused":return{text:e("paused"),tone:"warn"};case"concurrency_limit":return{text:e("queueConcurrencyLimit"),tone:"neutral"};default:return null}}function Ut({tasks:a,filter:e,workspaces:t,t:d,openSession:u,onSelectTask:f,onOpenDiff:c,onRetry:l,onCancel:s,onShowAll:x,onDispatch:I}){if(!a.length)return r.default.createElement("div",{className:"corilo-sa-empty"},r.default.createElement(Y,{size:26,"aria-hidden":"true"}),r.default.createElement("h2",null,d({all:"emptyTasks",attention:"emptyAttention",active:"emptyActive",finished:"emptyFinished"}[e])),e==="all"?r.default.createElement(r.default.Fragment,null,r.default.createElement("p",null,d("emptyTasksHint")),r.default.createElement("button",{type:"button","aria-haspopup":"dialog",onClick:I},r.default.createElement(J,{size:15}),d("firstTask"))):r.default.createElement("button",{type:"button",onClick:x},d("showAllTasks")));let L=m=>m.status==="running"||m.status==="queued",b=e==="all"?[...a].sort((m,T)=>Number(L(T))-Number(L(m))):a;return r.default.createElement("ul",{className:"corilo-sa-rows"},b.map(m=>{let T=Le(m.status,d),U=he(m.role,d),B=Oe(m.reviewStatus,d),D=Ot(m,d),n=["failed","waiting_human","cancelled","done"].includes(m.status),A=["queued","running","waiting_human"].includes(m.status);return r.default.createElement("li",{key:m.id,className:"corilo-sa-row"},r.default.createElement("div",{className:"corilo-sa-row-top"},r.default.createElement("div",{className:"corilo-sa-row-main"},r.default.createElement("span",{className:"corilo-sa-dot","data-tone":T.tone,title:T.label}),r.default.createElement("h3",{className:"corilo-sa-row-title"},r.default.createElement("button",{type:"button",className:"sa-task-link","aria-haspopup":"dialog",onClick:()=>f(m.id)},m.title))),r.default.createElement("div",{className:"corilo-sa-row-stats"},m.role!=="worker"&&r.default.createElement("span",{className:"corilo-sa-pill"},U.short),B&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":B.tone},B.label),D&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":D.tone},D.text),m.totalTokens>0&&r.default.createElement("span",null,ae(m.totalTokens)," tok"),r.default.createElement("span",null,Qe(m.updatedAt,d)),r.default.createElement("span",{className:"corilo-sa-pill","data-tone":T.tone},T.label))),(m.lastSummary||m.brief)&&r.default.createElement("p",{className:"corilo-sa-row-summary"},m.lastSummary||m.brief),m.artifacts?.length>0&&r.default.createElement("div",{className:"corilo-sa-artifacts"},m.artifacts.slice(0,3).map((v,H)=>r.default.createElement("span",{key:`${v.label}-${H}`,className:"corilo-sa-artifact"},r.default.createElement("strong",null,v.label),r.default.createElement("code",null,v.path)))),r.default.createElement("div",{className:"corilo-sa-row-footer"},r.default.createElement("div",{className:"corilo-sa-meta"},r.default.createElement("span",null,m.id),m.worktreeBranch&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":m.worktreeMerged?"accent":"neutral"},m.worktreeBranch,m.worktreeMerged?` · ${d("mergedBadge")}`:""),(m.worktreePath||m.cwd)&&r.default.createElement("code",{title:m.worktreePath||m.cwd},qe(m.worktreePath||m.cwd,t))),r.default.createElement("div",{className:"corilo-sa-actions"},m.worktreePath&&!m.worktreeCleaned&&r.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>c(m)},r.default.createElement(se,{size:11}),d("inspectDiff")),m.workerSessionId&&r.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>u(m.workerSessionId)},r.default.createElement(Z,{size:11}),d("openWorker")),n&&r.default.createElement("button",{type:"button",className:"sa-sm",onClick:()=>l(m.id)},r.default.createElement(ie,{size:11}),d("retry")),A&&r.default.createElement("button",{type:"button",className:"sa-sm sa-danger",onClick:()=>s(m.id)},r.default.createElement(re,{size:11}),d("cancel")))))}))}function Nt({data:a,t:e}){let{masterSessionId:t,masterLocation:d}=a,u=r.default.createElement("span",{title:t||void 0},e(t?"masterBound":"masterUnbound")),f=d?.workspaces,c=r.default.createElement(r.default.Fragment,null,u,d&&r.default.createElement("span",null,f?f.length?e("masterWorkspaces",{names:f.join(" · ")}):e("masterDetached"):e("masterUnavailable")));return d?.cwd?r.default.createElement("details",{className:"corilo-sa-binding"},r.default.createElement("summary",null,c,r.default.createElement(We,{size:14,"aria-hidden":"true"})),r.default.createElement("div",null,e("taskCwd"),r.default.createElement("code",{dir:"auto"},d.cwd))):r.default.createElement("div",{className:"corilo-sa-binding"},c)}function Ht({data:a,t:e}){let{stats:t}=a;return r.default.createElement("dl",{className:"corilo-sa-telemetry"},r.default.createElement("div",null,r.default.createElement("dt",null,e("telemetryActive")),r.default.createElement("dd",null,t.running,"/",a.maxConcurrent)),r.default.createElement("div",null,r.default.createElement("dt",null,e("telemetryInbox")),r.default.createElement("dd",{"data-warn":t.inbox>0},t.inbox??t.attention)),r.default.createElement("div",null,r.default.createElement("dt",null,e("telemetryDone")),r.default.createElement("dd",null,t.done)),r.default.createElement("div",null,r.default.createElement("dt",null,e("telemetryTodayTokens")),r.default.createElement("dd",null,ae(a.usage?.today?.totalTokens))))}function Wt({ctx:a,t:e}){let[t,d]=(0,r.useState)("overview"),[u,f]=(0,r.useState)("all"),[c,l]=(0,r.useState)("list"),[s,x]=(0,r.useState)(null),[I,L]=(0,r.useState)(""),[b,m]=(0,r.useState)(""),[T,U]=(0,r.useState)(!1),[B,D]=(0,r.useState)(!1),[n,A]=(0,r.useState)(""),[v,H]=(0,r.useState)(null),O=(0,r.useId)(),_=(0,r.useRef)(null),V=(0,r.useRef)(0),[y,z]=(0,r.useState)(!1),$=c==="dag"?"all":u,te=e("panel")==="Superagent"&&e("tabOverview")==="概览",h=(0,r.useCallback)(async()=>{let M=++V.current;U(!0);try{let E=await F("overview",{status:$,limit:100});if(V.current!==M)return;x({...E,status:$}),L("")}catch(E){V.current===M&&L(E.message)}finally{V.current===M&&U(!1)}},[$]);(0,r.useEffect)(()=>{h();let M=_e(()=>{h()}),E=setInterval(()=>{(typeof document>"u"||document.visibilityState==="visible")&&h()},5e3);return()=>{V.current++,M(),clearInterval(E)}},[h]);let k=(0,r.useCallback)(M=>{m(M)},[]);(0,r.useEffect)(()=>{if(!b)return;let M=setTimeout(()=>m(""),4e3);return()=>clearTimeout(M)},[b]);let N=(0,r.useCallback)(M=>{if(M)try{a.uiWorkspace?.openSession?.(M)}catch(E){L(E.message||String(E))}},[a]);async function R(){try{let M=await F("master/ensure",{});N(M.sessionId),W({kind:"master"})}catch(M){L(M.message)}}async function de(){if(!(!s||y)){z(!0);try{let{paused:M}=await F("pause",{paused:!s.paused});x(E=>({...E,paused:M})),W({kind:"pause"})}catch(M){L(M.message)}finally{z(!1)}}}async function Ce(M){try{await F("tasks/retry",{id:M}),W({kind:"retry",id:M})}catch(E){L(E.message)}}async function ke(M){try{await F("tasks/cancel",{id:M}),W({kind:"cancel",id:M})}catch(E){L(E.message)}}let j=s?.stats||{total:0,running:0,queued:0,inbox:0,attention:0,active:0,done:0,cancelled:0},Ke=s?.schedules||[],be=s?.settings?.workspaces||{},X=s?.inbox||[],ne=s?.tasks||[],we=[["overview","tabOverview",null,j.total],["schedules","tabSchedules",ue,Ke.length],["memory","tabMemory",ye],["settings","tabSettings",Ve]],ce=s?.paused?e("resume"):e("pause");function aa(M,E){let Q={ArrowLeft:E-1,ArrowRight:E+1,Home:0,End:we.length-1};if(!Object.hasOwn(Q,M.key))return;M.preventDefault();let oe=we[(Q[M.key]+we.length)%we.length][0];d(oe),document.getElementById(`${O}-${oe}`)?.focus()}return r.default.createElement("section",{className:"corilo-sa corilo-shell-grain","aria-label":e("panel")},r.default.createElement("header",{className:"corilo-sa-header"},r.default.createElement("div",{className:"corilo-sa-brand"},r.default.createElement("div",{className:"corilo-sa-title-line"},r.default.createElement("span",{className:"corilo-sa-emblem"},r.default.createElement(Y,{size:18})),r.default.createElement("h1",null,e("panel")),s&&r.default.createElement("span",{className:"corilo-sa-pill","data-tone":s.paused?"warn":"accent",role:"status"},r.default.createElement("span",{className:"corilo-sa-dot","data-tone":s.paused?"warn":"accent"}),s.paused?e("paused"):e("running")),r.default.createElement("button",{type:"button",className:"sa-ghost sa-pause","aria-label":ce,title:ce,onClick:()=>{de()},disabled:!s||y},s?.paused?r.default.createElement(xe,{size:15}):r.default.createElement(De,{size:15}),r.default.createElement("span",null,ce)),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost",onClick:()=>{T||h()},"aria-disabled":T,"aria-label":e("refresh"),title:e("refresh")},r.default.createElement(Ge,{size:15}))),s&&r.default.createElement(Nt,{data:s,t:e})),r.default.createElement("div",{className:"corilo-sa-actions"},r.default.createElement("button",{type:"button",className:"sa-primary",disabled:!s,onClick:()=>{R()}},s?.masterSessionId?r.default.createElement(Z,{size:15}):r.default.createElement(J,{size:15}),e(s&&!s.masterSessionId?"createMaster":"openMaster")),r.default.createElement("button",{type:"button",onClick:()=>D(!0),"aria-haspopup":"dialog",disabled:!s},r.default.createElement(J,{size:15}),e("newTask")))),r.default.createElement("nav",{className:"corilo-sa-tabs",role:"tablist","aria-label":e("panel")},we.map(([M,E,Q,oe],$e)=>r.default.createElement("button",{key:M,type:"button",role:"tab",id:`${O}-${M}`,"aria-controls":O,"aria-selected":t===M,tabIndex:t===M?0:-1,onKeyDown:ta=>aa(ta,$e),onClick:()=>d(M)},Q&&r.default.createElement(Q,{size:14,"aria-hidden":"true"}),r.default.createElement("span",null,e(E)),oe!==void 0&&s&&r.default.createElement("span",{className:"corilo-sa-tab-count","data-warn":M==="overview"&&j.inbox>0},oe)))),r.default.createElement("div",{className:"corilo-sa-body",role:"tabpanel",id:O,"aria-labelledby":`${O}-${t}`,key:t},r.default.createElement("div",{className:"corilo-sa-wrap"},I&&r.default.createElement("p",{className:"corilo-sa-alert",role:"alert"},I),b&&r.default.createElement("p",{className:"corilo-sa-notice",role:"status"},r.default.createElement("span",null,b),r.default.createElement("button",{type:"button",className:"sa-icon-btn sa-ghost sa-sm",onClick:()=>m(""),"aria-label":e("close")},r.default.createElement(le,{size:12}))),!s&&!I&&r.default.createElement("div",{role:"status"},e("loadingOverview")),s&&t==="overview"&&r.default.createElement(r.default.Fragment,null,r.default.createElement(wa,{inbox:X,workspaces:be,t:e,openSession:N,onSelectTask:A,onOpenDiff:H,onNotify:k,onError:L}),r.default.createElement(Ht,{data:s,t:e}),r.default.createElement("div",{className:"corilo-sa-toolbar"},r.default.createElement("div",{className:"corilo-sa-segmented",role:"group","aria-label":e("filterGroupLabel")},[["all",e("filterAll"),j.total],["attention",e("filterAttention"),j.inbox??j.attention],["active",e("filterActive"),j.active],["finished",e("filterFinished"),j.done+j.cancelled]].map(([M,E,Q])=>r.default.createElement("button",{key:M,type:"button",ref:M==="all"?_:void 0,"aria-pressed":$===M,disabled:c==="dag",onClick:()=>f(M)},E," ",r.default.createElement("span",null,"(",Q,")")))),r.default.createElement("div",{className:"corilo-sa-segmented",role:"group","aria-label":e("viewModeLabel")},r.default.createElement("button",{type:"button","aria-pressed":c==="list",onClick:()=>l("list")},r.default.createElement(Ee,{size:12}),e("viewList")),r.default.createElement("button",{type:"button","aria-pressed":c==="dag",onClick:()=>l("dag")},r.default.createElement(Pe,{size:12}),e("viewDag")))),s.status!==$?!I&&r.default.createElement("div",{role:"status"},e("loadingOverview")):c==="list"?r.default.createElement(Ut,{tasks:ne,filter:u,onShowAll:()=>{f("all"),_.current?.focus()},onDispatch:()=>D(!0),workspaces:be,t:e,openSession:N,onSelectTask:A,onOpenDiff:H,onRetry:M=>{Ce(M)},onCancel:M=>{ke(M)}}):r.default.createElement(Sa,{tasks:ne,t:e,onSelectTask:A})),s&&t==="schedules"&&r.default.createElement(va,{data:s,isZh:te,t:e,onNotify:k,onError:L}),s&&t==="memory"&&r.default.createElement(ya,{isZh:te,t:e,onNotify:k,onError:L}),s&&t==="settings"&&r.default.createElement(Da,{data:s,t:e,onOpenMaster:()=>{R()},onNotify:k,onError:L}))),r.default.createElement(Ca,{open:B,workspaces:be,existingTasks:ne,defaultAutoReview:!!s?.settings?.autoReview,t:e,onClose:()=>D(!1)}),r.default.createElement(ba,{key:n,taskId:n,workspaces:be,t:e,openSession:N,onOpenDiff:H,onClose:()=>A(""),onNotify:k}),r.default.createElement(ka,{task:v,t:e,onClose:()=>H(null),onNotify:k}))}var zt=["slots","locale","connection","uiWorkspace","uiConversation"];function Et(a){a.effect(()=>a.locale.register(Re,{zh:pa,en:ma})),a.effect(()=>{let f=document.createElement("style");return f.dataset.plugin="corilo-superagent",f.textContent=`${xa}
+${ga}
+${La}`,document.head.append(f),()=>f.remove()});let e=a.locale.bind(Re),t=f=>{f&&a.uiWorkspace?.openSession?.(f)},d=null;a.inject(["layout"],f=>{f.effect(()=>(d=f.layout,()=>{d===f.layout&&(d=null)}))});let u=()=>{d?.selectPanel?.(da)};a.slots.inject("main",()=>a.slots.register({name:"main",key:da,locale:Re,inject:()=>({})},f=>r.default.createElement(Wt,{ctx:a,t:f.t||e}))),a.slots.inject("sidebar.panellist",()=>a.slots.register({name:"sidebar.panellist",id:da,order:8,label:()=>e("panel"),locale:Re},qt)),Ba(a,{NS:Re,fallbackT:e,openSession:t,openPanel:u})}
 return module.exports;
 },
 });

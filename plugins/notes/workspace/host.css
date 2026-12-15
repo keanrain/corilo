@@ -2,14 +2,15 @@
 body{box-sizing:border-box}
 #corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
 #corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
-#corilo-workspace-alert{order:100;flex:none;max-height:40vh;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:8px 12px;border-top:1px solid var(--col-border);font:13px/1.5 system-ui}
+#corilo-workspace-alert{order:100;flex:none;max-height:45%;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:10px 14px;border-top:1px solid var(--col-border);font:13px/1.5 var(--forest-font)}
 #corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))){display:none}
 #corilo-error:empty{display:none}
-#corilo-error{color:var(--forest-danger);white-space:pre-wrap;overflow-wrap:anywhere}
+#corilo-error{color:var(--forest-text);white-space:pre-wrap;overflow-wrap:anywhere;border-inline-start:3px solid var(--forest-warning-mark);padding-inline-start:8px}
 #corilo-workspace-alert button{margin:6px 8px 0 0}
-#corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box}
-@media(max-width:600px){
-  #corilo-workspace-alert button{min-height:44px}
+#corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box;background:var(--forest-card);color:var(--forest-text);border:1px solid var(--forest-border);border-radius:var(--forest-r-control);padding:8px;margin-top:8px;font:var(--forest-t-md)/1.6 var(--forest-font)}
+@media(max-width:670px),(pointer:coarse){
+  #corilo-empty button,#corilo-workspace-alert button{min-height:var(--forest-hit)}
+  #corilo-latest textarea{font-size:var(--forest-t-lg)}
 }
 
 /* Notes only: no capture page or capture entry in the tree. */
@@ -49,52 +50,146 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   max-height: calc(100% - 2 * var(--forest-gap-card));
   overflow: hidden;
 }
-#editor2-container {
-  top: var(--forest-gap-card);
-  inset-inline-end: var(--forest-gap-card);
-  height: calc(100vh - 2 * var(--forest-gap-card));
-  border: 1px solid var(--forest-border);
-  border-radius: var(--forest-r-card);
-  box-shadow: var(--forest-shadow-card);
-  overflow: hidden;
-  transition: transform var(--forest-motion);
+/* Let CodeMirror measure each pane's real viewport. Files.md normally floats
+   a half-window panel over the first editor, hiding long lines and its cursor. */
+#content.corilo-forest-card.editor2-open {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--forest-border);
 }
-#sidebar { border-inline-end: 0; font-size: var(--forest-t-sm); }
-#toolbar { background: transparent; border: 0; }
-#toolbar button { width: var(--forest-control); height: var(--forest-control); border-radius: var(--forest-r-control); }
-#toolbar button:hover { background: var(--forest-hover); }
-#toolbar button svg { width: 16px; height: 16px; }
+#editor-container, #editor2-container {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--forest-card);
+}
+#editor2-container {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+/* Keep the transition timeout in the pinned script from hiding a reopened split. */
+#editor2-container:not(.show) { display: none !important; }
+#content.editor2-open #editor2-container.show { display: flex !important; }
+#content .CodeMirror { flex: 1; min-height: 0; }
+#content .CodeMirror-scroll, #content.editor2-open .CodeMirror-scroll {
+  padding-inline: max(0px, calc((100% - 720px) / 2));
+}
+#content #editor2-container .CodeMirror-scroll { padding-top: 0; }
+#nav-buttons {
+  order: -1;
+  position: static;
+  align-self: flex-end;
+  margin: 3px 6px 0;
+  padding: 0;
+  background: var(--forest-card);
+}
+#nav-buttons button, #close-sidebar, #toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--notes-control);
+  height: var(--notes-control);
+  padding: 0;
+  margin: 0;
+  top: auto;
+  color: var(--forest-muted);
+  border-radius: var(--forest-r-control);
+  line-height: 1;
+  font-family: var(--forest-font);
+}
+#nav-buttons button svg, #toolbar button svg { width: 18px; height: 18px; stroke: currentColor; }
+#nav-buttons button:hover, #close-sidebar:hover, #toolbar button:hover { background: var(--forest-hover); }
+:root { --notes-control: var(--forest-control); }
+#sidebar {
+  max-width: calc(100vw - 300px);
+  border-inline-end: 0;
+  font-size: var(--forest-t-sm);
+}
+#tree { padding-inline: 5px; }
+#toolbar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--forest-s-1);
+  inset-inline-start: auto;
+  padding: var(--forest-s-3) calc(12px + var(--notes-control)) var(--forest-s-3) 6px;
+  background: transparent;
+  border: 0;
+}
+#close-sidebar { top: var(--forest-s-3); right: 12px; opacity: 1; }
+#toolbar #new-file {
+  flex: 1;
+  gap: 6px;
+  width: auto;
+  min-width: var(--notes-control);
+  color: var(--forest-fill-text);
+  background: var(--forest-fill);
+  font-size: var(--forest-t-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+#toolbar #new-file:hover { background: var(--forest-fill-hover); }
+#toolbar #new-file:active { background: var(--forest-fill-pressed); }
+#toolbar #new-file svg { color: inherit; stroke: currentColor !important; }
+@container (max-width: 196px) { #toolbar #new-file svg { display: none; } }
+@container (max-width: 168px) {
+  #toolbar #new-file svg { display: block; }
+  #corilo-new-label { display: none; }
+}
 #sidebar .resize:hover::after, #sidebar .resize:focus-visible::after, body.dragging #sidebar .resize::after {
   inset-inline-end: 5px;
   width: 2px;
   background: radial-gradient(ellipse 2px 45px at center var(--corilo-divider-y, 50%), var(--forest-accent), transparent);
 }
-.tree-container li span.tree-item { min-height: var(--forest-row); }
-.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-md); line-height: 1.7; }
+.tree-container li span.tree-item { min-height: var(--forest-row); font-size: var(--forest-t-md); }
+.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-lg); line-height: var(--forest-line) !important; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 { font-size: var(--forest-t-2xl); font-weight: 600; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 { font-size: var(--forest-t-xl); font-weight: 600; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 { font-size: var(--forest-t-lg); font-weight: 600; }
 .cm-s-hypermd-light .CodeMirror-selected, .cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected { background: var(--forest-selection); }
+.CodeMirror .CodeMirror-cursor {
+  color: var(--forest-focus);
+  border-left-color: currentColor;
+  background: transparent !important;
+}
 #open-sidebar { border: 0; padding: 0; }
-#open-sidebar:focus-visible, #toolbar button:focus-visible, #corilo-workspace-alert button:focus-visible {
-  outline: 2px solid var(--forest-accent);
+#open-sidebar:focus-visible, #sidebar button:focus-visible, #nav-buttons button:focus-visible,
+#corilo-empty button:focus-visible, #corilo-workspace-alert :focus-visible {
+  outline: 2px solid var(--forest-focus);
   outline-offset: 2px;
 }
 #open-sidebar:focus-visible { opacity: 1; outline-offset: -2px; }
 #corilo-empty button { background: var(--forest-fill); color: var(--forest-fill-text); }
 #corilo-empty button:hover { background: var(--forest-fill-hover); }
+@media (max-width: 670px), (pointer: coarse) {
+  :root { --notes-control: var(--forest-hit); }
+  #sidebar { min-width: 244px; }
+  .tree-container li span.tree-item { min-height: var(--forest-hit); }
+  @container (max-width: 234px) { #toolbar #new-file svg { display: none; } }
+  @container (max-width: 208px) {
+    #toolbar #new-file svg { display: block; }
+    #corilo-new-label { display: none; }
+  }
+}
 @media (max-width: 670px) {
   #content.corilo-forest-card { margin-inline-start: var(--forest-gap-card); }
-  #toolbar button { min-height: var(--forest-hit); min-width: var(--forest-hit); }
-  .tree-container li span.tree-item { min-height: var(--forest-hit); }
+  #sidebar { max-width: min(85vw, 320px); min-width: 0; }
 }
 
 #sidebar,.sidebar{background:transparent!important}
 .tree-container li span.tree-item{border-radius:var(--forest-r-control)!important;margin-inline-end:6px!important}
 .tree-container li span.tree-item:hover{background-color:var(--corilo-hover)!important;color:var(--col-tx)!important}
 .tree-container li span.tree-item:hover .tree-mod_icon svg{stroke:var(--col-tx-alt)!important}
-.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:400}
-.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--col-tx)!important}
+.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:550}
+.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--forest-accent)!important}
 /* Files.md hides the plain-file glyph, so root files sat flush left and nested ones were padded instead.
    Draw one file icon in the folder icon's 22px slot and line files up with folders at the same depth. */
 .tree-container li span.tree-item.tree-leaf>span.tree-icon{display:inline-block!important;flex:none;width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;font-size:0;color:transparent;background:var(--col-tx-alt);
@@ -137,6 +232,18 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 }
 
 /* Task checkboxes: replace HyperMD's blue/orange sprite with the Forest box. */
+.CodeMirror .cm-formatting-task.cm-property ~ .cm-list-1 {
+  color: var(--forest-muted);
+  opacity: 1;
+  text-decoration: line-through;
+}
+@media (prefers-reduced-motion: reduce) {
+  #open-sidebar, #close-sidebar, #toolbar button::before, #toolbar button::after,
+  #close-sidebar::before, #close-sidebar::after, #nav-buttons button::before, #nav-buttons button::after {
+    transition: none;
+  }
+  .sidebar-blink { animation: none; }
+}
 .CodeMirror span.cm-formatting-task{filter:none!important;opacity:1!important;position:relative;box-sizing:border-box;width:16px!important;height:16px!important;margin-inline-end:6px;vertical-align:-3px!important;border-radius:var(--forest-r-tag);background:transparent none!important;box-shadow:inset 0 0 0 1.5px var(--forest-faint);transition:background-color var(--forest-motion),box-shadow var(--forest-motion)}
 .CodeMirror span.cm-formatting-task:hover{box-shadow:inset 0 0 0 1.5px var(--forest-accent)}
 .CodeMirror span.cm-formatting-task.cm-property{background-color:var(--forest-accent)!important;box-shadow:none}

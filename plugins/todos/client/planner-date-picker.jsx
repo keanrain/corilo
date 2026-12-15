@@ -48,12 +48,13 @@ export function formatTimeRange(task, zone) {
   if (!task?.startAt || task.allDay) return '';
   try {
     const z = zone || 'UTC';
-    const fmt = (iso) => {
-      const t = Temporal.Instant.from(iso).toZonedDateTimeISO(z);
-      return `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
-    };
-    const startStr = fmt(task.startAt);
-    return task.endAt ? `${startStr}–${fmt(task.endAt)}` : startStr;
+    const fmt = (t) => `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+    const start = Temporal.Instant.from(task.startAt).toZonedDateTimeISO(z);
+    if (!task.endAt) return fmt(start);
+    const end = Temporal.Instant.from(task.endAt).toZonedDateTimeISO(z);
+    const days = start.toPlainDate().until(end.toPlainDate()).days;
+    const offset = days > 0 ? uiText('+{days}天', { days }) : '';
+    return [`${fmt(start)}–${fmt(end)}`, offset].filter(Boolean).join(' ');
   } catch {
     return '';
   }
@@ -69,6 +70,7 @@ function initialDurationParts(value, zone, todayIso) {
         : st.add({ minutes: 30 });
       return {
         date: st.toPlainDate().toString(),
+        days: st.toPlainDate().until(en.toPlainDate()).days,
         start: `${String(st.hour).padStart(2, '0')}:${String(st.minute).padStart(2, '0')}`,
         end: `${String(en.hour).padStart(2, '0')}:${String(en.minute).padStart(2, '0')}`,
       };
@@ -76,6 +78,7 @@ function initialDurationParts(value, zone, todayIso) {
   }
   return {
     date: extractStartDate(value, zone) || todayIso,
+    days: 0,
     start: '09:00',
     end: '09:30',
   };
@@ -112,6 +115,7 @@ export function PlannerDatePicker({
   const [schedDate, setSchedDate] = useState(initParts.date);
   const [schedStart, setSchedStart] = useState(initParts.start);
   const [schedEnd, setSchedEnd] = useState(initParts.end);
+  const [endDays, setEndDays] = useState(initParts.days);
   const [durationError, setDurationError] = useState('');
   const [durationCalOpen, setDurationCalOpen] = useState(false);
 
@@ -141,30 +145,22 @@ export function PlannerDatePicker({
     return h * 60 + m;
   }
 
-  function formatMinutes(total) {
-    const clamped = Math.max(0, Math.min(total, 23 * 60 + 59));
-    return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
-  }
+  const startMins = parseMinutes(schedStart);
+  const endMins = parseMinutes(schedEnd);
+  const activeDurationMins = startMins == null || endMins == null ? 0 : endDays * 1440 + endMins - startMins;
 
-  function handleStartChange(nextStart) {
-    const val = nextStart || '09:00';
-    const oldStartMins = parseMinutes(schedStart);
-    const oldEndMins = parseMinutes(schedEnd);
-    const prevDuration = oldStartMins != null && oldEndMins != null && oldEndMins > oldStartMins ? oldEndMins - oldStartMins : 30;
-    setSchedStart(val);
-    const newStartMins = parseMinutes(val);
-    if (newStartMins != null) {
-      setSchedEnd(formatMinutes(newStartMins + prevDuration));
-    }
+  function applyDurationMinutes(mins, start = schedStart) {
+    const from = parseMinutes(start);
+    if (from == null) return;
+    const total = from + mins;
+    setEndDays(Math.floor(total / 1440));
+    setSchedEnd(Temporal.PlainTime.from(start).add({ minutes: mins }).toString({ smallestUnit: 'minute' }));
     setDurationError('');
   }
 
-  function applyDurationMinutes(mins) {
-    const startMins = parseMinutes(schedStart || '09:00');
-    if (startMins == null) return;
-    const total = Math.min(startMins + mins, 23 * 60 + 59);
-    setSchedEnd(formatMinutes(total));
-    setDurationError(total <= startMins ? '结束时间必须晚于开始时间' : '');
+  function handleStartChange(nextStart) {
+    setSchedStart(nextStart);
+    applyDurationMinutes(activeDurationMins > 0 ? activeDurationMins : 30, nextStart);
   }
 
   function submitDate(overrideDate = selectedDate) {
@@ -188,25 +184,26 @@ export function PlannerDatePicker({
   }
 
   function submitDuration() {
-    const startMins = parseMinutes(schedStart);
-    const endMins = parseMinutes(schedEnd);
-    if (startMins == null || endMins == null || endMins <= startMins) {
+    // A reminder-only edit must not replace a cross-midnight end or truncate seconds.
+    if (value?.startAt && !value.allDay && value.endAt && schedDate === initParts.date
+        && schedStart === initParts.start && schedEnd === initParts.end && endDays === initParts.days) {
+      onApply({ startAt: value.startAt, endAt: value.endAt, allDay: false, reminderAt });
+      return;
+    }
+    if (activeDurationMins <= 0) {
       setDurationError('结束时间必须晚于开始时间');
       return;
     }
     try {
-      const startAt = Temporal.PlainDate.from(schedDate).toZonedDateTime({ timeZone: zone, plainTime: schedStart }).toInstant().toString();
-      const endAt = Temporal.PlainDate.from(schedDate).toZonedDateTime({ timeZone: zone, plainTime: schedEnd }).toInstant().toString();
+      const day = Temporal.PlainDate.from(schedDate);
+      const startAt = day.toZonedDateTime({ timeZone: zone, plainTime: schedStart }).toInstant().toString();
+      const endAt = day.add({ days: endDays }).toZonedDateTime({ timeZone: zone, plainTime: schedEnd }).toInstant().toString();
       setDurationError('');
       onApply({ startAt, endAt, allDay: false, reminderAt });
     } catch {
       setDurationError('结束时间必须晚于开始时间');
     }
   }
-
-  const startMins = parseMinutes(schedStart);
-  const endMins = parseMinutes(schedEnd);
-  const activeDurationMins = startMins != null && endMins != null && endMins > startMins ? endMins - startMins : null;
 
   const computedShortcuts = useMemo(() => {
     if (tab === 'duration') {
@@ -350,7 +347,7 @@ export function PlannerDatePicker({
               </select>
             </label>
             <label>
-              {uiText('结束')}
+              <span>{uiText('结束')}{endDays > 0 && ` ${uiText('+{days}天', { days: endDays })}`}</span>
               <select value={schedEnd} aria-invalid={durationError ? 'true' : undefined} onChange={(e) => { setSchedEnd(e.target.value); setDurationError(''); }}>
                 {timeSlots.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>

@@ -7,7 +7,7 @@ import { runProfile } from './profile.mjs'
 import { map, resume, simulate } from './fixtures.mjs'
 
 const learningTools = [
-  'learn_map', 'learn_note', 'learn_review', 'learn_visual',
+  'learn_map', 'learn_note', 'learn_review', 'learn_visual', 'learn_question', 'learn_feedback',
   'ingest_material', 'material_list', 'material_search', 'material_read',
 ]
 // Feed the model-visible revision from the preceding tool result back through
@@ -63,6 +63,9 @@ for (const useDecisions of [false, true]) {
       assert.ok(tools.includes(name), 'Tutor is missing ' + name)
     }
     assert.match(JSON.stringify(tutor[0].system), /学习导师/)
+    for (const tool of ['ask_user_question', 'learn_question', 'learn_feedback']) {
+      assert.ok(JSON.stringify(tutor[0].system).includes(tool), tool)
+    }
     assert.match(JSON.stringify(tutor[0].messages), /Time sampled while preparing turn/)
     assert.ok(tutor.some(r => JSON.stringify(r.messages).includes('boot-only scheduled reminder')))
     for (const request of tutor) assert.doesNotMatch(JSON.stringify(request.messages), /learnStats|learnVisual|boot-only paused reminder/)

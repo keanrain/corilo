@@ -16,7 +16,11 @@ coriloPanel.id = 'corilo-workspace-alert';
 coriloPanel.innerHTML = '<div id="corilo-error" role="alert"></div><div id="corilo-resolution" hidden><button id="corilo-verify">核对文件</button><button id="corilo-copy">保存副本</button><button id="corilo-retry">重试保存</button></div><div id="corilo-latest" hidden><textarea aria-label="文件最新内容" readonly></textarea><button id="corilo-adopt">采用文件内容</button></div>';
 const $c = id => document.getElementById(id);
 $c('editor-container').append(coriloPanel);
+const coriloNewLabel = document.createElement('span');
+coriloNewLabel.id = 'corilo-new-label';
+$c('new-file').append(coriloNewLabel);
 const coriloLabels = {
+  'corilo-new-label': '新建笔记',
   'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
   'corilo-retry': '重试保存', 'corilo-adopt': '采用文件内容',
 };
@@ -27,6 +31,7 @@ function coriloTranslate() {
   $c('corilo-latest').querySelector('textarea').setAttribute('aria-label',coriloNotesUI.t('文件最新内容'));
   $c('corilo-error').textContent=coriloNotesUI.t($c('corilo-error').textContent);
 }
+coriloTranslate();
 coriloNotesUI.subscribe(coriloTranslate);
 window.addEventListener('message',event=>{
   if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='corilo-workspace-locale')return;
@@ -35,7 +40,15 @@ window.addEventListener('message',event=>{
 
 const dirty = () => [editor, editor2].some(cm => cm?.path && !cm.isClean()) || Boolean(coriloSaving) || Boolean(chatInput?.value);
 function report() { parent.postMessage({type:'corilo-workspace-state',dirty:dirty()||coriloBlocked.size>0||Boolean(coriloUnknownWrite)},location.origin); }
+// A second pane can still have focus while the first one's save fails.
+// Keep the warning and the recovery actions attached to the affected note.
+let coriloErrorEditor = null;
 function coriloError(error, cm = currentEditor) {
+    if (coriloBlocked.size) [cm, error] = coriloBlocked.entries().next().value;
+    if (cm !== coriloErrorEditor) $c('corilo-latest').hidden = true;
+    coriloErrorEditor = cm;
+    const pane = $c(cm === editor2 && cm?.path ? 'editor2-container' : 'editor-container');
+    if (coriloPanel.parentElement !== pane) pane.append(coriloPanel);
     $c('corilo-error').textContent = coriloNotesUI.t(error?.message || String(error));
     $c('corilo-resolution').hidden = !cm?.path;
     $c('corilo-copy').hidden = isChat;
@@ -44,7 +57,7 @@ function coriloError(error, cm = currentEditor) {
     report();
 }
 function coriloSaved() {
-    if (!coriloBlocked.size && !coriloUnknownWrite) { $c('corilo-error').textContent = ''; $c('corilo-resolution').hidden = true; $c('corilo-latest').hidden = true; }
+    if (!coriloBlocked.size && !coriloUnknownWrite) { coriloErrorEditor = null; $c('corilo-error').textContent = ''; $c('corilo-resolution').hidden = true; $c('corilo-latest').hidden = true; }
     report();
 }
 const coriloBody = text => { const line = text.split('\n')[0];return line.startsWith('# ')?text.slice(line.length+(text.includes('\n')?1:0)):text; };
@@ -57,8 +70,9 @@ syncCurrentFile = async (explicit = false) => {
     if (coriloSaving) { await coriloSaving; coriloCheckSaved(); return; }
     coriloSaving = (async () => {
         for (const cm of [editor, editor2]) {
-            if (!cm?.path || cm.isClean()) continue;
+            if (!cm?.path) continue;
             if (cm.state.coriloComposing) throw new Error(coriloNotesUI.t("请等待输入法组字结束后再操作"));
+            if (cm.isClean()) continue;
             const blocked = coriloBlocked.get(cm);
             if (blocked && (!explicit || blocked.unknown || blocked.status === 409)) throw blocked;
             const snapshot = cm.getValue(), generation = cm.changeGeneration(), oldPath = cm.path, handle = cm.coriloFileHandle;
@@ -132,10 +146,48 @@ toggleChatModal = () => {};
 const upstreamNewFile = newFile;
 newFile = async (parentDir = '/inbox') => {
     await upstreamNewFile(parentDir);
+    if (coriloPhone.matches && document.body.classList.contains('sidebar-open')) toggleSidebar();
     // Select the placeholder title so typing names the note right away.
     const line=editor.getLine(0)||'';
     if(line.startsWith('# '))editor.setSelection({line:0,ch:line.length},{line:0,ch:2});
     editor.focus();
+};
+// Files.md creates a fresh editor when switching files. Attach the same
+// draft and IME guards to each instance, including the split pane.
+function coriloBindEditor(cm) {
+    if (cm.state.coriloBound) return;
+    cm.state.coriloBound = true;
+    cm.on('change', report);
+    cm.getInputField().addEventListener('compositionstart', () => { cm.state.coriloComposing = true; });
+    cm.getInputField().addEventListener('compositionend', () => {
+        cm.state.coriloComposing = false;
+        if (cm.state.coriloPendingLayout) coriloLayout(cm);
+    });
+    const save = () => syncCurrentFile(true).catch(coriloError);
+    cm.addKeyMap({'Ctrl-S': save, 'Cmd-S': save});
+}
+function coriloLayout(cm) {
+    if (!cm || cm.state.coriloPendingLayout === 'queued') return;
+    cm.state.coriloPendingLayout = 'queued';
+    requestAnimationFrame(() => {
+        cm.state.coriloPendingLayout = cm.state.coriloComposing;
+        if (!cm.state.coriloComposing && cm.getWrapperElement().offsetWidth) cm.refresh();
+    });
+}
+const coriloPaneObserver = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) {
+        if (contentRect.width && contentRect.height) coriloLayout(target.id === 'editor-container' ? editor : editor2);
+    }
+});
+// A split can be closed with Esc before its next autosave. Keep it open
+// through the write and leave it editable on conflict or a newer keystroke.
+const coriloCloseSplit = hideEditor2;
+hideEditor2 = () => {
+    const cm = editor2;
+    if (!cm?.path || (cm.isClean() && !cm.state.coriloComposing)) return coriloCloseSplit();
+    syncCurrentFile().then(() => {
+        if (cm === editor2 && cm.isClean()) coriloCloseSplit();
+    }).catch(coriloError);
 };
 const upstreamOpenFile = openFile;
 openFile = (...args) => {
@@ -147,6 +199,7 @@ openFile = (...args) => {
             const cm=args[2]==='editor2-textarea'?editor2:editor;
             const loaded=getMemFile(cm.path)?.handle;
             if (!loaded || cm.path !== args[0]) return;
+            coriloBindEditor(cm);
             cm.coriloFileHandle=new CoriloFile(cm.path);
             cm.coriloFileHandle.etag=loaded.etag;
             $c('corilo-empty').hidden=true;
@@ -184,6 +237,22 @@ document.addEventListener('pointermove', event => {
 });
 // Phones: tapping outside the file drawer, or opening a file, closes it.
 const coriloPhone=matchMedia('(max-width:670px)');
+const coriloToggleSidebar = toggleSidebar;
+toggleSidebar = () => {
+    coriloToggleSidebar();
+    const open = document.body.classList.contains('sidebar-open');
+    $c('open-sidebar').setAttribute('aria-expanded', String(open));
+    if (open && coriloPhone.matches) $c('new-file').focus();
+};
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || !coriloPhone.matches ||
+        !document.body.classList.contains('sidebar-open') || !$c('sidebar').contains(event.target) ||
+        document.querySelector('.sidebar-ctx-menu')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    toggleSidebar();
+    $c('open-sidebar').focus();
+}, true);
 const coriloScrim=document.createElement('div');coriloScrim.id='corilo-scrim';coriloScrim.setAttribute('aria-hidden','true');document.body.append(coriloScrim);
 coriloScrim.onclick=()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();};
 async function coriloOpenFromTree(path) {
@@ -193,7 +262,7 @@ async function coriloOpenFromTree(path) {
 $c('corilo-empty-new').onclick=()=>newFile().catch(coriloError);
 $c('corilo-retry').onclick=()=>syncCurrentFile(true).catch(coriloError);
 $c('corilo-verify').onclick=async()=>{
-    const cm=currentEditor;if(!cm?.path)return;
+    const cm=coriloErrorEditor;if(!cm?.path)return;
     try{
         if(coriloChatAttempt!==null&&coriloUnknownWrite){
             const request=coriloUnknownWrite.request;
@@ -229,7 +298,7 @@ $c('corilo-verify').onclick=async()=>{
     }catch(error){coriloError(error);}
 };
 $c('corilo-copy').onclick=async()=>{
-    const cm=currentEditor;if(!cm?.path||coriloCopying)return;
+    const cm=coriloErrorEditor;if(!cm?.path||coriloCopying)return;
     const generation=cm.changeGeneration(),wasReadOnly=cm.getOption('readOnly'),originalPath=cm.coriloFileHandle?.path||cm.path;coriloCopying=true;cm.setOption('readOnly',true);
     try{
         const copied=await coriloJSON('/api/fs/copy',{text:plainText(cm)});
@@ -237,7 +306,10 @@ $c('corilo-copy').onclick=async()=>{
         const file=await getFileHandle('/'+result.value.path);
         if(!cm.isClean(generation))throw Error(coriloNotesUI.t("副本已保存，但编辑器又有新输入，请继续核对或再次保存副本"));
         cm.path='/'+result.value.path;cm.coriloFileHandle=file;file.etag=result.value.version;if(coriloUnknownWrite?.request.path===originalPath)coriloUnknownWrite=null;
-        cm.setValue(toHeader(toFilename(cm.path))+'\n'+result.value.text);cm.markClean();coriloBlocked.delete(cm);await coriloReload();await openFile(cm.path);coriloSaved();
+        cm.setValue(toHeader(toFilename(cm.path))+'\n'+result.value.text);cm.markClean();coriloBlocked.delete(cm);
+        await coriloReload();
+        await openFile(cm.path, true, cm === editor2 ? 'editor2-textarea' : 'editor-textarea');
+        coriloSaved();
     }catch(error){coriloError(error);}
     finally{coriloCopying=false;cm.setOption('readOnly',wasReadOnly||coriloNavigating||Boolean(coriloReloading));}
 };
@@ -246,12 +318,7 @@ init=async()=>{
         const response=await fetch('../identity',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});
         const result=await response.json();if(!result.ok||!result.value.workspaceId)throw Error(coriloNotesUI.t("工作区身份未确认"));coriloWorkspaceId=result.value.workspaceId;
         isMemFS=false;files=await loadLocalFiles(coriloRoot);initChat();chatInput.addEventListener('input',report);await renderSidebar();coriloReady=true;
-        for(const cm of [editor,editor2]){
-            cm.on('change',report);
-            cm.getInputField().addEventListener('compositionstart',()=>{cm.state.coriloComposing=true;});
-            cm.getInputField().addEventListener('compositionend',()=>{cm.state.coriloComposing=false;});
-            cm.addKeyMap({'Ctrl-S':()=>syncCurrentFile(true).catch(coriloError),'Cmd-S':()=>syncCurrentFile(true).catch(coriloError)});
-        }
+        for (const id of ['editor-container', 'editor2-container']) coriloPaneObserver.observe($c(id));
         // The workspace opens on the last note read, else the most recently changed one.
         await coriloOpenDefault();
         coriloSaved();

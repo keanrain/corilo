@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.1
+
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
+- 提高正文与已完成项的可读性，按可用宽度排列双栏。优化新建、文件树与移动抽屉，副栏遇到保存冲突时保留草稿并对准原笔记。
+  Improve text and completed-item contrast and fit both panes to the available space. Refine note creation, tree selection and mobile navigation. A conflict in the secondary pane keeps its draft open against the correct note.
+
 ## 0.15.0
 
 - 其他面板可通过工作区接口在根目录新建指定名称的 Markdown 副本。复用笔记写入队列，遇到同名文件要求改名。

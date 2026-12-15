@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  ArrowDown, ArrowRight, ArrowUp, Bookmark, Check, Circle, FileText, Flag, Leaf,
+  ArrowDown, ArrowRight, ArrowUp, Bookmark, Check, ChevronRight, Circle, FileText, Flag,
   Map as MapIcon, Pencil, Plus, RotateCcw, Trash2,
 } from 'lucide-react'
 import { PlanStep } from './handoff.jsx'
@@ -25,6 +25,12 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
   const [open, setOpen] = useState(false)
   const time = lastStudied(resume.updatedAt, locale, t)
   const clue = JSON.stringify([resume.kpId, resume.updatedAt, resume.openQuestion])
+  const topic = course.chapters.flatMap(ch => ch.kps).find(kp => kp.id === resume.kpId)
+  const next = resume.nextStep || resume.headline || topic?.title || course.goal
+  const context = [resume.headline, resume.lastAccomplished].filter((line, i, all) =>
+    line && line !== next && all.indexOf(line) === i).join(' · ')
+  const work = resume.artifacts.map((path, i) =>
+    <code key={i}><FileText size={13} /><span>{path}</span></code>)
   function toggle(event) {
     setOpen(event.currentTarget.open)
     if (event.currentTarget.open) setClueSeen(clue)
@@ -35,13 +41,16 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
         <span className="la-eyebrow"><Bookmark size={14} />{t('resume.heading')}</span>
         {time && <time dateTime={resume.updatedAt}>{time}</time>}
       </div>
-      <h2>{resume.headline}</h2>
-      {resume.lastAccomplished && <p>{resume.lastAccomplished}</p>}
-      {resume.nextStep && <p><strong>{t('resume.nextStep')}</strong> {resume.nextStep}</p>}
-      {resume.artifacts.length > 0 && <div className="la-flex" role="group" aria-label={t('resume.artifactsLabel')}>
-        {resume.artifacts.map((path, i) => <code key={i}><FileText size={13} />{path}</code>)}
-      </div>}
-      {resume.openQuestion && <details onToggle={toggle}>
+      <h2 aria-label={resume.nextStep ? t('resume.nextStep') + ' · ' + next : undefined}>{next}</h2>
+      {context && (context.length > 90
+        ? <details className="la-last-work"><summary>{t('resume.lastResult')}</summary><p>{context}</p></details>
+        : <p className="la-last-work">{context}</p>)}
+      {work.length === 1 && <div className="la-flex" role="group" aria-label={t('resume.artifactsLabel')}>{work}</div>}
+      {work.length > 1 && <details>
+        <summary>{t('resume.artifactsLabel')} · {work.length}</summary>
+        <div className="la-flex" role="group" aria-label={t('resume.artifactsLabel')}>{work}</div>
+      </details>}
+      {resume.openQuestion && <details className="la-clue" onToggle={toggle}>
         <summary>{t('resume.openQuestion')}</summary>
         {open && <p>{resume.openQuestion}</p>}
       </details>}
@@ -51,20 +60,21 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
           onClick={() => prompt?.(t('prompt.resumeContinue', { kpId: resume.kpId }) + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
           {t('resume.continueBtn')}<ArrowRight size={15} />
         </button>
-        {todos && <PlanStep key={todos.id} destination={todos} course={course} resume={resume} t={t} />}
+        {todos && <PlanStep key={todos.id} destination={todos} goal={course.goal} topic={topic?.title} step={next} t={t} />}
       </div>
     </section>
   )
 }
 
 function Goal({ view, t, prompt }) {
-  const capstone = view.capstone
+  const { capstone, resources, goal } = view
+  const label = <><Flag size={14} /><span>{t('map.goalLabel')}</span><strong>{goal}</strong></>
+  if (!capstone && !resources.length) return <div className="la-goal">{label}</div>
   return (
-    <section className="la-sheet">
-      <span className="la-eyebrow"><Flag size={14} />{t('map.goalLabel')}</span>
-      <h3>{view.goal}</h3>
-      {capstone && <details>
-        <summary>{t('map.capstoneLabel')} · {capstone.criteria.filter(c => c.status === 'met').length}/{capstone.criteria.length}</summary>
+    <details className="la-goal">
+      <summary>{label}<ChevronRight className="la-disclosure" size={15} /></summary>
+      {capstone && <div className="la-project">
+        <h3>{t('map.capstoneLabel')} · {capstone.criteria.filter(c => c.status === 'met').length}/{capstone.criteria.length}</h3>
         <p>{capstone.task}</p>
         {capstone.criteria.map(c => (
           <div key={c.id} className="la-criterion">
@@ -75,22 +85,22 @@ function Goal({ view, t, prompt }) {
         ))}
         <button data-action="capstone" disabled={!prompt} title={!prompt ? t('chip.busy') : undefined}
           onClick={() => prompt?.(t('prompt.tryCapstone'))}>{t('map.tryCapstone')}<ArrowRight size={14} /></button>
-      </details>}
-      {view.resources.length > 0 && <details>
-        <summary>{t('map.resources')} · {view.resources.length}</summary>
-        {view.resources.map((r, i) => <div key={i}>
+      </div>}
+      {resources.length > 0 && <details>
+        <summary>{t('map.resources')} · {resources.length}</summary>
+        {resources.map((r, i) => <div key={i}>
           <strong>{r.title}</strong><p>{r.url}</p>{r.note && <p>{r.note}</p>}
         </div>)}
       </details>}
-    </section>
+    </details>
   )
 }
 
 function Status({ kp, onChange, t, disabled }) {
-  const self = kp.status === 'fluent' && kp.statusSource === 'learner' && !kp.verified
+  const self = kp.statusSource === 'learner' && !kp.verified
   return (
     <label className="la-state" data-value={kp.status}>
-      {t(statuses[kp.status])}{self && t('map.selfMarkedSuffix')}
+      <span>{t(statuses[kp.status])}{self && t('map.selfMarkedSuffix')}</span>
       <select aria-label={t('map.status', { title: kp.title })} data-status={kp.id} disabled={disabled}
         value={kp.status} onChange={e => onChange(e.target.value)}>
         {Object.entries(statuses).map(([value, key]) => <option key={value} value={value}>{t(key)}</option>)}
@@ -99,7 +109,7 @@ function Status({ kp, onChange, t, disabled }) {
   )
 }
 
-export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen }) {
+export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, notePages, collapsed, toggleChapter }) {
   const { view, edit } = doc
   if (!view) return <div className="la-empty la-map">
     <MapIcon size={30} /><h3>{t('map.emptyTitle')}</h3><p>{t('map.emptyHint')}</p>
@@ -116,32 +126,53 @@ export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, set
     <div className="la-map">
       {view.resume && <Resume todos={todos} course={view} key={view.resume.updatedAt} resume={view.resume} t={t} locale={locale}
         prompt={prompt} clueSeen={clueSeen} setClueSeen={setClueSeen} />}
+      {!prompt && (view.resume || view.capstone || view.stats.due > 0 || view.stats.fading > 0) &&
+        <small className="la-shortcut-hint">{t('chip.busy')}</small>}
       <Goal view={view} t={t} prompt={prompt} />
-      <div className="la-flex la-map-head">
-        <span className="la-eyebrow"><MapIcon size={14} />{t('map.path')}</span>
-        <button data-action="edit-map" disabled={doc.busy} onClick={() => edit(mapDraft(view))}>
-          <Pencil size={13} />{t('map.editBtn')}
-        </button>
-      </div>
-      {view.chapters.map((chapter, i) => (
-        <details className="la-sheet la-chapter" key={chapter.id} open>
-          <summary><b>{String(i + 1).padStart(2, '0')}</b>{chapter.title}</summary>
-          {chapter.kps.map(kp => (
-            <div key={kp.id} className="la-node" data-current={view.stats.current?.id === kp.id}>
-              <button className="la-title" data-kp={kp.id} onClick={() => openNote(kp.id)}>{kp.title}</button>
-              <Status kp={kp} t={t} disabled={doc.busy} onChange={status => setStatus(kp.id, status)} />
-              {(kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped' &&
-                <div className="la-flex la-review">
-                  <Leaf size={13} />{t(kp.freshness === 'due' ? 'map.freshDue' : 'map.freshFading')}
-                  <button disabled={!prompt} data-action="review" title={!prompt ? t('chip.busy') : undefined}
-                    onClick={() => prompt?.(t('prompt.reviewSingleKp', { kpId: kp.id }))}>
-                    <RotateCcw size={13} />{t('map.reviewNowBtn')}
+      <div className="la-route">
+        <div className="la-flex la-map-head">
+          <span className="la-eyebrow"><MapIcon size={14} />{t('map.path')}</span>
+          <button data-action="edit-map" disabled={doc.busy} onClick={() => edit(mapDraft(view))}>
+            <Pencil size={13} />{t('map.editBtn')}
+          </button>
+        </div>
+        {view.chapters.map((chapter, i) => (
+          <details className="la-chapter" key={chapter.id} open={!collapsed?.has(chapter.id)}>
+            <summary onClick={event => {
+              // A queued native toggle can arrive after the map unmounts on note navigation.
+              event.preventDefault()
+              toggleChapter(chapter.id)
+            }}>
+              <b>{String(i + 1).padStart(2, '0')}</b><span>{chapter.title}</span><ChevronRight className="la-disclosure" size={15} />
+            </summary>
+            {chapter.kps.map(kp => {
+              const current = view.stats.current?.id === kp.id
+              const draft = Boolean(notePages?.get(kp.id)?.draft)
+              const review = (kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
+              return (
+                <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified}>
+                  <button className="la-title" data-kp={kp.id} data-draft={draft} aria-current={current ? 'step' : undefined}
+                    title={t('notes.openNote', { title: kp.title })} aria-description={draft ? t('tab.unsaved') : undefined}
+                    onClick={() => openNote(kp.id)}>
+                    <span>{kp.title}</span>
+                    {current && <small>{t('map.current')}</small>}
+                    {kp.verified && <small><Check size={12} />{t('map.verified')}</small>}
                   </button>
-                </div>}
-            </div>
-          ))}
-        </details>
-      ))}
+                  <Status kp={kp} t={t} disabled={doc.busy} onChange={status => setStatus(kp.id, status)} />
+                  {review && <div className="la-flex la-review">
+                    <button disabled={!prompt} data-action="review"
+                      title={!prompt ? t('chip.busy') : kp.title}
+                      onClick={() => prompt?.(t('prompt.reviewSingleKp', { kpId: kp.id }))}>
+                      <RotateCcw size={13} />
+                      {t(kp.freshness === 'due' ? 'map.freshDue' : 'map.freshFading')} · {t('map.reviewNowBtn')}
+                    </button>
+                  </div>}
+                </div>
+              )
+            })}
+          </details>
+        ))}
+      </div>
     </div>
   )
 }

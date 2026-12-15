@@ -75,6 +75,8 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Check native Web authentication and learning flow with a mock model
         run: npm --prefix packages/learn-anything run test:browser
+      - name: Check SuperAgent overview and dialogs
+        run: python3 packages/superagent/test/overview_browser.py
       - name: Check all four plugins on one host
         run: python3 launcher/test/plugins_browser.py
       - uses: actions/upload-artifact@v4

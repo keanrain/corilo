@@ -78,7 +78,7 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-export function MemoryTab({ isZh = true, t, onNotify, onError, onMutated }) {
+export function MemoryTab({ isZh = true, t, onNotify, onError }) {
   const [mem, setMem] = useState(null);
   const [draft, setDraft] = useState('');
   const [savedText, setSavedText] = useState('');
@@ -110,7 +110,6 @@ export function MemoryTab({ isZh = true, t, onNotify, onError, onMutated }) {
       setSavedText(res.content);
       emitMutated({ kind: 'memory' });
       onNotify?.(t('memorySaved'));
-      onMutated?.();
     } catch (err) {
       onError?.(err.message);
     } finally {

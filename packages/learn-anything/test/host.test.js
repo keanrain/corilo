@@ -65,14 +65,14 @@ async function workspace(t, options = {}, services = {}) {
   return { cwd, tools, projections, sections, guard, session, sessions, events, warnings, call, ctx, routes, request }
 }
 
-test('one tutor preset, three opt-in settings, eight native tools and a single client projection', async (t) => {
+test('one tutor preset, three opt-in settings, ten native tools and a single client projection', async (t) => {
   const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   assert.equal(patch.match(/@deepseek-ai\/dsh-agent-preset/g)?.length, 1)
   assert.match(patch, /id: learn-tutor\b/)
   assert.deepEqual(Config({}), { useDecisions: false, decisionsIncludeRepoBlocks: false, decisionTimeoutMs: 1200 })
   const { tools, projections, sections, call } = await workspace(t)
   assert.deepEqual([...tools.keys()].sort(), [
-    'ingest_material', 'learn_map', 'learn_note', 'learn_review', 'learn_visual', 'material_list', 'material_read', 'material_search',
+    'ingest_material', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_read', 'material_search',
   ])
   assert.equal(sections.length, 1)
   assert.equal(sections[0].name, 'learn-anything:pedagogy')
@@ -233,9 +233,9 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only six authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
+test('only seven authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
-  const names = ['map/read', 'map/save', 'note/export', 'note/read', 'note/save', 'status/read']
+  const names = ['map/read', 'map/save', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
   assert.deepEqual([...routes.keys()].sort(), names.map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
   sessions.set('child', { header: { ...session.header, origin: 'subagent' } })
@@ -516,4 +516,91 @@ test('two identically named points with empty notebooks cannot share a revision'
   await assert.rejects(call('learn_note', { action: 'save', kpId: 'two', expected, intuition: 'Wrong point' }),
     { status: 409, code: 'REVISION_CONFLICT' })
   assert.deepEqual(await request('note/read', { kpId: 'two' }), other)
+})
+
+const exercise = {
+  kind: 'single_choice', question: 'What changes the representation?', options: ['Queueing', 'Quantization'],
+  hint: 'Look at the stored values.',
+}
+const practiceResult = learnInteraction => ({ type: 'tool/result', data: { meta: { learnInteraction } } })
+
+test('only the live session can settle an exercise, once, against the original choices', async t => {
+  const { session, sessions, request, call, events, tools, cwd } = await workspace(t)
+  const callId = 'call-0'
+  const interact = (fields, expect) => request('question/interact', { callId, ...fields }, expect)
+  const waiting = call('learn_question', exercise, { callId })
+  const open = await interact({ action: 'open' })
+  assert.deepEqual(open.prompt, exercise)
+  assert.equal(open.hinted, false)
+  await assert.rejects(call('learn_question', exercise), /finish the current question/)
+  const { questionId } = open
+  const answer = { action: 'answer', selected: [1], questionId }
+  sessions.set('other', { ...session, id: 'other' })
+  sessions.set('child', { ...session, header: { ...session.header, origin: 'subagent' } })
+  assert.equal((await interact({ sessionId: 'other', ...answer })).status, 'unavailable')
+  await interact({ sessionId: 'child', ...answer }, { status: 403, code: 'FORBIDDEN_SESSION' })
+  for (const selected of [[], [1, 0], [2], [-1], ['1'], [0.3]]) {
+    await interact({ ...answer, selected }, { status: 400, code: 'INVALID_REQUEST' })
+  }
+  await interact({ ...answer, action: 'skip' }, { status: 400, code: 'INVALID_REQUEST' })
+  assert.equal((await interact({ questionId, action: 'hint' })).status, 'hinted')
+  assert.equal((await interact({ action: 'open' })).hinted, true)
+  const results = await Promise.all([interact(answer), interact(answer)])
+  assert.deepEqual(results.map(r => r.status).sort(), ['accepted', 'unavailable'])
+  const receipt = await waiting
+  assert.deepEqual(receipt.selected, ['Quantization'])
+  assert.equal(receipt.hinted, true)
+  assert.deepEqual(tools.get('learn_question').output.presentationMeta({}, receipt), { learnInteraction: receipt })
+  events.push(practiceResult(receipt))
+  const feedback = { questionId, takeaway: 'Right operation', explanation: 'Weights use fewer bits.' }
+  await assert.rejects(call('learn_feedback', { ...feedback, questionId: 'wrong' }), /latest answer/)
+  const card = await call('learn_feedback', feedback)
+  assert.deepEqual(card.original, receipt)
+  events.push(practiceResult(card))
+  await assert.rejects(call('learn_feedback', feedback), /latest answer/)
+  await assert.rejects(call('learn_review', record), /option alone/)
+  const next = call('learn_question', { ...exercise, kind: 'multiple_choice' }, { callId })
+  const later = await interact({ action: 'open' })
+  assert.notEqual(later.questionId, questionId)
+  assert.equal((await interact(answer)).status, 'unavailable')
+  await interact({ ...answer, questionId: later.questionId, selected: [1, 1] }, { status: 400, code: 'INVALID_REQUEST' })
+  await interact({ questionId: later.questionId, action: 'skip' })
+  events.push(practiceResult(await next))
+  await assert.rejects(call('learn_feedback', { ...feedback, questionId: later.questionId }), /skip/)
+  await assert.rejects(call('learn_review', record), /no learner evidence/)
+  await assert.rejects(readFile(join(cwd, '.learn', 'learner.sqlite')), { code: 'ENOENT' })
+})
+
+test('practice validates prompts, releases cancelled questions and respects help across a feedback card', async t => {
+  const { request, call, events } = await workspace(t)
+  const reflection = { kind: 'reflection', question: exercise.question, hint: exercise.hint }
+  for (const patch of [{ options: ['X', ' X '] }, { options: ['a (Recommended)', 'b'] },
+    { options: ['a（推荐）', 'b'] }, { kind: 'reflection' }, { correct: 0 }, { options: [] }]) {
+    await assert.rejects(async () => call('learn_question', { ...exercise, ...patch }), /Provide one question/)
+  }
+  const callId = 'reflection'
+  const interact = (args, expect) => request('question/interact', { callId, ...args }, expect)
+  const controller = new AbortController()
+  const cancelled = call('learn_question', reflection, { callId, signal: controller.signal })
+  const first = await interact({ action: 'open' })
+  controller.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.equal((await interact({ questionId: first.questionId, action: 'skip' })).status, 'unavailable')
+  await call('learn_map', plan)
+  const waiting = call('learn_question', reflection, { callId })
+  const { questionId } = await interact({ action: 'open' })
+  await interact({ questionId, action: 'answer', answer: '  ' }, { status: 400, code: 'INVALID_REQUEST' })
+  await interact({ questionId, action: 'hint' })
+  await interact({ questionId, action: 'answer', answer: ' A\nB ' })
+  const receipt = await waiting
+  assert.equal(receipt.answer, 'A\nB')
+  events.push(practiceResult(receipt))
+  const args = { questionId, takeaway: 'Observation', explanation: 'Details' }
+  events.push(practiceResult(await call('learn_feedback', args)))
+  await assert.rejects(call('learn_review', record), /hint was used/)
+  await assert.rejects(call('learn_review', { ...record, kind: 'recall', recall: 'good' }), /hint was used/)
+  await call('learn_review', { ...record, kind: 'guided', assistance: 'hint' })
+  events.push(learner('A new solution on a different problem'))
+  await assert.rejects(call('learn_feedback', args), /latest answer/)
+  await call('learn_review', record)
 })

@@ -1,7 +1,9 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import styles from './styles.css'
+import visualStyle from './visual.css'
+import questionStyle from './question.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
 import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, useDocument, usePrompt, useTutorSession } from './api.js'
@@ -53,11 +55,16 @@ function Desk(props) {
   const todos = useDestination(props.ctx, 'todos')
   const [view, setView] = useState('map')
   const [target, setTarget] = useState('')
+  const scroll = useRef(null)
+  const mapPosition = useRef(0)
+  const mapButton = useRef(null)
+  const [collapsed, setCollapsed] = useState(() => new Set())
+  const focusAfterNavigation = useRef(null)
   const { clueSeen } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const [tick, setTick] = useState(0)
   const refresh = () => setTick(n => n + 1)
   const map = useDocument(editor, 'map', sessionId, 'map', tab.visible, projection, tick)
-  const stats = map.view?.stats ?? projection
+  const stats = map.base === undefined && !map.error ? projection : map.view?.stats
   const kpId = currentTopic(map.view, target)
   const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
@@ -66,10 +73,45 @@ function Desk(props) {
   const detached = map.view ? drafts.filter(([id]) => !topicIds.has(id)) : []
   const dirty = drafts.length > 0
 
-  function openNote(id) {
+  function openNote(id, fromMap = false) {
+    if (view === 'map') mapPosition.current = scroll.current?.scrollTop ?? 0
+    focusAfterNavigation.current = fromMap ? 'notes' : null
     setTarget(id)
     setView('notes')
   }
+
+  function backToMap() {
+    focusAfterNavigation.current = 'map'
+    setView('map')
+  }
+
+  function toggleChapter(id) {
+    setCollapsed(previous => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  // Keep the selected route node in sight on return. Only move focus when the
+  // learner followed a node or used Back, never on background data refreshes.
+  useLayoutEffect(() => {
+    if (view === 'map') scroll.current.scrollTop = mapPosition.current
+  }, [view])
+  useLayoutEffect(() => {
+    if (focusAfterNavigation.current !== view) return
+    const pane = scroll.current
+    if (view === 'map') {
+      const node = Array.from(pane.querySelectorAll('[data-kp]')).find(item => item.dataset.kp === kpId)
+      if (node?.getClientRects().length) node.focus()
+      else mapButton.current.focus()
+    } else {
+      if (!note.view && !note.error) return
+      if (document.activeElement === document.body) pane.querySelector('.la-toolbar select')?.focus()
+    }
+    focusAfterNavigation.current = null
+  }, [view, kpId, note.view, note.error])
 
   useEffect(() => tab.actions.bindCommands({ refresh }), [tab.actions])
   useEffect(() => {
@@ -82,19 +124,23 @@ function Desk(props) {
     <section className="la-learning" aria-label={t('tab.title')}>
       <header className="la-bar">
         <nav aria-label={t('tab.title')}>
-          <button data-view="map" aria-pressed={view === 'map'} data-draft={Boolean(map.draft)} onClick={() => setView('map')}>
+          <button ref={mapButton} data-view="map" aria-pressed={view === 'map'} data-draft={Boolean(map.draft)}
+            aria-description={map.draft ? t('tab.unsaved') : undefined} onClick={() => setView('map')}>
             <MapIcon size={15} />{t('tab.map')}
           </button>
-          <button data-view="notes" aria-pressed={view === 'notes'} data-draft={dirty} onClick={() => openNote(kpId)}>
+          <button data-view="notes" aria-pressed={view === 'notes'} data-draft={dirty}
+            aria-description={dirty ? t('tab.unsaved') : undefined} onClick={() => openNote(kpId)}>
             <NotebookPen size={15} />{t('tab.notes')}
           </button>
         </nav>
-        {stats && <span className="la-progress">{t('tab.statusSummary', { fluent: stats.fluent, total: stats.total })}</span>}
+        {stats?.total > 0 && <span className="la-progress" role="status" title={t('tab.verifiedHint')}>
+          {t('tab.statusSummary', { mastered: stats.mastered, total: stats.total })}
+        </span>}
         <button className="la-icon" data-action="refresh" aria-label={t('tab.refresh')} title={t('tab.refresh')}
           disabled={map.busy || note.busy} onClick={refresh}><RefreshCw size={15} /></button>
       </header>
       <Notice t={t} kind={view} doc={doc} />
-      <div className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
+      <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
         {view === 'notes' && detached.map(([id, page]) => <div key={id} className="la-sheet">
           {t('notes.detached', { title: page.base.view?.title ?? page.title })}
           <div className="la-flex">
@@ -107,10 +153,11 @@ function Desk(props) {
         {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
-            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} openNote={openNote}
+            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt}
+                openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
             : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                goBack={() => setView('map')} anyDraft={drafts.length > detached.length} />}
+                goBack={backToMap} anyDraft={drafts.length > detached.length} />}
       </div>
     </section>
   )
@@ -121,7 +168,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const sheet = document.createElement('style')
     sheet.dataset.plugin = name
-    sheet.textContent = forest + '\n' + styles
+    sheet.textContent = [forest, styles, visualStyle, questionStyle].join('\n')
     document.head.append(sheet)
     return () => sheet.remove()
   })

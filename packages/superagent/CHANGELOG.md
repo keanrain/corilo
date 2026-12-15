@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4
+
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
+- 优先展示等待决定的事项、主会话入口和状态。优化键盘、弹窗、窄屏及空状态，学习进度标明「已证实」。
+  Surface pending decisions, Main Session access and status. Refine keyboard navigation, dialogs, compact layouts and empty states. Label verified learning progress explicitly.
+
 ## 0.6.3
 
 - 概览区分「创建主 Session」和「打开主 Session」。显示绑定状态、DSH 报告的工作区关联及可用的工作目录，沿用现有绑定规则。

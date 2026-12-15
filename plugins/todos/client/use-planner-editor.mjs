@@ -277,10 +277,6 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       const deleting = Boolean(patch.deletedAt);
       const completing = patch.status === "done" && baseItem.status !== "done";
       const reopening = patch.status === "open" && baseItem.status === "done";
-      const reducedMotion =
-        typeof window !== "undefined" &&
-        Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-
       const optimisticItem = { ...baseItem, ...patch };
 
       // Apply optimistic state immediately
@@ -309,15 +305,10 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
             nextEditor = { ...old.editor, item: { ...old.editor.item, ...patch }, value: merged };
           }
         }
-        const nextCompletingIds = completing
-          ? [...new Set([...(old.completingIds ?? []), baseItem.id])]
-          : (old.completingIds ?? []).filter((id) => id !== baseItem.id);
-
         return {
           items: nextItems,
           completedItems: nextCompleted,
           editor: nextEditor,
-          completingIds: nextCompletingIds,
           summary: patchSummaryOptimistic(old.summary, baseItem, optimisticItem, zone),
         };
       });
@@ -343,33 +334,23 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
         });
       }
 
-      const updatePromise = call("tasks/update", { id: baseItem.id, patch });
       try {
-        const animWait =
-          completing && !reducedMotion
-            ? new Promise((resolve) => setTimeout(resolve, 220))
-            : Promise.resolve();
-        const [saved] = await Promise.all([updatePromise, animWait]);
+        const saved = await call("tasks/update", { id: baseItem.id, patch });
         set((old) => {
-          const cleanedCompleting = (old.completingIds ?? []).filter((id) => id !== saved.id);
-          if (old.editor?.item?.id !== saved.id) return { completingIds: cleanedCompleting };
+          if (old.editor?.item?.id !== saved.id) return {};
           const stripped = strip(saved);
           const merged = { ...old.editor.value };
           for (const key of Object.keys(patch)) {
             if (Object.hasOwn(stripped, key)) merged[key] = stripped[key];
           }
           return {
-            completingIds: cleanedCompleting,
             editor: { ...old.editor, item: saved, value: merged, saveError: null },
           };
         });
         await refresh();
         return true;
       } catch (err) {
-        set((old) => ({
-          error: err.message,
-          completingIds: (old.completingIds ?? []).filter((id) => id !== baseItem.id),
-        }));
+        set({ error: err.message });
         await refresh();
         return false;
       }

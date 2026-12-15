@@ -39,7 +39,6 @@ function plannerStore(identity) {
     loaded: false,
     error: "",
     toast: null,
-    completingIds: [],
   };
   const get = () => snapshot;
   function set(change) {

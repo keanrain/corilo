@@ -9,6 +9,7 @@ import { configureDecisions, useGeminiDecisions, withDecisionConfig } from './ge
 import { computeLearnStats, DOMAINS, KP_STATUSES } from './model.js'
 import { createReminders } from './reminder.js'
 import { titleAfterGoal } from './title.js'
+import { checkPracticeEvidence, registerPractice } from './practice.js'
 import { ALL_TOOLS, INGEST_TOOLS, withToolTransaction } from './tools.js'
 
 export const name = 'learn-anything'
@@ -158,6 +159,7 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => () => { reminders = null }, 'learn-anything.reminders')
   })
 
+  registerPractice(ctx)
   ctx.tools.guard(exec => protectLearningData(ctx, exec))
   for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS]) {
     ctx.tools.register(defineTool({
@@ -170,6 +172,7 @@ export async function apply(ctx, config = {}) {
         if (!cwd || session.header.origin === 'subagent' || session.header.delegationDepth > 0) {
           throw new Error('A tutor workspace is required')
         }
+        if (tool.name === 'learn_review' && args.action === 'record') checkPracticeEvidence(session, args)
         const decisionsActive = decisions.enabled && typeof service?.decide === 'function'
         const env = {
           cwd, sessionId: session.id, callId, signal, now: () => new Date(), decisionsActive,

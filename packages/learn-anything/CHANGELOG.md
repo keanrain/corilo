@@ -4,6 +4,15 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.6
+
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
+- 单选、多选和自由作答支持提示、跳过与直接讲解。题卡不可用时转到 DSH 原生提问面板。反馈绑定实际回答，翻卡、自评和选择操作不直接写入学习进度。
+  Ask one question in chat with choices, free text, hints, skip and explanation controls. Fall back to DSH native questions when needed. Feedback uses the actual response. Flipping, self-rating and choosing an option do not write progress.
+- 支持翻卡回想、先猜再看概念关系和逐步推演。续学卡突出下一步，路线区分自评与已证实表现，转存前可以取消并保留草稿。
+  Add recall cards, predictions and stepwise simulations. Highlight the next action, separate self-ratings from verified progress and preserve drafts when cancelling a preview.
+
 ## 0.4.0-alpha.5
 
 - 在续学卡片确认下一步后，可安排全天待办或放入收集箱。预览当前知识点的已存笔记后，可在 Notes 里新建 Markdown 副本。两项操作都需要相应插件。

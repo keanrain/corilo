@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.1
+
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
+- 在窄屏和分栏里优先显示任务标题。改进触控、键盘焦点和可暂停的撤销提示，减少连续操作的动画。保留跨午夜任务的结束日期。
+  Give titles more room in compact lists and split views. Improve touch targets, keyboard focus and the pausable undo countdown. Reduce motion during frequent actions and preserve end dates across midnight.
+
 ## 0.13.0
 
 - 修复任务详情保存失败时关闭编辑器导致输入丢失的问题。

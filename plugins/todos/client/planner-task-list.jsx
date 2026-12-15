@@ -1,6 +1,6 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
 import React from 'react';
-import { CalendarDays, CalendarPlus, Check, CheckCheck, ChevronDown, ChevronRight, Copy, CornerDownLeft, Ellipsis, Flag, ListTodo, Moon, Plus, RotateCcw, Sparkles, Sun, Sunrise, Trash2, X } from 'lucide-react';
+import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, ChevronDown, ChevronRight, Copy, CornerDownLeft, Ellipsis, Flag, ListTodo, Moon, Plus, RotateCcw, Sparkles, Sun, Sunrise, Trash2, X } from 'lucide-react';
 import { isTaskOverdue, plannerFutureGroupHeading, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
 import { newTaskDefaults } from './planner-defaults.mjs';
 import { Temporal } from './planner-dates.mjs';
@@ -39,6 +39,7 @@ function TaskRows({
   onDragEndTask = null,
 }) {
   const language = useTodosLocale();
+  const rowId = React.useId();
   const hideRowDate = (task) =>
     (s.view === 'today' && task.classification?.group === '今日安排') || s.view === 'future';
   const ordered = alreadySorted ? items : sortTasks(items, sortBy, s.zone);
@@ -54,9 +55,9 @@ function TaskRows({
         const timeText = [dateLabel, timeRange].filter(Boolean).join(' ')
           || (task.completedAt ? plannerRelativeDateLabel(task.completedAt, language, s.zone) : '');
         const timeAttr = (showDate ? startDate : '') || task.startAt || task.completedAt || '';
-        const hasMeta = Boolean(showSource || timeText);
+        const hasMeta = Boolean(showSource || timeText || task.reminderAt);
+        const metaId = hasMeta ? `${rowId}-meta-${task.id}` : undefined;
         const listObj = task.listId ? listById.get(task.listId) : null;
-        const completing = s.completingIds?.includes(task.id);
         const showMoveToday = task.status === 'open' && (overdue || !(task.allDay && task.startAt === todayIso && !task.endAt)) && !(s.view === 'today' && !overdue);
         const dropPos = dropTarget?.id === task.id ? dropTarget.pos : undefined;
         return (
@@ -66,7 +67,6 @@ function TaskRows({
             data-status={task.status}
             data-priority={task.priority}
             data-selected={s.editor?.item?.id === task.id || undefined}
-            data-completing={completing || undefined}
             data-dragging={dragTaskId === task.id || undefined}
             data-drop-position={dropPos}
             draggable={!narrow}
@@ -96,7 +96,7 @@ function TaskRows({
             onContextMenu={(e) => {
               if (narrow || !onContextMenuTask) return;
               e.preventDefault();
-              onContextMenuTask(task, e.clientX, e.clientY);
+              onContextMenuTask(task, e.clientX, e.clientY, e.currentTarget.querySelector('.planner-task-open'));
             }}
           >
             <button
@@ -108,20 +108,32 @@ function TaskRows({
             >
               {task.status === 'done' ? <Check size={13} aria-hidden="true" /> : null}
             </button>
-            <button className="planner-task-open" aria-label={task.title} onClick={() => open('task', task)}>
-              <span className="planner-task-title">{task.title}</span>
+            <button
+              className="planner-task-open"
+              aria-label={task.title}
+              aria-describedby={metaId}
+              onClick={() => open('task', task)}
+            >
+              <span className="planner-task-title" title={task.title}>{task.title}</span>
               {hasMeta && (
-                <span className="planner-task-meta">
+                <span className="planner-task-meta" id={metaId}>
                   {showSource && (
-                    <span className="planner-task-list-name" style={{ '--planner-list-color': resolveListColor(task.listName || '', listObj?.color) }}>
+                    <span className="planner-task-list-name" title={task.listName} style={{ '--planner-list-color': resolveListColor(task.listName || '', listObj?.color) }}>
                       <span className="planner-list-dot" aria-hidden="true" />
                       <span>{task.listName || uiText('收集箱')}</span>
                     </span>
                   )}
                   {timeText && (
                     <time className="planner-task-time" dateTime={timeAttr} title={startDate || undefined} data-overdue={overdue || undefined}>
+                      {overdue && <span className="planner-sr-only">{uiText('逾期截止')} </span>}
                       {timeText}
                     </time>
+                  )}
+                  {task.reminderAt && (
+                    <span className="planner-task-bell" title={uiText('提醒')}>
+                      <Bell size={12} aria-hidden="true" />
+                      <span className="planner-sr-only">{uiText('提醒')}</span>
+                    </span>
                   )}
                 </span>
               )}
@@ -151,7 +163,7 @@ function TaskRows({
                     onClick={(e) => {
                       e.stopPropagation();
                       const rect = e.currentTarget.getBoundingClientRect();
-                      onContextMenuTask(task, rect.right - 224, rect.bottom + 4);
+                      onContextMenuTask(task, rect.right - 224, rect.bottom + 4, e.currentTarget, e.detail === 0);
                     }}
                   >
                     <Ellipsis size={15} aria-hidden="true" />
@@ -176,10 +188,10 @@ function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
         return (
           <li key={task.id} data-task-id={task.id}>
             <div className="planner-trash-copy">
-              <span className="planner-task-title">{task.title}</span>
+              <span className="planner-task-title" title={task.title}>{task.title}</span>
               <span className="planner-task-meta">
                 {task.listName && (
-                  <span className="planner-task-list-name" style={{ '--planner-list-color': resolveListColor(task.listName, listObj?.color) }}>
+                  <span className="planner-task-list-name" title={task.listName} style={{ '--planner-list-color': resolveListColor(task.listName, listObj?.color) }}>
                     <span className="planner-list-dot" aria-hidden="true" />
                     <span>{task.listName}</span>
                   </span>
@@ -240,6 +252,8 @@ export function PlannerTaskList({
   const language = useTodosLocale();
   const quickWrap = React.useRef(null);
   const quickInput = React.useRef(null);
+  const quickTrigger = React.useRef(null);
+  const quickKeyboard = React.useRef(false);
   const quickComposing = React.useRef(false);
   const ctxRef = React.useRef(null);
   const [quickTitle, setQuickTitle] = React.useState('');
@@ -306,11 +320,11 @@ export function PlannerTaskList({
     onDragLeaveTask: (id) => setDropTarget((old) => (old?.id === id ? null : old)),
     onDropTask: handleReorderDrop,
     onDragEndTask: () => { setDragTaskId(''); setDropTarget(null); },
-    onContextMenuTask: (task, x, y) => {
+    onContextMenuTask: (task, x, y, trigger, keyboard = false) => {
       const clampedX = Math.max(8, Math.min(x, window.innerWidth - 236));
       const clampedY = Math.max(8, Math.min(y, window.innerHeight - 320));
       setCtxListsOpen(false);
-      setCtxMenu({ task, x: clampedX, y: clampedY });
+      setCtxMenu({ task, x: clampedX, y: clampedY, trigger, keyboard });
     },
   };
 
@@ -323,6 +337,26 @@ export function PlannerTaskList({
     setMenuListsOpen(false);
     setCtxMenu(null);
   }, [s.view, s.listId]);
+
+  function toggleQuickPop(e, name) {
+    quickTrigger.current = e.currentTarget;
+    quickKeyboard.current = e.detail === 0;
+    setMenuListsOpen(false);
+    setQuickPop(quickPop === name ? '' : name);
+  }
+
+  function cancelQuickPop() {
+    setQuickPop('');
+    setMenuListsOpen(false);
+    quickTrigger.current?.focus({ preventScroll: true });
+  }
+
+  React.useLayoutEffect(() => {
+    if (!quickPop) return;
+    const menu = quickWrap.current?.querySelector('.planner-quick-popover');
+    const first = menu?.querySelector('[role="tab"][aria-selected="true"]') ?? menu?.querySelector('button:not(:disabled)');
+    first?.focus({ preventScroll: true });
+  }, [quickPop]);
 
   React.useEffect(() => {
     if (!quickPop) return;
@@ -345,7 +379,11 @@ export function PlannerTaskList({
       if (ctxRef.current && !ctxRef.current.contains(e.target)) setCtxMenu(null);
     }
     function onKeyDown(e) {
-      if (e.key === 'Escape') { e.preventDefault(); setCtxMenu(null); }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setCtxMenu(null);
+        ctxMenu.trigger?.focus({ preventScroll: true });
+      }
     }
     const onScroll = (e) => {
       if (!ctxRef.current?.contains(e.target)) setCtxMenu(null);
@@ -463,7 +501,7 @@ export function PlannerTaskList({
                 aria-expanded={quickPop === 'date'}
                 data-active={Boolean(quickDateLabel && !smartMatch) || undefined}
                 title={quickDateLabel || uiText('日期设置')}
-                onClick={() => setQuickPop(quickPop === 'date' ? '' : 'date')}
+                onClick={(e) => toggleQuickPop(e, 'date')}
               >
                 <CalendarDays size={16} aria-hidden="true" />
                 {quickDateLabel && !smartMatch && <span>{quickDateLabel}</span>}
@@ -474,7 +512,7 @@ export function PlannerTaskList({
                 aria-label={uiText('更多')}
                 aria-expanded={quickPop === 'menu'}
                 data-priority={effectiveQuick.priority !== 'normal' ? effectiveQuick.priority : undefined}
-                onClick={() => { setQuickPop(quickPop === 'menu' ? '' : 'menu'); setMenuListsOpen(false); }}
+                onClick={(e) => toggleQuickPop(e, 'menu')}
               >
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
@@ -486,7 +524,7 @@ export function PlannerTaskList({
             </form>
 
             {quickPop === 'date' && (
-              <div className="planner-quick-popover">
+              <div className="planner-quick-popover" data-keyboard={quickKeyboard.current || undefined}>
                 <PlannerDatePicker
                   value={effectiveQuick}
                   zone={s.zone}
@@ -500,10 +538,7 @@ export function PlannerTaskList({
                     setQuickPop('');
                     quickInput.current?.focus({ preventScroll: true });
                   }}
-                  onCancel={() => {
-                    setQuickPop('');
-                    quickInput.current?.focus({ preventScroll: true });
-                  }}
+                  onCancel={cancelQuickPop}
                 />
               </div>
             )}
@@ -511,15 +546,14 @@ export function PlannerTaskList({
             {quickPop === 'menu' && (
               <div
                 className="planner-quick-popover planner-quick-menu"
+                data-keyboard={quickKeyboard.current || undefined}
                 role="dialog"
                 aria-label={uiText('更多')}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     e.preventDefault();
                     e.stopPropagation();
-                    setQuickPop('');
-                    setMenuListsOpen(false);
-                    quickInput.current?.focus({ preventScroll: true });
+                    cancelQuickPop();
                   }
                 }}
               >
@@ -637,7 +671,7 @@ export function PlannerTaskList({
           void quickUpdateTask?.(task, patch);
         };
         return (
-          <div ref={ctxRef} className="planner-context-menu" role="menu" style={{ left: `${x}px`, top: `${y}px` }}>
+          <div ref={ctxRef} className="planner-context-menu" role="menu" data-keyboard={ctxMenu.keyboard || undefined} style={{ left: `${x}px`, top: `${y}px` }}>
             <div className="planner-qm-section">
               <div className="planner-qm-label">{uiText('日期')}</div>
               <div className="planner-dp-shortcuts">

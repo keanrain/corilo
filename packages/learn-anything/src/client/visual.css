@@ -1,0 +1,124 @@
+/* All visual interactions stay in their own conversation row. */
+.la-card:is(.la-simulate, .la-compare, .la-recall) {
+  width: 100%;
+  max-width: 720px;
+  padding: clamp(14px, 3%, 22px);
+  font-size: var(--forest-t-md);
+  line-height: 1.65;
+}
+.la-card:is(.la-simulate, .la-compare, .la-recall) h3 {
+  font-size: clamp(17px, 1.5vw, 19px);
+}
+.la-simulate .la-preview,
+.la-recall-back {
+  display: grid;
+  gap: 8px;
+  border-block-start: 1px solid var(--forest-border);
+  padding-top: 12px;
+}
+.la-simulate .la-preview {
+  gap: 5px;
+  margin-top: 4px;
+}
+.la-simulate .la-preview strong,
+.la-simulate .la-preview .la-flex small {
+  color: var(--forest-accent);
+}
+.la-simulate .la-controls input[type="range"] {
+  max-width: 100%;
+  cursor: pointer;
+}
+.la-compare .la-prediction { gap: 9px; padding-block: 14px; }
+.la-compare .la-prediction > button { justify-self: start; }
+.la-compare .la-prediction > strong { white-space: pre-wrap; }
+.la-prediction > div[aria-live],
+.la-recall-example {
+  padding: 12px;
+  border-radius: var(--forest-r-control);
+  background: var(--forest-shell);
+}
+.la-prediction > div[aria-live] strong,
+.la-recall-example strong { color: var(--forest-accent); }
+.la-recall-back {
+  gap: 14px;
+  font-size: 15px;
+}
+.la-recall .la-recall-back > p { white-space: pre-wrap; }
+.la-card .la-visual-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  border: 0;
+  min-inline-size: 0;
+  font-size: var(--forest-t-md);
+}
+.la-visual-choices label,
+.la-filter-rows {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  min-height: var(--forest-control);
+}
+.la-visual-choices label {
+  border: 1px solid var(--forest-border);
+  border-radius: var(--forest-r-control);
+  padding: 4px 10px;
+}
+.la-visual-choices label:has(:checked) {
+  background: var(--forest-active);
+  border-color: var(--forest-highlight);
+  color: var(--forest-accent);
+}
+.la-card :is(.la-visual-choices, .la-filter-rows) input {
+  margin: 0;
+  min-height: 0;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  cursor: inherit;
+}
+
+/* The chat column also narrows when a learner opens the desk on desktop. */
+.la-compare { container: la-comparison / inline-size; }
+.la-filter-rows {
+  justify-self: start;
+  font-size: var(--forest-t-sm);
+  color: var(--forest-muted);
+}
+.la-compare .la-cell-label { display: none; }
+.la-compare .la-table table[data-columns] { min-width: 100%; }
+.la-compare [data-different="true"] th {
+  box-shadow: inset 3px 0 var(--forest-highlight);
+  background: var(--forest-active);
+}
+.la-compare .la-table code { overflow-wrap: anywhere; }
+@container la-comparison (max-width: 530px) {
+  .la-compare .la-table :is(table, tbody, tr, th, td) { display: block; }
+  .la-compare .la-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .la-compare .la-table tbody th:first-child {
+    width: 100%;
+    background-color: var(--forest-shell);
+  }
+  .la-compare .la-table td { border: 0; }
+  .la-compare .la-cell-label {
+    display: block;
+    color: var(--forest-accent);
+    font-size: var(--forest-t-xs);
+    font-weight: 600;
+  }
+  .la-compare .la-relation { flex-wrap: wrap; }
+  .la-compare .la-relation span { flex: 1 1 140px; }
+  .la-compare .la-prediction label { flex: 1 1 100%; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .la-card:is(.la-simulate, .la-compare, .la-recall) :is(label, button, summary, input[type="range"]) {
+    min-height: var(--forest-hit);
+  }
+}

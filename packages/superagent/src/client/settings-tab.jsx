@@ -32,7 +32,7 @@ function rowsToWorkspaces(rows) {
   return out;
 }
 
-export function SettingsTab({ data, t, onOpenMaster, onSaved, onNotify, onError }) {
+export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
   const [caps, setCaps] = useState({ models: [], defaultModel: null, workspaces: [] });
   const [defaultCwd, setDefaultCwd] = useState(data?.settings?.defaultCwd || '');
   const [maxConcurrent, setMaxConcurrent] = useState(String(data?.settings?.maxConcurrent ?? 3));
@@ -139,7 +139,6 @@ export function SettingsTab({ data, t, onOpenMaster, onSaved, onNotify, onError 
       });
       emitMutated({ kind: 'settings' });
       onNotify?.(t('saved'));
-      onSaved();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -154,7 +153,6 @@ export function SettingsTab({ data, t, onOpenMaster, onSaved, onNotify, onError 
       setConfirmClearOpen(false);
       emitMutated({ kind: 'clear_finished' });
       onNotify?.(t('clearedFinished').replace('{count}', String(res.count)));
-      onSaved();
     } catch (err) {
       onError?.(err.message);
       setConfirmClearOpen(false);

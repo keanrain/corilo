@@ -76,6 +76,7 @@ function Export({ sessionId, kpId, t, dirty, anyDraft }) {
 }
 
 export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft }) {
+  const [newEntry, setNewEntry] = useState(null)
   const { view } = doc
   if (!view) return (
     <div className="la-empty la-notes">
@@ -96,12 +97,13 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
   }
   function append() {
     const key = crypto.getRandomValues(new Uint32Array(2)).join('-')
+    setNewEntry(key)
     edit({ ...draft, entries: [...draft.entries, { key, kind: 'aha', text: '' }] })
   }
   return (
     <div className="la-notes">
       <div className="la-flex la-toolbar">
-        <button onClick={goBack} title={t('notes.backToMap')} aria-label={t('notes.backToMap')}><ArrowLeft size={15} /></button>
+        <button data-action="back-map" onClick={goBack} title={t('notes.backToMap')} aria-label={t('notes.backToMap')}><ArrowLeft size={15} /></button>
         <select aria-label={t('notes.topic')} value={view.kpId} onChange={e => openNote(e.target.value)}>
           {course?.chapters.map(ch => <optgroup label={ch.title} key={ch.id}>
             {ch.kps.map(kp => <option key={kp.id} value={kp.id}>{doc.pages.get(kp.id)?.draft && '• '}{kp.title}</option>)}
@@ -116,13 +118,15 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
           {view.sources.map((source, i) => <code key={i}>{source}</code>)}
         </div>}
         {criteria.map(c => <p className="la-muted" key={c.id}>{c.text}</p>)}
-        <Export key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
-        {notes && <CopyNote key={JSON.stringify([notes.id, view.kpId, doc.base.revision])} destination={notes}
-          sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} disabled={dirty || doc.busy || !!doc.error} t={t} />}
         <label>{t('notes.intuitionLabel')}
           <textarea name="intuition" rows={5} maxLength={4000} disabled={doc.busy} value={draft.intuition}
             placeholder={t('notes.intuitionPlaceholder')} onChange={e => edit({ ...draft, intuition: e.target.value })} />
         </label>
+        <div className="la-note-actions">
+          <Export key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
+          {notes && <CopyNote key={JSON.stringify([notes.id, view.kpId, doc.base.revision])} destination={notes}
+            sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} disabled={dirty || doc.busy || !!doc.error} t={t} />}
+        </div>
       </section>
       <fieldset disabled={doc.busy}>
         <div className="la-flex la-map-head">
@@ -139,7 +143,8 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
             <button title={t('map.removeBtn')} aria-label={t('map.removeBtn')} data-action="remove-entry"
               onClick={() => edit({ ...draft, entries: draft.entries.filter((_, n) => n !== i) })}><Trash2 size={14} /></button>
           </div>
-          <textarea name="entry" rows={3} maxLength={1500} value={entry.text} aria-label={t(kinds[entry.kind])}
+          <textarea name="entry" autoFocus={!!entry.key && entry.key === newEntry}
+            rows={3} maxLength={1500} value={entry.text} aria-label={t(kinds[entry.kind])}
             placeholder={t('notes.entryPlaceholder')} onChange={e => update(i, { text: e.target.value })} />
           <input name="source" maxLength={2000} value={entry.source ?? ''} aria-label={t('notes.sourceLabel')}
             placeholder={t('notes.sourcePlaceholder')} onChange={e => update(i, { source: e.target.value })} />

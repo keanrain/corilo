@@ -3,7 +3,7 @@ import { BellRing, ExternalLink, GitBranch, GitMerge, RotateCcw, Send, Trash2 } 
 import { apiCall, emitMutated, formatRelativeTime, reviewMeta, shortenPath } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
-export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onSelectTask, onOpenDiff, onMutated, onNotify, onError }) {
+export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onSelectTask, onOpenDiff, onNotify, onError }) {
   const [replyDrafts, setReplyDrafts] = useState({});
   const [busyId, setBusyId] = useState('');
   const [confirmState, setConfirmState] = useState(null); // { kind: 'merge' | 'cleanup', task }
@@ -18,7 +18,6 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
       setReplyDrafts((prev) => ({ ...prev, [taskId]: '' }));
       emitMutated({ kind: 'decide', id: taskId });
       onNotify?.(t('decisionSent'));
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -36,7 +35,6 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
       setReplyDrafts((prev) => ({ ...prev, [taskId]: '' }));
       emitMutated({ kind: 'message', id: taskId });
       onNotify?.(t('decisionSent'));
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -49,7 +47,6 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
     try {
       await apiCall('tasks/retry', { id: taskId });
       emitMutated({ kind: 'retry', id: taskId });
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -71,7 +68,6 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
       }
       setConfirmState(null);
       emitMutated({ kind, id: task.id });
-      onMutated();
     } catch (err) {
       onError?.(err.message);
       setConfirmState(null);
@@ -102,8 +98,10 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
           <article key={task.id} className="corilo-sa-inbox-card" data-kind={kind}>
             <div className="corilo-sa-inbox-top">
               <div style={{ minWidth: 0 }}>
-                <h3 className="corilo-sa-inbox-title" onClick={() => onSelectTask(task.id)}>
-                  {task.title}
+                <h3 className="corilo-sa-inbox-title">
+                  <button type="button" className="sa-task-link" aria-haspopup="dialog" onClick={() => onSelectTask(task.id)}>
+                    {task.title}
+                  </button>
                 </h3>
                 <div className="corilo-sa-meta" style={{ marginTop: 4 }}>
                   <span>{task.id}</span>
@@ -146,6 +144,7 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
                 )}
                 <form className="corilo-sa-inline-reply" onSubmit={(e) => void sendReply(e, task.id)}>
                   <input
+                    aria-label={t('inlineReplyPlaceholder')}
                     placeholder={t('inlineReplyPlaceholder')}
                     value={replyDrafts[task.id] || ''}
                     disabled={busy}

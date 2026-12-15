@@ -1,5 +1,5 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, CalendarDays, Check, Flag, Inbox, ListTodo, Plus, X } from 'lucide-react';
 import { closePropertyPanel, isTaskOverdue, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
@@ -28,9 +28,9 @@ export function TaskProperties({
   const controlsId = useId();
   const { value, ui = {} } = s.editor;
   const trigger = useRef(null);
+  const keyboard = useRef(false);
   const wrapRef = useRef(null);
   const panelRef = useRef(null);
-  const sequence = useRef(0);
   const [creatingList, setCreatingList] = useState(false);
 
   const visible = only ?? ['dates', 'priority', 'list'];
@@ -43,20 +43,22 @@ export function TaskProperties({
   const currentListName = currentList?.name || '';
 
   function hide() {
-    sequence.current++;
     setUI(closePropertyPanel);
     trigger.current?.focus({ preventScroll: true });
   }
-  function show(name, button) {
-    trigger.current = button;
+  function show(name, event) {
+    trigger.current = event.currentTarget;
+    keyboard.current = event.detail === 0;
     if (panel === name) { hide(); return; }
-    const token = ++sequence.current;
     setUI({ panel: name, dateError: '', listName: null, listError: '' });
-    requestAnimationFrame(() => {
-      if (sequence.current === token) panelRef.current?.querySelector('input, select, button')?.focus({ preventScroll: true });
-    });
   }
   const ownPanel = visible.includes(panel);
+  useLayoutEffect(() => {
+    if (!ownPanel) return;
+    const menu = panelRef.current;
+    const first = menu?.querySelector('[role="tab"][aria-selected="true"]') ?? menu?.querySelector('input, select, button');
+    first?.focus({ preventScroll: true });
+  }, [ownPanel, panel]);
   useEffect(() => {
     if (!ownPanel) return;
     function onPointerDown(e) {
@@ -78,7 +80,7 @@ export function TaskProperties({
       data-icon-only={iconOnly || undefined}
       style={style}
       aria-expanded={panel === name}
-      onClick={(e) => show(name, e.currentTarget)}
+      onClick={(e) => show(name, e)}
     >
       {iconNode}
       {!iconOnly && caption && <span id={controlsId + name}>{caption}</span>}
@@ -154,7 +156,7 @@ export function TaskProperties({
         {extraTools}
       </div>
       {ownPanel && (
-        <div ref={panelRef} className={`planner-floating-popover planner-floating-${panel}`} data-placement={placement}>
+        <div ref={panelRef} className={`planner-floating-popover planner-floating-${panel}`} data-placement={placement} data-keyboard={keyboard.current || undefined}>
           {panel === 'dates' && (
             <PlannerDatePicker
               value={value}

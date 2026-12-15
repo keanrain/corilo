@@ -1,28 +1,28 @@
-/* Forest visual tokens for the three Corilo plugins.
- * Palette from the supplied design reference, based on Mayoi’s MIT-licensed Qoder palette.
+/* Neutral surfaces and light blue highlights. Keep the existing Forest custom property names for plugin compatibility.
+ * Original token structure based on Mayoi’s MIT-licensed Qoder palette.
  * The plugin surfaces inherit the embedding document’s color scheme. */
-:where(.corilo-notes-workspace, .corilo-notes, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
-  --forest-shell: light-dark(#f2f4f2, #242624);
-  --forest-card: light-dark(#ffffff, #191b1a);
-  --forest-surface: light-dark(#ffffff, #222523);
-  --forest-surface-hover: light-dark(#f6f6f6, #2d332e);
-  --forest-surface-pressed: light-dark(#efefef, #363d37);
-  --forest-border: light-dark(#e3e6e3, #363c37);
-  --forest-grain-ink: light-dark(rgb(0 0 0 / .055), rgb(0 0 0 / .14));
-  --forest-shadow-card: -4px 0 12px -8px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .35));
-  --forest-shadow-pop: 0 8px 24px -6px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .5)), 0 0 0 1px var(--forest-border);
-  --forest-text: light-dark(#141414, #d9dcd9);
-  --forest-muted: light-dark(#636261, #949d96);
-  --forest-faint: light-dark(#838280, #6b736d);
-  --forest-hover: light-dark(rgba(0, 0, 0, .04), rgba(220, 240, 225, .05));
-  --forest-active: light-dark(rgba(75, 111, 90, .12), rgba(77, 156, 97, .2));
-  --forest-selection: light-dark(rgba(75, 111, 90, .22), rgba(77, 156, 97, .32));
-  --forest-focus: light-dark(rgba(75, 111, 90, .5), rgba(142, 229, 161, .5));
-  --forest-accent: light-dark(#4b6f5a, #8ee5a1);
-  --forest-fill: light-dark(#4b6f5a, #4d9c61);
-  --forest-fill-hover: light-dark(#436651, #62ad78);
-  --forest-fill-pressed: light-dark(#3a5747, #428955);
-  --forest-fill-text: light-dark(#fdfdfd, #080807);
+:where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
+  --forest-shell: light-dark(#f7f7f7, #141414);
+  --forest-card: light-dark(#ffffff, #1f1f1f);
+  --forest-surface: light-dark(#ffffff, #252525);
+  --forest-surface-hover: light-dark(#f5f5f5, #2c2c2c);
+  --forest-surface-pressed: light-dark(#eeeeee, #363636);
+  --forest-border: light-dark(#e7e7e7, #383838);
+  --forest-shadow-card: none;
+  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#191919, #f2f2f2);
+  --forest-muted: light-dark(#636363, #b5b5b5);
+  --forest-faint: light-dark(#787878, #999999);
+  --forest-hover: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
+  --forest-active: light-dark(#e4f3ff, #213a4d);
+  --forest-highlight: light-dark(#a6d6ff, #8fcaff);
+  --forest-selection: light-dark(rgb(117 193 255 / .32), rgb(128 199 255 / .29));
+  --forest-focus: light-dark(#4083b8, #9dd4ff);
+  --forest-accent: light-dark(#222222, #ededed);
+  --forest-fill: light-dark(#1c1c1c, #f2f2f2);
+  --forest-fill-hover: light-dark(#333333, #dedede);
+  --forest-fill-pressed: light-dark(#080808, #cccccc);
+  --forest-fill-text: light-dark(#ffffff, #111111);
   --forest-danger: light-dark(#c9363e, #ff6b70);
   --forest-danger-fill: light-dark(#c9363e, #ff4d4f);
   --forest-danger-text: light-dark(#ffffff, #080807);
@@ -33,11 +33,11 @@
   --forest-scrim: rgb(0 0 0 / .22);
   --forest-added: light-dark(#579b6e, #73cd94);
   --forest-changed: light-dark(#3b81e9, #5a9fe0);
-  --forest-series-1: light-dark(#467960, #7cb196);
-  --forest-series-2: light-dark(#3d73a7, #7fb0e0);
-  --forest-series-3: light-dark(#84619d, #c4a3dc);
+  --forest-series-1: light-dark(#3981ba, #93cbf9);
+  --forest-series-2: light-dark(#127579, #63cbcf);
+  --forest-series-3: light-dark(#5367a1, #9bacdb);
   --forest-series-4: light-dark(#97642d, #dcaa72);
-  --forest-series-5: light-dark(#a3596d, #e095aa);
+  --forest-series-5: light-dark(#a84839, #ee9580);
   --forest-r-card: 10px;
   --forest-r-control: 6px;
   --forest-r-tag: 4px;
@@ -59,7 +59,11 @@
   --forest-row: 36px;
   --forest-control: 32px;
   --forest-hit: 44px;
-  --forest-check-text: light-dark(#fdfdfd, #080807);
+  --forest-check-text: var(--forest-fill-text);
+  --forest-body: 15px;
+  --forest-line: 1.7;
+  --forest-press: 120ms;
+  --forest-popup: 160ms;
   --forest-motion-duration: 150ms;
   --forest-motion: var(--forest-motion-duration) cubic-bezier(.2, 0, 0, 1);
   --forest-reveal-delay: 250ms;
@@ -68,17 +72,6 @@
 :where(.corilo-notes-workspace) { color-scheme: light dark; }
 
 :is(.corilo-shell-grain, .la-learning) { position: relative; isolation: isolate; background-color: var(--forest-shell); }
-:is(.corilo-shell-grain, .la-learning)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--forest-grain-ink);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
-  mask-size: 128px 128px;
-}
-
 .corilo-forest-card {
   background: var(--forest-card);
   border: 1px solid var(--forest-border);
@@ -87,5 +80,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.corilo-notes-workspace, .corilo-notes, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) { --forest-motion-duration: 0s; --forest-reveal-delay: 0s; }
+  :where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) { --forest-press: 0s; --forest-popup: 0s; --forest-motion-duration: 0s; --forest-reveal-delay: 0s; }
 }

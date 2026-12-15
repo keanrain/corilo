@@ -87,7 +87,9 @@ export function demoStep(config, state, values) {
 }
 
 function concepts(value) {
-  fields(value, 'concepts', ['kind', 'mode', 'title', 'left', 'right', 'relation', 'features', 'examples', 'takeaway'])
+  fields(value, 'concepts', ['kind', 'mode', 'title', 'left', 'right', 'relation', 'features', 'examples', 'takeaway', 'predict'])
+  const { predict } = value
+  if (predict !== undefined && typeof predict !== 'boolean') fail('predict must be a boolean')
   const left = text(value.left, 'left', 120).trim(), right = text(value.right, 'right', 120).trim()
   if (left === right) fail('concept names must differ')
   const { relation } = value
@@ -105,7 +107,7 @@ function concepts(value) {
     return { input: text(row.input, 'example', 4000), left, right, reason: text(row.reason, 'reason', 4000) }
   })
   if (!examples.some(e => e.left) || !examples.some(e => e.right)) fail('examples must cover both concepts')
-  return { left, right, relation, features, examples }
+  return { left, right, relation, features, examples, ...(predict === undefined ? {} : { predict }) }
 }
 
 function sideBySide(value) {
@@ -131,7 +133,13 @@ export function validateVisual(payload) {
   const { kind, mode } = payload
   const title = text(payload.title, 'title', 120)
   if (kind === 'simulate') return simulation(payload, title)
-  if (kind !== 'compare') fail('kind must be simulate or compare')
+  if (kind === 'recall') {
+    fields(payload, 'recall', ['kind', 'title', 'front', 'back', 'example'])
+    const card = { kind, title, front: text(payload.front, 'front', 600), back: text(payload.back, 'back', 1600) }
+    if (payload.example !== undefined) card.example = text(payload.example, 'example', 800)
+    return card
+  }
+  if (kind !== 'compare') fail('kind must be simulate, compare or recall')
   if (mode !== 'concepts' && mode !== 'side_by_side') fail('unknown comparison mode')
   const result = { kind, mode, title, ...(mode === 'concepts' ? concepts(payload) : sideBySide(payload)) }
   if (payload.takeaway !== undefined) result.takeaway = text(payload.takeaway, 'takeaway')
