@@ -60,11 +60,11 @@ def run():
      expect(iframe).to_be_visible()
      frame=iframe.content_frame
      expect(frame.locator('#content')).to_have_css('border-radius','10px')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(247, 247, 247)')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(242, 244, 242)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
      page.emulate_media(color_scheme='dark')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(20, 20, 20)')
-     expect(frame.locator('#content')).to_have_css('background-color','rgb(31, 31, 31)')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(36, 38, 36)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(25, 27, 26)')
      page.emulate_media(color_scheme='light')
      expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
      expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)
@@ -103,7 +103,18 @@ def run():
      # All native entry points remain present, with no second model settings UI.
      for selector in ['#new-file','#new-folder','#open-folder-btn','#random-file','#tree']:
       expect(frame.locator(selector)).to_be_visible()
-     expect(frame.locator('#corilo-new-label')).to_be_visible()
+     # The icon-only toolbar and single-pane reading layout match Notes 0.15.0.
+     expect(frame.locator('#new-file')).to_have_text('')
+     expect(frame.locator('#new-file')).to_have_css('width','32px')
+     expect(frame.locator('#new-file svg')).to_have_css('width','16px')
+     expect(frame.locator('#editor-container pre.CodeMirror-line:not(.HyperMD-header)').first).to_have_css('font-size','14px')
+     measure=frame.locator('#editor-container .CodeMirror').evaluate('''cm=>{
+      const style=getComputedStyle(cm.querySelector('.CodeMirror-scroll'));
+      return cm.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+     }''')
+     assert abs(measure-800)<1, measure
+     expect(frame.locator('.tree-item.selected').first).to_have_css('background-color','rgba(75, 111, 90, 0.12)')
+     assert actual.evaluate("getComputedStyle(document.body, '::before').maskImage !== 'none'")
      assert frame.locator('#corilo-input, #corilo-model, #corilo-send').count()==0
      page.once('dialog',lambda dialog:dialog.accept('原生目录'))
      frame.locator('#new-folder').click();wait(lambda:(notes/'原生目录').is_dir())
@@ -116,6 +127,9 @@ def run():
      wait(lambda:actual.evaluate("()=>editor.path==='/inbox/未命名.md'"))
      frame.locator('.CodeMirror').first.click();page.keyboard.press('Control+End');page.keyboard.insert_text('直接写作，保存为普通 Markdown')
      wait(lambda:(notes/'inbox/未命名.md').read_text()=='直接写作，保存为普通 Markdown')
+     # The first write can reach disk before the editor receives its acknowledgement.
+     # Finish that save before intercepting the next one.
+     wait(lambda:actual.evaluate('!coriloSaving && editor.isClean()'))
      # A navigation must not discard text typed while its save acknowledgement is pending.
      actual.evaluate("""()=>{
       clearInterval(window.saver);
@@ -152,19 +166,20 @@ def run():
      expect(frame.locator('#editor2-container')).to_be_visible()
      # Measure the rendered checked item, including opacity and the actual pane background.
      done=frame.locator('#editor2-container .cm-formatting-task.cm-property ~ .cm-list-1').filter(has_text='买菜')
-     for theme in ['dark','light']:
+     def luminance(rgb):
+      channels=[v/255 for v in rgb]
+      r,g,b=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
+      return .2126*r+.7152*g+.0722*b
+     # CodeMirror can replace spans on theme changes. Let Playwright resolve the
+     # current item for each check, then measure contrast for the verified pair.
+     for theme,ink,paper in [('dark',(148,157,150),(25,27,26)),('light',(99,98,97),(255,255,255))]:
       page.emulate_media(color_scheme=theme)
+      expect(frame.locator('#editor2-container')).to_have_css('background-color',f'rgb{paper}')
+      expect(done).to_have_css('color',f'rgb{ink}')
       expect(done).to_have_css('opacity','1')
       expect(done).to_have_css('text-decoration-line','line-through')
-      contrast=done.evaluate(r"""element=>{
-       function luminance(color){
-        const [r,g,b]=color.match(/\d+/g).map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
-        return .2126*r+.7152*g+.0722*b;
-       }
-       const a=luminance(getComputedStyle(element).color);
-       const b=luminance(getComputedStyle(element.closest('#editor2-container')).backgroundColor);
-       return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-      }""")
+      a,b=luminance(ink),luminance(paper)
+      contrast=(max(a,b)+.05)/(min(a,b)+.05)
       assert contrast>=4.5,(theme,contrast)
      # A wrapped cursor must remain visible and clickable after each layout change.
      for width in [1250,390,1440]:
@@ -309,9 +324,18 @@ def run():
      open_files=frame.get_by_role('button',name='打开文件列表',exact=True)
      open_files.click();expect(frame.locator('#sidebar')).to_be_visible()
      expect(frame.locator('#new-file')).to_be_focused()
-     for button in ['#close-sidebar','#new-file','#new-folder','#open-folder-btn','#random-file']:
-      box=frame.locator(button).bounding_box()
-      assert min(box['width'],box['height'])>=44,(button,box)
+     for width,drawer_width in [(320,'272px'),(390,'320px')]:
+      page.set_viewport_size({'width':width,'height':844})
+      # The embedded document can resize a frame after the parent page.
+      expect(frame.locator('#sidebar')).to_have_css('width',drawer_width)
+      sidebar=frame.locator('#sidebar').bounding_box()
+      edge=sidebar['x']
+      for button in ['#new-file','#new-folder','#open-folder-btn','#random-file','#close-sidebar']:
+       box=frame.locator(button).bounding_box()
+       assert min(box['width'],box['height'])>=44,(button,box)
+       assert box['x']>=edge,(width,button,box,edge)
+       edge=box['x']+box['width']
+      assert edge<=sidebar['x']+sidebar['width'],(width,edge,sidebar)
      page.keyboard.press('Escape')
      expect(frame.locator('#sidebar')).not_to_be_visible()
      expect(open_files).to_be_focused()

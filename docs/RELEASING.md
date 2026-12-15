@@ -6,7 +6,7 @@
 
 | 产品参数 | 包目录与安装指南 | 版本 | 安装前确认 |
 |---|---|---|---|
-| `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.15.1 | 单包 CLI 创建单笔记实例 |
+| `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.15.2 | 单包 CLI 创建单笔记实例 |
 | `todos` | [plugins/todos](../plugins/todos/README.md) | 0.13.1 | 仅支持 Planner v3。v1、v2 库分别保留 0.12.0、0.10.1 |
 | `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.6.4 | 需要已有 DSH profile |
 | `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.4.0-alpha.6 | 需要已有 DSH Web profile |
