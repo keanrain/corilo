@@ -149,22 +149,37 @@ def check_map(page, panel, post, base):
     for text in ['接着上次学', 'Counted the rows', 'Try the empty table', 'playground/orders.sql']:
         expect(resume).to_contain_text(text)
     expect(resume.get_by_text('Which rows have an ID?', exact=True)).to_have_count(0)
+    expect(resume.get_by_role('heading')).to_have_text('Try the empty table')
+    expect(resume.locator('[data-action="resume"]')).to_have_text('继续学习')
+    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-current', 'step')
+    expect(panel.locator('.la-node', has=page.locator('[data-kp="count"]'))
+           .locator('[data-action="review"]')).to_contain_text('待复习')
+    expect(panel.locator('.la-project')).to_be_hidden()
+    goal = panel.locator('.la-goal > summary')
+    goal.press('Enter')
+    expect(panel.locator('.la-project')).to_be_visible()
+    expect(panel.locator('.la-project')).to_contain_text('Count every visit')
+    goal.press('Space')
+    expect(panel.locator('.la-project')).to_be_hidden()
     # A manual skip and restore both change the dock without a tool result.
     status = panel.locator('[data-status="count"]')
     expect(page.locator('.la-chip')).to_have_count(1)
     status.select_option('skipped')
     expect(resume).to_have_count(0)
+    expect(panel.locator('.la-progress')).to_have_text('已证实 0/1')
     expect(page.locator('.la-chip')).to_have_count(0)
     status.select_option('exploring')
     expect(resume).to_contain_text('Two visitors and three orders')
     expect(page.locator('.la-chip')).to_have_count(1)
-    resume.locator('summary').click()
+    resume.locator('.la-clue summary').click()
     expect(resume).to_contain_text('Which rows have an ID?')
     with page.expect_response(lambda r: r.url.endswith(API + 'map/save')) as saved:
         panel.locator('[data-status="count"]').select_option('fluent')
     assert saved.value.status == 200
     expect(panel.locator('.la-state').first).to_contain_text('自评')
-    expect(panel.locator('.la-progress')).to_contain_text('1/2')
+    expect(panel.locator('[data-kp="empty"]')).to_have_attribute('aria-current', 'step')
+    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
     assert post('status/read')['mastered'] == 0
     record = read_document(base, 'kp/count')
     assert record['statusSource'] == 'learner' and not record['capability']['verified']
@@ -236,7 +251,8 @@ def check_route_edits(page, panel, base):
     met.uncheck()
     evidence.fill('')
     panel.get_by_role('button', name='添加章节').click()
-    panel.locator('[name="chapter"]').last.fill('Joins')
+    title = 'Joins ' + '连接' * 25 + 'LongWord' * 7
+    panel.locator('[name="chapter"]').last.fill(title)
     panel.locator('[name="topic"]').last.fill('Count unmatched rows')
     panel.get_by_role('button', name='添加节点').last.click()
     panel.locator('[name="topic"]').last.fill('Join keys')
@@ -255,9 +271,19 @@ def check_route_edits(page, panel, base):
     first, last = saved['chapters'][-1]['kps']
     assert first['title'] == 'Join keys' and last['prerequisites'] == [first['id']], saved
     assert last['servesCriteria'] == ['c1']
-    panel.locator(f'[data-kp="{last["id"]}"]').click()
+    expect(panel.locator('.la-chapter > summary').last).to_contain_text(title)
+    chapter = panel.locator('.la-chapter > summary').first
+    chapter.press('Space')
+    expect(panel.locator('[data-kp="count"]')).to_be_hidden()
+    node = panel.locator(f'[data-kp="{last["id"]}"]')
+    node.press('Enter')
     expect(panel.locator('.la-notes h2')).to_have_text('Count unmatched rows')
-    panel.locator('[data-view="map"]').click()
+    expect(panel.locator('.la-toolbar select')).to_be_focused()
+    panel.locator('[data-action="back-map"]').press('Enter')
+    expect(node).to_be_focused()
+    expect(panel.locator('[data-kp="count"]')).to_be_hidden()
+    chapter.press('Enter')
+    expect(panel.locator('[data-kp="count"]')).to_be_visible()
     panel.locator('[data-action="edit-map"]').click()
     row.get_by_role('button', name='移除').click()
     click_save(page, panel, 'map')
@@ -280,6 +306,7 @@ def check_notes(page, panel, post, base):
     expect(archive).to_contain_text('Legacy observation about missing IDs.')
     expect(archive).to_contain_text('NULL values')
     panel.locator('[data-action="add-entry"]').click()
+    expect(panel.locator('textarea[name="entry"]').last).to_be_focused()
     panel.locator('select[name="kind"]').last.select_option('pitfall')
     panel.locator('textarea[name="entry"]').last.fill('A missing ID is still a row.')
     expect(panel.locator('[data-action="export"]')).to_be_disabled()
@@ -314,6 +341,8 @@ def check_notes(page, panel, post, base):
         panel.locator('.la-toolbar select').select_option('count')
     expect(intuition).to_have_value('Never overwrite this draft')
     reopen_draft(page, panel)
+    expect(panel.locator('[data-view="notes"]')).to_have_attribute('data-draft', 'true')
+    expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-description', '有未保存的草稿')
     panel.locator('[data-kp="empty"]').click()
     expect(intuition).to_have_value('')
     panel.locator('.la-toolbar select').select_option('count')
@@ -362,6 +391,8 @@ def check_chip_and_locale(page, panel, base, post):
     panel.locator('[data-view="map"]').click()
     resume = panel.locator('[data-action="resume"]')
     expect(resume).to_be_disabled()
+    expect(panel.locator('[data-action="review"]')).to_be_disabled()
+    expect(panel.locator('.la-shortcut-hint')).to_contain_text('草稿或附件')
     expect(editor).to_contain_text('Do not submit my draft.')
     # Exercise the host editor's keyboard deletion path after focus moved to the map.
     editor.press('ControlOrMeta+a')
@@ -369,6 +400,8 @@ def check_chip_and_locale(page, panel, base, post):
     expect(editor).to_have_text('')
     expect(chip).to_be_enabled()
     expect(resume).to_be_enabled()
+    expect(panel.locator('[data-action="review"]')).to_be_enabled()
+    expect(panel.locator('.la-shortcut-hint')).to_have_count(0)
     chip.click()
     expect(page.get_by_text('Review started.', exact=True)).to_be_visible(timeout=20000)
     expect(page.get_by_text(re.compile('请用一个 30 秒的小情境')).last).to_be_visible()
@@ -399,6 +432,17 @@ def check_chip_and_locale(page, panel, base, post):
     print('Composer draft safety, warm-up and resume prompts, due chip refresh and live locale change passed.')
 
 
+def check_narrow_panel(panel):
+    assert panel.evaluate('el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1')
+    scroll = panel.locator('.la-scroll')
+    assert scroll.evaluate('el => el.clientWidth > 0 && el.clientWidth <= 320 && el.scrollWidth <= el.clientWidth + 1')
+    small = panel.locator('button:visible, select:visible, summary:visible').evaluate_all("""
+        items => items.filter(el => el.offsetWidth < 44 || el.offsetHeight < 44)
+                      .map(el => [el.outerHTML.slice(0, 100), el.offsetWidth, el.offsetHeight])
+    """)
+    assert not small, small
+
+
 def run():
     with web_profile() as (page, url, base):
         post = api_client(page, url)
@@ -414,12 +458,25 @@ def run():
         check_notes(page, panel, post, base)
         check_chip_and_locale(page, panel, base, post)
         page.set_viewport_size({'width': 390, 'height': 844})
+        page.emulate_media(reduced_motion='reduce')
         expect(panel.locator('.la-resume')).to_be_visible()
-        assert panel.evaluate('el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1')
+        panel.evaluate('el => el.style.maxWidth = "320px"')
+        assert panel.locator('[data-action="resume"]').evaluate(
+            "el => getComputedStyle(el).transitionDuration.split(',').every(s => parseFloat(s) === 0)")
+        check_narrow_panel(panel)
         panel.locator('[data-kp="count"]').click()
         expect(panel.locator('.la-notes')).to_be_visible()
         expect(panel.locator('.la-notes h2')).to_have_text('Counting visitors')
-        assert panel.evaluate('el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1')
+        check_narrow_panel(panel)
+        # Simulate an empty course after a replay. The previous session's
+        # projection must not supply a stale progress counter or resume action.
+        page.route('**' + API + 'map/read', lambda route: route.fulfill(json={'ok': True, 'value': None}))
+        panel.locator('[data-action="refresh"]').click()
+        expect(panel.locator('.la-notes.la-empty')).to_be_visible()
+        panel.locator('.la-notes.la-empty button').click()
+        expect(panel.locator('.la-map.la-empty')).to_contain_text('What would you like to solve?')
+        expect(panel.locator('.la-progress, .la-resume, [data-action="review"]')).to_have_count(0)
+        print('320px layout, touch controls, reduced motion and empty-course fallback passed.')
     print('DSH Web tutor checks passed in Chromium with a loopback model.')
 
 

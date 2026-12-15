@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.1
+
+- 暖白底搭配桑葚紫主操作，深色界面使用暗紫灰底色。减少分隔线与装饰，突出选中项和键盘焦点。
+  Pair mulberry actions with warm white surfaces in light mode and charcoal plum in dark mode. Reduce decoration and distinguish selections from keyboard focus.
+- 提高正文与已完成项的可读性，按可用宽度排列双栏。优化新建、文件树与移动抽屉，副栏遇到保存冲突时保留草稿并对准原笔记。
+  Improve text and completed-item contrast and fit both panes to the available space. Refine note creation, tree selection and mobile navigation. A conflict in the secondary pane keeps its draft open against the correct note.
+
 ## 0.15.0
 
 - 其他面板可通过工作区接口在根目录新建指定名称的 Markdown 副本。复用笔记写入队列，遇到同名文件要求改名。

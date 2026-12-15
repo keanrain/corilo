@@ -1,6 +1,6 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.4.0-alpha.5",
+  "version": "0.4.0-alpha.6",
   "description": "A workspace-based learning tutor for DeepSeek Harness with hands-on practice, personal notes and spaced review",
   "type": "module",
   "icon": "./icon.svg",
@@ -28,7 +28,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
-    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py",
+    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py && python3 test/browser/native_questions.py && python3 test/browser/practice_browser.py && python3 test/browser/visual_extra.py",
     "test:boot": "node test/boot/run.mjs",
     "eval": "node eval/run.mjs",
     "eval:mock": "node eval/run.mjs --mock",

@@ -38,7 +38,7 @@ def check_panels(page, url, base):
     expect(binding).to_contain_text(str(base / 'coordinator'))
     click('打开主 Session')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
-    expect(card).to_contain_text('已掌握 0/2')
+    expect(card).to_contain_text('已证实 0/2')
     expect(card).to_contain_text('待复习 1 项')
     endpoint = url.split('/?')[0] + '/api/corilo-superagent/learning/resume'
     denied = page.request.post(endpoint, data={
@@ -53,13 +53,20 @@ def check_panels(page, url, base):
     assert result['sessionId'] == 'tutor-flow' and not result['created'], result
     expect(page.locator('.la-chip')).to_contain_text('今日保鲜 1 项')
     panel = open_learning(page)
+    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
     # Only the visible next step flows into Planner, never the hidden clue or work paths.
     writes = []
     page.on('request', lambda req: writes.append(req) if req.url.endswith('/tasks/create') else None)
     add = panel.locator('[data-action="to-todos"]')
     add.click()
-    expect(panel.locator('[name="step-title"]')).to_have_value('Try the empty table')
+    title = panel.locator('[name="step-title"]')
+    expect(title).to_have_value('Try the empty table')
+    expect(title).to_be_focused()
+    title.press('Escape')
+    expect(add).to_be_focused()
+    add.press('Enter')
     panel.get_by_role('button', name='取消', exact=True).click()
+    expect(add).to_be_focused()
     assert not writes
     add.click()
     panel.locator('[name="step-title"]').fill('Review empty tables')
@@ -83,13 +90,23 @@ def check_panels(page, url, base):
     copy.click()
     filename = panel.locator('[name="copy-name"]')
     expect(filename).to_have_value('学习 · Counting visitors.md')
+    expect(filename).to_be_focused()
+    filename.press('Escape')
+    expect(copy).to_be_focused()
+    copy.press('Enter')
+    expect(filename).to_be_focused()
     preview = panel.locator('.la-handoff pre').inner_text()
     assert 'Rows include guest orders.' in preview and 'Save this observation.' in preview
     assert '历史渐构' not in preview and '学习证据' not in preview and 'not saved' not in preview
+    submit = panel.locator('[data-action="createNote"]')
+    field.fill('unsaved after preview')
+    expect(submit).to_be_disabled()
+    expect(panel.locator('.la-handoff')).to_contain_text('请先保存当前修改')
+    field.fill('Rows include guest orders.')
+    expect(submit).to_be_enabled()
     target = base / 'notes' / '学习 · Counting visitors.md'
     assert not target.exists()
     target.write_text('existing content')
-    submit = panel.locator('[data-action="createNote"]')
     submit.click()
     expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
     assert target.read_text() == 'existing content'

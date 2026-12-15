@@ -24,12 +24,14 @@ test('native plugin metadata and both flat UI dictionaries agree on keys and pla
 
 test('all static client copy exists, including generated relation, domain and resource keys', () => {
   const keys = []
-  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx']) {
+  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx', 'question.jsx', 'handoff.jsx']) {
     const source = readFileSync(new URL('../src/client/' + file, import.meta.url), 'utf8')
-    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|chip|tool|prompt|error)\.[\w.]*\w)'/g)) {
+    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|practice|handoff|chip|tool|prompt|error)\.[\w.]*\w)'/g)) {
       if (match[1] !== 'tool.call.toolview') keys.push(match[1])
     }
   }
+  for (const key of ['single_choice', 'multiple_choice', 'reflection', 'sent', 'closed',
+    'receipt.answer', 'receipt.skip', 'receipt.explain']) keys.push('practice.' + key)
   for (const key of ['equal', 'subset', 'superset', 'overlap', 'disjoint']) keys.push('visual.' + key)
   for (const key of ['conceptual', 'procedural', 'interpretive', 'craft', 'mixed']) keys.push('map.' + key)
   for (const key of ['title', 'url', 'note']) keys.push('map.resource.' + key)

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ExternalLink,
@@ -22,21 +22,38 @@ import {
   statusMeta,
 } from './api.js';
 
-export function ConfirmDialog({ open, title, message, confirmLabel, danger = false, busy = false, t, onConfirm, onCancel }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); }
+// Native modal stacking keeps Tab and Escape inside the topmost dialog.
+// Closing in layout cleanup lets the browser restore the opener before unmount.
+function Modal({ children, label, role = 'dialog', busy, onDismiss }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    const panel = dialog.closest('.corilo-sa');
+    const anchor = opener?.getBoundingClientRect();
+    if (anchor) dialog.style.setProperty('--sa-origin', `${anchor.x + anchor.width / 2}px ${anchor.y + anchor.height / 2}px`);
+    dialog.showModal();
+    dialog.querySelector('[data-initial-focus]')?.focus();
+    return () => {
+      dialog.close();
+      if (opener && !opener.isConnected) panel?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onCancel]);
+  }, []);
+  return (
+    <dialog className="corilo-sa-backdrop" ref={ref} role={role} aria-modal="true" aria-label={label}
+      onCancel={event => { event.preventDefault(); if (!busy) onDismiss(); }}
+      onClick={event => { if (event.target === event.currentTarget && !busy) onDismiss(); }}>
+      {children}
+    </dialog>
+  );
+}
 
+export function ConfirmDialog({ open, title, message, confirmLabel, danger = false, busy = false, t, onConfirm, onCancel }) {
   if (!open) return null;
 
   return (
-    <div className="corilo-sa-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
-      <div className="corilo-sa-modal corilo-sa-modal-sm" role="alertdialog" aria-modal="true" aria-label={title}>
+    <Modal label={title} busy={busy} onDismiss={onCancel} role="alertdialog">
+      <div className="corilo-sa-modal corilo-sa-modal-sm">
         <div className="corilo-sa-modal-head">
           <h2>{title}</h2>
           <button type="button" className="sa-icon-btn sa-ghost" onClick={onCancel} disabled={busy} aria-label={t('close')}>
@@ -51,11 +68,11 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger = fal
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
-export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defaultAutoReview = false, t, onClose, onCreated }) {
+export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defaultAutoReview = false, t, onClose }) {
   const [title, setTitle] = useState('');
   const [brief, setBrief] = useState('');
   const [role, setRole] = useState('worker');
@@ -80,15 +97,6 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
     setBusy(false);
     setError('');
   }, [open, defaultAutoReview]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !busy) { e.preventDefault(); onClose(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onClose]);
 
   if (!open) return null;
 
@@ -119,7 +127,6 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
         ...(role === 'worker' ? { autoReview } : {}),
       });
       emitMutated({ kind: 'dispatch' });
-      onCreated();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -129,8 +136,8 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
   }
 
   return (
-    <div className="corilo-sa-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div className="corilo-sa-modal" role="dialog" aria-modal="true" aria-label={t('newTask')}>
+    <Modal label={t('newTask')} busy={busy} onDismiss={onClose}>
+      <div className="corilo-sa-modal">
         <div className="corilo-sa-modal-head">
           <h2>{t('newTask')}</h2>
           <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} disabled={busy} aria-label={t('close')}>
@@ -158,7 +165,7 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
           <label>
             {t('taskTitle')}
             <input
-              autoFocus
+              data-initial-focus
               required
               maxLength={160}
               placeholder={t('taskTitlePlaceholder')}
@@ -256,11 +263,11 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }
 
-export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
+export function DiffModal({ task, t, onClose, onNotify }) {
   const [diffData, setDiffData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -286,15 +293,6 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
     if (task?.id) void load();
   }, [task?.id, load]);
 
-  useEffect(() => {
-    if (!task?.id) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !busy && !confirmKind) { e.preventDefault(); onClose(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [task?.id, busy, confirmKind, onClose]);
-
   if (!task?.id) return null;
 
   async function doMerge() {
@@ -305,7 +303,6 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
       setConfirmKind('');
       emitMutated({ kind: 'worktree_merge', id: task.id });
       onNotify?.(t('worktreeMergedOk'));
-      onMutated();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -323,7 +320,6 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
       setConfirmKind('');
       emitMutated({ kind: 'worktree_cleanup', id: task.id });
       onNotify?.(t('worktreeCleanedOk'));
-      onMutated();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -337,8 +333,8 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
 
   return (
     <>
-      <div className="corilo-sa-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-        <div className="corilo-sa-modal corilo-sa-modal-wide" role="dialog" aria-modal="true" aria-label={t('inspectDiff')}>
+      <Modal label={t('inspectDiff')} busy={busy} onDismiss={onClose}>
+        <div className="corilo-sa-modal corilo-sa-modal-wide">
           <div className="corilo-sa-modal-head">
             <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <GitBranch size={16} />
@@ -406,7 +402,7 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
             <button type="button" disabled={busy} onClick={onClose}>{t('close')}</button>
           </div>
         </div>
-      </div>
+      </Modal>
 
       <ConfirmDialog
         open={confirmKind === 'merge'}
@@ -433,7 +429,7 @@ export function DiffModal({ task, t, onClose, onMutated, onNotify }) {
   );
 }
 
-export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOpenDiff, onClose, onMutated, onNotify }) {
+export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOpenDiff, onClose, onNotify }) {
   const [task, setTask] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -457,15 +453,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
     if (taskId) void load();
   }, [taskId, load]);
 
-  useEffect(() => {
-    if (!taskId) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !busy) { e.preventDefault(); onClose(); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [taskId, busy, onClose]);
-
   if (!taskId) return null;
 
   async function sendFollowup(e) {
@@ -478,7 +465,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
       setMessage('');
       await load();
       emitMutated({ kind: 'message', id: taskId });
-      onMutated();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -495,7 +481,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
       await load();
       emitMutated({ kind: 'decide', id: taskId });
       onNotify?.(t('decisionSent'));
-      onMutated();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -509,7 +494,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
       await apiCall('tasks/retry', { id: taskId });
       await load();
       emitMutated({ kind: 'retry', id: taskId });
-      onMutated();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -523,7 +507,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
       await apiCall('tasks/cancel', { id: taskId });
       await load();
       emitMutated({ kind: 'cancel', id: taskId });
-      onMutated();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -538,11 +521,11 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
   const canCancel = task && ['queued', 'running', 'waiting_human'].includes(task.status);
 
   return (
-    <div className="corilo-sa-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div className="corilo-sa-modal" role="dialog" aria-modal="true" aria-label={task?.title || taskId}>
+    <Modal label={task?.title || taskId} busy={busy} onDismiss={onClose}>
+      <div className="corilo-sa-modal">
         <div className="corilo-sa-modal-head">
           <h2>{task?.title || taskId}</h2>
-          <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} aria-label={t('close')}>
+          <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} disabled={busy} aria-label={t('close')}>
             <X size={15} />
           </button>
         </div>
@@ -677,6 +660,6 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
           </>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

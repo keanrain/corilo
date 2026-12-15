@@ -20,7 +20,31 @@ const visual = input => ({ name: 'learn_visual', input })
 const sql = '在订单报表这一课，付费账号要去重，每笔游客单算一人。'
 const test = '请运行 node playground/check.cjs 核对我的查询，保留学习记录。'
 const stop = '有点累，今天就到这里，帮我留个下次接着看的地方，不要再出题。'
+export const layers = ['模型与数据层', '计算与优化层', '运行时层', '服务与平台层', '应用与机器人层']
+export const paths = ['硬件视角', '工程视角']
+const question = '权重量化和算子融合主要属于哪一层？'
+const feedback = {
+  name: 'learn_feedback',
+  input: request => {
+    const result = request.messages.at(-1).content.find(block => block.type === 'tool_result')
+    return {
+      questionId: JSON.parse(result.content[0].text).questionId,
+      takeaway: '选对了。', explanation: '量化改变权重表示，算子融合重组计算图。',
+    }
+  },
+}
 export const flows = {
+  choice: [step(
+    '用' + layers.join('、') + '这五个选项，给我出一道有关权重量化与算子融合的单选题。等我选完再给一句反馈。',
+    '', { name: 'learn_question', input: { kind: 'single_choice', question, options: layers } }, feedback,
+  )],
+  answer: [step(question + ' ' + layers.map((label, i) => 'ABCDE'[i] + '. ' + label).join(' ') + ' 只回复一个字母。', 'B')],
+  direction: [step(
+    '我想了解模型部署，让我在硬件视角和工程视角之间选个起点。等我选完只确认方向，先别出题或建课。',
+    '从工程视角开始。', { name: 'ask_user_question', input: { questions: [
+      { id: 'direction', question: '你想从哪个视角开始？', options: paths.map(label => ({ label })) },
+    ] } },
+  )],
   learner: [
     step(sql + '我用同一个 guest 代替缺失账号，增加第二笔游客订单时结果还是 3。我先自己想，别给答案。', '好，你先试，想好了再核对。', map),
     step('我自己把查询改成了 ' + query + '，保存在 ' + artifact + '。' + test + '请记下我的发现。', '你把账号和游客分开计数了。', run, { name: 'learn_note', input: note }, record(independent)),

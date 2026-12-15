@@ -5,6 +5,7 @@ import {
   computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot,
 } from './model.js'
 import { withWorkspaceWrite } from './store.js'
+import { interact } from './practice.js'
 import { createLearningTopics } from './topics.js'
 
 export const name = 'learn-anything-ui'
@@ -57,6 +58,12 @@ async function readRequest(request) {
 const mapRead = (cwd, _args, options) => readMapSnapshot(cwd, new Date(), options)
 const noteRead = (cwd, { kpId }) => readNoteSnapshot(cwd, kpId)
 const actions = {
+  'question/interact': {
+    fields: ['callId', 'questionId', 'action', 'selected', 'answer'],
+    valid: ({ callId, action, questionId }) => nonempty(callId) && (action === 'open' ||
+      (nonempty(questionId) && ['hint', 'skip', 'explain', 'answer'].includes(action))),
+    run: (_cwd, args, { session }) => interact(session, args),
+  },
   'status/read': {
     fields: [],
     run: (cwd, _args, options) => computeLearnStats(cwd, new Date(), options),
@@ -112,7 +119,7 @@ async function handle(ctx, action, request) {
   if (!only(args, action.fields) || (writing && !nonempty(args.expected)) || (action.valid && !action.valid(args))) {
     return invalid()
   }
-  const options = { decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
+  const options = { session: ctx.sessions.get(sessionId), decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
   try {
     const run = async () => {
       request.signal.throwIfAborted()

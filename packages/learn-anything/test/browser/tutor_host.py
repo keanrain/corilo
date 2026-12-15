@@ -13,20 +13,20 @@ from playwright.sync_api import Error, expect, sync_playwright
 
 
 @contextmanager
-def web_profile(all_plugins=False):
+def web_profile(all_plugins=False, *, host='host.mjs'):
     with tempfile.TemporaryDirectory(prefix='corilo-web-') as work:
         base = Path(work).resolve()
-        script = Path(__file__).with_name('host.mjs').resolve()
+        script = Path(__file__).with_name(host).resolve()
         args = ['node', str(script), str(base)]
         if all_plugins:
             args.append('--all-plugins')
         log = base / 'host.log'
         with log.open('w') as out:
-            host = subprocess.Popen(args, cwd=base, stdout=out, stderr=out, start_new_session=True)
+            process = subprocess.Popen(args, cwd=base, stdout=out, stderr=out, start_new_session=True)
             try:
                 deadline = time.monotonic() + 120
                 while not ((base / 'ready').exists() and (base / 'web.url').exists()):
-                    if host.poll() is not None or time.monotonic() > deadline:
+                    if process.poll() is not None or time.monotonic() > deadline:
                         raise AssertionError('DSH startup failed\n' + log.read_text())
                     time.sleep(.1)
                 url = (base / 'web.url').read_text()
@@ -45,17 +45,17 @@ def web_profile(all_plugins=False):
                             message = str(error).replace(url, '[DSH login URL]')
                             raise AssertionError(re.sub(r'(?i)cookie:.*', 'cookie: [redacted]', message)) from None
                         assert not errors, errors
-                        assert host.poll() is None, log.read_text()
+                        assert process.poll() is None, log.read_text()
                     finally:
                         browser.close()
             finally:
-                if host.poll() is None:
-                    host.terminate()
+                if process.poll() is None:
+                    process.terminate()
                     try:
-                        host.wait(timeout=15)
+                        process.wait(timeout=15)
                     except subprocess.TimeoutExpired:
-                        os.killpg(host.pid, signal.SIGKILL)
-                        host.wait()
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
 
 
 def sign_in(page, url):

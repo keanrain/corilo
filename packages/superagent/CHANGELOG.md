@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4
+
+- 暖白底搭配桑葚紫主操作，深色界面使用暗紫灰底色。减少分隔线与装饰，突出选中项和键盘焦点。
+  Pair mulberry actions with warm white surfaces in light mode and charcoal plum in dark mode. Reduce decoration and distinguish selections from keyboard focus.
+- 优先展示等待决定的事项、主会话入口和状态。优化键盘、弹窗、窄屏及空状态，学习进度标明「已证实」。
+  Surface pending decisions, Main Session access and status. Refine keyboard navigation, dialogs, compact layouts and empty states. Label verified learning progress explicitly.
+
 ## 0.6.3
 
 - 概览区分「创建主 Session」和「打开主 Session」。显示绑定状态、DSH 报告的工作区关联及可用的工作目录，沿用现有绑定规则。

@@ -21,7 +21,7 @@ function detectTimeZone() {
   }
 }
 
-export function SchedulesTab({ data, isZh = true, t, onMutated, onNotify, onError }) {
+export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const [configuringId, setConfiguringId] = useState('');
   const [time, setTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]);
@@ -65,7 +65,6 @@ export function SchedulesTab({ data, isZh = true, t, onMutated, onNotify, onErro
       setConfiguringId('');
       emitMutated({ kind: 'schedule_create' });
       onNotify?.(t('playbookEnabled'));
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -79,7 +78,6 @@ export function SchedulesTab({ data, isZh = true, t, onMutated, onNotify, onErro
       await apiCall('schedules/run', { id });
       emitMutated({ kind: 'schedule_run', id });
       onNotify?.(t('scheduleTriggered'));
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -92,7 +90,6 @@ export function SchedulesTab({ data, isZh = true, t, onMutated, onNotify, onErro
     try {
       await apiCall('schedules/toggle', { id: sc.id, active: !sc.active });
       emitMutated({ kind: 'schedule_toggle', id: sc.id });
-      onMutated();
     } catch (err) {
       onError?.(err.message);
     } finally {
@@ -108,7 +105,6 @@ export function SchedulesTab({ data, isZh = true, t, onMutated, onNotify, onErro
       setDeleteTarget(null);
       emitMutated({ kind: 'schedule_delete' });
       onNotify?.(t('scheduleDeleted'));
-      onMutated();
     } catch (err) {
       onError?.(err.message);
       setDeleteTarget(null);

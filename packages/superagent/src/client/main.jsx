@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
   CalendarClock,
+  ChevronDown,
   ExternalLink,
   GitBranch,
   GitFork,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import zh from '../../locale/zh.json';
 import en from '../../locale/en.json';
+import forest from '../../../../design/forest.css';
 import forestTokens from './forest-tokens.css';
 import styles from './styles.css';
 import {
@@ -60,20 +62,29 @@ function queueLabel(task, t) {
   }
 }
 
-function TaskRows({ tasks, workspaces, t, openSession, onSelectTask, onOpenDiff, onRetry, onCancel }) {
+function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onOpenDiff, onRetry, onCancel, onShowAll, onDispatch }) {
   if (!tasks.length) {
+    const emptyTitle = { all: 'emptyTasks', attention: 'emptyAttention', active: 'emptyActive', finished: 'emptyFinished' };
     return (
       <div className="corilo-sa-empty">
-        <Bot size={28} />
-        <h2>{t('emptyTasks')}</h2>
-        <p>{t('emptyTasksHint')}</p>
+        <Bot size={26} aria-hidden="true" />
+        <h2>{t(emptyTitle[filter])}</h2>
+        {filter === 'all' ? (
+          <>
+            <p>{t('emptyTasksHint')}</p>
+            <button type="button" aria-haspopup="dialog" onClick={onDispatch}><Plus size={15} />{t('firstTask')}</button>
+          </>
+        ) : <button type="button" onClick={onShowAll}>{t('showAllTasks')}</button>}
       </div>
     );
   }
 
+  // Keep the API's recent-first ordering within each group.
+  const active = task => task.status === 'running' || task.status === 'queued';
+  const rows = filter === 'all' ? [...tasks].sort((a, b) => Number(active(b)) - Number(active(a))) : tasks;
   return (
     <ul className="corilo-sa-rows">
-      {tasks.map((task) => {
+      {rows.map((task) => {
         const sMeta = statusMeta(task.status, t);
         const rMeta = roleMeta(task.role, t);
         const rev = reviewMeta(task.reviewStatus, t);
@@ -86,15 +97,17 @@ function TaskRows({ tasks, workspaces, t, openSession, onSelectTask, onOpenDiff,
             <div className="corilo-sa-row-top">
               <div className="corilo-sa-row-main">
                 <span className="corilo-sa-dot" data-tone={sMeta.tone} title={sMeta.label} />
-                <h3 className="corilo-sa-row-title" onClick={() => onSelectTask(task.id)}>
-                  {task.title}
+                <h3 className="corilo-sa-row-title">
+                  <button type="button" className="sa-task-link" aria-haspopup="dialog" onClick={() => onSelectTask(task.id)}>
+                    {task.title}
+                  </button>
                 </h3>
-                {task.role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
-                {rev && <span className="corilo-sa-pill" data-tone={rev.tone}>{rev.label}</span>}
-                {q && <span className="corilo-sa-pill" data-tone={q.tone}>{q.text}</span>}
               </div>
 
               <div className="corilo-sa-row-stats">
+                {task.role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
+                {rev && <span className="corilo-sa-pill" data-tone={rev.tone}>{rev.label}</span>}
+                {q && <span className="corilo-sa-pill" data-tone={q.tone}>{q.text}</span>}
                 {task.totalTokens > 0 && <span>{formatTokens(task.totalTokens)} tok</span>}
                 <span>{formatRelativeTime(task.updatedAt, t)}</span>
                 <span className="corilo-sa-pill" data-tone={sMeta.tone}>{sMeta.label}</span>
@@ -159,6 +172,36 @@ function TaskRows({ tasks, workspaces, t, openSession, onSelectTask, onOpenDiff,
   );
 }
 
+function MasterBinding({ data, t }) {
+  const { masterSessionId, masterLocation } = data;
+  const label = <span title={masterSessionId || undefined}>{t(masterSessionId ? 'masterBound' : 'masterUnbound')}</span>;
+  const names = masterLocation?.workspaces;
+  const summary = <>
+    {label}
+    {masterLocation && <span>{!names ? t('masterUnavailable')
+      : names.length ? t('masterWorkspaces', { names: names.join(' · ') }) : t('masterDetached')}</span>}
+  </>;
+  if (!masterLocation?.cwd) return <div className="corilo-sa-binding">{summary}</div>;
+  return (
+    <details className="corilo-sa-binding">
+      <summary>{summary}<ChevronDown size={14} aria-hidden="true" /></summary>
+      <div>{t('taskCwd')}<code dir="auto">{masterLocation.cwd}</code></div>
+    </details>
+  );
+}
+
+function OverviewStats({ data, t }) {
+  const { stats } = data;
+  return (
+    <dl className="corilo-sa-telemetry">
+      <div><dt>{t('telemetryActive')}</dt><dd>{stats.running}/{data.maxConcurrent}</dd></div>
+      <div><dt>{t('telemetryInbox')}</dt><dd data-warn={stats.inbox > 0}>{stats.inbox ?? stats.attention}</dd></div>
+      <div><dt>{t('telemetryDone')}</dt><dd>{stats.done}</dd></div>
+      <div><dt>{t('telemetryTodayTokens')}</dt><dd>{formatTokens(data.usage?.today?.totalTokens)}</dd></div>
+    </dl>
+  );
+}
+
 function SuperagentPanel({ ctx, t }) {
   const [tab, setTab] = useState('overview');
   const [filter, setFilter] = useState('all');
@@ -171,23 +214,31 @@ function SuperagentPanel({ ctx, t }) {
   const [selectedTaskId, setSelectedTaskId] = useState('');
   const [diffTask, setDiffTask] = useState(null);
 
+  const panelId = useId();
+  const allFilter = useRef(null);
+  const overviewSeq = useRef(0);
+  const [changingPause, setChangingPause] = useState(false);
+  const status = viewMode === 'dag' ? 'all' : filter;
   const isZh = (t('panel') === 'Superagent' && t('tabOverview') === '概览');
 
   const refresh = useCallback(async () => {
+    const seq = ++overviewSeq.current;
     setLoading(true);
     try {
-      const next = await apiCall('overview', { status: viewMode === 'dag' ? 'all' : filter, limit: 100 });
-      setData(next);
+      const next = await apiCall('overview', { status, limit: 100 });
+      if (overviewSeq.current !== seq) return;
+      setData({ ...next, status });
       setError('');
     } catch (err) {
-      setError(err.message);
+      if (overviewSeq.current === seq) setError(err.message);
     } finally {
-      setLoading(false);
+      if (overviewSeq.current === seq) setLoading(false);
     }
-  }, [filter, viewMode]);
+  }, [status]);
 
   useEffect(() => {
     void refresh();
+    // Keep one overview request per mutation, including changes from the conversation.
     const unsub = onMutated(() => void refresh());
     const timer = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
@@ -195,6 +246,7 @@ function SuperagentPanel({ ctx, t }) {
       }
     }, 5000);
     return () => {
+      overviewSeq.current++;
       unsub();
       clearInterval(timer);
     };
@@ -223,19 +275,23 @@ function SuperagentPanel({ ctx, t }) {
     try {
       const res = await apiCall('master/ensure', {});
       openSession(res.sessionId);
-      void refresh();
+      emitMutated({ kind: 'master' });
     } catch (err) {
       setError(err.message);
     }
   }
 
   async function togglePause() {
+    if (!data || changingPause) return;
+    setChangingPause(true);
     try {
-      await apiCall('pause', { paused: !data?.paused });
+      const { paused } = await apiCall('pause', { paused: !data.paused });
+      setData(current => ({ ...current, paused }));
       emitMutated({ kind: 'pause' });
-      await refresh();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setChangingPause(false);
     }
   }
 
@@ -243,7 +299,6 @@ function SuperagentPanel({ ctx, t }) {
     try {
       await apiCall('tasks/retry', { id });
       emitMutated({ kind: 'retry', id });
-      await refresh();
     } catch (err) {
       setError(err.message);
     }
@@ -253,93 +308,84 @@ function SuperagentPanel({ ctx, t }) {
     try {
       await apiCall('tasks/cancel', { id });
       emitMutated({ kind: 'cancel', id });
-      await refresh();
     } catch (err) {
       setError(err.message);
     }
   }
 
   const stats = data?.stats || { total: 0, running: 0, queued: 0, inbox: 0, attention: 0, active: 0, done: 0, cancelled: 0 };
-  const usageToday = data?.usage?.today?.totalTokens || 0;
   const schedules = data?.schedules || [];
   const workspaces = data?.settings?.workspaces || {};
   const inbox = data?.inbox || [];
   const tasks = data?.tasks || [];
 
+  const tabs = [
+    ['overview', 'tabOverview', null, stats.total],
+    ['schedules', 'tabSchedules', CalendarClock, schedules.length],
+    ['memory', 'tabMemory', BookOpen],
+    ['settings', 'tabSettings', Settings],
+  ];
+  const pauseLabel = data?.paused ? t('resume') : t('pause');
+
+  function navigateTabs(event, index) {
+    const byKey = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
+    if (!Object.hasOwn(byKey, event.key)) return;
+    event.preventDefault();
+    const key = tabs[(byKey[event.key] + tabs.length) % tabs.length][0];
+    setTab(key);
+    document.getElementById(`${panelId}-${key}`)?.focus();
+  }
+
   return (
-    <section className="corilo-sa corilo-sa-grain" aria-label={t('panel')}>
+    <section className="corilo-sa corilo-shell-grain" aria-label={t('panel')}>
       <header className="corilo-sa-header">
         <div className="corilo-sa-brand">
-          <span className="corilo-sa-emblem"><Bot size={17} /></span>
-          <div className="corilo-sa-title-wrap">
-            <div className="corilo-sa-title-line">
-              <h1>{t('panel')}</h1>
-              <span className="corilo-sa-pill" data-tone={data?.paused ? 'warn' : 'accent'}>
-                <span className="corilo-sa-dot" data-tone={data?.paused ? 'warn' : 'accent'} />
-                {data?.paused ? t('paused') : t('running')}
-              </span>
-            </div>
-            {data && <p className="corilo-sa-binding">
-              <span title={data.masterSessionId || undefined}>{t(data.masterSessionId ? 'masterBound' : 'masterUnbound')}</span>
-              {data.masterLocation && <span>{!data.masterLocation.workspaces
-                ? t('masterUnavailable')
-                : data.masterLocation.workspaces.length
-                  ? t('masterWorkspaces', { names: data.masterLocation.workspaces.join(' · ') })
-                  : t('masterDetached')}</span>}
-              {data.masterLocation?.cwd && <code title={data.masterLocation.cwd} dir="auto">{data.masterLocation.cwd}</code>}
-            </p>}
-            <p className="corilo-sa-telemetry">
-              <span>{t('telemetryActive')} <strong>{stats.running}/{data?.maxConcurrent ?? 3}</strong></span>
-              <span>·</span>
-              <span>{t('telemetryInbox')} <strong className={stats.inbox > 0 ? 'corilo-sa-telemetry-warn' : undefined}>{stats.inbox ?? stats.attention}</strong></span>
-              <span>·</span>
-              <span>{t('telemetryDone')} <strong>{stats.done}</strong></span>
-              <span>·</span>
-              <span>{t('telemetryTodayTokens')} <strong>{formatTokens(usageToday)}</strong></span>
-            </p>
+          <div className="corilo-sa-title-line">
+            <span className="corilo-sa-emblem"><Bot size={18} /></span>
+            <h1>{t('panel')}</h1>
+            {data && <span className="corilo-sa-pill" data-tone={data.paused ? 'warn' : 'accent'} role="status">
+              <span className="corilo-sa-dot" data-tone={data.paused ? 'warn' : 'accent'} />
+              {data.paused ? t('paused') : t('running')}
+            </span>}
+            <button type="button" className="sa-ghost sa-pause" aria-label={pauseLabel} title={pauseLabel}
+              onClick={() => void togglePause()} disabled={!data || changingPause}>
+              {data?.paused ? <Play size={15} /> : <Pause size={15} />}
+              <span>{pauseLabel}</span>
+            </button>
+            <button type="button" className="sa-icon-btn sa-ghost" onClick={() => { if (!loading) void refresh(); }}
+              aria-disabled={loading} aria-label={t('refresh')} title={t('refresh')}>
+              <RefreshCw size={15} />
+            </button>
           </div>
+          {data && <MasterBinding data={data} t={t} />}
         </div>
 
         <div className="corilo-sa-actions">
-          <button type="button" className="sa-primary" onClick={() => void openMaster()}>
-            <ExternalLink size={13} />{t(data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
+          <button type="button" className="sa-primary" disabled={!data} onClick={() => void openMaster()}>
+            {data?.masterSessionId ? <ExternalLink size={15} /> : <Plus size={15} />}
+            {t(data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
           </button>
-          <button type="button" onClick={() => setDispatchOpen(true)}>
-            <Plus size={13} />{t('newTask')}
-          </button>
-          <button type="button" onClick={() => void togglePause()}>
-            {data?.paused ? <Play size={13} /> : <Pause size={13} />}
-            {data?.paused ? t('resume') : t('pause')}
-          </button>
-          <button type="button" className="sa-icon-btn" onClick={() => void refresh()} disabled={loading} aria-label={t('refresh')}>
-            <RefreshCw size={13} />
+          <button type="button" onClick={() => setDispatchOpen(true)} aria-haspopup="dialog" disabled={!data}>
+            <Plus size={15} />{t('newTask')}
           </button>
         </div>
       </header>
 
-      <nav className="corilo-sa-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>
-          <span>{t('tabOverview')}</span>
-          <span className="corilo-sa-tab-count" data-warn={stats.inbox > 0 ? 'true' : 'false'}>
-            {stats.total}
-          </span>
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'schedules'} onClick={() => setTab('schedules')}>
-          <CalendarClock size={13} aria-hidden="true" />
-          <span>{t('tabSchedules')}</span>
-          <span className="corilo-sa-tab-count">{schedules.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'memory'} onClick={() => setTab('memory')}>
-          <BookOpen size={13} aria-hidden="true" />
-          <span>{t('tabMemory')}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
-          <Settings size={13} aria-hidden="true" />
-          <span>{t('tabSettings')}</span>
-        </button>
+      <nav className="corilo-sa-tabs" role="tablist" aria-label={t('panel')}>
+        {tabs.map(([key, label, Icon, count], index) => (
+          <button key={key} type="button" role="tab" id={`${panelId}-${key}`} aria-controls={panelId}
+            aria-selected={tab === key} tabIndex={tab === key ? 0 : -1}
+            onKeyDown={event => navigateTabs(event, index)} onClick={() => setTab(key)}>
+            {Icon && <Icon size={14} aria-hidden="true" />}
+            <span>{t(label)}</span>
+            {count !== undefined && data && (
+              <span className="corilo-sa-tab-count" data-warn={key === 'overview' && stats.inbox > 0}>{count}</span>
+            )}
+          </button>
+        ))}
       </nav>
 
-      <div className="corilo-sa-body">
+      <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} key={tab}>
         <div className="corilo-sa-wrap">
           {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
           {notice && (
@@ -351,7 +397,8 @@ function SuperagentPanel({ ctx, t }) {
             </p>
           )}
 
-          {tab === 'overview' && (
+          {!data && !error && <div role="status">{t('loadingOverview')}</div>}
+          {data && tab === 'overview' && (
             <>
               <DecisionInbox
                 inbox={inbox}
@@ -360,10 +407,11 @@ function SuperagentPanel({ ctx, t }) {
                 openSession={openSession}
                 onSelectTask={setSelectedTaskId}
                 onOpenDiff={setDiffTask}
-                onMutated={() => void refresh()}
                 onNotify={notify}
                 onError={setError}
               />
+
+              <OverviewStats data={data} t={t} />
 
               <div className="corilo-sa-toolbar">
                 <div className="corilo-sa-segmented" role="group" aria-label={t('filterGroupLabel')}>
@@ -376,11 +424,12 @@ function SuperagentPanel({ ctx, t }) {
                     <button
                       key={key}
                       type="button"
-                      aria-pressed={filter === key}
+                      ref={key === 'all' ? allFilter : undefined}
+                      aria-pressed={status === key}
                       disabled={viewMode === 'dag'}
                       onClick={() => setFilter(key)}
                     >
-                      {label} ({count})
+                      {label} <span>({count})</span>
                     </button>
                   ))}
                 </div>
@@ -395,9 +444,14 @@ function SuperagentPanel({ ctx, t }) {
                 </div>
               </div>
 
-              {viewMode === 'list' ? (
+              {data.status !== status ? (
+                !error && <div role="status">{t('loadingOverview')}</div>
+              ) : viewMode === 'list' ? (
                 <TaskRows
                   tasks={tasks}
+                  filter={filter}
+                  onShowAll={() => { setFilter('all'); allFilter.current?.focus(); }}
+                  onDispatch={() => setDispatchOpen(true)}
                   workspaces={workspaces}
                   t={t}
                   openSession={openSession}
@@ -412,33 +466,30 @@ function SuperagentPanel({ ctx, t }) {
             </>
           )}
 
-          {tab === 'schedules' && (
+          {data && tab === 'schedules' && (
             <SchedulesTab
               data={data}
               isZh={isZh}
               t={t}
-              onMutated={() => void refresh()}
               onNotify={notify}
               onError={setError}
             />
           )}
 
-          {tab === 'memory' && (
+          {data && tab === 'memory' && (
             <MemoryTab
               isZh={isZh}
               t={t}
-              onMutated={() => void refresh()}
               onNotify={notify}
               onError={setError}
             />
           )}
 
-          {tab === 'settings' && (
+          {data && tab === 'settings' && (
             <SettingsTab
               data={data}
               t={t}
               onOpenMaster={() => void openMaster()}
-              onSaved={() => void refresh()}
               onNotify={notify}
               onError={setError}
             />
@@ -453,17 +504,16 @@ function SuperagentPanel({ ctx, t }) {
         defaultAutoReview={Boolean(data?.settings?.autoReview)}
         t={t}
         onClose={() => setDispatchOpen(false)}
-        onCreated={() => void refresh()}
       />
 
       <TaskDetailDialog
+        key={selectedTaskId}
         taskId={selectedTaskId}
         workspaces={workspaces}
         t={t}
         openSession={openSession}
         onOpenDiff={setDiffTask}
         onClose={() => setSelectedTaskId('')}
-        onMutated={() => void refresh()}
         onNotify={notify}
       />
 
@@ -471,7 +521,6 @@ function SuperagentPanel({ ctx, t }) {
         task={diffTask}
         t={t}
         onClose={() => setDiffTask(null)}
-        onMutated={() => void refresh()}
         onNotify={notify}
       />
     </section>
@@ -485,7 +534,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const sheet = document.createElement('style');
     sheet.dataset.plugin = 'corilo-superagent';
-    sheet.textContent = `${forestTokens}\n${styles}`;
+    sheet.textContent = `${forest}\n${forestTokens}\n${styles}`;
     document.head.append(sheet);
     return () => sheet.remove();
   });

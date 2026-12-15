@@ -73,10 +73,176 @@ def exercise(page):
     expect(page.locator('.fc')).to_be_visible()
 
 
+def exercise_interactions(page):
+    api = urljoin(page.url, '/api/corilo-todos/v2/')
+    identity = page.request.post(api + 'identity', data={}).json()['value']
+
+    def create(path, data):
+        result = page.request.post(api + path, headers={'x-corilo-todos-id': identity['id']}, data=data).json()
+        assert result['ok'], result
+        return result['value']
+
+    def view(name):
+        page.locator(f'.planner-sidebar button[data-view="{name}"]').click()
+
+    def resize(width):
+        page.set_viewport_size({'width': width, 'height': 800})
+
+    resize(1250)
+    title = '整理访谈归档资料' + ('CoriloResearch' * 14)[:192]
+    source = '交互研究' + 'Corilo' * 16
+    list_id = create('lists/create', {'name': source})['id']
+    now = datetime.now(UTC)
+    start = (now - timedelta(days=3)).strftime('%Y-%m-%dT12:30:05Z')
+    end = (now - timedelta(days=2)).strftime('%Y-%m-%dT12:30:05Z')
+    item = create('tasks/create', {'value': {
+        'title': title, 'listId': list_id, 'priority': 'urgent', 'allDay': False,
+        'startAt': start, 'endAt': end, 'reminderAt': start,
+    }})
+    create('tasks/create', {'value': {'title': '一'}})
+    for n in range(16):
+        create('tasks/create', {'value': {'title': f'整理笔记 {n}'}})
+    view('all')
+    row = page.locator(f'.planner-task-rows [data-task-id="{item["id"]}"]')
+    trigger = row.get_by_role('button', name=title, exact=True)
+    expect(trigger).to_be_visible()
+    expect(row.locator('time[data-overdue]')).to_contain_text('+1天')
+    expect(row.locator('.planner-task-list-name')).to_have_attribute('title', source)
+    expect(row.locator('.planner-task-bell')).to_be_visible()
+
+    def geometry(stacked):
+        info = row.evaluate("""el => {
+            const rect = cls => el.querySelector('.planner-task-' + cls).getBoundingClientRect();
+            const title = rect('title'), meta = rect('meta'), hit = rect('check');
+            const box = el.querySelector('.planner-task-check');
+            return {
+                width: el.clientWidth, title: title.width, height: title.height, stacked: meta.top >= title.bottom,
+                overflow: el.scrollWidth - el.clientWidth, icon: getComputedStyle(box, '::before').width,
+                hit: [hit.width, hit.height], separate: hit.right <= rect('open').left
+            };
+        }""")
+        assert info['overflow'] == 0 and info['stacked'] == stacked, info
+        assert info['separate'] and min(info['hit']) >= 44 and info['icon'] == '18px', info
+        if stacked:
+            assert info['title'] >= info['width'] - 68 and 35 < info['height'] <= 42, info
+        else:
+            assert info['height'] < 23, info
+
+    geometry(False)
+    quick_date = page.locator('.planner-quick-date-btn')
+    quick_date.press('Enter')
+    expect(page.locator('.planner-quick-popover')).to_have_css('animation-name', 'none')
+    expect(page.locator('.planner-quick-popover button').first).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(quick_date).to_be_focused()
+    quick_date.click()
+    page.keyboard.press('Escape')
+    expect(page.locator('.planner-quick-popover')).to_have_count(0)
+    sort = page.locator('.planner-sort-toggle')
+    sort.press('Enter')
+    expect(page.locator('.planner-sort-menu [aria-checked=true]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(sort).to_be_focused()
+
+    page.locator('.planner-search-toggle').press('Enter')
+    search = page.locator('.planner-search input')
+    search.fill('整理')
+    search.press('Enter')
+    expect(page.locator('.planner-task-open')).to_have_count(17)
+    trigger.scroll_into_view_if_needed()
+    scroll = page.locator('.planner-card-scroll')
+    position = scroll.evaluate('el => el.scrollTop')
+    assert position > 0
+    trigger.press('Enter')
+    editor = page.locator('.planner-editor')
+    expect(editor).to_be_visible()
+    geometry(True)
+    dates = editor.locator('[data-property=dates]')
+    dates.click()
+    outer = editor.locator('.planner-floating-dates')
+    inner = outer.locator('.planner-date-popover')
+    expect(outer).to_have_css('animation-name', 'plannerPopIn')
+    expect(inner).to_have_css('animation-name', 'none')
+    expect(inner).to_contain_text('+1天')
+    for panel in (inner, editor):
+        assert panel.evaluate('el => el.scrollWidth <= el.clientWidth')
+    inner.get_by_role('button', name='确定', exact=True).click()
+    expect(outer).to_have_count(0)
+    dates.press('Enter')
+    expect(outer).to_have_css('animation-name', 'none')
+    expect(inner.locator('[role="tab"][aria-selected=true]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(dates).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(editor).to_have_count(0)
+    expect(trigger).to_be_focused()
+    expect(page.locator('.planner-filter-chip-text')).to_have_text('整理')
+    assert abs(scroll.evaluate('el => el.scrollTop') - position) <= 1
+    page.locator('.planner-filter-chip-clear').click()
+    single = page.get_by_role('button', name='一', exact=True)
+    expect(single).to_be_visible()
+
+    for width in [768, 390, 320]:
+        resize(width)
+        expect(page.locator('.planner-fab')).to_be_visible()
+        geometry(row.evaluate('el => el.clientWidth <= 510'))
+    page.emulate_media(reduced_motion='reduce', color_scheme='dark')
+    trigger.click()
+    dates.click()
+    expect(outer).to_have_css('animation-name', 'none')
+    expect(inner).to_be_in_viewport(ratio=1)
+    page.keyboard.press('Escape')
+    editor.locator('.planner-editor-close').click()
+
+    checkbox = row.get_by_role('checkbox')
+    checkbox.click(position={'x': 3, 'y': 3})
+    expect(editor).to_have_count(0)
+    toast = page.locator('.planner-toast[data-kind=undo]')
+    undo = toast.locator('.planner-toast-action')
+    expect(undo).to_be_in_viewport(ratio=1)
+    expect(toast.locator('.planner-toast-time')).to_be_visible()
+    assert toast.evaluate('el => el.clientWidth >= el.scrollWidth')
+    undo.hover()
+    undo.focus()
+    page.mouse.move(2, 2)
+    expect(toast).to_have_attribute('data-paused', 'true')
+    undo.press('Enter')
+    expect(checkbox).to_have_attribute('aria-checked', 'false')
+    page.emulate_media(reduced_motion='no-preference', color_scheme='light')
+    resize(1250)
+    more = row.locator('.planner-row-actions button').last
+    more.scroll_into_view_if_needed()
+    more.focus()
+    expect(more).to_be_in_viewport(ratio=1)
+    more.press('Enter')
+    menu = page.locator('.planner-context-menu')
+    expect(menu).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(more).to_be_focused()
+    more.press('Enter')
+    menu.get_by_text('删除任务', exact=True).click()
+    expect(trigger).to_have_count(0)
+    page.locator('.planner-brand-actions summary').click()
+    page.locator('.planner-brand-menu').get_by_text('最近删除', exact=True).click()
+    trash = page.locator('.planner-trash-rows li').filter(has_text=title)
+    expect(trash).to_be_visible()
+    trash.get_by_role('button', name='恢复', exact=True).click()
+    expect(trash).to_have_count(0)
+    view('all')
+    expect(trigger).to_be_visible()
+
+    view('calendar')
+    task = page.locator('.planner-calendar-tasks [data-title="一"]')
+    day = page.locator('.fc-daygrid-day.fc-day-today')
+    task.drag_to(day)
+    expect(day.locator('.fc-event').filter(has_text='一').first).to_be_visible()
+
+
 with planner_page() as page:
     exercise(page)
+    exercise_interactions(page)
 with planner_page(missing_identity=True) as page:
     expect(page.get_by_role('alert').filter(has_text='任务连接失败')).to_be_visible()
     expect(page.get_by_role('textbox', name='快速新增待办')).to_have_count(0)
 
-print('PASS Planner default, tasks, lists, calendar, reminders, export, narrow layout, identity failure')
+print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard, undo, trash, calendar drag, identity failure')

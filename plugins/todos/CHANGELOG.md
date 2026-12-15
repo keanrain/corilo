@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.1
+
+- 暖白底搭配桑葚紫主操作，深色界面使用暗紫灰底色。减少分隔线与装饰，突出选中项和键盘焦点。
+  Pair mulberry actions with warm white surfaces in light mode and charcoal plum in dark mode. Reduce decoration and distinguish selections from keyboard focus.
+- 在窄屏和分栏里优先显示任务标题。改进触控、键盘焦点和可暂停的撤销提示，减少连续操作的动画。保留跨午夜任务的结束日期。
+  Give titles more room in compact lists and split views. Improve touch targets, keyboard focus and the pausable undo countdown. Reduce motion during frequent actions and preserve end dates across midnight.
+
 ## 0.13.0
 
 - 修复任务详情保存失败时关闭编辑器导致输入丢失的问题。

@@ -1,5 +1,5 @@
 import { uiText, useTodosLocale } from './i18n.mjs';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpDown, Check, Keyboard, Menu, Plus, Search, Trash2, X } from 'lucide-react';
 import { usePlannerKeyboardInset } from './use-planner-keyboard-inset.mjs';
 import { usePlanner } from './use-planner.mjs';
@@ -13,57 +13,57 @@ import { PlannerEditor } from './planner-editor.jsx';
 import { PlannerSidebar, plannerViews } from './planner-sidebar.jsx';
 
 function PlannerToast({ toast, onDismiss }) {
-  const [paused, setPaused] = useState(false);
-  const remaining = useRef(toast?.duration || 7000);
-  const startedAt = useRef(Date.now());
+  const duration = toast.duration || 7000;
+  const remaining = useRef(duration);
+  const [seconds, setSeconds] = useState(() => Math.ceil(duration / 1000));
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
 
   useEffect(() => {
-    remaining.current = toast?.duration || 7000;
-    startedAt.current = Date.now();
-    setPaused(false);
-  }, [toast?.id, toast?.duration]);
-
-  useEffect(() => {
-    if (!toast || paused) return;
-    startedAt.current = Date.now();
-    const timer = setTimeout(() => onDismiss?.(), Math.max(0, remaining.current));
+    if (paused) return;
+    const end = performance.now() + remaining.current;
+    const timer = setTimeout(onDismiss, remaining.current);
+    const tick = toast.kind === 'undo' && setInterval(() => {
+      setSeconds(Math.max(1, Math.ceil((end - performance.now()) / 1000)));
+    }, 250);
     return () => {
       clearTimeout(timer);
-      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
+      if (tick) clearInterval(tick);
+      remaining.current = Math.max(0, end - performance.now());
     };
-  }, [toast, paused, onDismiss]);
-
-  if (!toast) return null;
-  const duration = toast.duration || 7000;
+  }, [paused, onDismiss, toast.kind]);
 
   return (
     <div
-      key={toast.id}
       className="planner-toast"
       role="status"
       aria-live="polite"
       data-kind={toast.kind || 'info'}
       data-paused={paused || undefined}
       style={{ '--toast-duration': `${duration}ms` }}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onPointerEnter={(e) => setHovered(e.pointerType !== 'touch')}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
     >
-      <span className="planner-toast-text">{toast.text}</span>
+      <span className="planner-toast-text" title={toast.text}>{toast.text}</span>
+      {toast.kind === 'undo' && (
+        <span className="planner-toast-time" aria-hidden="true">{uiText('{seconds} 秒', { seconds })}</span>
+      )}
       {toast.actionLabel && toast.onAction && (
         <button
           type="button"
           className="planner-toast-action"
           onClick={() => {
-            onDismiss?.();
+            onDismiss();
             toast.onAction();
           }}
         >
           {toast.actionLabel}
         </button>
       )}
-      <button type="button" className="planner-icon-button planner-toast-close" aria-label={uiText('关闭')} onClick={() => onDismiss?.()}>
+      <button type="button" className="planner-icon-button planner-toast-close" aria-label={uiText('关闭')} onClick={() => onDismiss()}>
         <X size={14} aria-hidden="true" />
       </button>
       <span className="planner-toast-bar" aria-hidden="true" />
@@ -288,12 +288,14 @@ export function Planner({ identity }) {
   const language = useTodosLocale();
   const planner = usePlanner(identity);
   const { s, set, open, refresh, call, quickUpdateTask, showToast, emptyAllTrash } = planner;
+  const dismissToast = useCallback(() => showToast(null), [showToast]);
   const taskView = !['calendar', 'reminders'].includes(s.view);
   const sortableView = taskView && s.view !== 'trash';
   const createLabel = uiText('新建任务');
   const shell = useRef(null);
   const sortWrap = useRef(null);
   const searchWrap = useRef(null);
+  const keyboardMenu = useRef(false);
   usePlannerKeyboardInset(shell, Boolean(s.editor));
   const [narrow, setNarrow] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -319,6 +321,7 @@ export function Planner({ identity }) {
 
   useEffect(() => {
     if (!sortOpen) return;
+    if (keyboardMenu.current) sortWrap.current?.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
     function onPointerDown(e) {
       if (sortWrap.current && !sortWrap.current.contains(e.target)) setSortOpen(false);
     }
@@ -327,6 +330,7 @@ export function Planner({ identity }) {
         e.preventDefault();
         e.stopPropagation();
         setSortOpen(false);
+        sortWrap.current?.querySelector('.planner-sort-toggle')?.focus({ preventScroll: true });
       }
     }
     document.addEventListener('pointerdown', onPointerDown);
@@ -347,6 +351,7 @@ export function Planner({ identity }) {
         e.preventDefault();
         e.stopPropagation();
         setSearchOpen(false);
+        searchWrap.current?.querySelector('.planner-search-toggle')?.focus({ preventScroll: true });
       }
     }
     document.addEventListener('pointerdown', onPointerDown);
@@ -383,6 +388,7 @@ export function Planner({ identity }) {
       const typing = event.target.closest('input,textarea,select,[contenteditable="true"]');
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.altKey && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
+        keyboardMenu.current = true;
         setSortOpen(false);
         if (!taskView) {
           void navigate({ view: 'all', listId: '', listName: '' }).then(() => {
@@ -409,6 +415,7 @@ export function Planner({ identity }) {
       } else if (event.key === '/' && !typing && !event.repeat && !event.isComposing && event.keyCode !== 229
         && !event.ctrlKey && !event.altKey && !event.metaKey && !s.editor && !s.drawer && taskView) {
         event.preventDefault();
+        keyboardMenu.current = true;
         setSortOpen(false);
         setSearchOpen(true);
         requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
@@ -547,7 +554,8 @@ export function Planner({ identity }) {
                         <button
                           type="button"
                           className="planner-filter-chip-open"
-                          onClick={() => {
+                          onClick={(e) => {
+                            keyboardMenu.current = e.detail === 0;
                             setSortOpen(false);
                             setSearchOpen(true);
                             requestAnimationFrame(() => searchWrap.current?.querySelector('input')?.focus({ preventScroll: true }));
@@ -576,7 +584,8 @@ export function Planner({ identity }) {
                           title={uiText('排序')}
                           aria-expanded={sortOpen}
                           data-active={sortBy !== 'default' || undefined}
-                          onClick={() => {
+                          onClick={(e) => {
+                            keyboardMenu.current = e.detail === 0;
                             setSearchOpen(false);
                             setSortOpen(!sortOpen);
                           }}
@@ -584,9 +593,13 @@ export function Planner({ identity }) {
                           <ArrowUpDown size={16} aria-hidden="true" />
                         </button>
                         {sortOpen && (
-                          <div className="planner-floating-popover planner-sort-menu" role="menu">
+                          <div data-keyboard={keyboardMenu.current || undefined} className="planner-floating-popover planner-sort-menu" role="menu">
                             {[['default', '默认排序'], ['date', '按日期'], ['priority', '按优先级']].map(([key, label]) => (
-                              <button key={key} type="button" role="menuitemradio" aria-checked={sortBy === key} className="planner-qm-row" onClick={() => { setSortBy(key); setSortOpen(false); }}>
+                              <button key={key} type="button" role="menuitemradio" aria-checked={sortBy === key} className="planner-qm-row" onClick={() => {
+                                setSortBy(key);
+                                setSortOpen(false);
+                                sortWrap.current?.querySelector('.planner-sort-toggle')?.focus({ preventScroll: true });
+                              }}>
                                 <span className="planner-qm-row-text">{uiText(label)}</span>
                                 {sortBy === key && <Check size={14} aria-hidden="true" />}
                               </button>
@@ -603,7 +616,8 @@ export function Planner({ identity }) {
                         title={uiText('搜索任务')}
                         aria-expanded={searchOpen}
                         data-active={searchOpen || filtered || undefined}
-                        onClick={() => {
+                        onClick={(e) => {
+                          keyboardMenu.current = e.detail === 0;
                           setSortOpen(false);
                           if (searchOpen) {
                             setSearchOpen(false);
@@ -616,7 +630,7 @@ export function Planner({ identity }) {
                         <Search size={17} aria-hidden="true" />
                       </button>
                       {searchOpen && (
-                        <div className="planner-floating-popover planner-search-popover" role="dialog" aria-label={uiText('搜索任务')}>
+                        <div data-keyboard={keyboardMenu.current || undefined} className="planner-floating-popover planner-search-popover" role="dialog" aria-label={uiText('搜索任务')}>
                           <label className="planner-search">
                             <Search size={16} aria-hidden="true" />
                             <span className="planner-sr-only">{uiText('搜索')}</span>
@@ -629,6 +643,7 @@ export function Planner({ identity }) {
                                 if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                                   e.preventDefault();
                                   setSearchOpen(false);
+                                  searchWrap.current?.querySelector('.planner-search-toggle')?.focus({ preventScroll: true });
                                 }
                               }}
                             />
@@ -710,7 +725,7 @@ export function Planner({ identity }) {
               <Plus size={24} aria-hidden="true" />
             </button>
           )}
-          <PlannerToast toast={s.toast} onDismiss={() => showToast(null)} />
+          {s.toast && <PlannerToast key={s.toast.id} toast={s.toast} onDismiss={dismissToast} />}
           {s.editor && <PlannerEditor key={s.editor.item?.id ?? 'new'} {...planner} narrow={narrow} />}
         </div>
       </div>

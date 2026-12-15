@@ -60,10 +60,11 @@ def run():
      expect(iframe).to_be_visible()
      frame=iframe.content_frame
      expect(frame.locator('#content')).to_have_css('border-radius','10px')
-     expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(248, 246, 243)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 254, 253)')
      page.emulate_media(color_scheme='dark')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(36, 38, 36)')
-     expect(frame.locator('#content')).to_have_css('background-color','rgb(25, 27, 26)')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(29, 25, 31)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(39, 35, 42)')
      page.emulate_media(color_scheme='light')
      expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
      expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)
@@ -102,6 +103,7 @@ def run():
      # All native entry points remain present, with no second model settings UI.
      for selector in ['#new-file','#new-folder','#open-folder-btn','#random-file','#tree']:
       expect(frame.locator(selector)).to_be_visible()
+     expect(frame.locator('#corilo-new-label')).to_be_visible()
      assert frame.locator('#corilo-input, #corilo-model, #corilo-send').count()==0
      page.once('dialog',lambda dialog:dialog.accept('原生目录'))
      frame.locator('#new-folder').click();wait(lambda:(notes/'原生目录').is_dir())
@@ -148,8 +150,57 @@ def run():
      # Split-pane version ownership and unchanged underlying Markdown checklists.
      actual.evaluate("async()=>{await openFile('/Later.md',true,'editor2-textarea');}")
      expect(frame.locator('#editor2-container')).to_be_visible()
+     # Measure the rendered checked item, including opacity and the actual pane background.
+     done=frame.locator('#editor2-container .cm-formatting-task.cm-property ~ .cm-list-1').filter(has_text='买菜')
+     for theme in ['dark','light']:
+      page.emulate_media(color_scheme=theme)
+      expect(done).to_have_css('opacity','1')
+      expect(done).to_have_css('text-decoration-line','line-through')
+      contrast=done.evaluate(r"""element=>{
+       function luminance(color){
+        const [r,g,b]=color.match(/\d+/g).map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+        return .2126*r+.7152*g+.0722*b;
+       }
+       const a=luminance(getComputedStyle(element).color);
+       const b=luminance(getComputedStyle(element.closest('#editor2-container')).backgroundColor);
+       return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+      }""")
+      assert contrast>=4.5,(theme,contrast)
+     # A wrapped cursor must remain visible and clickable after each layout change.
+     for width in [1250,390,1440]:
+      page.set_viewport_size({'width':width,'height':1000})
+      wait(lambda:actual.evaluate("""()=>{
+       const [a,b]=[editor,editor2].map(cm=>cm.getWrapperElement().getBoundingClientRect());
+       if (innerWidth<600 ? a.bottom>b.top : a.right>b.left) return false;
+       const pos={line:1,ch:editor.getLine(1).length-1},box=editor.charCoords(pos,'window');
+       const hit=editor.coordsChar({left:box.left+.5,top:(box.top+box.bottom)/2},'window');
+       return box.left>=a.left&&box.right<=a.right&&box.bottom<=a.bottom&&hit.line===pos.line&&hit.ch===pos.ch;
+      }"""))
      frame.locator('#editor2-container .cm-formatting-task').first.click()
      wait(lambda:(notes/'Later.md').read_text().startswith('- [x] 准备晚饭'))
+     # File navigation replaces the editor instance. Its IME and conflict guards still apply.
+     wait(lambda:actual.evaluate('!coriloSaving && editor2.isClean()'))
+     assert actual.evaluate("""async()=>{
+      clearInterval(window.saver);
+      const input=editor2.getInputField();
+      input.dispatchEvent(new CompositionEvent('compositionstart'));
+      try {await syncCurrentFile();return false;}
+      catch (error){return error.message.includes('组字');}
+      finally {input.dispatchEvent(new CompositionEvent('compositionend'));}
+     }""")
+     (notes/'Later.md').write_text('外部变更')
+     actual.evaluate("""()=>{
+      editor2.replaceRange('未保存的文字',{line:1,ch:Infinity});
+      editor.focus();
+      hideEditor2();
+     }""")
+     frame.locator('#editor2-container #corilo-verify').click()
+     expect(frame.locator('#corilo-latest textarea')).to_have_value('外部变更')
+     assert actual.evaluate("editor2.getValue().includes('未保存的文字')&&!editor2.isClean()")
+     page.once('dialog',lambda dialog:dialog.accept())
+     frame.locator('#corilo-adopt').click()
+     assert actual.evaluate("editor2.isClean()&&editor2.getValue().includes('外部变更')&&editor.getValue().includes('等待时的新输入')")
+     actual.evaluate('hideEditor2()')
      # The main note owns the resume target after rename and split-pane navigation.
      actual.evaluate("async()=>{await syncCurrentFile()}")
      actual.evaluate(r"""async()=>{
@@ -257,6 +308,14 @@ def run():
      assert actual.evaluate("document.querySelector('#content').getBoundingClientRect().top")<=8
      open_files=frame.get_by_role('button',name='打开文件列表',exact=True)
      open_files.click();expect(frame.locator('#sidebar')).to_be_visible()
+     expect(frame.locator('#new-file')).to_be_focused()
+     for button in ['#close-sidebar','#new-file','#new-folder','#open-folder-btn','#random-file']:
+      box=frame.locator(button).bounding_box()
+      assert min(box['width'],box['height'])>=44,(button,box)
+     page.keyboard.press('Escape')
+     expect(frame.locator('#sidebar')).not_to_be_visible()
+     expect(open_files).to_be_focused()
+     open_files.press('Enter')
      # The file list overlays the note on phones; the note keeps its width.
      assert actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")>=300, actual.evaluate("document.querySelector('#content').getBoundingClientRect().width")
      frame.locator('#corilo-scrim').click(position={'x':370,'y':400});expect(frame.locator('#sidebar')).not_to_be_visible()
