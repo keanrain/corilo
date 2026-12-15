@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.5
+
+- Worker 改为以 DSH 原生可续聊 subagent 启动并挂载到主会话，不再归入左侧「未分组」列表。在主会话或 Superagent 面板打开 Worker 时直接在右侧面板展开，保留旧版顶层 Worker 的回退兼容，不改动数据库表结构。
+  Launch new Workers as native DSH continuable subagents parented to the bound Main Session instead of top-level ungrouped sidebar sessions. Opening a Worker displays it in the Main Session right sidebar while keeping fallback compatibility for legacy top-level Workers and leaving the SQLite schema unchanged.
+- 创建隔离 worktree 后立即持久化路径与分支以防重试冲突；任务启动时在事务内更新 `worker_parent` 映射并清理旧轮次状态；快速连续打开右侧栏或插件卸载时清理未完成订阅。
+  Persist isolated worktree paths immediately after creation to avoid retry conflicts, atomically update `worker_parent` metadata on launch while clearing stale turn flags, and clean up pending right-sidebar open subscriptions on rapid clicks or plugin unload.
+
 ## 0.6.4
 
 - 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
