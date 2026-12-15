@@ -275,6 +275,17 @@ export class SuperagentStore {
     return sessionId;
   }
 
+  getWorkerParent(workerSessionId) {
+    if (!workerSessionId || typeof workerSessionId !== 'string') return null;
+    return this.getMeta(`worker_parent:${workerSessionId}`) || null;
+  }
+
+  setWorkerParent(workerSessionId, parentSessionId) {
+    if (!workerSessionId || typeof workerSessionId !== 'string') return;
+    if (!parentSessionId || typeof parentSessionId !== 'string') return;
+    this.setMeta(`worker_parent:${workerSessionId}`, parentSessionId);
+  }
+
   isPaused() {
     return this.getMeta('paused', '0') === '1';
   }
@@ -442,7 +453,12 @@ export class SuperagentStore {
 
   clearFinishedTasks() {
     return this.transaction(() => {
+      const finished = this.db.prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL").all();
       const res = this.db.prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')").run();
+      const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
+      for (const row of finished) {
+        if (row.worker_session_id) delMeta.run(`worker_parent:${row.worker_session_id}`);
+      }
       return { count: res.changes };
     });
   }
@@ -671,7 +687,23 @@ export class SuperagentStore {
     };
   }
 
-  markTaskLaunching(taskId, workerSessionId, { worktreePath = null, worktreeBranch = null } = {}) {
+  saveTaskWorktree(taskId, { worktreePath = null, worktreeBranch = null } = {}) {
+    const now = new Date().toISOString();
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) throw fail('任务不存在', 404);
+      this.db.prepare(`
+        UPDATE tasks
+        SET worktree_path = COALESCE(worktree_path, ?),
+            worktree_branch = COALESCE(worktree_branch, ?),
+            updated_at = ?
+        WHERE id = ?
+      `).run(worktreePath, worktreeBranch, now, taskId);
+      return this.getTask(taskId);
+    });
+  }
+
+  markTaskLaunching(taskId, workerSessionId, { worktreePath = null, worktreeBranch = null, parentSessionId = null } = {}) {
     const now = new Date().toISOString();
     return this.transaction(() => {
       const task = this.getTask(taskId);
@@ -679,7 +711,7 @@ export class SuperagentStore {
       this.db.prepare(`
         UPDATE tasks
         SET status = 'running',
-            worker_session_id = COALESCE(worker_session_id, ?),
+            worker_session_id = COALESCE(?, worker_session_id),
             worktree_path = COALESCE(worktree_path, ?),
             worktree_branch = COALESCE(worktree_branch, ?),
             idle_nudges = 0,
@@ -691,6 +723,13 @@ export class SuperagentStore {
             updated_at = ?
         WHERE id = ?
       `).run(workerSessionId, worktreePath, worktreeBranch, now, now, taskId);
+      const effectiveSessionId = workerSessionId || task.workerSessionId;
+      if (task.workerSessionId && effectiveSessionId && task.workerSessionId !== effectiveSessionId) {
+        this.db.prepare('DELETE FROM meta WHERE key = ?').run(`worker_parent:${task.workerSessionId}`);
+      }
+      if (effectiveSessionId && parentSessionId) {
+        this.setWorkerParent(effectiveSessionId, parentSessionId);
+      }
       return this.getTask(taskId);
     });
   }

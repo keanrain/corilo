@@ -115,7 +115,7 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
               </div>
               <div className="corilo-sa-actions">
                 {task.workerSessionId && (
-                  <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId)}>
+                  <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
                     <ExternalLink size={12} />{t('openWorker')}
                   </button>
                 )}

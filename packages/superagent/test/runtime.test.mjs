@@ -482,3 +482,155 @@ test('learning is available at step capture and a peer claim blocks the entire t
   await assert.rejects(resume(args, signal), { status: 403 });
   assert.equal(opened.length, 1);
 });
+
+test('native DSH ctx.subagents: spawns workers as continuable children, routes messages/retries/interrupts, and enriches workerParentSessionId', async (t) => {
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  const sessionController = createMockSessionController(ctx);
+  ctx.provide('sessionController');
+  ctx.set('sessionController', sessionController);
+
+  const liveAgents = new Map();
+  const liveSessions = new Map();
+  ctx.provide('agents', {
+    get: (id) => liveAgents.get(id),
+    list: () => [...liveAgents.values()],
+  });
+  ctx.provide('sessions', {
+    get: (id) => liveSessions.get(id),
+  });
+
+  const activations = [];
+  const sentMessages = [];
+  const interrupts = [];
+  const selectedModels = [];
+  let capacityBlocked = true;
+
+  ctx.provide('subagents', {
+    getProvider: (name) => (name === 'spawn' ? { name: 'spawn', continuable: true } : undefined),
+    capacityOf: () => (capacityBlocked ? { running: 8, limit: 8 } : { running: 0, limit: 8 }),
+    async startActivation(spec) {
+      activations.push(spec);
+      const childId = spec.childId;
+      const childCtx = new Context();
+      await childCtx.plugin(SessionDataService);
+      await childCtx.plugin(SessionProjections);
+      await childCtx.plugin(SystemPrompt);
+      await childCtx.plugin(Tools);
+      childCtx.tools.setRoot(new NativeToolRegistry());
+      const session = {
+        id: childId,
+        header: {
+          id: childId,
+          parentSession: spec.parent.id,
+          origin: 'subagent',
+          agentPreset: spec.agentPreset,
+          cwd: spec.cwd,
+        },
+      };
+      const childAgent = {
+        id: childId,
+        ctx: childCtx,
+        session,
+        meta: { agentPreset: spec.agentPreset },
+      };
+      liveAgents.set(childId, childAgent);
+      liveSessions.set(childId, session);
+      ctx.emit('agent/created', { agent: childAgent });
+      return {
+        childId,
+        name: 'agent-1',
+        messageId: 'msg-1',
+        result: Promise.resolve({ output: [], stopReason: 'completed' }),
+        dispose: async () => {},
+      };
+    },
+    async sendMessage(sender, targetId, content) {
+      sentMessages.push({ senderId: sender.id, targetId, content });
+      return 'msg-followup';
+    },
+    async selectModel(childId, selection, authority) {
+      selectedModels.push({ childId, selection, authority });
+      return selection;
+    },
+    interrupt(targetId, authority) {
+      interrupts.push({ targetId, authority });
+    },
+  });
+
+  const store = new superagent.SuperagentStore(':memory:', { maxConcurrent: 3, defaultCwd: '/tmp' });
+  store.updateSettings({ defaultProvider: 'deepseek', defaultModel: 'deepseek-reasoner' });
+  const runtime = new superagent.SuperagentRuntime(ctx, store, { defaultCwd: '/tmp', pollIntervalMs: 60_000 });
+  t.after(() => { runtime.stop(); store.close(); });
+  ctx.on('agent/created', ({ agent }) => runtime.decorateAgent(agent));
+  runtime.start();
+
+  const { sessionId: masterId } = await runtime.ensureMasterSession({ cwd: '/tmp' });
+  const rootCreatesAfterMaster = sessionController.get(masterId) ? 1 : 0;
+  assert.equal(rootCreatesAfterMaster, 1);
+
+  const waitPump = async () => {
+    await runtime.pumpEffects();
+    while (runtime.pumping) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await runtime.pumpEffects();
+  };
+
+  const task = await runtime.dispatchTask({ title: '调研子代理', brief: '检查侧面板展示', role: 'researcher', cwd: '/tmp' });
+  await waitPump();
+  // While subagent pool is full, task stays queued without creating a root session.
+  assert.equal(store.getTask(task.id).status, 'queued');
+  assert.equal(activations.length, 0);
+
+  capacityBlocked = false;
+  await waitPump();
+
+  assert.equal(activations.length, 1);
+  assert.equal(activations[0].provider, 'spawn');
+  assert.equal(activations[0].parent.id, masterId);
+  assert.equal(activations[0].agentPreset, 'superagent-researcher');
+  assert.equal(activations[0].delivery, 'caller');
+  assert.equal(activations[0].label, '[Research] 调研子代理');
+  assert.deepEqual(activations[0].agentOptions, { provider: 'deepseek', model: 'deepseek-reasoner' });
+
+  const running = runtime.getTaskWithReports(task.id);
+  assert.equal(running.status, 'running');
+  assert.equal(running.workerParentSessionId, masterId);
+  assert.equal(sessionController.get(running.workerSessionId), undefined, 'must not create worker via sessionController.create');
+
+  // superagent_report was attached during agent/created before startActivation resolved.
+  const childAgent = liveAgents.get(running.workerSessionId);
+  const reportTool = childAgent.ctx.tools.getAll().find((tool) => tool.name === 'superagent_report');
+  assert.ok(reportTool, 'subagent worker must receive superagent_report during agent/created');
+
+  // Follow-up message routes through ctx.subagents.sendMessage.
+  await runtime.messageWorker(task.id, '补充核对边界条件');
+  await waitPump();
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].senderId, masterId);
+  assert.equal(sentMessages[0].targetId, running.workerSessionId);
+  assert.match(sentMessages[0].content[0].text, /补充核对边界条件/);
+
+  // Cancel interrupts via ctx.subagents.interrupt({ kind: 'user' }), not sessionController.cancel.
+  await runtime.cancelTask(task.id, '不再需要');
+  assert.deepEqual(interrupts, [{ targetId: running.workerSessionId, authority: { kind: 'user' } }]);
+  assert.equal(sessionController.cancelled.length, 0);
+
+  // Retry reuses the existing subagent via selectModel + sendMessage.
+  await runtime.retryTask(task.id, '重新执行一次');
+  await waitPump();
+  assert.equal(selectedModels.length, 1);
+  assert.equal(selectedModels[0].childId, running.workerSessionId);
+  assert.equal(sentMessages.length, 2);
+  assert.match(sentMessages[1].content[0].text, /重新执行一次/);
+
+  const overview = await runtime.getOverview({ status: 'all' });
+  assert.equal(overview.tasks[0].workerParentSessionId, masterId);
+});

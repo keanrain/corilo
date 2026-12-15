@@ -258,5 +258,32 @@ button.la-chip:not(:disabled):hover { background: var(--forest-selection); }
 .la-handoff-result { color: var(--forest-accent); }
 .la-handoff-result button { justify-self: start; }
 .la-handoff [role="alert"], .la-handoff-result[role="alert"] { color: var(--forest-warning); }
+
+/* Right-sidebar guide entry: match DSH guide capsule and collapse empty cell on non-tutor sessions */
+[data-sidebar-right-guide] > div:empty { display: none; }
+.la-guide-entry {
+  display: flex; gap: 14px; align-items: center; box-sizing: border-box;
+  width: 380px; max-width: 100%; min-height: 56px; padding: 14px 20px;
+  color: var(--dsw-alias-label-primary, var(--forest-text));
+  font: inherit; text-align: left;
+  background: var(--dsw-alias-bg-layer-1, var(--forest-card));
+  border: 0.5px solid var(--dsw-alias-border-l3, var(--forest-border));
+  border-radius: var(--dsl-guide-entry-radius, var(--dsw-radius-xl, 12px));
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .la-guide-entry:hover { background: var(--dsw-alias-interactive-bg-hover, var(--forest-active)); }
+}
+.la-guide-icon {
+  display: flex; flex: none; align-items: center; justify-content: center;
+  width: 26px; height: 26px;
+  color: var(--dsw-alias-label-secondary, var(--forest-muted));
+}
+.la-guide-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.la-guide-title { overflow: hidden; font-size: 14px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.la-guide-desc {
+  overflow: hidden; font-size: 11px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--dsw-alias-label-tertiary, var(--forest-muted));
+}
 .la-day-shortcuts { justify-content: start; }
 .la-day-shortcuts button[aria-pressed="true"] { background: var(--forest-card); color: var(--forest-accent); }

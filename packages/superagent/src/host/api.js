@@ -51,7 +51,7 @@ export function superagentMethods(runtime) {
     ],
     'tasks/read': [
       ['id'],
-      (args) => runtime.store.getTaskWithReports(args.id),
+      (args) => runtime.getTaskWithReports(args.id),
     ],
     'tasks/message': [
       ['id', 'message'],

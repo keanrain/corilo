@@ -447,6 +447,10 @@ def run():
     with web_profile() as (page, url, base):
         post = api_client(page, url)
         check_access(page, url, base, post)
+        # Default standard-preset sessions must not show the Learning entry in the right sidebar guide.
+        page.locator('[data-sidebar-right-expand]:visible').click()
+        expect(page.locator('[data-sidebar-right-guide]:visible')).to_be_visible()
+        expect(page.locator('[data-sidebar-right-guide-entry="corilo-learn"]')).to_have_count(0)
         with page.expect_response(lambda r: r.url.endswith(API + 'status/read')) as live:
             page.get_by_text('Visitor lab', exact=True).first.click()
         assert live.value.json()['value']['due'] == 1

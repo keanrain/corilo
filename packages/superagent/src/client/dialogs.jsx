@@ -557,7 +557,7 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onOp
 
             <div className="corilo-sa-actions">
               {task.workerSessionId && (
-                <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId)}>
+                <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
                   <ExternalLink size={12} />{t('openWorker')}
                 </button>
               )}

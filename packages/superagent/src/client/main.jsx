@@ -149,7 +149,7 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
                   </button>
                 )}
                 {task.workerSessionId && (
-                  <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId)}>
+                  <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
                     <ExternalLink size={11} />{t('openWorker')}
                   </button>
                 )}
@@ -202,7 +202,7 @@ function OverviewStats({ data, t }) {
   );
 }
 
-function SuperagentPanel({ ctx, t }) {
+function SuperagentPanel({ ctx, t, openSession: openTarget }) {
   const [tab, setTab] = useState('overview');
   const [filter, setFilter] = useState('all');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'dag'
@@ -262,14 +262,14 @@ function SuperagentPanel({ ctx, t }) {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const openSession = useCallback((sessionId) => {
+  const openSession = useCallback((sessionId, parentSessionId) => {
     if (!sessionId) return;
     try {
-      ctx.uiWorkspace?.openSession?.(sessionId);
+      openTarget(sessionId, parentSessionId);
     } catch (err) {
       setError(err.message || String(err));
     }
-  }, [ctx]);
+  }, [openTarget]);
 
   async function openMaster() {
     try {
@@ -527,6 +527,69 @@ function SuperagentPanel({ ctx, t }) {
   );
 }
 
+function subagentChatAddress(childSessionId, parentSessionId) {
+  if (parentSessionId) {
+    const query = new URLSearchParams({ parent: parentSessionId, mode: 'continuable' });
+    return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}?${query}`;
+  }
+  return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}`;
+}
+
+function openSubagentInRightSidebar(sidebarRight, parentSessionId, address, fallback) {
+  const options = { kind: 'subagentchat', preferNewPane: true };
+  if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
+    try {
+      sidebarRight.openResource(address, options);
+      return () => {};
+    } catch {}
+  }
+  let attempts = 0;
+  let unsub = null;
+  let timer = null;
+  let rafId = 0;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    unsub?.();
+    if (timer) clearTimeout(timer);
+    if (rafId) cancelAnimationFrame(rafId);
+  };
+  const tryOpen = () => {
+    if (done) return true;
+    if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
+      try {
+        sidebarRight.openResource(address, options);
+        finish();
+        return true;
+      } catch {
+        // Wait for the arriving Main Session's right-sidebar store to finish mounting.
+      }
+    }
+    return false;
+  };
+  unsub = sidebarRight.mounted?.subscribe?.(() => {
+    if (!done && !rafId) {
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        tryOpen();
+      });
+    }
+  }) ?? null;
+  const tick = () => {
+    if (tryOpen()) return;
+    attempts += 1;
+    if (attempts >= 20) {
+      finish();
+      fallback();
+      return;
+    }
+    timer = setTimeout(tick, 40);
+  };
+  timer = setTimeout(tick, 0);
+  return finish;
+}
+
 export const inject = ['slots', 'locale', 'connection', 'uiWorkspace', 'uiConversation'];
 
 export function apply(ctx) {
@@ -540,9 +603,44 @@ export function apply(ctx) {
   });
 
   const t = ctx.locale.bind(NS);
-  const openSession = (sessionId) => {
-    if (sessionId) ctx.uiWorkspace?.openSession?.(sessionId);
+  let sidebarRightRef = null;
+  let cancelPendingOpen = () => {};
+  ctx.effect(() => () => {
+    cancelPendingOpen();
+    cancelPendingOpen = () => {};
+  });
+  ctx.inject(['sidebarRight'], (scope) => {
+    scope.effect(() => {
+      sidebarRightRef = scope.sidebarRight;
+      return () => {
+        if (sidebarRightRef === scope.sidebarRight) sidebarRightRef = null;
+      };
+    });
+  });
+
+  const openSession = (sessionId, parentSessionId) => {
+    if (!sessionId) return;
+    cancelPendingOpen();
+    cancelPendingOpen = () => {};
+    if (parentSessionId) {
+      const target = { parentSessionId, childSessionId: sessionId, mode: 'continuable' };
+      const address = subagentChatAddress(sessionId, parentSessionId);
+      const sidebarRight = sidebarRightRef ?? ctx.get?.('sidebarRight') ?? null;
+      if (sidebarRight?.openResource) {
+        if (sidebarRight.mounted?.getSnapshot?.() !== parentSessionId) {
+          ctx.uiWorkspace?.openSession?.(parentSessionId);
+        }
+        cancelPendingOpen = openSubagentInRightSidebar(sidebarRight, parentSessionId, address, () => {
+          ctx.uiWorkspace?.openSession?.(target);
+        });
+        return;
+      }
+      ctx.uiWorkspace?.openSession?.(target);
+      return;
+    }
+    ctx.uiWorkspace?.openSession?.(sessionId);
   };
+
   let layoutRef = null;
   ctx.inject(['layout'], (scope) => {
     scope.effect(() => {
@@ -559,7 +657,7 @@ export function apply(ctx) {
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       { name: 'main', key: PANEL_ID, locale: NS, inject: () => ({}) },
-      (props) => <SuperagentPanel ctx={ctx} t={props.t || t} />,
+      (props) => <SuperagentPanel ctx={ctx} t={props.t || t} openSession={openSession} />,
     ),
   );
 
