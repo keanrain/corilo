@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## SuperAgent 原生子代理侧栏与导师入口过滤验证
+
+SuperAgent `0.6.5` 与 Learn Anything `0.4.0-alpha.7` 的源码提交 `99137a1988766c0fb57d0e7fbf2a72c00cb18c85`（功能合并自 PR #43 `067b0cf`）将新建 Worker 迁移为 DSH 原生可续聊 subagent 并在右侧面板展示，同时将右侧栏「学习」导览入口限定为仅在 `learn-tutor` 预设会话中显示。Notes `0.15.2` 与 Todos `0.13.1` 保持不变。导师市场索引固定到该提交，合并时请保留此提交。
+
+- Linux、Node.js `24.24.0`、DSH `0.3.0-rc.1` 下，SuperAgent 19 项单元测试、Learn Anything 259 项单元测试、仓库兼容性与工具链检查（`check:dsh`、`test:tooling` 20 项）以及 `packages/superagent` 真实 DSH/Cordis 启动测试（`test:boot`，验证 `origin === 'subagent'`、`parentSession` 与 `subagent/catalog`）全部通过。
+- 在临时 DSH Web profile 联合加载四插件，用 Chromium 运行 `packages/superagent/test/subagent_browser.py`、`packages/superagent/test/overview_browser.py`、`packages/learn-anything/test/browser/tutor_flow_browser.py` 与 `launcher/test/plugins_browser.py` 均通过：确认 Worker 不出现在左侧「未分组」或右侧栏外的任何 DOM 节点、点击「打开 Worker」后主会话保持激活且右侧面板展开对应子对话；普通 `standard` 会话与 `superagent-coordinator` 主会话隐藏「学习」入口，`learn-tutor` 会话正常显示并打开学习面板。
+- 以上验证均使用合成数据与本地模拟模型，不自动迁移旧库表结构；未涉及真实线上模型、实体手机端或远端部署验证。
+
 ## Notes 经典界面回归验证
 
 Notes `0.15.2` 的源码提交 `a23ddfc81e9a6c75aa561851b48c021578c27b70` 只在 Files.md 工作区恢复 Forest 外观。其他三个插件继续使用黑白灰和淡蓝色。
