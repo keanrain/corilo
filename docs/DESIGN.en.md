@@ -4,7 +4,7 @@
 
 ## Navigation and visual design
 
-Open enabled plugins from the DSH sidebar. Switching locale or theme preserves content and drafts. Warm white work areas sit on a pale stone background. Use a soft mauve tint for selection and mulberry for primary actions and focus. Dark mode uses charcoal plum surfaces. Separate content with spacing and reserve shadows for overlays. Numbers use tabular figures. Desktop controls use a 32px baseline and primary actions on narrow screens have 44px touch targets.
+Open enabled plugins from the DSH sidebar. Switching locale or theme preserves content and drafts. Use black, white and grey for work areas and primary actions. Highlight selections, current progress and focus in light blue. Keep text legible in both themes and preserve distinct colors for warnings and destructive actions. Separate content with spacing and reserve shadows for overlays. Numbers use tabular figures. Desktop controls use a 32px baseline and primary actions on narrow screens have 44px touch targets.
 
 The [shared styles](../design/forest.css) draw on [Mayoi’s MIT-licensed theme](https://github.com/sorrycc/Mayoi). SuperAgent has its own [panel tokens](../packages/superagent/src/client/forest-tokens.css).
 

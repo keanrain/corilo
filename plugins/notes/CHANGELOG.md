@@ -6,8 +6,8 @@ This records currently distributable code, not an npm publication. Maintain chan
 
 ## 0.15.1
 
-- 暖白底搭配桑葚紫主操作，深色界面使用暗紫灰底色。减少分隔线与装饰，突出选中项和键盘焦点。
-  Pair mulberry actions with warm white surfaces in light mode and charcoal plum in dark mode. Reduce decoration and distinguish selections from keyboard focus.
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
 - 提高正文与已完成项的可读性，按可用宽度排列双栏。优化新建、文件树与移动抽屉，副栏遇到保存冲突时保留草稿并对准原笔记。
   Improve text and completed-item contrast and fit both panes to the available space. Refine note creation, tree selection and mobile navigation. A conflict in the secondary pane keeps its draft open against the correct note.
 

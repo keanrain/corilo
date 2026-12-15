@@ -326,7 +326,7 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-tabs button[aria-selected="true"] {
   color: var(--forest-accent);
-  border-bottom-color: var(--forest-accent);
+  border-bottom-color: var(--forest-highlight);
   font-weight: 600;
 }
 
@@ -461,14 +461,14 @@ details.corilo-sa-binding:not([open]) span {
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-sm {
   border: none;
   color: var(--forest-accent);
-  background: var(--forest-active);
+  background: var(--forest-shell);
   padding: 4px 12px;
   text-align: left;
 }
 
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn:hover:not(:disabled) {
-  background: var(--forest-fill);
-  color: var(--forest-fill-text);
+  background: var(--forest-active);
+  color: var(--forest-accent);
 }
 
 .corilo-sa-inline-reply {

@@ -8,30 +8,31 @@ var Oa=Object.create;var je=Object.defineProperty;var Ua=Object.getOwnPropertyDe
 
 记录你的工作习惯、项目约定或长期重点…`,memoryEmptyPreview:"记忆文件还是空的，切换到「编辑」写下你的长期偏好。",memoryEdit:"编辑",memoryPreview:"预览",insertTemplate:"插入推荐模板",saveMemory:"保存记忆",memorySaved:"个人记忆已保存",unsavedChanges:"未保存",settingsModelsTitle:"模型路由与交叉审查",settingsWorkerModelLabel:"默认执行 Worker 模型",settingsResearcherModelLabel:"只读调研 / 审查模型",inheritHostDefault:"跟随宿主默认模型",inheritWorkerModel:"跟随执行 Worker 模型",customModelOption:"手动填写 provider / model…",manualModelHint:"未读取到宿主模型目录，可在下方手动指定",settingsDefaultProvider:"Worker 模型提供方",settingsDefaultModel:"Worker 模型 ID",settingsResearcherProvider:"调研模型提供方",settingsResearcherModel:"调研模型 ID",settingsAutoReview:"使用 Git Worktree 隔离执行时默认开启 Maker-Checker 自动审查",settingsWorkspacesTitle:"工作区与路径别名",settingsDefaultCwd:"默认工作目录（绝对路径，留空使用宿主默认目录）",settingsWorkspaceAliases:"工作区快捷别名",addAliasRow:"新增别名",removeAliasRow:"移除别名",dshWorkspacesDetected:"从 DSH 工作区快速导入",settingsBudgetsTitle:"并发、看门狗与成本预算",settingsMaxConcurrent:"最大并发 Worker 数（1 - 20）",settingsMaxRuntime:"单任务无进展超时（分钟，0 不限）",settingsMaxTaskTokens:"单任务 Token 上限（0 不限）",settingsMaxDailyTokens:"每日总 Token 上限（0 不限）",settingsMaxTaskTurns:"单任务最大轮次（0 不限）",settingsMemoryPath:"自定义记忆文件路径（可选，需为 .md 绝对路径）",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"总管补充指令（自动注入主 Session 系统提示）",settingsCustomPromptPlaceholder:"例如：默认用中文简洁回复；代码修改务必运行单元测试。",settingsPresets:"预设角色与主 Session",settingsCoordinatorPreset:"总管预设",settingsWorkerPreset:"内部调度预设",settingsMasterSession:"当前主 Session",settingsUnbound:"尚未绑定（点击右上角「打开主 Session」或使用总管预设新建对话）",clearFinished:"清理已完成 / 已取消任务",clearedFinished:"已清理 {count} 条历史任务",confirmClearTitle:"清理历史任务",confirmClearDesc:"确定清理全部 {count} 条已完成或已取消的任务记录？",dispatchingTask:"正在派发任务…",toolLabelList:"查看任务队列",toolLabelMessage:"发送指令到 Worker",toolLabelMemoryUpdate:"更新个人记忆",chipActive:"{n} 运行中",chipInbox:"{n} 待处理"};var ma={learningEnter:"Enter learning",learningMastered:"Verified {mastered}/{total}",learningDue:"{due} due for review",panel:"Superagent",running:"Active",paused:"Paused",masterBound:"Main Session bound",masterUnbound:"No Main Session bound",masterWorkspaces:"Workspace · {names}",masterUnavailable:"Workspace information unavailable",masterDetached:"No workspace attached",createMaster:"Create Main Session",openMaster:"Open Main Session",newTask:"Dispatch",pause:"Pause",resume:"Resume",refresh:"Refresh",tabOverview:"Overview",tabSchedules:"Playbooks",tabMemory:"Memory",tabSettings:"Settings",telemetryActive:"Active",telemetryInbox:"Inbox",telemetryDone:"Done",telemetryTodayTokens:"Today tokens",filterGroupLabel:"Filter tasks",filterAll:"All",filterAttention:"Attention",filterActive:"Active",filterFinished:"Finished",viewModeLabel:"View mode",viewList:"List",viewDag:"DAG Flow",dagStage:"Stage {n}",dagEmptyTitle:"No dependency graph yet",dagEmptyHint:"Tasks linked with depends_on or automatic Maker-Checker review render as a dependency flow here.",statusQueued:"Queued",statusRunning:"Running",statusWaiting:"Needs Input",statusDone:"Done",statusFailed:"Failed",statusCancelled:"Cancelled",roleWorker:"Worker",roleWorkerShort:"Worker",roleResearcher:"Researcher (RO)",roleResearcherShort:"Research",roleReviewer:"Reviewer (RO)",roleReviewerShort:"Review",reviewPending:"Reviewing",reviewApproved:"Review Passed",reviewChangesRequested:"Changes Needed",queueWaitingDeps:"Waiting on {n} upstream",queueConcurrencyLimit:"Queued by concurrency",mergedBadge:"Merged",inboxTitle:"Needs Your Action",openWorker:"Open Worker",openPanelBtn:"Open Panel",viewDetails:"Details",retry:"Retry",cancel:"Cancel",close:"Close",submit:"Dispatch Task",send:"Send",save:"Save Settings",saved:"Settings saved",cancelAction:"Cancel",confirmAction:"Confirm",decisionSent:"Decision sent to Worker",inlineReplyPlaceholder:"Your decision…",inspectDiff:"Inspect Diff",mergeWorktree:"Merge into Main",cleanupWorktree:"Clean Worktree",confirmMergeTitle:"Merge Branch",confirmMergeDesc:"Merge isolated branch {branch} into the main branch?",confirmCleanupTitle:"Remove Worktree",confirmCleanupDesc:"Remove the isolated git worktree directory at {path}?",worktreeMergedOk:"Branch merged cleanly",worktreeCleanedOk:"Worktree cleaned up",loadingDiff:"Loading git diff…",commitsAhead:"{n} commit(s) ahead",dirtyWorktree:"Uncommitted changes",diffTruncated:"Diff truncated to first 64 KB",noDiffChanges:"No diff between the isolated branch and base branch.",emptyTasks:"No tasks yet",emptyTasksHint:"Describe the goal and constraints. A Worker runs in its own session and asks for decisions here.",firstTask:"Dispatch your first task",showAllTasks:"View all tasks",emptyAttention:"No tasks need attention",emptyActive:"No tasks running or queued",emptyFinished:"No finished tasks",loadingOverview:"Loading tasks…",taskRole:"Role",taskTitle:"Task Title",taskTitlePlaceholder:"e.g. Audit auth middleware and add unit tests",taskBrief:"Brief",taskBriefPlaceholder:"Describe the goal, context, constraints, and acceptance criteria…",taskCwd:"Working Directory",taskCwdCustom:"Custom Absolute Path",taskCwdPlaceholder:"/abs/path/to/workspace",cwdDefaultOption:"Use default working directory",cwdCustomOption:"Custom absolute path…",dependsOnSelect:"Upstream Dependencies (optional)",isolateWorktree:"Isolate changes in a dedicated Git worktree & branch",autoReviewTask:"Automatically run Maker-Checker read-only review on completion",reports:"Reports",noReports:"No reports yet. Worker updates appear here.",needsDecision:"Needs Your Decision",followupPlaceholder:"Send follow-up instructions or your decision…",usageTokens:"Token Usage",usageInOut:"in {in} / out {out}",usageTurns:"{turns} turn(s) · {steps} step(s)",dependsOnLabel:"Depends on",artifactsLabel:"Artifacts",timeJustNow:"just now",timeMinsAgo:"{n}m ago",timeHoursAgo:"{n}h ago",timeDaysAgo:"{n}d ago",playbooksTitle:"One-Click Playbooks",enablePlaybook:"Enable",confirmEnable:"Enable Schedule",playbookEnabled:"Native DSH schedule created",playbookTime:"Trigger Time",playbookWorkspace:"Workspace",playbookTopicPlaceholder:"Topic to monitor (optional)",activeSchedulesTitle:"Active Schedules",emptySchedules:"No scheduled tasks",emptySchedulesHint:"Enable a Playbook above, or ask the Main Session to create a recurring schedule.",scheduleUnavailable:"DSH schedule service is not enabled in this host.",targetsMaster:"Wakes Main Session",scheduleActive:"Active",schedulePaused:"Paused",nextRun:"Next run",lastDelivered:"Last run",runNow:"Run Now",pauseSchedule:"Pause",resumeSchedule:"Resume",deleteSchedule:"Delete",scheduleTriggered:"Triggered schedule run",scheduleDeleted:"Schedule deleted",confirmDeleteScheduleTitle:"Delete Schedule",confirmDeleteScheduleDesc:"Permanently delete schedule '{title}'?",cadenceDaily:"Daily",cadenceWeekly:"Weekly",cadenceEveryMins:"Every {n}m",cadenceEveryHours:"Every {n}h",memoryTitle:"Personal Markdown Memory",memoryHint:"Stored transparently as plain Markdown on disk, referenced by Main Session, and editable anytime.",memoryPlaceholder:`# Superagent Personal Memory
 
-Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memory file is empty. Switch to Edit to add notes.",memoryEdit:"Edit",memoryPreview:"Preview",insertTemplate:"Insert Starter Template",saveMemory:"Save Memory",memorySaved:"Memory saved",unsavedChanges:"Unsaved",settingsModelsTitle:"Model Routing & Review",settingsWorkerModelLabel:"Default Worker Model",settingsResearcherModelLabel:"Read-only Researcher / Reviewer Model",inheritHostDefault:"Follow DSH Host Default",inheritWorkerModel:"Follow Worker Model",customModelOption:"Custom provider / model…",manualModelHint:"Host model catalog unavailable; specify manually below",settingsDefaultProvider:"Worker Provider",settingsDefaultModel:"Worker Model ID",settingsResearcherProvider:"Researcher Provider",settingsResearcherModel:"Researcher Model ID",settingsAutoReview:"Enable Maker-Checker auto-review by default for Git worktree tasks",settingsWorkspacesTitle:"Workspaces & Aliases",settingsDefaultCwd:"Default Working Directory (absolute path, optional)",settingsWorkspaceAliases:"Workspace Aliases",addAliasRow:"Add Alias",removeAliasRow:"Remove alias",dshWorkspacesDetected:"Import from DSH workspaces",settingsBudgetsTitle:"Concurrency, Watchdog & Budgets",settingsMaxConcurrent:"Max Concurrent Workers (1 - 20)",settingsMaxRuntime:"Watchdog Idle Timeout (minutes, 0 = off)",settingsMaxTaskTokens:"Per-Task Token Cap (0 = unlimited)",settingsMaxDailyTokens:"Daily Token Cap (0 = unlimited)",settingsMaxTaskTurns:"Per-Task Max Turns (0 = unlimited)",settingsMemoryPath:"Custom Memory File Path (optional .md path)",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"Custom Coordinator Instructions (injected into Main Session)",settingsCustomPromptPlaceholder:"e.g. Reply concisely; always include test results.",settingsPresets:"Presets & Main Session",settingsCoordinatorPreset:"Coordinator Preset",settingsWorkerPreset:"Internal Presets",settingsMasterSession:"Bound Main Session",settingsUnbound:"Not bound yet (click Open Main Session or start a Coordinator session)",clearFinished:"Clear Done / Cancelled Tasks",clearedFinished:"Cleared {count} finished task(s)",confirmClearTitle:"Clear Finished Tasks",confirmClearDesc:"Remove all {count} completed and cancelled task records?",dispatchingTask:"Dispatching task…",toolLabelList:"List Superagent Tasks",toolLabelMessage:"Message Worker",toolLabelMemoryUpdate:"Update Memory",chipActive:"{n} running",chipInbox:"{n} attention"};var xa=`/* Shared mulberry and warm paper theme. Keep the existing Forest custom property names for plugin compatibility.
+Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memory file is empty. Switch to Edit to add notes.",memoryEdit:"Edit",memoryPreview:"Preview",insertTemplate:"Insert Starter Template",saveMemory:"Save Memory",memorySaved:"Memory saved",unsavedChanges:"Unsaved",settingsModelsTitle:"Model Routing & Review",settingsWorkerModelLabel:"Default Worker Model",settingsResearcherModelLabel:"Read-only Researcher / Reviewer Model",inheritHostDefault:"Follow DSH Host Default",inheritWorkerModel:"Follow Worker Model",customModelOption:"Custom provider / model…",manualModelHint:"Host model catalog unavailable; specify manually below",settingsDefaultProvider:"Worker Provider",settingsDefaultModel:"Worker Model ID",settingsResearcherProvider:"Researcher Provider",settingsResearcherModel:"Researcher Model ID",settingsAutoReview:"Enable Maker-Checker auto-review by default for Git worktree tasks",settingsWorkspacesTitle:"Workspaces & Aliases",settingsDefaultCwd:"Default Working Directory (absolute path, optional)",settingsWorkspaceAliases:"Workspace Aliases",addAliasRow:"Add Alias",removeAliasRow:"Remove alias",dshWorkspacesDetected:"Import from DSH workspaces",settingsBudgetsTitle:"Concurrency, Watchdog & Budgets",settingsMaxConcurrent:"Max Concurrent Workers (1 - 20)",settingsMaxRuntime:"Watchdog Idle Timeout (minutes, 0 = off)",settingsMaxTaskTokens:"Per-Task Token Cap (0 = unlimited)",settingsMaxDailyTokens:"Daily Token Cap (0 = unlimited)",settingsMaxTaskTurns:"Per-Task Max Turns (0 = unlimited)",settingsMemoryPath:"Custom Memory File Path (optional .md path)",settingsMemoryPathPlaceholder:"/path/to/Notes/superagent-memory.md",settingsCustomPrompt:"Custom Coordinator Instructions (injected into Main Session)",settingsCustomPromptPlaceholder:"e.g. Reply concisely; always include test results.",settingsPresets:"Presets & Main Session",settingsCoordinatorPreset:"Coordinator Preset",settingsWorkerPreset:"Internal Presets",settingsMasterSession:"Bound Main Session",settingsUnbound:"Not bound yet (click Open Main Session or start a Coordinator session)",clearFinished:"Clear Done / Cancelled Tasks",clearedFinished:"Cleared {count} finished task(s)",confirmClearTitle:"Clear Finished Tasks",confirmClearDesc:"Remove all {count} completed and cancelled task records?",dispatchingTask:"Dispatching task…",toolLabelList:"List Superagent Tasks",toolLabelMessage:"Message Worker",toolLabelMemoryUpdate:"Update Memory",chipActive:"{n} running",chipInbox:"{n} attention"};var xa=`/* Neutral surfaces and light blue highlights. Keep the existing Forest custom property names for plugin compatibility.
  * Original token structure based on Mayoi’s MIT-licensed Qoder palette.
  * The plugin surfaces inherit the embedding document’s color scheme. */
 :where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
-  --forest-shell: light-dark(#f8f6f3, #1d191f);
-  --forest-card: light-dark(#fffefd, #27232a);
-  --forest-surface: light-dark(#fffefd, #2f2933);
-  --forest-surface-hover: light-dark(#f8f3f6, #382e3b);
-  --forest-surface-pressed: light-dark(#eee5eb, #45374a);
-  --forest-border: light-dark(#e9e3e4, #453c47);
+  --forest-shell: light-dark(#f7f7f7, #141414);
+  --forest-card: light-dark(#ffffff, #1f1f1f);
+  --forest-surface: light-dark(#ffffff, #252525);
+  --forest-surface-hover: light-dark(#f5f5f5, #2c2c2c);
+  --forest-surface-pressed: light-dark(#eeeeee, #363636);
+  --forest-border: light-dark(#e7e7e7, #383838);
   --forest-shadow-card: none;
-  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(64 35 55 / .14), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
-  --forest-text: light-dark(#29232b, #f3edf1);
-  --forest-muted: light-dark(#6b606b, #bdb0bf);
-  --forest-faint: light-dark(#827681, #a395a7);
-  --forest-hover: light-dark(rgb(130 65 106 / .055), rgb(232 170 213 / .075));
-  --forest-active: light-dark(#f3e6ee, #493246);
-  --forest-selection: light-dark(rgb(170 88 139 / .22), rgb(236 164 216 / .28));
-  --forest-focus: light-dark(#873d71, #ecb1db);
-  --forest-accent: light-dark(#79385f, #e8afcf);
-  --forest-fill: light-dark(#83436b, #dfa2c9);
-  --forest-fill-hover: light-dark(#74395f, #efb6d7);
-  --forest-fill-pressed: light-dark(#60304e, #d38cb7);
-  --forest-fill-text: light-dark(#ffffff, #281424);
+  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#191919, #f2f2f2);
+  --forest-muted: light-dark(#636363, #b5b5b5);
+  --forest-faint: light-dark(#787878, #999999);
+  --forest-hover: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
+  --forest-active: light-dark(#e4f3ff, #213a4d);
+  --forest-highlight: light-dark(#a6d6ff, #8fcaff);
+  --forest-selection: light-dark(rgb(117 193 255 / .32), rgb(128 199 255 / .29));
+  --forest-focus: light-dark(#4083b8, #9dd4ff);
+  --forest-accent: light-dark(#222222, #ededed);
+  --forest-fill: light-dark(#1c1c1c, #f2f2f2);
+  --forest-fill-hover: light-dark(#333333, #dedede);
+  --forest-fill-pressed: light-dark(#080808, #cccccc);
+  --forest-fill-text: light-dark(#ffffff, #111111);
   --forest-danger: light-dark(#c9363e, #ff6b70);
   --forest-danger-fill: light-dark(#c9363e, #ff4d4f);
   --forest-danger-text: light-dark(#ffffff, #080807);
@@ -42,7 +43,7 @@ Record preferences, conventions, and ongoing focus…`,memoryEmptyPreview:"Memor
   --forest-scrim: rgb(0 0 0 / .22);
   --forest-added: light-dark(#579b6e, #73cd94);
   --forest-changed: light-dark(#3b81e9, #5a9fe0);
-  --forest-series-1: light-dark(#83436b, #dfa2c9);
+  --forest-series-1: light-dark(#3981ba, #93cbf9);
   --forest-series-2: light-dark(#127579, #63cbcf);
   --forest-series-3: light-dark(#5367a1, #9bacdb);
   --forest-series-4: light-dark(#97642d, #dcaa72);
@@ -431,7 +432,7 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-tabs button[aria-selected="true"] {
   color: var(--forest-accent);
-  border-bottom-color: var(--forest-accent);
+  border-bottom-color: var(--forest-highlight);
   font-weight: 600;
 }
 
@@ -566,14 +567,14 @@ details.corilo-sa-binding:not([open]) span {
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-sm {
   border: none;
   color: var(--forest-accent);
-  background: var(--forest-active);
+  background: var(--forest-shell);
   padding: 4px 12px;
   text-align: left;
 }
 
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn:hover:not(:disabled) {
-  background: var(--forest-fill);
-  color: var(--forest-fill-text);
+  background: var(--forest-active);
+  color: var(--forest-accent);
 }
 
 .corilo-sa-inline-reply {

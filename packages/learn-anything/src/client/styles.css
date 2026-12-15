@@ -32,7 +32,7 @@
   color: var(--forest-accent);
   transition: background var(--forest-motion);
 }
-:is(.la-learning, .la-card) button:not(:disabled):hover { background: var(--forest-active); }
+:is(.la-learning, .la-card) button:not(:disabled):hover { background: var(--forest-hover); }
 :is(.la-learning, .la-card) button.la-primary { background: var(--forest-fill); color: var(--forest-fill-text); padding-inline: 14px; }
 :is(.la-learning, .la-card) button.la-primary:not(:disabled):hover { background: var(--forest-fill-hover); }
 :is(.la-learning, .la-card) button:disabled, .la-chip:disabled { opacity: .55; cursor: default; }
@@ -68,7 +68,7 @@
 .la-bar nav { display: flex; gap: 4px; margin-right: auto; }
 .la-bar button { color: var(--forest-muted); }
 .la-bar .la-icon { padding-inline: 6px; }
-.la-bar button[aria-pressed="true"] { background: var(--forest-active); color: var(--forest-accent); font-weight: 600; }
+.la-bar button[aria-pressed="true"], .la-bar button[aria-pressed="true"]:not(:disabled):hover { background: var(--forest-active); color: var(--forest-accent); font-weight: 600; }
 .la-learning [data-draft="true"]::after { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--forest-fill); }
 .la-progress { font-size: var(--forest-t-xs); color: var(--forest-muted); }
 .la-learning code {
@@ -91,7 +91,7 @@
 /* Map */
 .la-learning .la-map { gap: 14px; }
 .la-map > .la-resume {
-  background: color-mix(in srgb, var(--forest-active) 70%, var(--forest-card));
+  background: var(--forest-card);
   border-radius: var(--forest-r-card);
   gap: 8px; padding: 16px;
 }
@@ -140,7 +140,7 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
 }
 .la-node[data-verified="true"]::after { background: var(--forest-fill); border-color: var(--forest-fill); }
 .la-node[data-current="true"]::after {
-  background: var(--forest-fill); border-color: var(--forest-fill); box-shadow: 0 0 0 4px var(--forest-active);
+  background: var(--forest-highlight); border-color: var(--forest-focus); box-shadow: 0 0 0 4px var(--forest-active);
 }
 .la-node button.la-title {
   justify-content: start; padding: 4px 3px; color: var(--forest-text); text-align: start;

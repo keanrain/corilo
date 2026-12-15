@@ -3,7 +3,7 @@ import { strip } from './planner-record.mjs';
 import { classifyTask } from '../task-service.mjs';
 
 export const LIST_COLORS = [
-  '#83436b',
+  '#93caff',
   '#2f7d8c',
   '#4f7c58',
   '#c76d3a',

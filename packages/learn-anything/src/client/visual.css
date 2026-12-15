@@ -67,7 +67,7 @@
 }
 .la-visual-choices label:has(:checked) {
   background: var(--forest-active);
-  border-color: var(--forest-accent);
+  border-color: var(--forest-highlight);
   color: var(--forest-accent);
 }
 .la-card :is(.la-visual-choices, .la-filter-rows) input {
@@ -89,7 +89,7 @@
 .la-compare .la-cell-label { display: none; }
 .la-compare .la-table table[data-columns] { min-width: 100%; }
 .la-compare [data-different="true"] th {
-  box-shadow: inset 3px 0 var(--forest-fill);
+  box-shadow: inset 3px 0 var(--forest-highlight);
   background: var(--forest-active);
 }
 .la-compare .la-table code { overflow-wrap: anywhere; }

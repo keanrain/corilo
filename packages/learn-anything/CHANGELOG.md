@@ -6,8 +6,8 @@ This changelog tracks code changes. Check the local package version and host com
 
 ## 0.4.0-alpha.6
 
-- 暖白底搭配桑葚紫主操作，深色界面使用暗紫灰底色。减少分隔线与装饰，突出选中项和键盘焦点。
-  Pair mulberry actions with warm white surfaces in light mode and charcoal plum in dark mode. Reduce decoration and distinguish selections from keyboard focus.
+- 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
+  Use monochrome surfaces and actions with light blue highlights for selection and progress. Reduce dividers and keep keyboard focus visible.
 - 单选、多选和自由作答支持提示、跳过与直接讲解。题卡不可用时转到 DSH 原生提问面板。反馈绑定实际回答，翻卡、自评和选择操作不直接写入学习进度。
   Ask one question in chat with choices, free text, hints, skip and explanation controls. Fall back to DSH native questions when needed. Feedback uses the actual response. Flipping, self-rating and choosing an option do not write progress.
 - 支持翻卡回想、先猜再看概念关系和逐步推演。续学卡突出下一步，路线区分自评与已证实表现，转存前可以取消并保留草稿。

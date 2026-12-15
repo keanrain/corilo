@@ -18,13 +18,14 @@
   font-weight: 550;
   color: var(--forest-accent);
 }
-.la-practice header span { border-inline-end: 1px solid var(--forest-border); padding-inline-end: 10px; }
+.la-practice header { color: var(--forest-muted); }
+.la-practice header span::after { content: "·"; margin-inline-start: 8px; }
 .la-practice h2 { line-height: 1.5; }
 .la-practice .la-choices {
   border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
+  gap: 3px;
 }
 .la-choices label {
   position: relative;
@@ -34,7 +35,7 @@
   gap: 12px;
   min-height: 46px;
   padding: 8px 14px 8px 10px;
-  background: var(--forest-shell);
+  background: transparent;
   border: 1px solid transparent;
   border-radius: var(--forest-r-control);
   white-space: pre-wrap;
@@ -55,7 +56,7 @@
 .la-choices b, .la-choices i { display: grid; place-items: center; }
 .la-choices b {
   color: var(--forest-muted);
-  background: var(--forest-card);
+  background: var(--forest-shell);
   border-radius: 50%;
   height: 26px;
   font: 550 var(--forest-t-sm) var(--forest-font);
@@ -63,11 +64,11 @@
 .la-choices i { height: 17px; color: var(--forest-accent); }
 .la-choices input[type="checkbox"] + b { border-radius: var(--forest-r-control); }
 @media (hover:hover) {
-  .la-choices label[data-checked="false"]:hover { background: var(--forest-card); border-color: var(--forest-border); }
+  .la-choices label[data-checked="false"]:hover { background: var(--forest-surface-hover); }
 }
-.la-choices label[data-checked="true"] { border-color: var(--forest-fill); background: var(--forest-active); color: var(--forest-accent); font-weight: 550; }
+.la-choices label[data-checked="true"] { border-color: var(--forest-highlight); background: var(--forest-active); color: var(--forest-accent); font-weight: 550; }
 .la-choices input:checked + b {
-  background: var(--forest-fill); color: var(--forest-fill-text); border-color: var(--forest-fill);
+  background: var(--forest-highlight); color: #142638;
 }
 .la-practice textarea {
   display: block; width: 100%; padding: 12px; resize: vertical; font-size: 16px;

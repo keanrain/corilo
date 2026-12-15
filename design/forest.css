@@ -1,27 +1,28 @@
-/* Shared mulberry and warm paper theme. Keep the existing Forest custom property names for plugin compatibility.
+/* Neutral surfaces and light blue highlights. Keep the existing Forest custom property names for plugin compatibility.
  * Original token structure based on Mayoi’s MIT-licensed Qoder palette.
  * The plugin surfaces inherit the embedding document’s color scheme. */
 :where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
-  --forest-shell: light-dark(#f8f6f3, #1d191f);
-  --forest-card: light-dark(#fffefd, #27232a);
-  --forest-surface: light-dark(#fffefd, #2f2933);
-  --forest-surface-hover: light-dark(#f8f3f6, #382e3b);
-  --forest-surface-pressed: light-dark(#eee5eb, #45374a);
-  --forest-border: light-dark(#e9e3e4, #453c47);
+  --forest-shell: light-dark(#f7f7f7, #141414);
+  --forest-card: light-dark(#ffffff, #1f1f1f);
+  --forest-surface: light-dark(#ffffff, #252525);
+  --forest-surface-hover: light-dark(#f5f5f5, #2c2c2c);
+  --forest-surface-pressed: light-dark(#eeeeee, #363636);
+  --forest-border: light-dark(#e7e7e7, #383838);
   --forest-shadow-card: none;
-  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(64 35 55 / .14), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
-  --forest-text: light-dark(#29232b, #f3edf1);
-  --forest-muted: light-dark(#6b606b, #bdb0bf);
-  --forest-faint: light-dark(#827681, #a395a7);
-  --forest-hover: light-dark(rgb(130 65 106 / .055), rgb(232 170 213 / .075));
-  --forest-active: light-dark(#f3e6ee, #493246);
-  --forest-selection: light-dark(rgb(170 88 139 / .22), rgb(236 164 216 / .28));
-  --forest-focus: light-dark(#873d71, #ecb1db);
-  --forest-accent: light-dark(#79385f, #e8afcf);
-  --forest-fill: light-dark(#83436b, #dfa2c9);
-  --forest-fill-hover: light-dark(#74395f, #efb6d7);
-  --forest-fill-pressed: light-dark(#60304e, #d38cb7);
-  --forest-fill-text: light-dark(#ffffff, #281424);
+  --forest-shadow-pop: 0 8px 26px -6px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .42)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#191919, #f2f2f2);
+  --forest-muted: light-dark(#636363, #b5b5b5);
+  --forest-faint: light-dark(#787878, #999999);
+  --forest-hover: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
+  --forest-active: light-dark(#e4f3ff, #213a4d);
+  --forest-highlight: light-dark(#a6d6ff, #8fcaff);
+  --forest-selection: light-dark(rgb(117 193 255 / .32), rgb(128 199 255 / .29));
+  --forest-focus: light-dark(#4083b8, #9dd4ff);
+  --forest-accent: light-dark(#222222, #ededed);
+  --forest-fill: light-dark(#1c1c1c, #f2f2f2);
+  --forest-fill-hover: light-dark(#333333, #dedede);
+  --forest-fill-pressed: light-dark(#080808, #cccccc);
+  --forest-fill-text: light-dark(#ffffff, #111111);
   --forest-danger: light-dark(#c9363e, #ff6b70);
   --forest-danger-fill: light-dark(#c9363e, #ff4d4f);
   --forest-danger-text: light-dark(#ffffff, #080807);
@@ -32,7 +33,7 @@
   --forest-scrim: rgb(0 0 0 / .22);
   --forest-added: light-dark(#579b6e, #73cd94);
   --forest-changed: light-dark(#3b81e9, #5a9fe0);
-  --forest-series-1: light-dark(#83436b, #dfa2c9);
+  --forest-series-1: light-dark(#3981ba, #93cbf9);
   --forest-series-2: light-dark(#127579, #63cbcf);
   --forest-series-3: light-dark(#5367a1, #9bacdb);
   --forest-series-4: light-dark(#97642d, #dcaa72);
