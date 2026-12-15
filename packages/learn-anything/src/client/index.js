@@ -135,7 +135,6 @@ var Qa=Object.create;var Fe=Object.defineProperty;var Ya=Object.getOwnPropertyDe
 
 /* Keep view and save actions in reach when a long map or notebook scrolls. */
 .la-learning {
-  background: var(--forest-card);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -175,7 +174,7 @@ var Qa=Object.create;var Fe=Object.defineProperty;var Ya=Object.getOwnPropertyDe
 .la-alert { margin: 0 10px 10px; padding: 10px 12px; color: var(--forest-danger); background: var(--forest-danger-tint); border-radius: var(--forest-r-control); max-height: 40%; overflow: auto; }
 .la-alert .la-flex { justify-content: flex-start; margin-top: 6px; }
 .la-saved { margin: 0 14px 8px; font-size: var(--forest-t-xs); color: var(--forest-accent); }
-.la-toolbar { position: sticky; top: 0; z-index: 2; background: var(--forest-card); padding: 4px 0 8px; }
+.la-toolbar { position: sticky; top: 0; z-index: 2; background: var(--forest-shell); padding: 4px 0 8px; }
 .la-toolbar select { flex: 1; }
 
 /* Map */
