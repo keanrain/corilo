@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.7
+
+- 右侧栏导览中的「学习」入口改为按会话预设过滤，仅在使用导师预设（`learn-tutor`）的对话中显示，普通对话与 SuperAgent 主会话中自动隐藏。
+  Scope the right-sidebar Learning guide entry to `learn-tutor` preset sessions so it no longer appears in ordinary or SuperAgent conversations.
+
 ## 0.4.0-alpha.6
 
 - 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
