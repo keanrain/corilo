@@ -127,6 +127,9 @@ def run():
      wait(lambda:actual.evaluate("()=>editor.path==='/inbox/未命名.md'"))
      frame.locator('.CodeMirror').first.click();page.keyboard.press('Control+End');page.keyboard.insert_text('直接写作，保存为普通 Markdown')
      wait(lambda:(notes/'inbox/未命名.md').read_text()=='直接写作，保存为普通 Markdown')
+     # The first write can reach disk before the editor receives its acknowledgement.
+     # Finish that save before intercepting the next one.
+     wait(lambda:actual.evaluate('!coriloSaving && editor.isClean()'))
      # A navigation must not discard text typed while its save acknowledgement is pending.
      actual.evaluate("""()=>{
       clearInterval(window.saver);
@@ -322,8 +325,10 @@ def run():
      open_files=frame.get_by_role('button',name='打开文件列表',exact=True)
      open_files.click();expect(frame.locator('#sidebar')).to_be_visible()
      expect(frame.locator('#new-file')).to_be_focused()
-     for width in [320,390]:
+     for width,drawer_width in [(320,'272px'),(390,'320px')]:
       page.set_viewport_size({'width':width,'height':844})
+      # The embedded document can resize a frame after the parent page.
+      expect(frame.locator('#sidebar')).to_have_css('width',drawer_width)
       sidebar=frame.locator('#sidebar').bounding_box()
       edge=sidebar['x']
       for button in ['#new-file','#new-folder','#open-folder-btn','#random-file','#close-sidebar']:

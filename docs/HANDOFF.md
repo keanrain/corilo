@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## Notes 经典界面回归验证
+
+Notes `0.15.2` 的源码提交 `a23ddfc81e9a6c75aa561851b48c021578c27b70` 只在 Files.md 工作区恢复 Forest 外观。其他三个插件继续使用黑白灰和淡蓝色。
+
+- 在 DSH `0.3.0-rc.1` Web 中用同一篇合成笔记对照已发布的 Notes `0.15.0`。Chromium 下核对了浅色与深色文件树、图标工具栏、14px 正文和单栏默认 800px 版心。320px 和 390px 视口下，抽屉顶部五个按钮的触控区域各至少 44px × 44px，互不重叠。
+- Notes 三组浏览器测试覆盖分栏换行、已完成项对比度、输入法、保存冲突和切换语言时的草稿。四插件联测验证从学习面板保存 Markdown 副本并跳转到笔记。使用本地模拟模型和浏览器窄屏，未接入真实模型或实体手机。
+- Linux 与 Node.js `24.22.3` 下，Notes 70 项、仓库工具 20 项和旧应用三组浏览器测试通过。本地候选包通过独立安装、DSH 启动、Cordis 工具调用、restic 恢复和 SHA-256 校验。
+
 ## 四插件配色与导师互动验证
 
 黑白灰与淡蓝强调色的源码提交 `62e8a1fff500c0d87c6e7b27e16e743a60c681e2` 对应 Learn Anything `0.4.0-alpha.6`、Notes `0.15.1`、Todos `0.13.1` 和 SuperAgent `0.6.4`。导师市场索引固定到该提交，合并时请保留此提交。最终配色在 DSH Web 中复查了五选一、提示、键盘、原生面板回退、窄屏续学和待办列表。
