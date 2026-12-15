@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.2
+
+- 恢复 0.15.0 的灰绿文件树、图标工具栏和正文排版。保留自适应分栏、冲突时的草稿保护和清晰的已完成项，窄屏工具栏为关闭按钮留出独立的触控区域。
+  Restore the grey-green file tree, icon toolbar and reading layout from 0.15.0. Keep responsive split panes, draft protection on save conflicts and legible completed items. Give the close button its own space on narrow screens.
+
 ## 0.15.1
 
 - 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。

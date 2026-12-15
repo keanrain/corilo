@@ -4,7 +4,7 @@
 
 ## Navigation and visual design
 
-Open enabled plugins from the DSH sidebar. Switching locale or theme preserves content and drafts. Use black, white and grey for work areas and primary actions. Highlight selections, current progress and focus in light blue. Keep text legible in both themes and preserve distinct colors for warnings and destructive actions. Separate content with spacing and reserve shadows for overlays. Numbers use tabular figures. Desktop controls use a 32px baseline and primary actions on narrow screens have 44px touch targets.
+Open enabled plugins from the DSH sidebar. Switching locale or theme preserves content and drafts. Todos, SuperAgent and Learn Anything use black, white and grey for work areas and primary actions. They highlight selections, progress and focus in light blue and reserve shadows for overlays. In all plugins, keep text legible in both themes and preserve distinct colors for warnings and destructive actions. Separate content with spacing. Numbers use tabular figures. Desktop controls use a 32px baseline and primary actions on narrow screens have 44px touch targets.
 
 The [shared styles](../design/forest.css) draw on [Mayoi’s MIT-licensed theme](https://github.com/sorrycc/Mayoi). SuperAgent has its own [panel tokens](../packages/superagent/src/client/forest-tokens.css).
 
@@ -12,7 +12,7 @@ The [shared styles](../design/forest.css) draw on [Mayoi’s MIT-licensed theme]
 
 The file tree sits beside the editor. Restore the last note, fall back to the most recently edited note or offer to create one. Select the placeholder title for immediate naming. Keep search, rename, move, archive, split panes, links, journals and checklist menus. Access the Agent through the host conversation.
 
-Set body text at 16px with 1.7 line spacing and a single-pane measure of up to 720px. Keep completed text legible with a strike-through. Stack the panes when space is tight.
+Notes keeps the Forest theme’s grey-green file tree, subtle texture and icon-only toolbar. A soft shadow separates the editor from the tree. Body text is 14px and the single pane defaults to a maximum reading width of 800px. Keep completed text legible with a strike-through. Stack the panes when space is tight.
 
 Save before changing panels and preserve the iframe editor state on return. Surface errors near the editor. Keep input on conflicts so the user can verify the file or save a separate copy.
 

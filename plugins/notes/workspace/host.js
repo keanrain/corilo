@@ -16,11 +16,7 @@ coriloPanel.id = 'corilo-workspace-alert';
 coriloPanel.innerHTML = '<div id="corilo-error" role="alert"></div><div id="corilo-resolution" hidden><button id="corilo-verify">核对文件</button><button id="corilo-copy">保存副本</button><button id="corilo-retry">重试保存</button></div><div id="corilo-latest" hidden><textarea aria-label="文件最新内容" readonly></textarea><button id="corilo-adopt">采用文件内容</button></div>';
 const $c = id => document.getElementById(id);
 $c('editor-container').append(coriloPanel);
-const coriloNewLabel = document.createElement('span');
-coriloNewLabel.id = 'corilo-new-label';
-$c('new-file').append(coriloNewLabel);
 const coriloLabels = {
-  'corilo-new-label': '新建笔记',
   'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
   'corilo-retry': '重试保存', 'corilo-adopt': '采用文件内容',
 };

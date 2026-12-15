@@ -2,10 +2,10 @@
 body{box-sizing:border-box}
 #corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
 #corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
-#corilo-workspace-alert{order:100;flex:none;max-height:45%;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:10px 14px;border-top:1px solid var(--col-border);font:13px/1.5 var(--forest-font)}
+#corilo-workspace-alert{order:100;flex:none;max-height:45%;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:8px 12px;border-top:1px solid var(--col-border);font:13px/1.5 system-ui}
 #corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))){display:none}
 #corilo-error:empty{display:none}
-#corilo-error{color:var(--forest-text);white-space:pre-wrap;overflow-wrap:anywhere;border-inline-start:3px solid var(--forest-warning-mark);padding-inline-start:8px}
+#corilo-error{color:var(--forest-danger);white-space:pre-wrap;overflow-wrap:anywhere}
 #corilo-workspace-alert button{margin:6px 8px 0 0}
 #corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box;background:var(--forest-card);color:var(--forest-text);border:1px solid var(--forest-border);border-radius:var(--forest-r-control);padding:8px;margin-top:8px;font:var(--forest-t-md)/1.6 var(--forest-font)}
 @media(max-width:670px),(pointer:coarse){
@@ -19,6 +19,40 @@ body{box-sizing:border-box}
 #corilo-empty[hidden]{display:none}
 #corilo-empty p{margin:0}
 #corilo-empty button{pointer-events:auto;float:none!important;margin:0!important}
+
+/* The Files.md iframe keeps the original Forest palette. Sizes, type and
+   motion still come from the shared stylesheet. */
+:root.corilo-notes-workspace {
+  --forest-shell: light-dark(#f2f4f2, #242624);
+  --forest-card: light-dark(#ffffff, #191b1a);
+  --forest-surface-hover: light-dark(#f6f6f6, #2d332e);
+  --forest-border: light-dark(#e3e6e3, #363c37);
+  --forest-grain-ink: light-dark(rgb(0 0 0 / .055), rgb(0 0 0 / .14));
+  --forest-shadow-card: -4px 0 12px -8px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .35));
+  --forest-shadow-pop: 0 8px 24px -6px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .5)), 0 0 0 1px var(--forest-border);
+  --forest-text: light-dark(#141414, #d9dcd9);
+  --forest-muted: light-dark(#636261, #949d96);
+  --forest-faint: light-dark(#838280, #6b736d);
+  --forest-hover: light-dark(rgba(0, 0, 0, .04), rgba(220, 240, 225, .05));
+  --forest-active: light-dark(rgba(75, 111, 90, .12), rgba(77, 156, 97, .2));
+  --forest-selection: light-dark(rgba(75, 111, 90, .22), rgba(77, 156, 97, .32));
+  --forest-accent: light-dark(#4b6f5a, #8ee5a1);
+  --forest-fill: light-dark(#4b6f5a, #4d9c61);
+  --forest-fill-hover: light-dark(#436651, #62ad78);
+  --forest-fill-text: light-dark(#fdfdfd, #080807);
+  --forest-check-text: light-dark(#fdfdfd, #080807);
+  --forest-focus: var(--forest-accent);
+}
+body.corilo-shell-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--forest-grain-ink);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-size: 128px 128px;
+}
 
 /* Map the Files.md extension styles to Forest without modifying the pinned editor. */
 :root {
@@ -79,8 +113,8 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 #editor2-container:not(.show) { display: none !important; }
 #content.editor2-open #editor2-container.show { display: flex !important; }
 #content .CodeMirror { flex: 1; min-height: 0; }
-#content .CodeMirror-scroll, #content.editor2-open .CodeMirror-scroll {
-  padding-inline: max(0px, calc((100% - 720px) / 2));
+#content.editor2-open .CodeMirror-scroll {
+  padding-inline: max(0px, calc((100% - var(--normal-width)) / 2));
 }
 #content #editor2-container .CodeMirror-scroll { padding-top: 0; }
 #nav-buttons {
@@ -91,66 +125,33 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   padding: 0;
   background: var(--forest-card);
 }
-#nav-buttons button, #close-sidebar, #toolbar button {
+#nav-buttons button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--notes-control);
-  height: var(--notes-control);
+  width: var(--forest-control);
+  height: var(--forest-control);
   padding: 0;
-  margin: 0;
   top: auto;
   color: var(--forest-muted);
   border-radius: var(--forest-r-control);
   line-height: 1;
-  font-family: var(--forest-font);
 }
-#nav-buttons button svg, #toolbar button svg { width: 18px; height: 18px; stroke: currentColor; }
-#nav-buttons button:hover, #close-sidebar:hover, #toolbar button:hover { background: var(--forest-hover); }
-:root { --notes-control: var(--forest-control); }
-#sidebar {
-  max-width: calc(100vw - 300px);
-  border-inline-end: 0;
-  font-size: var(--forest-t-sm);
-}
-#tree { padding-inline: 5px; }
-#toolbar {
-  container-type: inline-size;
-  display: flex;
-  align-items: center;
-  gap: var(--forest-s-1);
-  inset-inline-start: auto;
-  padding: var(--forest-s-3) calc(12px + var(--notes-control)) var(--forest-s-3) 6px;
-  background: transparent;
-  border: 0;
-}
-#close-sidebar { top: var(--forest-s-3); right: 12px; opacity: 1; }
-#toolbar #new-file {
-  flex: 1;
-  gap: 6px;
-  width: auto;
-  min-width: var(--notes-control);
-  color: var(--forest-fill-text);
-  background: var(--forest-fill);
-  font-size: var(--forest-t-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-#toolbar #new-file:hover { background: var(--forest-fill-hover); }
-#toolbar #new-file:active { background: var(--forest-fill-pressed); }
-#toolbar #new-file svg { color: inherit; stroke: currentColor !important; }
-@container (max-width: 196px) { #toolbar #new-file svg { display: none; } }
-@container (max-width: 168px) {
-  #toolbar #new-file svg { display: block; }
-  #corilo-new-label { display: none; }
-}
+#nav-buttons button svg { width: 18px; height: 18px; stroke: currentColor; }
+#nav-buttons button:hover { background: var(--forest-hover); }
+#close-sidebar:focus-visible { opacity: 1; }
+#sidebar { max-width: calc(100vw - 300px); border-inline-end: 0; font-size: var(--forest-t-sm); }
+#toolbar { background: transparent; border: 0; }
+#toolbar button { width: var(--forest-control); height: var(--forest-control); border-radius: var(--forest-r-control); }
+#toolbar button:hover { background: var(--forest-hover); }
+#toolbar button svg { width: 16px; height: 16px; }
 #sidebar .resize:hover::after, #sidebar .resize:focus-visible::after, body.dragging #sidebar .resize::after {
   inset-inline-end: 5px;
   width: 2px;
   background: radial-gradient(ellipse 2px 45px at center var(--corilo-divider-y, 50%), var(--forest-accent), transparent);
 }
-.tree-container li span.tree-item { min-height: var(--forest-row); font-size: var(--forest-t-md); }
-.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-lg); line-height: var(--forest-line) !important; }
+.tree-container li span.tree-item { min-height: var(--forest-row); }
+.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-md); line-height: 1.7; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 { font-size: var(--forest-t-2xl); font-weight: 600; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 { font-size: var(--forest-t-xl); font-weight: 600; }
 .cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 { font-size: var(--forest-t-lg); font-weight: 600; }
@@ -170,14 +171,13 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 #corilo-empty button { background: var(--forest-fill); color: var(--forest-fill-text); }
 #corilo-empty button:hover { background: var(--forest-fill-hover); }
 @media (max-width: 670px), (pointer: coarse) {
-  :root { --notes-control: var(--forest-hit); }
-  #sidebar { min-width: 244px; }
+  #sidebar { min-width: 260px; }
+  #toolbar button, #close-sidebar, #nav-buttons button { min-width: var(--forest-hit); min-height: var(--forest-hit); }
+  /* Reserve the close button's hit area. Its parent extends 6px past the drawer. */
+  #toolbar { padding-inline-end: var(--forest-hit); }
+  #toolbar button svg { margin-inline: auto; }
+  #close-sidebar { opacity: 1; right: 6px; }
   .tree-container li span.tree-item { min-height: var(--forest-hit); }
-  @container (max-width: 234px) { #toolbar #new-file svg { display: none; } }
-  @container (max-width: 208px) {
-    #toolbar #new-file svg { display: block; }
-    #corilo-new-label { display: none; }
-  }
 }
 @media (max-width: 670px) {
   #content.corilo-forest-card { margin-inline-start: var(--forest-gap-card); }
@@ -188,8 +188,8 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
 .tree-container li span.tree-item{border-radius:var(--forest-r-control)!important;margin-inline-end:6px!important}
 .tree-container li span.tree-item:hover{background-color:var(--corilo-hover)!important;color:var(--col-tx)!important}
 .tree-container li span.tree-item:hover .tree-mod_icon svg{stroke:var(--col-tx-alt)!important}
-.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:550}
-.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--forest-accent)!important}
+.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:400}
+.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--col-tx)!important}
 /* Files.md hides the plain-file glyph, so root files sat flush left and nested ones were padded instead.
    Draw one file icon in the folder icon's 22px slot and line files up with folders at the same depth. */
 .tree-container li span.tree-item.tree-leaf>span.tree-icon{display:inline-block!important;flex:none;width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;font-size:0;color:transparent;background:var(--col-tx-alt);
