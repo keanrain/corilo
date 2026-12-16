@@ -91,3 +91,72 @@ test('managed concurrent writes use one version and a queued aborted save does n
   abort.abort(); await assert.rejects(queued, status(409));
   assert.equal((await store.read(note.path)).text, current.text);
 });
+
+test('fair reader-writer lock overlaps concurrent reads, enforces writer exclusivity and prevents writer starvation', async t => {
+  const { store } = await fixture(t);
+  const deferred = () => { let resolve, reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };
+
+  // 1. Concurrent readers overlap in flight.
+  const r1Entered = deferred(), r2Entered = deferred(), releaseReads = deferred();
+  let activeReads = 0, maxActiveReads = 0;
+  const r1 = store.readLock(async () => {
+    activeReads++; maxActiveReads = Math.max(maxActiveReads, activeReads);
+    r1Entered.resolve();
+    await releaseReads.promise;
+    activeReads--;
+    return 'r1';
+  });
+  const r2 = store.readLock(async () => {
+    activeReads++; maxActiveReads = Math.max(maxActiveReads, activeReads);
+    r2Entered.resolve();
+    await releaseReads.promise;
+    activeReads--;
+    return 'r2';
+  });
+  await Promise.all([r1Entered.promise, r2Entered.promise]);
+  assert.equal(maxActiveReads, 2, 'concurrent reads must overlap');
+
+  // 2. Queued writer blocks subsequent readers (writer-fair) and runs exclusively.
+  const order = [];
+  const writerEntered = deferred(), releaseWriter = deferred();
+  let writerSawActiveReads = -1;
+  const w1 = store.writeLock(async () => {
+    writerSawActiveReads = activeReads;
+    order.push('w1-start');
+    writerEntered.resolve();
+    await releaseWriter.promise;
+    order.push('w1-end');
+    return 'w1';
+  });
+  const r3 = store.readLock(async () => {
+    order.push('r3');
+    return 'r3';
+  });
+  const w2 = store.serial(async () => {
+    order.push('w2');
+    return 'w2';
+  });
+
+  // While r1 & r2 are still holding the lock, neither w1 nor r3 may start.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(order, []);
+
+  // Release r1 & r2 -> w1 must run before r3 (no writer starvation).
+  releaseReads.resolve();
+  assert.deepEqual(await Promise.all([r1, r2]), ['r1', 'r2']);
+  await writerEntered.promise;
+  assert.equal(writerSawActiveReads, 0, 'writer must execute with zero active readers');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(order, ['w1-start'], 'reader queued behind writer must wait until writer finishes');
+
+  releaseWriter.resolve();
+  assert.deepEqual(await Promise.all([w1, r3, w2]), ['w1', 'r3', 'w2']);
+  assert.deepEqual(order, ['w1-start', 'w1-end', 'r3', 'w2']);
+
+  // 3. Rejected tasks never wedge the lock and preserve status/committed propagation.
+  await assert.rejects(store.readLock(async () => { throw Object.assign(new Error('not found'), { status: 404 }); }), status(404));
+  await assert.rejects(store.writeLock(async () => { throw Object.assign(new Error('committed'), { status: 503, committed: true }); }), e => e.committed === true);
+  await assert.rejects(store.writeLock(async () => { throw new Error('unexpected boom'); }), status(503));
+  assert.equal(await store.readLock(async () => 'unwedged-read'), 'unwedged-read');
+  assert.equal(await store.writeLock(async () => 'unwedged-write'), 'unwedged-write');
+});

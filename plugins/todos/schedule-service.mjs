@@ -8,13 +8,39 @@ import {
   queryTaskSummary,
   queryCalendar,
 } from "./schedule-queries.mjs";
+import {
+  notifications as listNotifications,
+  upcomingReminders as listUpcomingReminders,
+  readNotification as markNotificationRead,
+  markAllNotificationsRead as markAllRead,
+} from "./reminders.mjs";
 import { fail, Temporal, date, dayAt, instant, zone } from "./date-values.mjs";
+
+const MAX_IDEMPOTENCY_CACHE = 500;
+
+function validateRequestId(requestId) {
+  if (
+    typeof requestId !== "string" ||
+    !requestId.trim() ||
+    !requestId.isWellFormed() ||
+    [...requestId].length > 128 ||
+    /[\u0000-\u001f\u007f]/.test(requestId)
+  ) {
+    throw fail("请求标识无效");
+  }
+  return requestId;
+}
 
 export class ScheduleService extends SQLiteStore {
   static async open(root, options = {}) {
     const store = await this.openDatabase(root, options);
     installQueryFunctions(store.db);
     return store;
+  }
+
+  close() {
+    this._idempotencyCache?.clear();
+    super.close();
   }
 
   getTaskRow(id) {
@@ -36,10 +62,19 @@ export class ScheduleService extends SQLiteStore {
     }
   }
 
-  async createTask(value) {
+  async createTask(value, options = {}) {
+    const hasRequestId =
+      options !== undefined &&
+      options !== null &&
+      options.requestId !== undefined;
+    const requestId = hasRequestId ? validateRequestId(options.requestId) : null;
     const clean = taskValue(value);
     await this.check();
-    return this.transaction(() => {
+    const cacheKey = requestId ? `${this.identity}:${requestId}` : null;
+    if (cacheKey && this._idempotencyCache?.has(cacheKey)) {
+      return { ...this._idempotencyCache.get(cacheKey) };
+    }
+    const created = this.transaction(() => {
       this.assertListExists(clean.listId);
       const id = randomUUID();
       const now = new Date().toISOString();
@@ -70,6 +105,15 @@ export class ScheduleService extends SQLiteStore {
       this.syncReminder(next, now, null);
       return next;
     });
+    if (cacheKey) {
+      this._idempotencyCache ??= new Map();
+      if (this._idempotencyCache.size >= MAX_IDEMPOTENCY_CACHE) {
+        const oldestKey = this._idempotencyCache.keys().next().value;
+        this._idempotencyCache.delete(oldestKey);
+      }
+      this._idempotencyCache.set(cacheKey, { ...created });
+    }
+    return created;
   }
 
   async updateTask(id, patch) {
@@ -342,6 +386,22 @@ export class ScheduleService extends SQLiteStore {
         .run();
       return { count: res.changes };
     });
+  }
+
+  async notifications(args = {}) {
+    return listNotifications(this, args);
+  }
+
+  async upcomingReminders() {
+    return listUpcomingReminders(this);
+  }
+
+  async readNotification(id) {
+    return markNotificationRead(this, id);
+  }
+
+  async markAllNotificationsRead() {
+    return markAllRead(this);
   }
 
   async export() {

@@ -196,5 +196,19 @@
   "toolLabelMessage": "Message Worker",
   "toolLabelMemoryUpdate": "Update Memory",
   "chipActive": "{n} running",
-  "chipInbox": "{n} attention"
+  "chipInbox": "{n} attention",
+  "untrackedCount": "{n} untracked",
+  "untrackedFilesLabel": "Untracked files",
+  "clearedFinishedWithSkipped": "Cleared {count} finished task(s); kept {skipped} with unmerged worktrees",
+  "islandTitle": "Superagent Workers",
+  "toastOpen": "Open",
+  "toastOpenFailed": "Failed to open panel",
+  "taskDispatchedToast": "Dispatched task: {title}",
+  "cmdDispatchSearchPlaceholder": "Search active or waiting tasks…",
+  "cmdDispatchEmpty": "No active tasks",
+  "cmdDispatchNoResults": "No matching tasks",
+  "cmdDispatchGroupAttention": "Needs Attention",
+  "cmdDispatchGroupActive": "Active / Queued",
+  "cmdDispatchOpenPanel": "Open SuperAgent",
+  "cmdDispatchOpenPanelDetail": "View all tasks, decision inbox, and playbooks"
 }

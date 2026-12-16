@@ -137,3 +137,61 @@ test('a default installation serves only Files.md', async t => {
   assert.equal(messages.filter(message => message.type === 'warn').length, 0, 'no warning');
   for (const gone of ['list', 'browse', 'search', 'read', 'create', 'save', 'rename']) assert.ok(!routes.has('/api/corilo-notes/' + gone), `${gone} endpoint is retired`);
 });
+
+test('/note host command creates and appends timestamped entries to Later.md without touching tool count', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-cmd-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  const registered = new Map();
+  ctx.provide('commands', {
+    register(definition) {
+      registered.set(definition.name, definition);
+      return () => registered.delete(definition.name);
+    },
+  });
+  const fiber = await ctx.plugin(notes, { root });
+  assert.equal(ctx.tools.getAll().length, 7);
+  await waitFor(() => registered.has('note'), '/note command registration');
+  const command = registered.get('note');
+  assert.equal(command.name, 'note');
+  assert.ok(command.input?.hint);
+
+  // Empty input is rejected without creating Later.md.
+  const empty = await command.handler({ rawInput: '   ', signal: new AbortController().signal });
+  assert.equal(empty.kind, 'error');
+  await assert.rejects(readFile(path.join(root, 'Later.md'), 'utf8'), { code: 'ENOENT' });
+
+  // First call creates Later.md.
+  const first = await command.handler({ rawInput: ' 买牛奶 ', signal: new AbortController().signal });
+  assert.deepEqual(first, { kind: 'success', text: 'Saved to Later.md' });
+  const content1 = await readFile(path.join(root, 'Later.md'), 'utf8');
+  assert.match(content1, /^- \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] 买牛奶\n$/);
+
+  // Second call appends while preserving the first entry.
+  const second = await command.handler({ rawInput: 'Review PR #42', signal: new AbortController().signal });
+  assert.deepEqual(second, { kind: 'success', text: 'Saved to Later.md' });
+  const content2 = await readFile(path.join(root, 'Later.md'), 'utf8');
+  const lines2 = content2.trim().split('\n');
+  assert.equal(lines2.length, 2);
+  assert.ok(lines2[0].endsWith('买牛奶'));
+  assert.ok(lines2[1].endsWith('Review PR #42'));
+
+  // Concurrent /note invocations retry OCC cleanly without losing entries.
+  const [c1, c2] = await Promise.all([
+    command.handler({ rawInput: '并发条目 A', signal: new AbortController().signal }),
+    command.handler({ rawInput: '并发条目 B', signal: new AbortController().signal }),
+  ]);
+  assert.equal(c1.kind, 'success');
+  assert.equal(c2.kind, 'success');
+  const content3 = await readFile(path.join(root, 'Later.md'), 'utf8');
+  assert.ok(content3.includes('并发条目 A'));
+  assert.ok(content3.includes('并发条目 B'));
+
+  await fiber.dispose();
+  assert.equal(registered.has('note'), false, 'unloading unregisters /note command');
+});

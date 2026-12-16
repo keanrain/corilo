@@ -102,4 +102,29 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   const caps = await callRoute('capabilities', {});
   assert.equal(caps.ok, true);
   assert.deepEqual(caps.value.models, []);
+
+  // Lightweight /status endpoint returns counts + compact active/waiting task list without reading memory or schedules
+  let readMemoryCalled = false;
+  let listSchedulesCalled = false;
+  const origReadMemory = runtime.readMemory.bind(runtime);
+  const origListSchedules = runtime.listSchedules.bind(runtime);
+  runtime.readMemory = () => { readMemoryCalled = true; return origReadMemory(); };
+  runtime.listSchedules = () => { listSchedulesCalled = true; return origListSchedules(); };
+
+  const statusRes = await callRoute('status', {});
+  assert.equal(statusRes.ok, true);
+  assert.equal(readMemoryCalled, false, '/status must not read memory.md');
+  assert.equal(listSchedulesCalled, false, '/status must not call listSchedules()');
+  assert.equal(statusRes.value.active, 1);
+  assert.equal(statusRes.value.queued, 1);
+  assert.equal(statusRes.value.running, 0);
+  assert.equal(statusRes.value.waitingHuman, 0);
+  assert.equal(statusRes.value.inbox, 0);
+  assert.equal(statusRes.value.paused, false);
+  assert.equal(statusRes.value.tasks.length, 1);
+  assert.equal(statusRes.value.tasks[0].id, created.value.id);
+  assert.equal(statusRes.value.tasks[0].title, 'API 任务');
+  assert.equal(statusRes.value.tasks[0].status, 'queued');
+  assert.equal(statusRes.value.tasks[0].role, 'researcher');
+  assert.equal('brief' in statusRes.value.tasks[0], false, '/status task entries should stay compact');
 });

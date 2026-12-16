@@ -196,5 +196,19 @@
   "toolLabelMessage": "发送指令到 Worker",
   "toolLabelMemoryUpdate": "更新个人记忆",
   "chipActive": "{n} 运行中",
-  "chipInbox": "{n} 待处理"
+  "chipInbox": "{n} 待处理",
+  "untrackedCount": "未跟踪文件 {n}",
+  "untrackedFilesLabel": "未跟踪文件",
+  "clearedFinishedWithSkipped": "已清理 {count} 条历史任务，保留 {skipped} 条未合并 Worktree 任务",
+  "islandTitle": "Superagent Workers",
+  "toastOpen": "打开",
+  "toastOpenFailed": "无法打开面板",
+  "taskDispatchedToast": "已派发任务：{title}",
+  "cmdDispatchSearchPlaceholder": "搜索进行中或待确认的任务…",
+  "cmdDispatchEmpty": "当前暂无进行中任务",
+  "cmdDispatchNoResults": "未找到匹配的任务",
+  "cmdDispatchGroupAttention": "待你确认",
+  "cmdDispatchGroupActive": "执行中 / 排队",
+  "cmdDispatchOpenPanel": "打开 Superagent 面板",
+  "cmdDispatchOpenPanelDetail": "查看全部任务、决策收件箱与定时剧本"
 }

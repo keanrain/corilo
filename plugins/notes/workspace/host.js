@@ -7,6 +7,7 @@ window.open=(url,target)=>{const parsed=new URL(url,location.href);if(!['http:',
 
 let coriloReady = false, coriloSaving = null, coriloNavigation = Promise.resolve(), coriloReloading = null;
 let coriloNavigating = false, coriloPaused = false, coriloChatAttempt = null, coriloCopying = false;
+let coriloPendingOpen = null, coriloHandlingOpen = false;
 const coriloBlocked = new Map();
 const coriloControls = document.createElement('div');
 coriloControls.innerHTML = '<div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div>';
@@ -40,10 +41,45 @@ try {
     coriloApplyTheme(parent.document.body.hasAttribute('data-ds-dark-theme'));
   }
 } catch {}
+function coriloNormalizeOpenPath(rawPath) {
+  if (typeof rawPath !== 'string') return '';
+  const trimmed = rawPath.trim().replace(/^\/+/, '');
+  return trimmed ? '/' + trimmed : '';
+}
+async function coriloOpenTarget(rawPath, line) {
+  const targetPath = coriloNormalizeOpenPath(rawPath);
+  if (!targetPath) return;
+  if (!coriloReady) {
+    coriloPendingOpen = { path: targetPath, line };
+    return;
+  }
+  coriloPendingOpen = null;
+  coriloHandlingOpen = true;
+  try {
+    await coriloNavigation;
+    if (coriloReloading) await coriloReloading;
+    if (!getMemFile(targetPath)) {
+      files = await loadLocalFiles(coriloRoot);
+      await renderSidebar();
+    }
+    if (!getMemFile(targetPath)) return;
+    await openFile(targetPath, false, 'editor-textarea');
+    if (editor?.path === targetPath && Number.isInteger(line) && line >= 1) {
+      const targetLine = Math.min(Math.max(0, line - 1), Math.max(0, editor.lineCount() - 1));
+      editor.setCursor({ line: targetLine, ch: 0 });
+      editor.scrollIntoView({ line: targetLine, ch: 0 }, 80);
+      coriloRememberPosition();
+    }
+    editor?.focus?.();
+  } finally {
+    coriloHandlingOpen = false;
+  }
+}
 window.addEventListener('message',event=>{
   if(event.source!==parent||event.origin!==location.origin)return;
   if(event.data?.type==='corilo-workspace-locale'&&typeof event.data.locale==='string')coriloNotesUI.setLocale(event.data.locale);
   if(event.data?.type==='corilo-workspace-theme')coriloApplyTheme(event.data.dark);
+  if(event.data?.type==='corilo-workspace-open')void coriloOpenTarget(event.data.path,event.data.line).catch(coriloError);
 });
 
 const dirty = () => [editor, editor2].some(cm => cm?.path && !cm.isClean()) || Boolean(coriloSaving) || Boolean(chatInput?.value);
@@ -327,8 +363,15 @@ init=async()=>{
         const result=await response.json();if(!result.ok||!result.value.workspaceId)throw Error(coriloNotesUI.t("工作区身份未确认"));coriloWorkspaceId=result.value.workspaceId;
         isMemFS=false;files=await loadLocalFiles(coriloRoot);initChat();chatInput.addEventListener('input',report);await renderSidebar();coriloReady=true;
         for (const id of ['editor-container', 'editor2-container']) coriloPaneObserver.observe($c(id));
-        // The workspace opens on the last note read, else the most recently changed one.
-        await coriloOpenDefault();
+        // The workspace opens on a queued deep-link target, else the last note read or most recently changed one.
+        if (coriloPendingOpen) {
+            const pending = coriloPendingOpen;
+            coriloPendingOpen = null;
+            await coriloOpenTarget(pending.path, pending.line);
+            if (!editor?.path) await coriloOpenDefault();
+        } else {
+            await coriloOpenDefault();
+        }
         coriloSaved();
         window.saver=setInterval(()=>{if(!coriloBlocked.size)syncCurrentFile().catch(coriloError);},1000);
     } catch(error) {
@@ -339,6 +382,6 @@ init=async()=>{
 };
 window.addEventListener('beforeunload',event=>{if(dirty()||coriloBlocked.size){event.preventDefault();event.returnValue='';}});
 window.addEventListener('unhandledrejection',event=>{coriloError(event.reason);event.preventDefault();});
-window.addEventListener('focus',()=>coriloReload().catch(coriloError));
+window.addEventListener('focus',()=>{if(!coriloPendingOpen&&!coriloHandlingOpen)coriloReload().catch(coriloError);});
 window.addEventListener('blur',()=>syncCurrentFile().catch(coriloError));
-window.addEventListener('message',event=>{if(event.source===parent&&event.origin===location.origin&&event.data?.type==='corilo-workspace-visible')void coriloReload().catch(coriloError);});
+window.addEventListener('message',event=>{if(event.source===parent&&event.origin===location.origin&&event.data?.type==='corilo-workspace-visible'&&!coriloPendingOpen&&!coriloHandlingOpen)void coriloReload().catch(coriloError);});

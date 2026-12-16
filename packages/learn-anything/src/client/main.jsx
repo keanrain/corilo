@@ -13,6 +13,7 @@ import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
 import { registerChat } from './chat-rows.jsx'
+import { registerNativeIntegrations } from './native-integrations.jsx'
 
 export const name = '@corilo/learn-anything'
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'uiConversation']
@@ -211,4 +212,5 @@ export function apply(ctx) {
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)
   slot('conversation.hero.options', { id: TAB }, ReviewChip)
   registerChat(ctx, slot)
+  registerNativeIntegrations(ctx, slot, TAB)
 }

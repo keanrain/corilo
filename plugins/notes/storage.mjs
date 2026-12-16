@@ -36,17 +36,75 @@ export class NotesStore {
     this.root = root;
     this.limits = { ...defaults, ...limits };
     for (const key of Object.keys(defaults)) if (!Number.isSafeInteger(this.limits[key]) || this.limits[key] < 1 || this.limits[key] > defaults[key]) throw fail(400, '笔记大小限制无效');
-    this.queue = Promise.resolve();
+    this._readers = 0;
+    this._writing = false;
+    this._waiters = [];
   }
-  serial(task) {
-    const next = this.queue.then(task).catch(error => {
-      if ([400, 404, 409, 413].includes(error.status)) throw error;
-      if (error.committed === true) throw error;
-      throw fail(503, '笔记暂不可用');
-    });
-    this.queue = next.catch(() => {});
-    return next;
+  _drain() {
+    if (this._writing) return;
+    while (this._waiters.length > 0) {
+      const next = this._waiters[0];
+      if (next.kind === 'write') {
+        if (this._readers === 0) {
+          this._waiters.shift();
+          this._writing = true;
+          next.grant();
+        }
+        return;
+      }
+      this._waiters.shift();
+      this._readers++;
+      next.grant();
+    }
   }
+  _acquireRead() {
+    if (!this._writing && this._waiters.length === 0) {
+      this._readers++;
+      return Promise.resolve();
+    }
+    return new Promise(resolve => { this._waiters.push({ kind: 'read', grant: resolve }); });
+  }
+  _releaseRead() {
+    this._readers--;
+    if (this._readers === 0) this._drain();
+  }
+  _acquireWrite() {
+    if (!this._writing && this._readers === 0 && this._waiters.length === 0) {
+      this._writing = true;
+      return Promise.resolve();
+    }
+    return new Promise(resolve => { this._waiters.push({ kind: 'write', grant: resolve }); });
+  }
+  _releaseWrite() {
+    this._writing = false;
+    this._drain();
+  }
+  _normalizeError(error) {
+    if (error && [400, 404, 409, 413].includes(error.status)) return error;
+    if (error && error.committed === true) return error;
+    return fail(503, '笔记暂不可用');
+  }
+  async readLock(task) {
+    await this._acquireRead();
+    try {
+      return await task();
+    } catch (error) {
+      throw this._normalizeError(error);
+    } finally {
+      this._releaseRead();
+    }
+  }
+  async writeLock(task) {
+    await this._acquireWrite();
+    try {
+      return await task();
+    } catch (error) {
+      throw this._normalizeError(error);
+    } finally {
+      this._releaseWrite();
+    }
+  }
+  serial(task) { return this.writeLock(task); }
   parts(input) {
     if (typeof input !== 'string' || !input || input.includes('\\') || Buffer.byteLength(input) > 1024) throw fail(400, '笔记路径无效');
     const parts = input.split('/');
@@ -96,7 +154,7 @@ export class NotesStore {
     } finally { await handle?.close(); }
   }
   read(input) {
-    return this.serial(async () => {
+    return this.readLock(async () => {
       let filename;
       try { filename = await this.location(input); } catch (error) { if (missing(error)) throw fail(404, '笔记不存在'); throw error; }
       const { text, version } = await this.readFile(filename);
@@ -104,7 +162,7 @@ export class NotesStore {
     });
   }
   list() {
-    return this.serial(async () => {
+    return this.readLock(async () => {
       const items = []; let entries = 0, total = 0;
       const walk = async (directory, relative = '', depth = 0) => {
         if (depth > 20) throw fail(413, '笔记目录超过深度限制');
@@ -130,10 +188,10 @@ export class NotesStore {
       return { items };
     });
   }
-  browse(options = {}) { return this.serial(() => listPage(this, options)); }
-  search(options = {}) { return this.serial(() => searchNotes(this, options)); }
+  browse(options = {}) { return this.readLock(() => listPage(this, options)); }
+  search(options = {}) { return this.readLock(() => searchNotes(this, options)); }
   create({ text = '', signal } = {}) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       checkSignal(signal);
       textBytes(text, this.limits.maxBytes);
       for (let number = 1; number <= 1000; number++) {
@@ -158,10 +216,10 @@ export class NotesStore {
     });
   }
   save({ path: input, text, expected, signal } = {}) {
-    return this.serial(() => this.write(input, text, expected, signal));
+    return this.writeLock(() => this.write(input, text, expected, signal));
   }
   rename({ path: input, to, expected, signal } = {}) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       checkSignal(signal);
       this.parts(input); this.parts(to);
       if (path.posix.dirname(input) !== path.posix.dirname(to)) throw fail(400, '重命名只能修改同一目录中的文件名');
@@ -262,21 +320,21 @@ export class NotesStore {
     return this.recovery;
   }
   history(input, options = {}) {
-    return this.serial(async () => { this.parts(input); return this.requireRecovery().history(input, options); });
+    return this.readLock(async () => { this.parts(input); return this.requireRecovery().history(input, options); });
   }
-  maintain() { return this.serial(() => this.requireRecovery().maintain()); }
+  maintain() { return this.writeLock(() => this.requireRecovery().maintain()); }
   readRevision(input, revision) {
-    return this.serial(async () => { this.parts(input); return this.requireRecovery().read(input, revision); });
+    return this.readLock(async () => { this.parts(input); return this.requireRecovery().read(input, revision); });
   }
   restore({ path: input, revision, expected, signal } = {}) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       checkSignal(signal); this.parts(input);
       const note = await this.requireRecovery().read(input, revision);
       return this.write(input, note.text, expected, signal, 'restore');
     });
   }
   trash({ path: input, expected, signal } = {}) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       checkSignal(signal); this.parts(input);
       const history = this.requireRecovery();
       if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) throw changed();
@@ -303,7 +361,7 @@ export class NotesStore {
     });
   }
   listTrash(options = {}) {
-    return this.serial(async () => {
+    return this.readLock(async () => {
       const page = await this.requireRecovery().trashItems(options);
       const { items } = page;
       for (const item of items) {
@@ -313,7 +371,7 @@ export class NotesStore {
     });
   }
   restoreTrash({ id, path: input, expected, signal } = {}) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       checkSignal(signal); this.parts(input);
       if (expected !== null) throw fail(409, '回收站恢复只能新建，请使用 expected=null');
       const history = this.requireRecovery(), note = await history.readTrash(id);

@@ -84,6 +84,46 @@ export async function apply(ctx, config = {}) {
     registerSuperagentApi(scope, runtime);
   });
 
+  ctx.inject(['commands'], (scope) => {
+    scope.effect(() => scope.commands.register({
+      definitionId: '@corilo/superagent:dispatch',
+      name: 'dispatch',
+      description: 'Dispatch a background Superagent Worker task (0 tokens)',
+      input: { hint: '<task title or brief>' },
+      handler: async (invocation) => {
+        const raw = typeof invocation?.rawInput === 'string' ? invocation.rawInput.trim() : '';
+        if (!raw) {
+          const summary = runtime.getStatusSummary();
+          return {
+            kind: 'success',
+            text: `Superagent: ${summary.running} running, ${summary.queued} queued, ${summary.inbox} attention. Usage: /dispatch <title or brief>`,
+          };
+        }
+        const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        const title = (lines[0] || raw).slice(0, 160);
+        const rawCwd = invocation?.agent?.cwd || invocation?.agent?.session?.header?.cwd || '';
+        const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd.trim()) ? rawCwd.trim() : undefined;
+        try {
+          const task = await runtime.dispatchTask({
+            title,
+            brief: raw,
+            role: 'worker',
+            ...(cwd ? { cwd } : {}),
+          });
+          return {
+            kind: 'success',
+            text: `Dispatched [${task.id}] ${task.title}`,
+          };
+        } catch (err) {
+          return {
+            kind: 'error',
+            text: err instanceof Error ? err.message : String(err),
+          };
+        }
+      },
+    }));
+  });
+
   ctx.logger?.('corilo-superagent')?.info?.(`Superagent ready (db: ${dbPath}, maxConcurrent: ${store.getMaxConcurrent()})`);
 }
 

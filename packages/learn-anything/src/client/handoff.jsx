@@ -23,6 +23,57 @@ async function post(service, method, body, identity, signal) {
   throw Object.assign(new Error(), { code: error?.occupied ? 'occupied' : code })
 }
 
+export function createRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return 'la-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+}
+
+export function createRequestIdTracker(generate = createRequestId) {
+  let current = null
+  let confirmed = false
+  return {
+    reset() {
+      current = generate()
+      confirmed = false
+      return current
+    },
+    current() {
+      if (!current) current = generate()
+      return current
+    },
+    markConfirmed() {
+      confirmed = true
+    },
+    onEdit() {
+      if (confirmed) {
+        current = generate()
+        confirmed = false
+      }
+      return current
+    },
+  }
+}
+
+export function openDestination(destination, savedPath) {
+  if (destination.kind === 'notes' && savedPath && typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('corilo-notes:open', { detail: { path: savedPath } }))
+  }
+  return destination.open()
+}
+
+export async function commitHandoff(destination, body, label, t, { onSaved } = {}) {
+  const value = await destination.create(body)
+  if (!value?.id && !value?.path) throw new Error()
+  const savedPath = typeof value.path === 'string' && value.path ? value.path : null
+  onSaved?.(value)
+  destination.notify?.(label, {
+    label: t('send.open.' + destination.kind),
+    failureLabel: t('send.openFailed.' + destination.kind),
+    run: () => openDestination(destination, savedPath),
+  })
+  return { value, savedPath }
+}
+
 // Discover installed panels without probing absent endpoints. Pin a destination
 // when the tutor opens, so a switched library rejects an outstanding draft.
 export function useDestination(ctx, kind) {
@@ -47,12 +98,13 @@ export function useDestination(ctx, kind) {
   const service = services[kind]
   return {
     id, kind,
-    open: () => ctx.get('layout')?.selectPanel(panel),
+    open: () => ctx.get?.('layout')?.selectPanel(panel),
+    notify: (text, action) => ctx.get?.('contextMenus')?.notify?.(text, true, action),
     create: body => post(service, service.create, body, id),
   }
 }
 
-function useSave(destination, t) {
+function useSave(destination, t, { idempotent = false, onSaved } = {}) {
   const locked = useRef(false)
   const [state, set] = useState({})
   async function save(body, label) {
@@ -60,13 +112,10 @@ function useSave(destination, t) {
     locked.current = true
     set({ busy: true })
     try {
-      const value = await destination.create(body)
-      if (!value?.id && !value?.path) throw new Error()
-      set({ done: label })
+      const { savedPath } = await commitHandoff(destination, body, label, t, { onSaved })
+      set({ done: label, savedPath })
     } catch (error) {
       const reason = ['occupied', 'invalid', 'changed', 'tooLarge'].includes(error.code) ? error.code : 'unknown'
-      // Planner v3 has no request receipts. A lost response may follow a
-      // committed write. Require inspection instead of offering a blind retry.
       locked.current = reason === 'unknown' || reason === 'changed'
       set({ reason, blocked: locked.current })
     }
@@ -74,7 +123,9 @@ function useSave(destination, t) {
   const result = (state.done || state.blocked) && (
     <div className="la-handoff-result" role={state.done ? 'status' : 'alert'}>
       <span>{state.done ?? t('send.' + state.reason)}</span>
-      <button type="button" onClick={destination.open}>{t('send.open.' + destination.kind)}<ExternalLink size={13} /></button>
+      <button type="button" onClick={() => openDestination(destination, state.savedPath)}>
+        {t('send.open.' + destination.kind)}<ExternalLink size={13} />
+      </button>
     </div>
   )
   const message = state.reason === 'invalid' ? 'invalid.' + destination.kind : state.reason
@@ -149,16 +200,33 @@ function localDay(offset) {
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 }
 
+export function buildPlanTaskBody(draft, requestId) {
+  return {
+    value: { title: draft.title.trim(), body: draft.body, startAt: draft.day || null, allDay: true },
+    requestId,
+  }
+}
+
 export function PlanStep({ destination, goal, topic, step, t }) {
   const [draft, setDraft] = useState(null)
-  const { save, busy, warning, result, trigger, cancel } = useSave(destination, t)
+  const tracker = useRef(null)
+  if (!tracker.current) tracker.current = createRequestIdTracker()
+  const { save, busy, warning, result, trigger, cancel } = useSave(destination, t, {
+    idempotent: true,
+    onSaved: () => tracker.current.markConfirmed(),
+  })
   const close = () => cancel(setDraft)
   if (result) return result
   function prepare() {
     const title = [...step].length <= 200 ? step : [...(topic || step)].slice(0, 200).join('')
     const source = [goal, topic].filter(Boolean).join(' · ')
     const body = [t('send.source', { source }), step !== title ? step : ''].filter(Boolean).join('\n')
+    tracker.current.reset()
     setDraft({ title, day: localDay(1), body })
+  }
+  function editDraft(patch) {
+    tracker.current.onEdit()
+    setDraft(current => ({ ...current, ...patch }))
   }
   if (!draft) return <button ref={trigger} type="button" data-action="to-todos" onClick={prepare}>
     <CalendarPlus size={14} />{t('send.toTodos')}
@@ -166,21 +234,24 @@ export function PlanStep({ destination, goal, topic, step, t }) {
   const title = draft.title.trim()
   return <form className="la-handoff" onKeyDown={e => dismiss(e, close)} onSubmit={e => {
     e.preventDefault()
-    if (title) save({ value: { title, body: draft.body, startAt: draft.day || null, allDay: true } },
-      t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }))
+    if (!title) return
+    save(
+      buildPlanTaskBody(draft, tracker.current.current()),
+      t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }),
+    )
   }}>
     <label>{t('send.taskTitle')}
-      <input name="step-title" autoFocus required maxLength={200} disabled={busy} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
+      <input name="step-title" autoFocus required maxLength={200} disabled={busy} value={draft.title} onChange={e => editDraft({ title: e.target.value })} />
     </label>
     <p className="la-muted">{draft.body}</p>
     <label>{t('send.day')}
-      <input name="step-day" type="date" disabled={busy} value={draft.day} onChange={e => setDraft({ ...draft, day: e.target.value })} />
+      <input name="step-day" type="date" disabled={busy} value={draft.day} onChange={e => editDraft({ day: e.target.value })} />
     </label>
     <div className="la-flex la-day-shortcuts">
       {['today', 'tomorrow', 'inbox'].map((key, i) => {
         const day = key === 'inbox' ? '' : localDay(i)
         return <button type="button" key={key} data-day={key} aria-pressed={draft.day === day} disabled={busy}
-          onClick={() => setDraft({ ...draft, day })}>{t('send.' + key)}</button>
+          onClick={() => editDraft({ day })}>{t('send.' + key)}</button>
       })}
     </div>
     <small>{t(draft.day ? 'send.taskHint' : 'send.inboxHint')}</small>

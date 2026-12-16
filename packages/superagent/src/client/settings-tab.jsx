@@ -152,7 +152,12 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
       const res = await apiCall('tasks/clear-finished', {});
       setConfirmClearOpen(false);
       emitMutated({ kind: 'clear_finished' });
-      onNotify?.(t('clearedFinished').replace('{count}', String(res.count)));
+      const deleted = res.deleted ?? res.count ?? 0;
+      const skipped = res.skippedUnmerged || 0;
+      const msg = skipped > 0
+        ? t('clearedFinishedWithSkipped').replace('{count}', String(deleted)).replace('{skipped}', String(skipped))
+        : t('clearedFinished').replace('{count}', String(deleted));
+      onNotify?.(msg);
     } catch (err) {
       onError?.(err.message);
       setConfirmClearOpen(false);

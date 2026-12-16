@@ -187,5 +187,22 @@
   "缺少开始时间": "Start time is required.",
   "确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。": "Permanently delete all {count} items in Trash? This cannot be undone.",
   "资料库已改变，请重新加载": "The library changed. Reload the page.",
-  "服务暂不可用": "Service temporarily unavailable."
+  "服务暂不可用": "Service temporarily unavailable.",
+  "请求标识无效": "Invalid request ID.",
+  "待办提醒": "Task reminders",
+  "打开失败": "Failed to open",
+  "完成": "Done",
+  "打开待办": "Open in Todos",
+  "打开待办面板": "Open Todos",
+  "查看全部任务与日历": "View all tasks and calendar",
+  "搜索今日或逾期任务…": "Search today or overdue tasks…",
+  "今日暂无待办": "No tasks for today or overdue",
+  "快捷操作": "Quick actions",
+  "加入待办": "Add to Todos",
+  "已加入收集箱：{title}": "Added to Inbox: {title}",
+  "添加待办失败": "Failed to add task",
+  "操作失败": "Action failed",
+  "{count} 项待处理提醒或逾期任务": "{count} pending reminders or overdue tasks",
+  "提醒已触发": "Reminder due",
+  "提醒与逾期": "Reminder & overdue"
 }

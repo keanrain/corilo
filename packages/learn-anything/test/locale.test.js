@@ -24,9 +24,9 @@ test('native plugin metadata and both flat UI dictionaries agree on keys and pla
 
 test('all static client copy exists, including generated relation, domain and resource keys', () => {
   const keys = []
-  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx', 'question.jsx', 'handoff.jsx']) {
+  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx', 'question.jsx', 'handoff.jsx', 'native-integrations.jsx']) {
     const source = readFileSync(new URL('../src/client/' + file, import.meta.url), 'utf8')
-    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|practice|handoff|chip|tool|prompt|error)\.[\w.]*\w)'/g)) {
+    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|practice|handoff|chip|tool|prompt|error|send|selection|document)\.[\w.]*\w)'/g)) {
       if (match[1] !== 'tool.call.toolview') keys.push(match[1])
     }
   }
@@ -35,6 +35,7 @@ test('all static client copy exists, including generated relation, domain and re
   for (const key of ['equal', 'subset', 'superset', 'overlap', 'disjoint']) keys.push('visual.' + key)
   for (const key of ['conceptual', 'procedural', 'interpretive', 'craft', 'mixed']) keys.push('map.' + key)
   for (const key of ['title', 'url', 'note']) keys.push('map.resource.' + key)
+  for (const key of ['notes', 'todos']) keys.push('send.open.' + key, 'send.openFailed.' + key)
   for (const key of keys) assert.ok(en[key], key)
   // Tagged shortcuts are excluded from the tutor's learner-evidence window.
   for (const key of ['reviewSingleKp', 'reviewWarmup', 'resumeContinue', 'tryCapstone']) {

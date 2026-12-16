@@ -41,9 +41,12 @@ import { MemoryTab } from './memory-tab.jsx';
 import { SettingsTab } from './settings-tab.jsx';
 import { DiffModal, DispatchDialog, TaskDetailDialog } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
+import { registerNativeIntegrations } from './native-integrations.jsx';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
+const ACTIVE_PANEL_POLL_MS = 5000;
+const IDLE_PANEL_POLL_MS = 15000;
 
 function SuperagentIcon({ size = 18 }) {
   return <Bot size={size} strokeWidth={1.8} aria-hidden="true" />;
@@ -203,7 +206,7 @@ function OverviewStats({ data, t }) {
   );
 }
 
-function SuperagentPanel({ ctx, t, openSession: openTarget }) {
+function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToast }) {
   const [tab, setTab] = useState('overview');
   const [filter, setFilter] = useState('all');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'dag'
@@ -218,6 +221,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget }) {
   const panelId = useId();
   const allFilter = useRef(null);
   const overviewSeq = useRef(0);
+  const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
   const [changingPause, setChangingPause] = useState(false);
   const status = viewMode === 'dag' ? 'all' : filter;
   const isZh = (t('panel') === 'Superagent' && t('tabOverview') === '概览');
@@ -228,6 +232,9 @@ function SuperagentPanel({ ctx, t, openSession: openTarget }) {
     try {
       const next = await apiCall('overview', { status, limit: 100 });
       if (overviewSeq.current !== seq) return;
+      const activeCount = next?.stats?.active || 0;
+      const inboxCount = next?.stats?.inbox || 0;
+      pollMsRef.current = (activeCount > 0 || inboxCount > 0) ? ACTIVE_PANEL_POLL_MS : IDLE_PANEL_POLL_MS;
       setData({ ...next, status });
       setError('');
     } catch (err) {
@@ -238,24 +245,65 @@ function SuperagentPanel({ ctx, t, openSession: openTarget }) {
   }, [status]);
 
   useEffect(() => {
-    void refresh();
-    // Keep one overview request per mutation, including changes from the conversation.
-    const unsub = onMutated(() => void refresh());
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void refresh();
+    let alive = true;
+    let timer = null;
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
       }
-    }, 5000);
+    };
+
+    const isVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
+
+    const scheduleNext = () => {
+      clearTimer();
+      if (!alive || !isVisible()) return;
+      timer = setTimeout(() => {
+        timer = null;
+        void runCycle();
+      }, pollMsRef.current);
+    };
+
+    const runCycle = async () => {
+      clearTimer();
+      if (!alive || !isVisible()) return;
+      await refresh();
+      scheduleNext();
+    };
+
+    void runCycle();
+    // Keep one overview request per mutation, including changes from the conversation.
+    const unsub = onMutated(() => {
+      if (isVisible()) void runCycle();
+    });
+    const onVisibility = () => {
+      if (isVisible()) {
+        void runCycle();
+      } else {
+        clearTimer();
+      }
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+
     return () => {
+      alive = false;
       overviewSeq.current++;
       unsub();
-      clearInterval(timer);
+      clearTimer();
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
     };
   }, [refresh]);
 
   const notify = useCallback((msg) => {
     setNotice(msg);
-  }, []);
+    notifyToast?.(msg, { onOpen: openPanel });
+  }, [notifyToast, openPanel]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -505,6 +553,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget }) {
         defaultAutoReview={Boolean(data?.settings?.autoReview)}
         t={t}
         onClose={() => setDispatchOpen(false)}
+        onNotify={notify}
       />
 
       <TaskDetailDialog
@@ -655,10 +704,26 @@ export function apply(ctx) {
     layoutRef?.selectPanel?.(PANEL_ID);
   };
 
+  const { notifyToast } = registerNativeIntegrations(ctx, {
+    PANEL_ID,
+    NS,
+    t,
+    openSession,
+    openPanel,
+  });
+
   ctx.slots.inject('main', () =>
     ctx.slots.register(
       { name: 'main', key: PANEL_ID, locale: NS, inject: () => ({}) },
-      (props) => <SuperagentPanel ctx={ctx} t={props.t || t} openSession={openSession} />,
+      (props) => (
+        <SuperagentPanel
+          ctx={ctx}
+          t={props.t || t}
+          openSession={openSession}
+          openPanel={openPanel}
+          notifyToast={notifyToast}
+        />
+      ),
     ),
   );
 
@@ -669,5 +734,5 @@ export function apply(ctx) {
     ),
   );
 
-  registerChatSlots(ctx, { NS, fallbackT: t, openSession, openPanel });
+  registerChatSlots(ctx, { NS, fallbackT: t, openSession, openPanel, notifyToast });
 }

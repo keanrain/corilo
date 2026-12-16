@@ -451,10 +451,34 @@ export class SuperagentStore {
     });
   }
 
-  clearFinishedTasks() {
+  listFinishedWorktreeTasks() {
+    return this.db
+      .prepare("SELECT * FROM tasks WHERE status IN ('done', 'cancelled') AND worktree_path IS NOT NULL AND worktree_cleaned = 0")
+      .all()
+      .map(hydrateTask);
+  }
+
+  clearFinishedTasks(excludeIds = []) {
+    const excluded = Array.isArray(excludeIds)
+      ? [...new Set(excludeIds.filter((id) => typeof id === 'string' && id.trim()))]
+      : [];
     return this.transaction(() => {
-      const finished = this.db.prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL").all();
-      const res = this.db.prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')").run();
+      let finished;
+      let res;
+      if (excluded.length === 0) {
+        finished = this.db
+          .prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL")
+          .all();
+        res = this.db.prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')").run();
+      } else {
+        const placeholders = excluded.map(() => '?').join(', ');
+        finished = this.db
+          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND id NOT IN (${placeholders}) AND worker_session_id IS NOT NULL`)
+          .all(...excluded);
+        res = this.db
+          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') AND id NOT IN (${placeholders})`)
+          .run(...excluded);
+      }
       const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const row of finished) {
         if (row.worker_session_id) delMeta.run(`worker_parent:${row.worker_session_id}`);
@@ -684,6 +708,43 @@ export class SuperagentStore {
       unmergedWorktrees,
       inbox: counts.waiting_human + counts.failed + unmergedWorktrees,
       active: counts.running + counts.queued,
+    };
+  }
+
+  getStatusSummary() {
+    const stats = this.getStats();
+    const paused = this.isPaused();
+    const masterSessionId = this.getMasterSessionId();
+    const rows = this.db.prepare(`
+      SELECT id, title, status, role, updated_at, human_action, worker_session_id
+      FROM tasks
+      WHERE status IN ('queued', 'running', 'waiting_human')
+      ORDER BY
+        CASE status
+          WHEN 'waiting_human' THEN 0
+          WHEN 'running' THEN 1
+          ELSE 2
+        END ASC,
+        updated_at DESC
+      LIMIT 30
+    `).all();
+    return {
+      active: stats.active,
+      running: stats.running,
+      queued: stats.queued,
+      waitingHuman: stats.waiting_human,
+      inbox: stats.inbox,
+      paused,
+      masterSessionId,
+      tasks: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        role: row.role,
+        updatedAt: row.updated_at,
+        humanAction: row.human_action || '',
+        workerSessionId: row.worker_session_id || null,
+      })),
     };
   }
 

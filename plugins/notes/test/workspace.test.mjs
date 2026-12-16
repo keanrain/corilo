@@ -88,3 +88,29 @@ test('named copies create Markdown exclusively in the root and preserve an exist
   await assert.rejects(store.namedCopy(name, 'overwrite'), { status: 409 });
   assert.deepEqual(await notes.read(name), before);
 });
+
+test('workspace store overlaps concurrent reads and serializes writes through the shared RW lock', async t => {
+  const { store, notes } = await fixture(t);
+  await notes.save({ path: 'a.md', text: 'alpha', expected: null });
+  await notes.save({ path: 'b.md', text: 'beta', expected: null });
+  const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+  const bothIn = deferred(), gate = deferred();
+  let active = 0, maxActive = 0;
+  const origBytes = store.bytes.bind(store);
+  store.bytes = async input => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    if (active === 2) bothIn.resolve();
+    await gate.promise;
+    active--;
+    return origBytes(input);
+  };
+  const r1 = store.read('a.md');
+  const r2 = store.read('b.md');
+  await bothIn.promise;
+  assert.equal(maxActive, 2, 'WorkspaceStore reads must run concurrently');
+  gate.resolve();
+  const [resA, resB] = await Promise.all([r1, r2]);
+  assert.equal(resA.data.toString(), 'alpha');
+  assert.equal(resB.data.toString(), 'beta');
+});

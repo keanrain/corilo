@@ -217,5 +217,13 @@
   "practice.solution": "Explanation",
   "practice.reference": "Worked example",
   "practice.retry": "Try another example",
-  "practice.retryPrompt": "[Learn] Give me a new scenario based on exercise {id}. Keep the solution hidden."
+  "practice.retryPrompt": "[Learn] Give me a new scenario based on exercise {id}. Keep the solution hidden.",
+  "send.openFailed.notes": "Could not open Notes",
+  "send.openFailed.todos": "Could not open Todos",
+  "selection.probe": "Probe",
+  "selection.probeHint": "Insert a Socratic probe for the selected text",
+  "prompt.probeSelection": "About \"{excerpt}\": help me probe the underlying concept with a Socratic question or short scenario before giving the answer.",
+  "document.study": "Study",
+  "document.studyHint": "Ask the tutor to ingest and study this file",
+  "prompt.studyDocument": "Please ingest and guide me through studying this file: {path}"
 }
