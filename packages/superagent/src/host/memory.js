@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { truncateUtf8Bytes } from './git-ops.js';
 import { fail } from './store.js';
 
 export const MAX_MEMORY_BYTES = 131_072; // 128 KB
@@ -63,8 +64,7 @@ export function readMemoryFile(filePath, memoryBuffer = '') {
     throw fail('记忆文件体积过大（超过 256 KB 上限）');
   }
   const raw = readFileSync(resolved, 'utf8');
-  const buf = Buffer.from(raw, 'utf8');
-  const content = buf.length > MAX_MEMORY_BYTES ? buf.subarray(0, MAX_MEMORY_BYTES).toString('utf8') : raw;
+  const content = truncateUtf8Bytes(raw, MAX_MEMORY_BYTES);
   return {
     path: resolved,
     exists: true,

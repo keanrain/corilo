@@ -4,7 +4,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGitWorktree, getWorktreeDiff, mergeWorktree, removeWorktree } from '../src/host/git-ops.js';
+import {
+  MAX_DIFF_BYTES,
+  createGitWorktree,
+  getWorktreeDiff,
+  mergeWorktree,
+  removeWorktree,
+  truncateUtf8Bytes,
+} from '../src/host/git-ops.js';
 
 function initRepo(t) {
   const root = mkdtempSync(join(tmpdir(), 'corilo-sa-git-'));
@@ -84,4 +91,54 @@ test('git-ops aborts conflicting merge cleanly without leaving repo in merge sta
   // Verify main repo was aborted cleanly
   const statusAfter = execFileSync('git', ['-C', repo, 'status', '--porcelain'], { encoding: 'utf8' });
   assert.equal(statusAfter.trim(), '');
+});
+
+test('truncateUtf8Bytes slices strictly on valid UTF-8 and surrogate-pair boundaries', () => {
+  const sample = 'aé中文🚀测试🎉end';
+  const totalBytes = Buffer.byteLength(sample, 'utf8');
+  for (let limit = 0; limit <= totalBytes + 2; limit += 1) {
+    const out = truncateUtf8Bytes(sample, limit);
+    assert.ok(Buffer.byteLength(out, 'utf8') <= limit, `byte length exceeded for limit=${limit}`);
+    assert.equal(out.includes('\uFFFD'), false, `unexpected U+FFFD at limit=${limit}`);
+    assert.equal(out.isWellFormed(), true, `lone surrogate at limit=${limit}`);
+    assert.ok(sample.startsWith(out), `truncated output must be a strict prefix at limit=${limit}`);
+  }
+});
+
+test('getWorktreeDiff includes untracked files (unicode/spaces, binary, >128KB) and truncates Chinese/emoji without U+FFFD', async (t) => {
+  const { repo, wtBase } = initRepo(t);
+  const task = { id: 'sa-untracked', cwd: repo };
+  const created = await createGitWorktree(repo, task.id, wtBase);
+  task.worktreePath = created.worktreePath;
+  task.worktreeBranch = created.worktreeBranch;
+
+  // Worktree with ONLY untracked files: unicode+spaces text, binary with NUL, and >128KB text
+  const unicodeName = '笔记 space 🚀.md';
+  writeFileSync(join(created.worktreePath, unicodeName), '# 标题\n内容行 🎉\n', 'utf8');
+  writeFileSync(join(created.worktreePath, 'blob.bin'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02]));
+  writeFileSync(join(created.worktreePath, 'oversized.txt'), 'x'.repeat(140_000), 'utf8');
+
+  const diffRes = await getWorktreeDiff(task);
+  assert.equal(diffRes.dirty, true);
+  assert.deepEqual([...diffRes.untrackedFiles].sort(), ['blob.bin', 'oversized.txt', unicodeName].sort());
+  assert.match(diffRes.stat, /笔记 space 🚀\.md/);
+  assert.match(diffRes.stat, /blob\.bin/);
+  assert.match(diffRes.stat, /oversized\.txt/);
+  assert.match(diffRes.diff, /diff --git a\/笔记 space 🚀\.md b\/笔记 space 🚀\.md/);
+  assert.match(diffRes.diff, /\+# 标题/);
+  assert.match(diffRes.diff, /\+内容行 🎉/);
+  assert.match(diffRes.diff, /Binary files \/dev\/null and b\/blob\.bin differ/);
+  assert.match(diffRes.diff, /Untracked file skipped/);
+  assert.equal(diffRes.diff.includes('\uFFFD'), false);
+
+  // Now create a >64KB Chinese + emoji tracked change to verify UTF-8 safe truncation at MAX_DIFF_BYTES
+  const repeated = '中文测试内容🚀✨\n'.repeat(6000);
+  assert.ok(Buffer.byteLength(repeated, 'utf8') > MAX_DIFF_BYTES);
+  writeFileSync(join(created.worktreePath, 'app.txt'), repeated, 'utf8');
+
+  const bigDiff = await getWorktreeDiff(task);
+  assert.equal(bigDiff.truncated, true);
+  assert.ok(Buffer.byteLength(bigDiff.diff, 'utf8') <= MAX_DIFF_BYTES);
+  assert.equal(bigDiff.diff.includes('\uFFFD'), false, 'truncated diff must never contain U+FFFD');
+  assert.equal(bigDiff.diff.isWellFormed(), true, 'truncated diff must not contain lone surrogates');
 });

@@ -1273,6 +1273,68 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   background: var(--ui-bg-subtle);
 }
 
+/* Native sidebar trailing badge (non-interactive inline span) */
+.corilo-sa-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  pointer-events: none;
+}
+
+.corilo-sa-nav-badge[data-tone="attention"] {
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
+}
+
+.corilo-sa-nav-badge[data-compact="true"] {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9.5px;
+}
+
+/* DiffModal untracked files list */
+.corilo-sa-untracked-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--ui-r-md);
+  border: 1px solid color-mix(in srgb, var(--ui-amber) 28%, var(--ui-border));
+  background: var(--ui-amber-soft);
+  font-size: 12px;
+}
+
+.corilo-sa-untracked-head {
+  font-weight: 600;
+  color: var(--ui-amber);
+}
+
+.corilo-sa-untracked-list {
+  margin: 0;
+  padding-left: 16px;
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ui-fg);
+}
+
+.corilo-sa-untracked-list code {
+  font: var(--forest-t-xs)/1.45 var(--forest-mono);
+}
+
 /* The plugin panel may be narrow even with a wide browser viewport. */
 @container (max-width: 740px) {
   .corilo-sa-header {

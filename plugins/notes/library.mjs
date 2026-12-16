@@ -51,52 +51,144 @@ export async function listPage(store, { cursor = null, query = '', signal } = {}
   return { items: page, hasMore, nextCursor: hasMore ? page.at(-1).path : null };
 }
 
-function runSearch(input, query, signal, check) {
+function matchesFilename(filePath, query) {
+  const normalizedPath = filePath.normalize('NFC').toLowerCase();
+  const normalizedQuery = query.normalize('NFC').toLowerCase();
+  if (normalizedPath.includes(normalizedQuery)) return true;
+  const tokens = normalizedQuery.trim().split(/\s+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every(token => normalizedPath.includes(token));
+}
+
+function countLines(text) {
+  let count = 1;
+  for (let index = 0; index < text.length; index++) {
+    if (text.charCodeAt(index) === 10) count++;
+  }
+  return count;
+}
+
+function extractLines(text, neededSet) {
+  const result = new Map();
+  let lineIndex = 0, start = 0;
+  let maxNeeded = -1;
+  for (const line of neededSet) if (line > maxNeeded) maxNeeded = line;
+  while (start <= text.length && lineIndex <= maxNeeded) {
+    const nextNl = text.indexOf('\n', start);
+    const end = nextNl === -1 ? text.length : nextNl;
+    if (neededSet.has(lineIndex)) result.set(lineIndex, text.slice(start, end));
+    if (nextNl === -1) break;
+    start = nextNl + 1;
+    lineIndex++;
+  }
+  return result;
+}
+
+function startRipgrep(query, signal, check) {
   const remaining = check();
-  return new Promise((resolve, reject) => {
-    // Only stdin is searched. ripgrep never opens paths from the knowledge base.
-    // Consume the rest of each matching line, and replace the match with an
-    // empty string. rg then emits only line:column:, once per matching line.
-    // Escaping preserves literal queries without expanding a common character
-    // into thousands of JSON submatches or copying whole paragraphs back.
-    const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const child = spawn(rgPath, ['--no-config', '--line-number', '--column', '--only-matching', '--replace', '', '--no-filename', '--color', 'never', '--ignore-case', '--text', '--max-count', String(libraryLimits.results + 1), '-e', `${literal}.*`, '--', '-'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let bytes = 0, output = '', settled = false;
-    const finish = (error, value) => {
-      if (settled) return; settled = true;
-      clearTimeout(timer); signal?.removeEventListener('abort', abort);
-      if (error) { child.kill(); reject(error); } else resolve(value);
-    };
-    const abort = () => finish(fail(409, '操作已取消'));
-    const timer = setTimeout(() => finish(fail(413, '全文搜索超时，请缩小知识库')), remaining);
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-    child.on('error', () => finish(fail(503, '全文搜索暂不可用，请检查 ripgrep 平台依赖')));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', data => {
-      bytes += Buffer.byteLength(data);
-      if (bytes > 64 * 1024) return finish(fail(413, '搜索位置结果超过读取限制'));
-      output += data.toString('utf8');
-    });
-    child.stderr.resume();
-    child.stdin.on('error', error => { if (error.code !== 'EPIPE') finish(fail(503, '全文搜索暂不可用')); });
-    child.on('close', code => {
-      if (code !== 0 && code !== 1) return finish(fail(503, '全文搜索暂不可用'));
-      try {
-        const matches = output.split('\n').filter(Boolean).map(line => {
-          const match = /^([1-9][0-9]*):([1-9][0-9]*):$/.exec(line);
-          if (!match) throw new Error('Invalid search position');
-          const line_number = Number(match[1]), column = Number(match[2]);
-          if (!Number.isSafeInteger(line_number) || !Number.isSafeInteger(column)) throw new Error('Invalid search position');
-          return { line_number, column };
-        });
-        if (matches.length > libraryLimits.results + 1) throw new Error('Too many search positions');
-        finish(null, matches);
-      }
-      catch { finish(fail(503, '全文搜索结果无效')); }
-    });
-    child.stdin.end(input);
+  // Only stdin is searched. ripgrep never opens paths from the knowledge base.
+  // Consume the rest of each matching line, and replace the match with an
+  // empty string. rg then emits only line:column:, once per matching line.
+  // Escaping preserves literal queries without expanding a common character
+  // into thousands of JSON submatches or copying whole paragraphs back.
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const child = spawn(rgPath, ['--no-config', '--line-number', '--column', '--only-matching', '--replace', '', '--no-filename', '--color', 'never', '--ignore-case', '--text', '--max-count', String(libraryLimits.results + 1), '-e', `${literal}.*`, '--', '-'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let bytes = 0, output = '', settled = false, stdinClosed = false;
+  let resolvePromise, rejectPromise;
+  const done = new Promise((resolve, reject) => { resolvePromise = resolve; rejectPromise = reject; });
+  const finish = (error, value) => {
+    if (settled) return;
+    settled = true;
+    stdinClosed = true;
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+    if (error) {
+      try { child.kill(); } catch {}
+      rejectPromise(error);
+    } else {
+      resolvePromise(value);
+    }
+  };
+  const abort = () => finish(fail(409, '操作已取消'));
+  const timer = setTimeout(() => finish(fail(413, '全文搜索超时，请缩小知识库')), remaining);
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  child.on('error', () => finish(fail(503, '全文搜索暂不可用，请检查 ripgrep 平台依赖')));
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', data => {
+    bytes += Buffer.byteLength(data);
+    if (bytes > 64 * 1024) return finish(fail(413, '搜索位置结果超过读取限制'));
+    output += data;
   });
+  child.stderr.resume();
+  child.stdin.on('close', () => { stdinClosed = true; });
+  child.stdin.on('error', error => {
+    stdinClosed = true;
+    if (error.code !== 'EPIPE') finish(fail(503, '全文搜索暂不可用'));
+  });
+  child.on('close', code => {
+    stdinClosed = true;
+    if (code !== 0 && code !== 1) return finish(fail(503, '全文搜索暂不可用'));
+    try {
+      const matches = output.split('\n').filter(Boolean).map(line => {
+        const match = /^([1-9][0-9]*):([1-9][0-9]*):$/.exec(line);
+        if (!match) throw new Error('Invalid search position');
+        const line_number = Number(match[1]), column = Number(match[2]);
+        if (!Number.isSafeInteger(line_number) || !Number.isSafeInteger(column)) throw new Error('Invalid search position');
+        return { line_number, column };
+      });
+      if (matches.length > libraryLimits.results + 1) throw new Error('Too many search positions');
+      finish(null, matches);
+    } catch {
+      finish(fail(503, '全文搜索结果无效'));
+    }
+  });
+  const writeChunk = async chunk => {
+    check();
+    if (settled || stdinClosed || child.stdin.destroyed || child.stdin.writableEnded) return false;
+    let ok;
+    try {
+      ok = child.stdin.write(chunk);
+    } catch (error) {
+      stdinClosed = true;
+      if (error.code === 'EPIPE' || error.code === 'ERR_STREAM_DESTROYED') return false;
+      throw error;
+    }
+    if (ok) return true;
+    return new Promise((resolve, reject) => {
+      const waitRemaining = check();
+      let waited = false;
+      const cleanup = () => {
+        clearTimeout(waitTimer);
+        child.stdin.off('drain', onDrain);
+        child.stdin.off('close', onClose);
+        child.stdin.off('error', onError);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const settleWait = (error, value) => {
+        if (waited) return;
+        waited = true;
+        cleanup();
+        if (error) reject(error); else resolve(value);
+      };
+      const onDrain = () => settleWait(null, !settled && !stdinClosed);
+      const onClose = () => settleWait(null, false);
+      const onError = error => settleWait(error.code === 'EPIPE' ? null : error, false);
+      const onAbort = () => settleWait(fail(409, '操作已取消'));
+      const waitTimer = setTimeout(() => settleWait(fail(413, '全文搜索超时，请缩小知识库')), waitRemaining);
+      child.stdin.once('drain', onDrain);
+      child.stdin.once('close', onClose);
+      child.stdin.once('error', onError);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) onAbort();
+    });
+  };
+  return {
+    done,
+    writeChunk,
+    end() { if (!child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.end(); },
+    cancel(error) { finish(error); done.catch(() => {}); },
+    isStopped: () => settled || stdinClosed,
+  };
 }
 
 export async function searchNotes(store, { query, signal } = {}) {
@@ -109,34 +201,72 @@ export async function searchNotes(store, { query, signal } = {}) {
     total += file.size + 1;
     if (total > libraryLimits.searchBytes) throw fail(413, '全文搜索超过 64 MiB 扫描限制，请缩小知识库');
   }
-  // Safety-reviewed reads preserve strict UTF-8 and reject links, races and oversized files.
-  const chunks = [], ranges = []; let firstLine = 1, actualBytes = 0;
-  for (const file of files) {
-    check();
-    const { text } = await store.readFile(await store.location(file.path));
-    actualBytes += Buffer.byteLength(text) + 1;
-    if (actualBytes > libraryLimits.searchBytes) throw fail(413, '全文搜索超过 64 MiB 扫描限制，请缩小知识库');
-    const lines = text.split('\n').length;
-    ranges.push({ path: file.path, text, first: firstLine, end: firstLine + lines });
-    firstLine += lines;
-    chunks.push(text, '\n');
+  const items = files
+    .filter(file => matchesFilename(file.path, query))
+    .map(file => ({ path: file.path, line: null, text: file.path, kind: 'filename' }));
+  if (files.length === 0) {
+    return { items: [], truncated: false };
   }
-  check();
-  const items = files.filter(file => file.path.toLowerCase().includes(query.toLowerCase())).map(file => ({ path: file.path, line: null, text: file.path, kind: 'filename' }));
-  const matches = await runSearch(chunks.join(''), query, signal, check);
-  let rangeIndex = 0, sourceLines;
+  // Stream safety-reviewed files sequentially into ripgrep without holding all
+  // file contents in memory at once; retain only lightweight line offsets.
+  const ranges = [];
+  let startLine = 1, actualBytes = 0;
+  const rg = startRipgrep(query, signal, check);
+  try {
+    for (const file of files) {
+      check();
+      if (rg.isStopped()) break;
+      const { text } = await store.readFile(await store.location(file.path));
+      actualBytes += Buffer.byteLength(text) + 1;
+      if (actualBytes > libraryLimits.searchBytes) throw fail(413, '全文搜索超过 64 MiB 扫描限制，请缩小知识库');
+      const lines = countLines(text);
+      ranges.push({ path: file.path, start: startLine, lines });
+      startLine += lines;
+      if (!(await rg.writeChunk(text))) break;
+      if (!(await rg.writeChunk('\n'))) break;
+    }
+    rg.end();
+  } catch (error) {
+    rg.cancel(error);
+    throw error;
+  }
+  const matches = await rg.done;
+  // Map matches to their owning files and read only matched files on demand.
+  const matchedByFile = [];
+  let rangeIndex = 0;
   for (const match of matches) {
-    const previousIndex = rangeIndex;
-    while (ranges[rangeIndex] && match.line_number >= ranges[rangeIndex].end) rangeIndex++;
+    while (ranges[rangeIndex] && match.line_number >= ranges[rangeIndex].start + ranges[rangeIndex].lines) rangeIndex++;
     const range = ranges[rangeIndex];
     if (!range) throw fail(503, '全文搜索结果无效');
-    if (!sourceLines || previousIndex !== rangeIndex) sourceLines = range.text.split('\n');
-    const line = Buffer.from(sourceLines[match.line_number - range.first] || '', 'utf8');
-    const offset = match.column - 1;
-    const prefix = line.subarray(0, offset).toString('utf8');
-    const source = line.toString('utf8').replace(/[\r\n]+$/, '');
-    const start = Math.max(0, prefix.length - 70);
-    items.push({ path: range.path, line: match.line_number - range.first + 1, text: `${start ? '…' : ''}${source.slice(start, start + 240)}${source.length > start + 240 ? '…' : ''}`, kind: 'content' });
+    const localLine = match.line_number - range.start;
+    const last = matchedByFile.at(-1);
+    if (last && last.path === range.path) {
+      last.hits.push({ localLine, column: match.column });
+    } else {
+      matchedByFile.push({ path: range.path, hits: [{ localLine, column: match.column }] });
+    }
+  }
+  for (const group of matchedByFile) {
+    if (items.length > libraryLimits.results) break;
+    check();
+    const needed = new Set(group.hits.map(hit => hit.localLine));
+    const { text } = await store.readFile(await store.location(group.path));
+    const lineMap = extractLines(text, needed);
+    for (const hit of group.hits) {
+      const lineText = lineMap.get(hit.localLine) || '';
+      const line = Buffer.from(lineText, 'utf8');
+      const offset = Math.min(Math.max(0, hit.column - 1), line.length);
+      const prefix = line.subarray(0, offset).toString('utf8');
+      const source = lineText.replace(/[\r\n]+$/, '');
+      const start = Math.max(0, prefix.length - 70);
+      items.push({
+        path: group.path,
+        line: hit.localLine + 1,
+        text: `${start ? '…' : ''}${source.slice(start, start + 240)}${source.length > start + 240 ? '…' : ''}`,
+        kind: 'content',
+      });
+      if (items.length > libraryLimits.results) break;
+    }
   }
   return { items: items.slice(0, libraryLimits.results), truncated: items.length > libraryLimits.results };
 }

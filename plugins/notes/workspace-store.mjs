@@ -26,7 +26,15 @@ export class WorkspaceStore {
     this.notes = notes; this.root = notes.root; this.rootStat = rootStat;
     this.identity = digest(JSON.stringify([this.root, rootStat.dev, rootStat.ino]));
   }
-  serial(task) { return this.notes.serial(async () => { try { return await task(); } catch (error) { if (missing(error)) throw fail(404, '文件不存在'); throw error; } }); }
+  _wrapMissing(task) {
+    return async () => {
+      try { return await task(); }
+      catch (error) { if (missing(error)) throw fail(404, '文件不存在'); throw error; }
+    };
+  }
+  readLock(task) { return this.notes.readLock(this._wrapMissing(task)); }
+  writeLock(task) { return this.notes.writeLock(this._wrapMissing(task)); }
+  serial(task) { return this.writeLock(task); }
   async resolve(input = '') {
     if (typeof input !== 'string' || !input.isWellFormed() || input.includes('\\') || Buffer.byteLength(input) > 1024) throw fail(400, '工作区路径无效');
     input = input.replace(/^\/+/, '');
@@ -95,9 +103,9 @@ export class WorkspaceStore {
       : metadataOnly ? metadataVersion(stat) : (await this.bytes(input)).etag;
     return { name: path.basename(target), kind: directory ? 'directory' : 'file', size: Number(stat.size), lastModified: Number(stat.mtimeNs) / 1e6, version };
   }
-  stat(input) { return this.serial(() => this.statUnsafe(input)); }
+  stat(input) { return this.readLock(() => this.statUnsafe(input)); }
   list(input = '', { metadataOnly = false } = {}) {
-    return this.serial(async () => {
+    return this.readLock(async () => {
       const directory = await this.resolve(input), entries = await fs.readdir(directory, { withFileTypes: true });
       if (entries.length > 20000) throw fail(413, '目录超过 20000 项扫描限制');
       const result = [], budget = { entries: 0, deadline: Date.now() + 10000 }; let bytes = 0;
@@ -120,19 +128,19 @@ export class WorkspaceStore {
     const stat = await fs.lstat(await this.resolve(input), { bigint: true });
     return stat.isFile() && stat.nlink === 1n && metadataVersion(stat) === expected;
   }
-  read(input) { return this.serial(() => this.bytes(input)); }
+  read(input) { return this.readLock(() => this.bytes(input)); }
   async copy(text, signal) { await this.resolve(''); return this.notes.create({text,signal}); }
   // A copy from another panel is a new top-level file. Let NotesStore
   // perform its normal validation and exclusive create in the same queue.
   async namedCopy(name, text, signal) {
     if (typeof name !== 'string' || name.includes('/') || !/\.md$/i.test(name)) throw fail(400, '请输入 Markdown 文件名');
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       await this.resolve('');
       return this.notes.write(name, text, null, signal);
     });
   }
   create(input, kind, signal) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       check(signal);
       if (!['file', 'directory'].includes(kind)) throw fail(400, '路径类型无效');
       const target = await this.resolve(input);
@@ -150,7 +158,7 @@ export class WorkspaceStore {
     });
   }
   write(input, data, expected, signal) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       check(signal); this.supported(input);
       if (!Buffer.isBuffer(data) || data.length > this.limit(input)) throw fail(413, '文件超过工作区大小限制');
       if (!MEDIA.test(input)) { try { new TextDecoder('utf-8', { fatal: true }).decode(data); } catch { throw fail(400, '正文不是有效 UTF-8'); } }
@@ -169,9 +177,9 @@ export class WorkspaceStore {
       finally { await fs.rm(temp, { force: true }); }
     });
   }
-  versionOf(input) { return this.serial(() => this.version(input)); }
+  versionOf(input) { return this.readLock(() => this.version(input)); }
   rename(from, to, expected, signal) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       check(signal);
       const source = await this.resolve(from), target = await this.resolve(to);
       if (source === this.root || target === this.root || target.startsWith(source + path.sep)) throw fail(400, '不能移动根目录或移入自身');
@@ -214,7 +222,7 @@ export class WorkspaceStore {
     });
   }
   remove(input, recursive, expected, signal) {
-    return this.serial(async () => {
+    return this.writeLock(async () => {
       check(signal);
       const target = await this.resolve(input);
       if (target === this.root) throw fail(400, '不能删除工作区根目录');

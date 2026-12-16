@@ -72,7 +72,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger = fal
   );
 }
 
-export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defaultAutoReview = false, t, onClose }) {
+export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defaultAutoReview = false, t, onClose, onNotify }) {
   const [title, setTitle] = useState('');
   const [brief, setBrief] = useState('');
   const [role, setRole] = useState('worker');
@@ -117,8 +117,9 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
         ? customCwd.trim()
         : (cwdSelect === '__default__' ? '' : cwdSelect);
 
+      const cleanTitle = title.trim();
       await apiCall('tasks/dispatch', {
-        title: title.trim(),
+        title: cleanTitle,
         brief: brief.trim(),
         role,
         ...(resolvedCwd ? { cwd: resolvedCwd } : {}),
@@ -127,6 +128,7 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
         ...(role === 'worker' ? { autoReview } : {}),
       });
       emitMutated({ kind: 'dispatch' });
+      onNotify?.(t('taskDispatchedToast').replace('{title}', cleanTitle));
       onClose();
     } catch (err) {
       setError(err.message);
@@ -316,7 +318,11 @@ export function DiffModal({ task, t, onClose, onNotify }) {
     setBusy(true);
     setError('');
     try {
-      await apiCall('worktree/cleanup', { id: task.id, deleteBranch: Boolean(task.worktreeMerged) });
+      await apiCall('worktree/cleanup', {
+        id: task.id,
+        deleteBranch: true,
+        forceDeleteBranch: !task.worktreeMerged,
+      });
       setConfirmKind('');
       emitMutated({ kind: 'worktree_cleanup', id: task.id });
       onNotify?.(t('worktreeCleanedOk'));
@@ -330,6 +336,8 @@ export function DiffModal({ task, t, onClose, onNotify }) {
   }
 
   const lines = (diffData?.diff || '').split('\n');
+  const untrackedFiles = Array.isArray(diffData?.untrackedFiles) ? diffData.untrackedFiles : [];
+  const hasAnyDiff = Boolean(diffData?.diff) || untrackedFiles.length > 0;
 
   return (
     <>
@@ -356,8 +364,26 @@ export function DiffModal({ task, t, onClose, onNotify }) {
                 </span>
                 <span>{t('commitsAhead').replace('{n}', String(diffData.aheadCount))}</span>
                 {diffData.dirty && <span className="corilo-sa-pill" data-tone="warn">{t('dirtyWorktree')}</span>}
+                {untrackedFiles.length > 0 && (
+                  <span className="corilo-sa-pill" data-tone="warn">
+                    {t('untrackedCount').replace('{n}', String(untrackedFiles.length))}
+                  </span>
+                )}
                 {diffData.truncated && <span className="corilo-sa-pill" data-tone="warn">{t('diffTruncated')}</span>}
               </div>
+
+              {untrackedFiles.length > 0 && (
+                <div className="corilo-sa-untracked-box">
+                  <div className="corilo-sa-untracked-head">
+                    {t('untrackedFilesLabel')} ({untrackedFiles.length})
+                  </div>
+                  <ul className="corilo-sa-untracked-list">
+                    {untrackedFiles.map((filePath) => (
+                      <li key={filePath}><code>{filePath}</code></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {diffData.stat && (
                 <pre className="corilo-sa-diff-box" style={{ padding: '8px 12px', maxHeight: 140 }}>
@@ -382,9 +408,9 @@ export function DiffModal({ task, t, onClose, onNotify }) {
                     );
                   })}
                 </div>
-              ) : (
+              ) : !hasAnyDiff ? (
                 <p style={{ margin: 0, color: 'var(--forest-muted)' }}>{t('noDiffChanges')}</p>
-              )}
+              ) : null}
             </>
           )}
 

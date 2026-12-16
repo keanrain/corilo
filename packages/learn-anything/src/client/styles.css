@@ -380,3 +380,30 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
 }
 .la-day-shortcuts { justify-content: start; }
 .la-day-shortcuts button[aria-pressed="true"] { background: var(--forest-card); color: var(--forest-accent); }
+
+/* Native DSH selection pill and document-preview toolbar actions */
+.la-selection-action {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px; border: 0; border-left: 1px solid var(--dsw-alias-border-l3, var(--ui-border));
+  border-radius: 0; background: transparent; cursor: pointer; white-space: nowrap;
+  color: var(--dsw-alias-label-primary, var(--ui-fg));
+  font: var(--dsw-font-xs-13, 500 13px/1.3 var(--forest-font));
+}
+.la-selection-action:focus-visible { background: var(--dsw-alias-button-floating-hover, var(--ui-bg-hover)); outline: none; }
+.la-selection-action:disabled { opacity: .48; cursor: default; }
+@media (hover: hover) {
+  .la-selection-action:not(:disabled):hover { background: var(--dsw-alias-button-floating-hover, var(--ui-bg-hover)); }
+}
+.la-doc-action {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  height: 28px; padding: 0 9px; border-radius: var(--dsw-radius-sm, var(--ui-r-md));
+  border: 1px solid var(--dsw-alias-border-l3, var(--ui-border));
+  background: var(--dsw-alias-bg-layer-1, var(--ui-bg));
+  color: var(--dsw-alias-label-primary, var(--ui-fg));
+  font: 500 12px/1 var(--forest-font); white-space: nowrap; cursor: pointer;
+}
+.la-doc-action:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.la-doc-action:disabled { opacity: .48; cursor: default; }
+@media (hover: hover) {
+  .la-doc-action:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover, var(--ui-bg-hover)); }
+}

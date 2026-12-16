@@ -284,9 +284,9 @@ function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
 
 const PRIORITY_LABELS = { urgent: '紧急', high: '高', normal: '普通' };
 
-export function Planner({ identity }) {
+export function Planner({ identity, controller = null }) {
   const language = useTodosLocale();
-  const planner = usePlanner(identity);
+  const planner = usePlanner(identity, controller);
   const { s, set, open, refresh, call, quickUpdateTask, showToast, emptyAllTrash } = planner;
   const dismissToast = useCallback(() => showToast(null), [showToast]);
   const taskView = !['calendar', 'reminders'].includes(s.view);

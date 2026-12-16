@@ -1,11 +1,25 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { fail } from './store.js';
 
 const execFileAsync = promisify(execFile);
-const MAX_DIFF_BYTES = 65_536;
+export const MAX_DIFF_BYTES = 65_536;
+export const MAX_UNTRACKED_FILE_BYTES = 131_072; // 128 KB
+
+export function truncateUtf8Bytes(text, maxBytes) {
+  if (typeof text !== 'string' || !text) return '';
+  const limit = Math.max(0, Math.floor(Number(maxBytes) || 0));
+  if (limit <= 0) return '';
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.length <= limit) return text;
+  let end = limit;
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) {
+    end -= 1;
+  }
+  return buf.subarray(0, end).toString('utf8');
+}
 
 async function git(cwd, args) {
   return execFileAsync('git', args, { cwd, maxBuffer: 4 * 1024 * 1024 });
@@ -40,6 +54,75 @@ export async function createGitWorktree(cwd, taskId, worktreeBaseDir) {
   return { repoRoot, worktreePath, worktreeBranch: branch };
 }
 
+function buildUntrackedDiffs(worktreePath, untrackedFiles) {
+  const statLines = [];
+  const diffSections = [];
+
+  for (const relPath of untrackedFiles) {
+    const fullPath = join(worktreePath, relPath);
+    let st;
+    try {
+      st = lstatSync(fullPath);
+    } catch {
+      continue;
+    }
+
+    if (st.isSymbolicLink()) {
+      statLines.push(`${relPath} | (untracked symlink)`);
+      diffSections.push(
+        `diff --git a/${relPath} b/${relPath}\nnew file mode 120000\n--- /dev/null\n+++ b/${relPath}\n@@ -0,0 +0,0 @@\n+# Untracked symbolic link skipped`,
+      );
+      continue;
+    }
+    if (!st.isFile()) continue;
+
+    if (st.size > MAX_UNTRACKED_FILE_BYTES) {
+      const kb = Math.ceil(st.size / 1024);
+      statLines.push(`${relPath} | (untracked, ${kb} KB, skipped)`);
+      diffSections.push(
+        `diff --git a/${relPath} b/${relPath}\nnew file mode 100644\n--- /dev/null\n+++ b/${relPath}\n@@ -0,0 +0,0 @@\n+# Untracked file skipped (${kb} KB > 128 KB limit)`,
+      );
+      continue;
+    }
+
+    let rawBuf;
+    try {
+      rawBuf = readFileSync(fullPath);
+    } catch {
+      continue;
+    }
+
+    if (rawBuf.includes(0)) {
+      statLines.push(`${relPath} | Bin 0 -> ${rawBuf.length} bytes (untracked)`);
+      diffSections.push(
+        `diff --git a/${relPath} b/${relPath}\nnew file mode 100644\nBinary files /dev/null and b/${relPath} differ`,
+      );
+      continue;
+    }
+
+    const text = rawBuf.toString('utf8');
+    if (text.length === 0) {
+      statLines.push(`${relPath} | 0 (untracked)`);
+      diffSections.push(
+        `diff --git a/${relPath} b/${relPath}\nnew file mode 100644\n--- /dev/null\n+++ b/${relPath}`,
+      );
+      continue;
+    }
+
+    const hasTrailingNewline = text.endsWith('\n');
+    const lines = (hasTrailingNewline ? text.slice(0, -1) : text).split('\n');
+    const count = lines.length;
+    statLines.push(`${relPath} | ${count} ${'+'.repeat(Math.min(count, 20))} (untracked)`);
+    const body = lines.map((line) => `+${line}`).join('\n');
+    const eofNote = hasTrailingNewline ? '' : '\n\\ No newline at end of file';
+    diffSections.push(
+      `diff --git a/${relPath} b/${relPath}\nnew file mode 100644\n--- /dev/null\n+++ b/${relPath}\n@@ -0,0 +1,${count} @@\n${body}${eofNote}`,
+    );
+  }
+
+  return { statLines, diffSections };
+}
+
 export async function getWorktreeDiff(task) {
   if (!task?.worktreePath) throw fail('该任务未使用隔离 Git Worktree');
   if (!existsSync(task.worktreePath)) {
@@ -66,7 +149,16 @@ export async function getWorktreeDiff(task) {
 
   const { stdout: statusOut } = await git(task.worktreePath, ['status', '--short']);
   const status = statusOut.trimEnd();
-  const dirty = Boolean(status.trim());
+
+  let untrackedFiles = [];
+  try {
+    const { stdout: untrackedOut } = await git(task.worktreePath, ['ls-files', '--others', '--exclude-standard', '-z']);
+    if (untrackedOut) {
+      untrackedFiles = untrackedOut.split('\0').filter(Boolean);
+    }
+  } catch {}
+
+  const dirty = Boolean(status.trim()) || untrackedFiles.length > 0;
 
   let committedStat = '';
   let committedDiff = '';
@@ -86,20 +178,31 @@ export async function getWorktreeDiff(task) {
     } catch {}
   }
 
+  const { statLines: untrackedStatLines, diffSections: untrackedDiffSections } = untrackedFiles.length
+    ? buildUntrackedDiffs(task.worktreePath, untrackedFiles)
+    : { statLines: [], diffSections: [] };
+
   const statParts = [];
   if (committedStat) statParts.push(committedStat);
   if (workingStat) statParts.push(committedStat ? `# Uncommitted changes\n${workingStat}` : workingStat);
+  if (untrackedStatLines.length) {
+    const untrackedStatBlock = untrackedStatLines.join('\n');
+    statParts.push(statParts.length ? `# Untracked files\n${untrackedStatBlock}` : untrackedStatBlock);
+  }
   const stat = statParts.join('\n\n');
 
   const diffParts = [];
   if (committedDiff) diffParts.push(committedDiff.trimEnd());
   if (workingDiff) diffParts.push(committedDiff ? `# Uncommitted changes\n${workingDiff.trimEnd()}` : workingDiff.trimEnd());
+  if (untrackedDiffSections.length) {
+    diffParts.push(untrackedDiffSections.join('\n'));
+  }
   let diff = diffParts.join('\n\n');
 
   let truncated = false;
   if (Buffer.byteLength(diff, 'utf8') > MAX_DIFF_BYTES) {
     truncated = true;
-    diff = Buffer.from(diff, 'utf8').subarray(0, MAX_DIFF_BYTES).toString('utf8');
+    diff = truncateUtf8Bytes(diff, MAX_DIFF_BYTES);
   }
 
   return {
@@ -110,6 +213,7 @@ export async function getWorktreeDiff(task) {
     aheadCount,
     dirty,
     status,
+    untrackedFiles,
     stat,
     diff,
     truncated,

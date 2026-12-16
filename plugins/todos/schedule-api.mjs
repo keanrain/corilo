@@ -16,7 +16,14 @@ export function scheduleMethods(store) {
     ],
     "tasks/summary": [["timeZone"], (a) => store.taskSummary(a)],
     "tasks/read": [["id"], (a) => store.readTask(a.id)],
-    "tasks/create": [["value"], (a) => store.createTask(a.value)],
+    "tasks/create": [
+      ["value", "requestId"],
+      (a) =>
+        store.createTask(
+          a.value,
+          a.requestId !== undefined ? { requestId: a.requestId } : undefined,
+        ),
+    ],
     "tasks/update": [["id", "patch"], (a) => store.updateTask(a.id, a.patch)],
     "tasks/reorder": [["ids"], (a) => store.reorderTasks(a.ids)],
     "tasks/reschedule-overdue": [["timeZone", "targetDate"], (a) => store.rescheduleOverdue(a)],

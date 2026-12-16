@@ -104,3 +104,42 @@ test('body search passes the old 8MiB cliff and fails explicitly at its own 64Mi
   await Promise.all(Array.from({ length: 64 }, (_, i) => fs.writeFile(path.join(root, `large-${i}.md`), body)));
   await assert.rejects(searchNotes(store, { query: '蓝鲸' }), status(413));
 });
+
+test('streaming search supports multi-word and CJK queries, reads only matched files for snippets, and rejects links', async t => {
+  const { root, store } = await fixture(t);
+  await fs.mkdir(path.join(root, '项目'), { recursive: true });
+  await fs.writeFile(path.join(root, '项目', '蓝鲸架构计划.md'), '第一行\n第二行包含 蓝鲸引擎 设计\n第三行\n');
+  for (let i = 0; i < 8; i++) {
+    await fs.writeFile(path.join(root, `other-${i}.md`), `unrelated line ${i}\n`.repeat(50));
+  }
+  await fs.writeFile(path.join(root, 'z-match.md'), 'alpha\n这里是蓝鲸引擎的另一处\nomega\n');
+
+  // Track per-file readFile calls: unmatched files are read once (for streaming), matched files twice (stream + snippet).
+  const readCounts = new Map();
+  const origReadFile = store.readFile.bind(store);
+  store.readFile = async filename => {
+    const rel = path.relative(root, filename).split(path.sep).join('/');
+    readCounts.set(rel, (readCounts.get(rel) || 0) + 1);
+    return origReadFile(filename);
+  };
+
+  const cjkContent = await searchNotes(store, { query: '蓝鲸引擎' });
+  assert.equal(cjkContent.truncated, false);
+  assert.deepEqual(cjkContent.items, [
+    { path: 'z-match.md', line: 2, text: '这里是蓝鲸引擎的另一处', kind: 'content' },
+    { path: '项目/蓝鲸架构计划.md', line: 2, text: '第二行包含 蓝鲸引擎 设计', kind: 'content' },
+  ]);
+  for (let i = 0; i < 8; i++) {
+    assert.equal(readCounts.get(`other-${i}.md`), 1, `unmatched file other-${i}.md must not be re-read for snippets`);
+  }
+  assert.equal(readCounts.get('z-match.md'), 2);
+  assert.equal(readCounts.get('项目/蓝鲸架构计划.md'), 2);
+
+  // Multi-word and CJK filename matching across folder + basename.
+  const multiWord = await searchNotes(store, { query: '项目 蓝鲸' });
+  assert.ok(multiWord.items.some(item => item.kind === 'filename' && item.path === '项目/蓝鲸架构计划.md'));
+
+  // Hardlink safety remains enforced during streaming search.
+  await fs.link(path.join(root, 'z-match.md'), path.join(root, 'hard-copy.md'));
+  await assert.rejects(searchNotes(store, { query: '蓝鲸引擎' }), status(400));
+});

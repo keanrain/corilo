@@ -5,16 +5,40 @@ const pendingDelay = 400;
 
 // Keep one iframe mounted for the plugin lifetime. Switching to a Harness
 // conversation hides it without destroying drafts, split panes, or undo history.
+const workspaces = new WeakMap();
+let activeWorkspace = null;
+
+export function openNoteInWorkspace(ctx, path, line) {
+  if (typeof path !== 'string' || !path.trim()) return false;
+  const instance = (ctx ? workspaces.get(ctx) : null) ?? activeWorkspace;
+  const layout = ctx?.get?.('layout');
+  const hasSelectPanel = typeof layout?.selectPanel === 'function';
+  instance?.open(path.trim(), line, !hasSelectPanel);
+  layout?.selectPanel?.('corilo-notes');
+  return Boolean(instance);
+}
+
 export function createWorkspace(ctx) {
   const frame=document.createElement('iframe');frame.title=t("Corilo Files.md 工作区");
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox');
   frame.style.cssText='position:fixed;border:0;display:none;visibility:hidden;z-index:2;background:transparent';
-  let dirty=false, settled=false, observer, target;
+  let dirty=false, settled=false, observer, target, pendingOpen=null;
   const listeners=new Set();
+  const flushPendingOpen=()=>{
+    if(!settled||!pendingOpen)return;
+    const next=pendingOpen;
+    pendingOpen=null;
+    frame.contentWindow?.postMessage({
+      type:'corilo-workspace-open',
+      path:next.path,
+      ...(Number.isInteger(next.line)&&next.line>=1?{line:next.line}:{}),
+    },location.origin);
+  };
   const settle=()=>{
     if(settled)return;
     settled=true;
     frame.style.visibility='visible';
+    flushPendingOpen();
     for(const listener of listeners)listener();
   };
   const resize=()=>{if(!target)return;const rect=target.getBoundingClientRect();Object.assign(frame.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});};
@@ -33,18 +57,44 @@ export function createWorkspace(ctx) {
     if(frame.hasAttribute('src') && frame.contentDocument?.URL!=='about:blank'
       && !frame.contentDocument?.getElementById('corilo-workspace-alert'))settle();
   };
+  const onExternalOpen=event=>{
+    const detail=event?.detail;
+    if(!detail||typeof detail.path!=='string'||!detail.path.trim())return;
+    openNoteInWorkspace(ctx,detail.path,detail.line);
+  };
+  const handle={
+    snapshot:()=>settled,
+    subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};},
+    open(path,line,immediateIfSettled=false){
+      pendingOpen={path,line};
+      if(settled&&(target||immediateIfSettled))flushPendingOpen();
+    },
+    attach(element){
+      target=element;
+      if(!frame.src)frame.src='api/corilo-notes/workspace/index.html';
+      frame.style.display='block';
+      resize();
+      observer=new ResizeObserver(resize);
+      observer.observe(element);
+      syncTheme();
+      if(pendingOpen){
+        if(settled)flushPendingOpen();
+      }else{
+        frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);
+      }
+      return()=>{observer.disconnect();target=null;frame.style.display='none';};
+    },
+  };
+  workspaces.set(ctx,handle);
+  activeWorkspace=handle;
   ctx.effect(()=>{
     const unsubscribe=ui.subscribe(syncLocale);frame.addEventListener('load',loaded);
     const themeObserver=new MutationObserver(syncTheme);
     themeObserver.observe(document.body,{attributes:true,attributeFilter:['data-ds-dark-theme']});
-    document.body.append(frame);window.addEventListener('message',message);window.addEventListener('beforeunload',guard);window.addEventListener('resize',resize);
-    return()=>{unsubscribe();themeObserver.disconnect();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);};
+    document.body.append(frame);window.addEventListener('message',message);window.addEventListener('beforeunload',guard);window.addEventListener('resize',resize);window.addEventListener('corilo-notes:open',onExternalOpen);
+    return()=>{unsubscribe();themeObserver.disconnect();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);window.removeEventListener('corilo-notes:open',onExternalOpen);workspaces.delete(ctx);if(activeWorkspace===handle)activeWorkspace=null;};
   });
-  return {
-    snapshot:()=>settled,
-    subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};},
-    attach(element){target=element;if(!frame.src)frame.src='api/corilo-notes/workspace/index.html';frame.style.display='block';resize();observer=new ResizeObserver(resize);observer.observe(element);syncTheme();frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);return()=>{observer.disconnect();target=null;frame.style.display='none';};},
-  };
+  return handle;
 }
 function Pending() {
   const [show,setShow]=useState(false);

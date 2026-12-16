@@ -19,6 +19,10 @@ export function superagentMethods(runtime) {
       ['status', 'limit'],
       (args) => runtime.getOverview(args),
     ],
+    status: [
+      [],
+      () => runtime.getStatusSummary(),
+    ],
     capabilities: [
       [],
       () => runtime.getCapabilities(),
@@ -82,8 +86,11 @@ export function superagentMethods(runtime) {
       (args) => runtime.mergeWorktree(args.id),
     ],
     'worktree/cleanup': [
-      ['id', 'deleteBranch'],
-      (args) => runtime.cleanupWorktree(args.id, { deleteBranch: Boolean(args.deleteBranch) }),
+      ['id', 'deleteBranch', 'forceDeleteBranch'],
+      (args) => runtime.cleanupWorktree(args.id, {
+        deleteBranch: Boolean(args.deleteBranch),
+        forceDeleteBranch: Boolean(args.forceDeleteBranch),
+      }),
     ],
     'schedules/playbook': [
       ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic'],

@@ -97,10 +97,33 @@ function plannerStore(identity) {
   return retained;
 }
 
-export function usePlanner(identity) {
-  const { get, set, subscribe, call, refresh } = useMemo(() => plannerStore(identity), [identity]);
+const MUTATING_METHODS = new Set([
+  "tasks/create",
+  "tasks/update",
+  "tasks/reorder",
+  "tasks/reschedule-overdue",
+  "tasks/purge",
+  "tasks/empty-trash",
+  "lists/create",
+  "lists/update",
+  "lists/delete",
+  "reminders/read",
+  "reminders/read-all",
+]);
+
+export function usePlanner(identity, controller = null) {
+  const { get, set, subscribe, call: rawCall, refresh } = useMemo(() => plannerStore(identity), [identity]);
   const s = useSyncExternalStore(subscribe, get);
   const mounted = useRef(true);
+
+  const call = useCallback(
+    async (method, args, signal) => {
+      const value = await rawCall(method, args, signal);
+      if (MUTATING_METHODS.has(method)) controller?.notifyPlannerMutation?.();
+      return value;
+    },
+    [rawCall, controller],
+  );
 
   const showToast = useCallback((toast) => {
     if (!toast) {
@@ -123,11 +146,15 @@ export function usePlanner(identity) {
   editorRef.current = editor;
 
   const notify = useCallback(async () => {
+    if (controller) {
+      await controller.claimNow();
+      return;
+    }
     if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
     try {
       let more = true;
       while (more && mounted.current) {
-        const p = await call("reminders/claim");
+        const p = await rawCall("reminders/claim");
         for (const n of p.items) {
           const notif = new Notification(n.source.title, {
             tag: n.id,
@@ -135,7 +162,7 @@ export function usePlanner(identity) {
           });
           notif.onclick = () => {
             try { window.focus(); } catch {}
-            void call("tasks/read", { id: n.source.id })
+            void rawCall("tasks/read", { id: n.source.id })
               .then((task) => editorRef.current.open("task", task))
               .catch(() => {});
           };
@@ -145,7 +172,14 @@ export function usePlanner(identity) {
     } catch (e) {
       set({ error: e.message });
     }
-  }, [call, set]);
+  }, [controller, rawCall, set]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const sheet = document.createElement("style");
@@ -157,18 +191,31 @@ export function usePlanner(identity) {
   }, []);
 
   useEffect(() => {
-    mounted.current = true;
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      void notify();
-    }
-    const timer = setInterval(() => {
-      if (!get().busy) void notify();
-    }, 30000);
-    return () => {
-      mounted.current = false;
-      clearInterval(timer);
+    if (!controller) return;
+    const openRequested = (taskOrId) => {
+      if (!taskOrId) return;
+      if (typeof taskOrId === "string") {
+        void rawCall("tasks/read", { id: taskOrId })
+          .then((task) => editorRef.current.open("task", task))
+          .catch(() => {});
+      } else {
+        void editorRef.current.open("task", taskOrId);
+      }
     };
-  }, [get, notify]);
+    const pending = controller.consumePendingOpenTask?.();
+    if (pending) openRequested(pending);
+    const offOpen = controller.subscribeOpenTask?.((taskOrId) => {
+      controller.consumePendingOpenTask?.();
+      openRequested(taskOrId);
+    });
+    const offExternal = controller.subscribeExternalMutation?.(() => {
+      if (!get().busy) void refresh();
+    });
+    return () => {
+      offOpen?.();
+      offExternal?.();
+    };
+  }, [controller, get, rawCall, refresh]);
 
   useEffect(() => {
     void refresh();

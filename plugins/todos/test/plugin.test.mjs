@@ -21,7 +21,7 @@ test('published Cordis pipeline manages Planner v3 without a mode flag and unloa
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const fiber = await ctx.plugin(todos, { root });
-  assert.equal(ctx.tools.getAll().length, 6);
+  assert.equal(ctx.tools.getAll().length, 13);
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   let callId = 0;
   const call = async (name, args, signal = new AbortController().signal) => {

@@ -90,6 +90,58 @@ function registerWorkspace(ctx, root) {
   } catch (error) { warn(error); }
 }
 
+function formatNoteTimestamp(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+async function appendQuickNote(store, rawInput, signal) {
+  const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
+  if (!trimmed) return { kind: 'error', text: 'Please provide note text to append to Later.md' };
+  const entry = `- [${formatNoteTimestamp()}] ${trimmed}`;
+  const targetPath = 'Later.md';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let existing = null;
+    try {
+      existing = await store.read(targetPath);
+    } catch (error) {
+      if (error?.status !== 404) return { kind: 'error', text: error?.message || 'Failed to read Later.md' };
+    }
+    const nextText = existing
+      ? (existing.text.length === 0 ? `${entry}\n` : existing.text.endsWith('\n') ? `${existing.text}${entry}\n` : `${existing.text}\n${entry}\n`)
+      : `${entry}\n`;
+    try {
+      await store.save({
+        path: targetPath,
+        text: nextText,
+        expected: existing ? existing.version : null,
+        signal,
+      });
+      return { kind: 'success', text: 'Saved to Later.md' };
+    } catch (error) {
+      if (error?.status === 409 && !signal?.aborted && attempt < 4) continue;
+      return { kind: 'error', text: error?.message || 'Failed to save to Later.md' };
+    }
+  }
+  return { kind: 'error', text: 'Later.md changed concurrently; please try again' };
+}
+
+function registerNoteCommand(ctx, store) {
+  const warn = error => ctx.logger('corilo-notes').warn(`Could not register /note command: ${error?.message ?? error}`);
+  try {
+    ctx.inject(['commands'], scope => {
+      try {
+        scope.effect(() => scope.commands.register({
+          name: 'note',
+          description: 'Quickly append a note to Later.md',
+          input: { hint: 'Note text to append to Later.md' },
+          handler: invocation => appendQuickNote(store, invocation?.rawInput, invocation?.signal),
+        }));
+      } catch (error) { warn(error); }
+    })?.catch?.(warn);
+  } catch (error) { warn(error); }
+}
+
 export async function apply(ctx, config) {
   const logger = ctx.logger('corilo-notes');
   const store = await NotesStore.open(config.root);
@@ -99,6 +151,7 @@ export async function apply(ctx, config) {
     registerNotesApi(scope, store, { workspace });
     await registerWorkspaceApi(scope, workspace);
   });
+  registerNoteCommand(ctx, store);
   registerWorkspace(ctx, config.root);
   logger.info('Corilo notes tools registered');
 }

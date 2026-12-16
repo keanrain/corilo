@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Bot, ExternalLink } from 'lucide-react';
 import {
   apiCall,
@@ -8,6 +8,9 @@ import {
   roleMeta,
   statusMeta,
 } from './api.js';
+import { statusStore, useStatusStore } from './status-store.js';
+
+const TERMINAL_STATUSES = new Set(['done', 'failed', 'cancelled']);
 
 function extractJsonResult(block) {
   if (!block || block.kind !== 'tool-result' || block.isError) return null;
@@ -33,7 +36,7 @@ function extractRawArgs(block) {
   }
 }
 
-function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel }) {
+function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, notifyToast }) {
   const settled = phase === 'result';
   const resultJson = settled ? extractJsonResult(block) : null;
   const args = extractRawArgs(block);
@@ -42,38 +45,77 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel })
   const [liveTask, setLiveTask] = useState(resultJson?.id ? resultJson : null);
   const [busyChoice, setBusyChoice] = useState('');
   const [error, setError] = useState('');
+  const lastObservedRef = useRef({ status: '', updatedAt: '', checkedTerminal: false });
 
   const refreshTask = useCallback(async () => {
     if (!taskId) return;
     try {
       const next = await apiCall('tasks/read', { id: taskId });
       setLiveTask(next);
+      lastObservedRef.current = {
+        status: next?.status || '',
+        updatedAt: next?.updatedAt || '',
+        checkedTerminal: TERMINAL_STATUSES.has(next?.status),
+      };
       setError('');
     } catch {}
   }, [taskId]);
 
   useEffect(() => {
-    if (resultJson?.id) setLiveTask(resultJson);
+    if (resultJson?.id) {
+      setLiveTask((prev) => {
+        if (prev && prev.id === resultJson.id && prev.updatedAt && resultJson.updatedAt && prev.updatedAt > resultJson.updatedAt) {
+          return prev;
+        }
+        return resultJson;
+      });
+    }
   }, [resultJson?.id, resultJson?.status, resultJson?.updatedAt]);
 
+  useEffect(() => {
+    if (!taskId) return;
+    lastObservedRef.current = { status: '', updatedAt: '', checkedTerminal: false };
+    void refreshTask();
+  }, [taskId, refreshTask]);
+
   const activeStatus = liveTask?.status;
-  const shouldPoll = Boolean(taskId && (!activeStatus || ['queued', 'running', 'waiting_human'].includes(activeStatus)));
+  const isTerminal = Boolean(activeStatus && TERMINAL_STATUSES.has(activeStatus));
 
   useEffect(() => {
     if (!taskId) return undefined;
-    void refreshTask();
-    const unsub = onMutated(() => void refreshTask());
-    if (!shouldPoll) return unsub;
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+    const unsubMutated = onMutated((detail) => {
+      if (isTerminal && detail?.id !== taskId) return;
+      void refreshTask();
+    });
+    if (isTerminal) return unsubMutated;
+
+    const handleStatusChange = () => {
+      const snap = statusStore.getSnapshot();
+      if (!snap.loaded) return;
+      const match = snap.tasks.find((item) => item.id === taskId);
+      const prev = lastObservedRef.current;
+      if (match) {
+        if (match.status !== prev.status || match.updatedAt !== prev.updatedAt) {
+          lastObservedRef.current = {
+            status: match.status,
+            updatedAt: match.updatedAt,
+            checkedTerminal: false,
+          };
+          void refreshTask();
+        }
+      } else if (!prev.checkedTerminal) {
+        lastObservedRef.current = { ...prev, checkedTerminal: true };
         void refreshTask();
       }
-    }, 4000);
-    return () => {
-      unsub();
-      clearInterval(timer);
     };
-  }, [taskId, shouldPoll, refreshTask]);
+
+    const unsubStatus = statusStore.subscribe(handleStatusChange);
+    handleStatusChange();
+    return () => {
+      unsubMutated();
+      unsubStatus();
+    };
+  }, [taskId, isTerminal, refreshTask]);
 
   async function pickChoice(choice) {
     if (!taskId || busyChoice) return;
@@ -82,6 +124,7 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel })
     try {
       await apiCall('tasks/decide', { id: taskId, choice, note: '' });
       emitMutated({ kind: 'decide', id: taskId });
+      notifyToast?.(t('decisionSent'), { onOpen: openPanel });
       await refreshTask();
     } catch (err) {
       setError(err.message);
@@ -198,31 +241,9 @@ function makeCompactToolRow(labelKey, summarize) {
 }
 
 export function ComposerStatusChip({ t, onOpenPanel }) {
-  const [summary, setSummary] = useState(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await apiCall('overview', { status: 'active', limit: 1 });
-      setSummary(res);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const unsub = onMutated(() => void load());
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void load();
-      }
-    }, 8000);
-    return () => {
-      unsub();
-      clearInterval(timer);
-    };
-  }, [load]);
-
-  const active = summary?.stats?.active || 0;
-  const inbox = summary?.stats?.inbox || 0;
+  const status = useStatusStore();
+  const active = status.active || 0;
+  const inbox = status.inbox || 0;
   if (!active && !inbox) return null;
 
   const parts = [];
@@ -302,7 +323,7 @@ function LearningToolCard({ data, t, openSession, summary, useSession }) {
   );
 }
 
-export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel }) {
+export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, notifyToast }) {
   const withT = (props) => props.t || fallbackT;
 
   for (const toolName of ['superagent_dispatch', 'superagent_read']) {
@@ -317,6 +338,7 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel }
             t={withT(props)}
             openSession={openSession}
             openPanel={openPanel}
+            notifyToast={notifyToast}
           />
         ),
       ),

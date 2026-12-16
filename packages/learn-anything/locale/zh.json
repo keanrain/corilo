@@ -217,5 +217,13 @@
   "practice.solution": "讲解",
   "practice.reference": "参考思路",
   "practice.retry": "换个情境试试",
-  "practice.retryPrompt": "【学习】请根据练习 {id} 换一个情境让我再试一次，先不透露答案。"
+  "practice.retryPrompt": "【学习】请根据练习 {id} 换一个情境让我再试一次，先不透露答案。",
+  "send.openFailed.notes": "无法打开笔记面板",
+  "send.openFailed.todos": "无法打开待办面板",
+  "selection.probe": "划词深究",
+  "selection.probeHint": "把选中的内容发给导师做苏格拉底式深究",
+  "prompt.probeSelection": "关于「{excerpt}」，请先别直接给答案，用反问或一个小场景帮我深究背后的原理并考考我。",
+  "document.study": "导师精读",
+  "document.studyHint": "在对话中请导师导入并精读这份文档",
+  "prompt.studyDocument": "请导入并带我精读这份资料：{path}"
 }

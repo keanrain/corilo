@@ -20,7 +20,12 @@ test('published Harness Web loads the todo plugin and persists real pipeline mut
       import {ToolExecutionPipeline} from ${JSON.stringify(pipeline)};
       export const inject=['tools'];
       export async function apply(ctx){
-        const names=['corilo_todos_list','corilo_todos_read','corilo_todos_create','corilo_todos_update','corilo_todos_export','corilo_calendar_list'];
+        const names=[
+          'corilo_todos_list','corilo_todos_read','corilo_todos_create','corilo_todos_update','corilo_todos_export',
+          'corilo_todos_lists_create','corilo_todos_lists_update','corilo_todos_lists_delete',
+          'corilo_todos_reminders_list','corilo_todos_reminders_upcoming','corilo_todos_reminders_read',
+          'corilo_todos_reschedule_overdue','corilo_calendar_list'
+        ];
         for(let n=0;!names.every(name=>ctx.tools.get(name));n++){
           if(n>100)throw new Error('Personal todo tools did not activate');
           await new Promise(resolve=>setTimeout(resolve,50));
@@ -59,7 +64,7 @@ test('published Harness Web loads the todo plugin and persists real pipeline mut
     }
     assert.ok(evidence, 'Published host did not execute the todo pipeline');
     assert.ok(address, 'Published Web profile did not start');
-    assert.equal(evidence.names.length, 6);
+    assert.equal(evidence.names.length, 13);
     assert.equal(evidence.title, '真实宿主个人待办');
     assert.equal(evidence.status, 'done');
     assert.equal(evidence.count, 1);

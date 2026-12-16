@@ -642,8 +642,46 @@ export class SuperagentRuntime {
     return settings;
   }
 
-  clearFinishedTasks() {
-    return this.store.clearFinishedTasks();
+  async clearFinishedTasks() {
+    const worktreeTasks = this.store.listFinishedWorktreeTasks();
+    const excludeIds = [];
+    let skippedUnmerged = 0;
+    let cleanedWorktrees = 0;
+
+    for (const task of worktreeTasks) {
+      if (task.status === 'done' && !task.worktreeMerged) {
+        excludeIds.push(task.id);
+        skippedUnmerged += 1;
+        continue;
+      }
+      if (task.worktreeMerged || task.status === 'cancelled') {
+        try {
+          await removeWorktree(task, {
+            deleteBranch: true,
+            forceDeleteBranch: task.status === 'cancelled',
+          });
+          this.store.markWorktreeCleaned(task.id);
+          cleanedWorktrees += 1;
+        } catch (err) {
+          this.logger.warn?.(`Failed to clean worktree for finished task ${task.id}: ${err instanceof Error ? err.message : String(err)}`);
+          excludeIds.push(task.id);
+        }
+      }
+    }
+
+    const { count: deleted } = this.store.clearFinishedTasks(excludeIds);
+    return { deleted, skippedUnmerged, cleanedWorktrees };
+  }
+
+  getStatusSummary() {
+    const summary = this.store.getStatusSummary();
+    return {
+      ...summary,
+      tasks: summary.tasks.map((item) => ({
+        ...item,
+        workerParentSessionId: item.workerSessionId ? this.resolveWorkerParentId(item.workerSessionId) : null,
+      })),
+    };
   }
 
   async getWorktreeDiff(taskId) {
@@ -660,10 +698,10 @@ export class SuperagentRuntime {
     return { ...res, task: updated };
   }
 
-  async cleanupWorktree(taskId, { deleteBranch = false } = {}) {
+  async cleanupWorktree(taskId, { deleteBranch = false, forceDeleteBranch = false } = {}) {
     const task = this.store.getTask(taskId);
     if (!task) throw fail('任务不存在', 404);
-    const res = await removeWorktree(task, { deleteBranch });
+    const res = await removeWorktree(task, { deleteBranch, forceDeleteBranch });
     const updated = this.store.markWorktreeCleaned(taskId);
     return { ...res, task: updated };
   }

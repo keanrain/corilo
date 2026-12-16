@@ -13,12 +13,13 @@ export function emitMutated(detail = {}) {
   }
 }
 
-export async function apiCall(method, body = {}) {
+export async function apiCall(method, body = {}, signal) {
   const res = await fetch(`api/corilo-superagent/${method}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
   if (res.status === 401 || res.status === 403) {
     const lang = (typeof document !== 'undefined' && document.documentElement?.lang)

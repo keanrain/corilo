@@ -63,7 +63,11 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
         await apiCall('worktree/merge', { id: task.id });
         onNotify?.(t('worktreeMergedOk'));
       } else {
-        await apiCall('worktree/cleanup', { id: task.id, deleteBranch: Boolean(task.worktreeMerged) });
+        await apiCall('worktree/cleanup', {
+          id: task.id,
+          deleteBranch: true,
+          forceDeleteBranch: !task.worktreeMerged,
+        });
         onNotify?.(t('worktreeCleanedOk'));
       }
       setConfirmState(null);

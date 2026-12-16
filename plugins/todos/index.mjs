@@ -20,4 +20,25 @@ export async function apply(ctx, config) {
   });
   for (const tool of [...taskTools(store), ...scheduleTools(store)]) ctx.tools.register(tool);
   await ctx.inject(['connection'], scope => registerScheduleApi(scope, store));
+  ctx.inject(['commands'], (scope) => {
+    scope.effect(() => scope.commands.register({
+      name: 'todo',
+      description: 'Quickly add a personal task to Todos',
+      input: { hint: 'Task title to add to Inbox' },
+      async handler({ rawInput, signal }) {
+        signal?.throwIfAborted();
+        const title = typeof rawInput === 'string' ? rawInput.trim() : '';
+        if (!title) {
+          return { kind: 'error', text: 'Task title is required. Usage: /todo <title>' };
+        }
+        try {
+          const task = await store.createTask({ title });
+          return { kind: 'success', text: `Added to Inbox: ${task.title}` };
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          return { kind: 'error', text: error?.message || 'Failed to add task' };
+        }
+      },
+    }));
+  });
 }

@@ -11,6 +11,7 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import * as superagent from '../src/host/index.js';
+import { createGitWorktree } from '../src/host/git-ops.js';
 
 function createMockSessionController(rootCtx) {
   let seq = 0;
@@ -633,4 +634,159 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
 
   const overview = await runtime.getOverview({ status: 'all' });
   assert.equal(overview.tasks[0].workerParentSessionId, masterId);
+});
+
+test('clearFinishedTasks cleans merged & cancelled worktrees, protects unmerged done worktrees, and cleanupWorktree supports forceDeleteBranch', async (t) => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-wt-clear-'));
+  const repoDir = join(tempDir, 'repo');
+  const wtBaseDir = join(tempDir, 'worktrees');
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  execFileSync('git', ['init', '-b', 'main', repoDir], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']);
+  writeFileSync(join(repoDir, 'base.txt'), 'init\n');
+  execFileSync('git', ['-C', repoDir, 'add', '.']);
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { stdio: 'ignore' });
+
+  const store = new superagent.SuperagentStore(join(tempDir, 'sa.db'));
+  const fakeCtx = { get: () => null };
+  const runtime = new superagent.SuperagentRuntime(fakeCtx, store, {
+    dataRoot: tempDir,
+    worktreeBaseDir: wtBaseDir,
+    pollIntervalMs: 60_000,
+  });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  // 1. Merged done task -> worktree + branch should be cleaned and task deleted
+  const mergedTask = store.createTask({ title: 'Merged WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
+  const wtMerged = await createGitWorktree(repoDir, mergedTask.id, wtBaseDir);
+  store.markTaskLaunching(mergedTask.id, 'sess-m', { worktreePath: wtMerged.worktreePath, worktreeBranch: wtMerged.worktreeBranch });
+  writeFileSync(join(wtMerged.worktreePath, 'merged.txt'), 'ok\n');
+  execFileSync('git', ['-C', wtMerged.worktreePath, 'add', '.']);
+  execFileSync('git', ['-C', wtMerged.worktreePath, 'commit', '-m', 'merged change'], { stdio: 'ignore' });
+  store.recordReport(mergedTask.id, { kind: 'ready', summary: 'done' });
+  await runtime.mergeWorktree(mergedTask.id);
+
+  // 2. Cancelled unmerged task -> worktree + branch should be force-deleted and task deleted
+  const cancelledTask = store.createTask({ title: 'Cancelled WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
+  const wtCancelled = await createGitWorktree(repoDir, cancelledTask.id, wtBaseDir);
+  store.markTaskLaunching(cancelledTask.id, 'sess-c', { worktreePath: wtCancelled.worktreePath, worktreeBranch: wtCancelled.worktreeBranch });
+  writeFileSync(join(wtCancelled.worktreePath, 'cancelled.txt'), 'discard\n');
+  execFileSync('git', ['-C', wtCancelled.worktreePath, 'add', '.']);
+  execFileSync('git', ['-C', wtCancelled.worktreePath, 'commit', '-m', 'discarded commit'], { stdio: 'ignore' });
+  store.cancelTask(cancelledTask.id, '不再需要');
+
+  // 3. Unmerged done task -> MUST be preserved (row, worktree dir, and branch all intact!)
+  const unmergedTask = store.createTask({ title: 'Unmerged Done WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
+  const wtUnmerged = await createGitWorktree(repoDir, unmergedTask.id, wtBaseDir);
+  store.markTaskLaunching(unmergedTask.id, 'sess-u', { worktreePath: wtUnmerged.worktreePath, worktreeBranch: wtUnmerged.worktreeBranch });
+  writeFileSync(join(wtUnmerged.worktreePath, 'unmerged.txt'), 'keep me\n');
+  execFileSync('git', ['-C', wtUnmerged.worktreePath, 'add', '.']);
+  execFileSync('git', ['-C', wtUnmerged.worktreePath, 'commit', '-m', 'unmerged commit'], { stdio: 'ignore' });
+  store.recordReport(unmergedTask.id, { kind: 'ready', summary: 'ready for review' });
+
+  // 4. Plain done task without worktree -> deleted normally
+  const plainTask = store.createTask({ title: 'Plain Done', brief: 'b', cwd: repoDir });
+  store.recordReport(plainTask.id, { kind: 'ready', summary: 'done' });
+
+  const result = await runtime.clearFinishedTasks();
+  assert.deepEqual(result, { deleted: 3, skippedUnmerged: 1, cleanedWorktrees: 2 });
+
+  // Merged & cancelled worktrees and branches are gone; rows deleted
+  assert.equal(store.getTask(mergedTask.id), null);
+  assert.equal(store.getTask(cancelledTask.id), null);
+  assert.equal(store.getTask(plainTask.id), null);
+  assert.equal(existsSync(wtMerged.worktreePath), false);
+  assert.equal(existsSync(wtCancelled.worktreePath), false);
+
+  const branches = execFileSync('git', ['-C', repoDir, 'branch', '--list'], { encoding: 'utf8' });
+  assert.doesNotMatch(branches, new RegExp(mergedTask.id));
+  assert.doesNotMatch(branches, new RegExp(cancelledTask.id));
+
+  // Unmerged done task is completely protected
+  assert.ok(store.getTask(unmergedTask.id), 'unmerged done task row must remain');
+  assert.equal(existsSync(wtUnmerged.worktreePath), true, 'unmerged worktree directory must remain');
+  assert.match(branches, new RegExp(unmergedTask.id), 'unmerged branch must remain');
+
+  // Discarding the unmerged worktree via cleanupWorktree(..., { deleteBranch: true, forceDeleteBranch: true }) cleans both dir and branch
+  const cleaned = await runtime.cleanupWorktree(unmergedTask.id, { deleteBranch: true, forceDeleteBranch: true });
+  assert.equal(cleaned.cleaned, true);
+  assert.equal(cleaned.branchDeleted, true);
+  assert.equal(existsSync(wtUnmerged.worktreePath), false);
+  const branchesAfter = execFileSync('git', ['-C', repoDir, 'branch', '--list'], { encoding: 'utf8' });
+  assert.doesNotMatch(branchesAfter, new RegExp(unmergedTask.id));
+});
+
+test('host /dispatch command registers via ctx.inject(commands) and dispatches 0-token worker tasks', async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'corilo-sa-cmd-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  const routes = new Map();
+  ctx.provide('connection');
+  ctx.set('connection', {
+    fetch: {
+      register(def) {
+        routes.set(def.path, def);
+        return () => routes.delete(def.path);
+      },
+    },
+  });
+
+  const registeredCommands = new Map();
+  ctx.provide('commands');
+  ctx.set('commands', {
+    register(def) {
+      registeredCommands.set(def.name, def);
+      return () => registeredCommands.delete(def.name);
+    },
+  });
+
+  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2 });
+
+  const dispatchCmd = registeredCommands.get('dispatch');
+  assert.ok(dispatchCmd, '/dispatch command must be registered');
+  assert.ok(dispatchCmd.input?.hint, '/dispatch must declare an input hint');
+
+  // Bare invocation returns status summary without dispatching
+  const bareRes = await dispatchCmd.handler({
+    rawInput: '   ',
+    agent: { id: 'sess-user', cwd: dataDir },
+    attachments: [],
+    signal: new AbortController().signal,
+  });
+  assert.equal(bareRes.kind, 'success');
+  assert.match(bareRes.text, /0 running, 0 queued/);
+
+  // Argued invocation dispatches a worker task with 0 LLM tokens
+  const runRes = await dispatchCmd.handler({
+    rawInput: '  Refactor auth middleware\nAdd unit tests for token expiry  ',
+    agent: { id: 'sess-user', cwd: dataDir },
+    attachments: [],
+    signal: new AbortController().signal,
+  });
+  assert.equal(runRes.kind, 'success');
+  assert.match(runRes.text, /Dispatched \[sa-[a-f0-9]+\] Refactor auth middleware/);
+
+  const statusRoute = routes.get('/api/corilo-superagent/status');
+  const statusJson = await (await statusRoute.fetch(new Request('http://localhost/api/corilo-superagent/status', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  }))).json();
+  assert.equal(statusJson.ok, true);
+  assert.equal(statusJson.value.queued, 1);
+  assert.equal(statusJson.value.tasks[0].title, 'Refactor auth middleware');
+  assert.equal(statusJson.value.tasks[0].role, 'worker');
 });

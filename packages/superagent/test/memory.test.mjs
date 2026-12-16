@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  MAX_MEMORY_BYTES,
   appendMemorySection,
   memoryPromptExcerpt,
   readMemoryFile,
@@ -55,4 +56,23 @@ test('memory reads, atomically writes, appends sections cleanly, and truncates p
 
   const excerpt = memoryPromptExcerpt('a'.repeat(500), 100);
   assert.match(excerpt, /truncated/);
+});
+
+test('readMemoryFile truncates oversized Chinese/emoji memory files strictly on UTF-8 boundaries with zero U+FFFD', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'corilo-sa-mem-utf8-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const filePath = resolveMemoryPath(dir, '');
+  // Prefix with 1 ASCII byte so 131_072 lands in the middle of a 3-byte Chinese or 4-byte emoji sequence
+  const payload = `a${'中文记忆🚀'.repeat(16_000)}`;
+  const rawBytes = Buffer.byteLength(payload, 'utf8');
+  assert.ok(rawBytes > MAX_MEMORY_BYTES && rawBytes < MAX_MEMORY_BYTES * 2);
+  writeFileSync(filePath, payload, 'utf8');
+
+  const result = readMemoryFile(filePath);
+  assert.equal(result.exists, true);
+  assert.ok(result.bytes <= MAX_MEMORY_BYTES);
+  assert.equal(result.content.includes('\uFFFD'), false, 'readMemoryFile must never emit U+FFFD');
+  assert.equal(result.content.isWellFormed(), true, 'readMemoryFile must not emit lone surrogates');
+  assert.ok(payload.startsWith(result.content));
 });

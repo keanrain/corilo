@@ -6,8 +6,10 @@ import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z as zod } from 'zod'
 import { configureDecisions, useGeminiDecisions, withDecisionConfig } from './gemini-service.js'
-import { computeLearnStats, DOMAINS, KP_STATUSES } from './model.js'
+import { computeLearnStats, DOMAINS, kpFreshnessMap, KP_STATUSES, normalizeCourse, normalizeKp } from './model.js'
 import { createReminders } from './reminder.js'
+import { emptyReviews, selectInterleaveGroup } from './review.js'
+import { detectBackend, listKps, paths, readJson, withWorkspaceRead } from './store.js'
 import { titleAfterGoal } from './title.js'
 import { checkPracticeEvidence, registerPractice } from './practice.js'
 import { ALL_TOOLS, INGEST_TOOLS, withToolTransaction } from './tools.js'
@@ -117,6 +119,80 @@ const output = {
   }),
 }
 
+function formatIsoDate(isoString) {
+  return typeof isoString === 'string' && isoString.length >= 10 ? isoString.slice(0, 10) : ''
+}
+
+export async function executeReviewCommand(invocation, now = () => new Date()) {
+  const session = invocation?.agent?.session
+  const cwd = session?.header?.cwd
+  if (!cwd || session.header.origin === 'subagent' || session.header.delegationDepth > 0) {
+    return { kind: 'error', text: 'A tutor workspace is required.' }
+  }
+  const signal = invocation?.signal
+  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+  const current = now()
+  let snapshot
+  try {
+    if (detectBackend(cwd) === 'empty') {
+      return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
+    }
+    snapshot = await withWorkspaceRead(cwd, async () => {
+      const p = paths(cwd)
+      const course = normalizeCourse(await readJson(p.course, null))
+      if (!course) return null
+      const kps = (await listKps(cwd)).map(normalizeKp)
+      const reviews = await readJson(p.reviews, emptyReviews())
+      const freshness = kpFreshnessMap(reviews, course, kps, current)
+      return { course, kps, reviews, freshness }
+    })
+  } catch (error) {
+    if (error?.code === 'MIGRATION_REQUIRED') {
+      return { kind: 'error', text: 'JSON learner records require explicit migration before running /review.' }
+    }
+    return { kind: 'error', text: 'Learning records are unavailable in this workspace.' }
+  }
+  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+  if (!snapshot) {
+    return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
+  }
+  const { course, kps, reviews, freshness } = snapshot
+  const group = await selectInterleaveGroup({ course, kps, reviews, now: current, limit: 5, signal })
+  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+  const byId = new Map(kps.map(kp => [kp.id, kp]))
+  if (group.dueCount > 0) {
+    const dueEntries = [...freshness.entries()]
+      .filter(([, info]) => info.freshness === 'due')
+      .map(([kpId, info]) => ({ kp: byId.get(kpId), info }))
+      .filter(item => item.kp)
+      .sort((a, b) => Date.parse(a.info.dueAt) - Date.parse(b.info.dueAt)
+        || (b.info.card?.lapses ?? 0) - (a.info.card?.lapses ?? 0)
+        || Number(Boolean(b.kp.capability.activeDifficulty)) - Number(Boolean(a.kp.capability.activeDifficulty))
+        || (a.kp.id < b.kp.id ? -1 : a.kp.id > b.kp.id ? 1 : 0))
+    const top = dueEntries.slice(0, 5)
+    const lines = [`Spaced review: ${group.dueCount} due`]
+    for (const { kp, info } of top) {
+      const date = formatIsoDate(info.dueAt)
+      lines.push(`- [${kp.id}] ${kp.title}${date ? ` (due ${date})` : ''}`)
+    }
+    if (group.dueCount > top.length) lines.push(`... and ${group.dueCount - top.length} more due.`)
+    return { kind: 'success', text: lines.join('\n') }
+  }
+  const upcoming = [...freshness.entries()]
+    .filter(([, info]) => info.freshness !== 'due')
+    .sort((a, b) => Date.parse(a[1].dueAt) - Date.parse(b[1].dueAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  if (upcoming.length > 0) {
+    const [nextId, nextInfo] = upcoming[0]
+    const nextTitle = byId.get(nextId)?.title ?? nextId
+    const nextDate = formatIsoDate(nextInfo.dueAt)
+    return {
+      kind: 'success',
+      text: `All caught up! 0 items due for review. Next review: ${nextDate} ([${nextId}] ${nextTitle}).`,
+    }
+  }
+  return { kind: 'success', text: 'All caught up! 0 items due for review. No spaced reviews scheduled yet.' }
+}
+
 export async function apply(ctx, config = {}) {
   const logger = ctx.logger(name)
   const decisions = {
@@ -157,6 +233,13 @@ export async function apply(ctx, config = {}) {
   ctx.inject(['schedule'], scope => {
     reminders = createReminders(scope.schedule, { time: '20:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     scope.effect(() => () => { reminders = null }, 'learn-anything.reminders')
+  })
+  ctx.inject(['commands'], scope => {
+    scope.effect(() => scope.commands.register({
+      name: 'review',
+      description: 'Show due spaced-repetition review items for this learning session',
+      handler: invocation => executeReviewCommand(invocation),
+    }), 'learn-anything.command-review')
   })
 
   registerPractice(ctx)
