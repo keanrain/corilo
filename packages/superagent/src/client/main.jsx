@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   BookOpen,
   Bot,
@@ -31,6 +31,7 @@ import {
   onMutated,
   reviewMeta,
   roleMeta,
+  setClientLocale,
   shortenPath,
   statusMeta,
 } from './api.js';
@@ -43,6 +44,7 @@ import { DiffModal, DispatchDialog, TaskDetailDialog } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
 import { registerDiffReviewTab } from './diff-review.jsx';
+import { statusStore } from './status-store.js';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
@@ -225,7 +227,12 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
   const [changingPause, setChangingPause] = useState(false);
   const status = viewMode === 'dag' ? 'all' : filter;
-  const isZh = (t('panel') === 'Superagent' && t('tabOverview') === '概览');
+  const activeLocale = useSyncExternalStore(
+    useCallback((listener) => (typeof ctx?.locale?.subscribe === 'function' ? ctx.locale.subscribe(listener) : () => {}), [ctx]),
+    useCallback(() => ctx?.locale?.getSnapshot?.()?.active || '', [ctx]),
+    useCallback(() => ctx?.locale?.getSnapshot?.()?.active || '', [ctx]),
+  );
+  const isZh = activeLocale ? activeLocale.toLowerCase().startsWith('zh') : (t('tabOverview') === '概览');
 
   const refresh = useCallback(async () => {
     const seq = ++overviewSeq.current;
@@ -236,7 +243,9 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       const activeCount = next?.stats?.active || 0;
       const inboxCount = next?.stats?.inbox || 0;
       pollMsRef.current = (activeCount > 0 || inboxCount > 0) ? ACTIVE_PANEL_POLL_MS : IDLE_PANEL_POLL_MS;
-      setData({ ...next, status });
+      const enriched = { ...next, status };
+      setData(enriched);
+      statusStore.hydrateFromOverview(enriched);
       setError('');
     } catch (err) {
       if (overviewSeq.current === seq) setError(err.message);
@@ -244,6 +253,13 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       if (overviewSeq.current === seq) setLoading(false);
     }
   }, [status]);
+
+  useEffect(() => {
+    statusStore.setPanelActive(true);
+    return () => {
+      statusStore.setPanelActive(false);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -571,6 +587,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       <DiffModal
         ctx={ctx}
         task={diffTask}
+        masterSessionId={data?.masterSessionId}
         t={t}
         onClose={() => setDiffTask(null)}
         onNotify={notify}
@@ -646,6 +663,11 @@ export const inject = ['slots', 'locale', 'connection', 'uiWorkspace', 'uiConver
 
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }));
+  const syncLocale = () => setClientLocale(ctx.locale?.getSnapshot?.()?.active || '');
+  syncLocale();
+  if (typeof ctx.locale?.subscribe === 'function') {
+    ctx.effect(() => ctx.locale.subscribe(syncLocale), 'corilo-superagent: sync active locale');
+  }
   ctx.effect(() => {
     const sheet = document.createElement('style');
     sheet.dataset.plugin = 'corilo-superagent';
@@ -703,7 +725,8 @@ export function apply(ctx) {
     });
   });
   const openPanel = () => {
-    layoutRef?.selectPanel?.(PANEL_ID);
+    const layout = layoutRef ?? ctx.get?.('layout') ?? null;
+    layout?.selectPanel?.(PANEL_ID);
   };
 
   const { notifyToast } = registerNativeIntegrations(ctx, {

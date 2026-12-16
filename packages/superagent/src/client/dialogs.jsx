@@ -15,6 +15,7 @@ import {
 import {
   apiCall,
   emitMutated,
+  formatCleanupConfirmMessage,
   formatDateTime,
   formatTokens,
   reviewMeta,
@@ -275,7 +276,7 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
   );
 }
 
-export function DiffModal({ ctx, task, t, onClose, onNotify }) {
+export function DiffModal({ ctx, task, masterSessionId, t, onClose, onNotify }) {
   const [diffData, setDiffData] = useState(null);
   const [selectedPath, setSelectedPath] = useState('');
   const [loading, setLoading] = useState(false);
@@ -348,14 +349,19 @@ export function DiffModal({ ctx, task, t, onClose, onNotify }) {
     }
   }
 
-  const canOpenRight = canOpenDiffInRightSidebar(ctx);
+  const sidebarTarget = {
+    parentSessionId: task.workerParentSessionId,
+    masterSessionId,
+    title: task.title,
+  };
+  const canOpenRight = canOpenDiffInRightSidebar(ctx, sidebarTarget);
   const files = Array.isArray(diffData?.files) ? diffData.files : [];
   const lines = (diffData?.diff || '').split('\n');
   const untrackedFiles = Array.isArray(diffData?.untrackedFiles) ? diffData.untrackedFiles : [];
   const hasAnyDiff = files.length > 0 || Boolean(diffData?.diff) || untrackedFiles.length > 0;
 
   function handleOpenRightSidebar() {
-    if (openDiffInRightSidebar(ctx, task.id)) {
+    if (openDiffInRightSidebar(ctx, task.id, sidebarTarget)) {
       onClose();
     }
   }
@@ -399,6 +405,10 @@ export function DiffModal({ ctx, task, t, onClose, onNotify }) {
                 )}
                 {diffData.truncated && <span className="corilo-sa-pill" data-tone="warn">{t('diffTruncated')}</span>}
               </div>
+
+              {diffData.dirty && !task.worktreeMerged && !task.worktreeCleaned && (
+                <p className="corilo-sa-diff-hint" role="note">{t('mergeDisabledDirtyHint')}</p>
+              )}
 
               {files.length > 0 ? (
                 <StructuredDiffViewer
@@ -460,7 +470,13 @@ export function DiffModal({ ctx, task, t, onClose, onNotify }) {
               </button>
             )}
             {!task.worktreeMerged && !task.worktreeCleaned && (
-              <button type="button" className="sa-primary" disabled={busy || diffData?.dirty} onClick={() => setConfirmKind('merge')}>
+              <button
+                type="button"
+                className="sa-primary"
+                disabled={busy || diffData?.dirty}
+                title={diffData?.dirty ? t('mergeDisabledDirtyHint') : undefined}
+                onClick={() => setConfirmKind('merge')}
+              >
                 <GitMerge size={13} />{t('mergeWorktree')}
               </button>
             )}
@@ -482,7 +498,7 @@ export function DiffModal({ ctx, task, t, onClose, onNotify }) {
       <ConfirmDialog
         open={confirmKind === 'cleanup'}
         title={t('confirmCleanupTitle')}
-        message={t('confirmCleanupDesc').replace('{path}', task.worktreePath || '')}
+        message={formatCleanupConfirmMessage(task, diffData, t)}
         confirmLabel={t('cleanupWorktree')}
         danger
         busy={busy}

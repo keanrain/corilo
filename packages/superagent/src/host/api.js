@@ -27,6 +27,17 @@ export function superagentMethods(runtime) {
       [],
       () => runtime.getCapabilities(),
     ],
+    'team/status': [
+      [],
+      () => runtime.getTeamStatus(),
+    ],
+    'team/toggle': [
+      ['enabled'],
+      (args, signal) => {
+        if (typeof args.enabled !== 'boolean') throw fail('enabled 必须是布尔值');
+        return runtime.toggleTeam(args.enabled, signal);
+      },
+    ],
     'learning/resume': [
       ['topicId', 'requestId', 'coordinatorSessionId'],
       async ({ topicId, requestId, coordinatorSessionId }, signal) => {
@@ -93,7 +104,7 @@ export function superagentMethods(runtime) {
       }),
     ],
     'schedules/playbook': [
-      ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic'],
+      ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic', 'locale'],
       (args) => runtime.createPlaybookSchedule(args),
     ],
     'schedules/create': [

@@ -58,6 +58,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const [topic, setTopic] = useState('');
   const [busyId, setBusyId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [confirmCleanInactive, setConfirmCleanInactive] = useState(false);
 
   // Custom schedule creation form state
   const [createOpen, setCreateOpen] = useState(false);
@@ -90,6 +91,15 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const workspaces = data?.settings?.workspaces || {};
   const tz = detectTimeZone();
   const endedCount = schedules.filter((sc) => sc.status === 'ended').length;
+  const dateLocale = isZh ? 'zh-CN' : 'en-US';
+
+  function findActivePlaybookSchedule(pb) {
+    if (pb.enabledScheduleId) {
+      const matched = schedules.find((sc) => sc.id === pb.enabledScheduleId);
+      if (matched) return matched;
+    }
+    return schedules.find((sc) => sc.playbookId === pb.id && sc.active) || null;
+  }
 
   function openConfigurator(pb) {
     if (configuringId === pb.id) {
@@ -97,10 +107,25 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
       return;
     }
     setConfiguringId(pb.id);
-    setTime(pb.defaultTime || '09:00');
-    setWeekdays(pb.defaultWeekdays || [1, 2, 3, 4, 5]);
-    setCwd(data?.settings?.defaultCwd || Object.values(workspaces)[0] || '');
-    setTopic('');
+    const existing = findActivePlaybookSchedule(pb);
+    setTime(existing?.time ? existing.time.slice(0, 5) : (pb.defaultTime || '09:00'));
+    setWeekdays(
+      Array.isArray(existing?.weekdays) && existing.weekdays.length > 0
+        ? existing.weekdays
+        : (pb.defaultWeekdays || [1, 2, 3, 4, 5]),
+    );
+    let prefilledCwd = data?.settings?.defaultCwd || Object.values(workspaces)[0] || '';
+    if (pb.needsCwd && existing?.prompt) {
+      const cwdMatch = /cwd:\s*"([^"]+)"/.exec(existing.prompt);
+      if (cwdMatch?.[1]) prefilledCwd = cwdMatch[1];
+    }
+    setCwd(prefilledCwd);
+    let prefilledTopic = '';
+    if (pb.needsTopic && existing?.title) {
+      const sepIdx = existing.title.indexOf(' · ');
+      if (sepIdx !== -1) prefilledTopic = existing.title.slice(sepIdx + 3).trim();
+    }
+    setTopic(prefilledTopic);
   }
 
   function toggleWeekdayIn(setter, d) {
@@ -116,6 +141,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         playbookId: pb.id,
         timeZone: tz,
         time,
+        locale: isZh ? 'zh' : 'en',
         ...(pb.defaultKind === 'weekly' ? { weekdays } : {}),
         ...(cwd ? { cwd } : {}),
         ...(topic.trim() ? { topic: topic.trim() } : {}),
@@ -235,10 +261,12 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
     try {
       const res = await apiCall('schedules/delete-inactive', {});
       const count = res?.deleted ?? 0;
+      setConfirmCleanInactive(false);
       emitMutated({ kind: 'schedule_delete_inactive' });
       onNotify?.(t('scheduleCleanedInactive').replace('{count}', String(count)));
     } catch (err) {
       onError?.(err.message);
+      setConfirmCleanInactive(false);
     } finally {
       setBusyId('');
     }
@@ -314,7 +342,9 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
             {playbooks.map((pb) => {
               const expanded = configuringId === pb.id;
               const busy = busyId === pb.id;
-              const isEnabled = Boolean(pb.enabledScheduleId);
+              const existingActive = findActivePlaybookSchedule(pb);
+              const isEnabled = Boolean(pb.enabledScheduleId || existingActive);
+              const displayTime = existingActive?.time ? existingActive.time.slice(0, 5) : pb.defaultTime;
               return (
                 <article key={pb.id} className="corilo-sa-playbook-card">
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
@@ -326,7 +356,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                           {t('playbookEnabledBadge')}
                         </span>
                       )}
-                      <span className="corilo-sa-pill">{pb.defaultTime}</span>
+                      <span className="corilo-sa-pill">{displayTime}</span>
                     </div>
                   </div>
                   <p>{isZh ? pb.description : pb.descriptionEn}</p>
@@ -352,6 +382,9 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                               {Object.entries(workspaces).map(([alias, dir]) => (
                                 <option key={alias} value={dir}>{alias}</option>
                               ))}
+                              {cwd && !Object.values(workspaces).includes(cwd) && (
+                                <option value={cwd}>{cwd}</option>
+                              )}
                             </select>
                           </label>
                         )}
@@ -409,7 +442,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 type="button"
                 className="sa-sm"
                 disabled={busyId === '__clean_inactive__'}
-                onClick={() => void cleanInactive()}
+                onClick={() => setConfirmCleanInactive((v) => !v)}
               >
                 <Trash2 size={12} />{t('cleanInactiveSchedules')} ({endedCount})
               </button>
@@ -424,6 +457,30 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
             </button>
           </div>
         </div>
+
+        {confirmCleanInactive && endedCount > 0 && (
+          <div className="corilo-sa-diff-confirm" data-danger="true">
+            <span>{t('confirmCleanInactiveDesc').replace('{count}', String(endedCount))}</span>
+            <div className="corilo-sa-actions">
+              <button
+                type="button"
+                className="sa-sm"
+                disabled={busyId === '__clean_inactive__'}
+                onClick={() => setConfirmCleanInactive(false)}
+              >
+                {t('cancelAction')}
+              </button>
+              <button
+                type="button"
+                className="sa-sm sa-danger"
+                disabled={busyId === '__clean_inactive__'}
+                onClick={() => void cleanInactive()}
+              >
+                {t('confirmAction')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {createOpen && (
           <form className="corilo-sa-schedule-editor corilo-sa-form" onSubmit={createCustomSchedule}>
@@ -448,7 +505,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 >
                   <option value="daily">{t('cadenceDaily')}</option>
                   <option value="weekly">{t('cadenceWeekly')}</option>
-                  <option value="cron">Cron</option>
+                  <option value="cron">{t('scheduleKindCron')}</option>
                   <option value="every">{t('scheduleKindEvery')}</option>
                 </select>
               </label>
@@ -567,8 +624,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                   )}
                   <div className="corilo-sa-row-footer">
                     <div className="corilo-sa-meta">
-                      {sc.nextRunAt && <span>{t('nextRun')}: {formatDateTime(sc.nextRunAt)}</span>}
-                      {sc.lastDeliveryAt && <span>{t('lastDelivered')}: {formatDateTime(sc.lastDeliveryAt)}</span>}
+                      {sc.nextRunAt && <span>{t('nextRun')}: {formatDateTime(sc.nextRunAt, dateLocale)}</span>}
+                      {sc.lastDeliveryAt && <span>{t('lastDelivered')}: {formatDateTime(sc.lastDeliveryAt, dateLocale)}</span>}
                     </div>
                     <div className="corilo-sa-actions">
                       <button type="button" className="sa-sm" disabled={busy || sc.executionActive} onClick={() => void runNow(sc.id)}>
@@ -631,7 +688,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                               <select value={editKind} disabled={busy} onChange={(e) => setEditKind(e.target.value)}>
                                 <option value="daily">{t('cadenceDaily')}</option>
                                 <option value="weekly">{t('cadenceWeekly')}</option>
-                                <option value="cron">Cron</option>
+                                <option value="cron">{t('scheduleKindCron')}</option>
                                 <option value="every">{t('scheduleKindEvery')}</option>
                               </select>
                             </label>
@@ -643,7 +700,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                             )}
                             {editKind === 'cron' && (
                               <label>
-                                {t('scheduleCronLabel')}
+                                {t('scheduleCronLabel')} ({sc.timeZone || tz})
                                 <input value={editCron} disabled={busy} onChange={(e) => setEditCron(e.target.value)} />
                               </label>
                             )}
@@ -716,8 +773,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                           {historyData.records.map((rec) => (
                             <li key={rec.messageId || rec.deliveredAt}>
                               <div className="corilo-sa-meta">
-                                <strong>{formatDateTime(rec.deliveredAt)}</strong>
-                                {rec.scheduledAt && <span>({t('scheduledAtLabel')}: {formatDateTime(rec.scheduledAt)})</span>}
+                                <strong>{formatDateTime(rec.deliveredAt, dateLocale)}</strong>
+                                {rec.scheduledAt && <span>({t('scheduledAtLabel')}: {formatDateTime(rec.scheduledAt, dateLocale)})</span>}
                                 {rec.targetSessionId && <code>{rec.targetSessionId}</code>}
                               </div>
                               {rec.prompt && <span className="corilo-sa-row-summary" style={{ paddingLeft: 0 }}>{rec.prompt}</span>}

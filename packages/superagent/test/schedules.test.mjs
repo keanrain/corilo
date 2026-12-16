@@ -279,3 +279,200 @@ test('full ctx.schedule lifecycle: playbook dedupe, create, update + conflict, h
   runtime.stop();
   assert.equal(eventListeners.get('schedule/changed')?.size, 0);
 });
+
+test('parameterized playbooks dedupe by exact (playbookId, title) + target session and propagate catalog/edit errors', async (t) => {
+  const store = new SuperagentStore(':memory:');
+  store.setMasterSessionId('sess-master');
+
+  const items = new Map();
+  let seq = 0;
+  let createCalls = 0;
+  let failCatalog = false;
+  let failEdit = false;
+
+  const fakeSchedule = {
+    async create(req) {
+      createCalls += 1;
+      const id = `sched-${++seq}`;
+      const entry = {
+        id,
+        kind: req.timing.kind,
+        title: req.title,
+        prompt: req.prompt,
+        status: 'active',
+        updatedAt: `2026-12-16T00:00:0${seq}Z`,
+        time: req.timing.daily?.time || req.timing.weekly?.time || null,
+        target: req.target || { kind: 'session', sessionId: 'sess-master' },
+      };
+      items.set(id, entry);
+      return entry;
+    },
+    async catalog() {
+      if (failCatalog) throw new Error('catalog offline');
+      return [...items.values()];
+    },
+    async edit(req) {
+      if (failEdit) throw new Error('edit failed');
+      const existing = items.get(req.id);
+      if (!existing) return { id: req.id, code: 'schedule_not_found' };
+      const next = {
+        ...existing,
+        ...(req.patch.title !== undefined ? { title: req.patch.title } : {}),
+        ...(req.patch.prompt !== undefined ? { prompt: req.patch.prompt } : {}),
+        time: req.patch.timing?.weekly?.time || req.patch.timing?.daily?.time || existing.time,
+        updatedAt: `2026-12-16T01:00:0${++seq}Z`,
+      };
+      items.set(req.id, next);
+      return next;
+    },
+  };
+
+  const fakeCtx = {
+    get: (key) => (key === 'schedule' ? fakeSchedule : null),
+  };
+  const runtime = new SuperagentRuntime(fakeCtx, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  // Two distinct topics create two distinct topic-radar schedules
+  const rust1 = await runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'Rust async', time: '20:00' });
+  const sqlite1 = await runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'SQLite WAL', time: '21:00' });
+  assert.notEqual(rust1.id, sqlite1.id);
+  assert.equal(items.size, 2);
+
+  // Re-enabling same topic updates in place instead of creating a third schedule
+  const rust2 = await runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'Rust async', time: '19:30' });
+  assert.equal(rust2.id, rust1.id);
+  assert.equal(rust2.deduplicated, true);
+  assert.equal(rust2.time, '19:30:00');
+  assert.equal(items.size, 2);
+
+  // Two distinct repo cwds create two distinct repo-health-check schedules
+  const repoA = await runtime.createPlaybookSchedule({ playbookId: 'repo-health-check', cwd: '/tmp/work/repo-a', time: '09:30' });
+  const repoB = await runtime.createPlaybookSchedule({ playbookId: 'repo-health-check', cwd: '/tmp/work/repo-b', time: '10:00' });
+  assert.notEqual(repoA.id, repoB.id);
+  assert.equal(items.size, 4);
+
+  // Catalog failure propagates instead of falling through to duplicate create()
+  const beforeCalls = createCalls;
+  failCatalog = true;
+  await assert.rejects(
+    () => runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'Rust async', time: '19:00' }),
+    /读取定时任务目录失败/,
+  );
+  assert.equal(createCalls, beforeCalls);
+  failCatalog = false;
+
+  // Edit failure propagates instead of falling through to duplicate create()
+  failEdit = true;
+  await assert.rejects(
+    () => runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'Rust async', time: '18:00' }),
+    /更新已有定时剧本失败/,
+  );
+  assert.equal(createCalls, beforeCalls);
+});
+
+test('locale: "en" playbook creation uses titleEn and English prompts via buildPlaybookScheduleRequest and schedules/playbook API', async (t) => {
+  // 1. Direct buildPlaybookScheduleRequest check across all playbooks
+  const briefEn = buildPlaybookScheduleRequest('daily-briefing', {
+    locale: 'en',
+    cwd: '/tmp/my-repo',
+    masterSessionId: 'sess-master',
+  });
+  assert.equal(briefEn.title, 'Daily Morning Briefing');
+  assert.match(briefEn.prompt, /\[Playbook:daily-briefing\]/);
+  assert.match(briefEn.prompt, /morning briefing/i);
+  assert.match(briefEn.prompt, /corilo_todos_list/);
+  assert.match(briefEn.prompt, /learning_topics_list/);
+  assert.doesNotMatch(briefEn.prompt, /[\u4e00-\u9fff]/, 'English daily-briefing prompt must not contain Chinese characters');
+
+  const radarEn = buildPlaybookScheduleRequest('topic-radar', {
+    locale: 'en',
+    topic: 'WebAssembly GC',
+    masterSessionId: 'sess-master',
+  });
+  assert.equal(radarEn.title, 'Topic Research Radar · WebAssembly GC');
+  assert.match(radarEn.prompt, /\[Playbook:topic-radar\]/);
+  assert.match(radarEn.prompt, /WebAssembly GC/);
+  assert.doesNotMatch(radarEn.prompt, /[\u4e00-\u9fff]/, 'English topic-radar prompt must not contain Chinese characters');
+
+  const repoEn = buildPlaybookScheduleRequest('repo-health-check', {
+    locale: 'en',
+    cwd: '/tmp/work/corilo',
+    masterSessionId: 'sess-master',
+  });
+  assert.equal(repoEn.title, 'Repo Health Check · work/corilo');
+  assert.match(repoEn.prompt, /cwd: "\/tmp\/work\/corilo"/);
+  assert.doesNotMatch(repoEn.prompt, /[\u4e00-\u9fff]/);
+
+  const weeklyEn = buildPlaybookScheduleRequest('weekly-review', {
+    locale: 'en',
+    masterSessionId: 'sess-master',
+  });
+  assert.equal(weeklyEn.title, 'Weekly Review & Digest');
+  assert.doesNotMatch(weeklyEn.prompt, /[\u4e00-\u9fff]/);
+
+  // formatTiming supports zh locale while preserving default en output
+  assert.equal(formatTiming({ kind: 'daily', time: '09:00:00', timeZone: 'Asia/Shanghai' }, 'zh'), '每天 09:00 · Asia/Shanghai');
+  assert.equal(formatTiming({ kind: 'weekly', time: '20:00:00', weekdays: [1, 4], timeZone: 'UTC' }, 'zh'), '每周 周一、周四 20:00 · UTC');
+  assert.equal(formatTiming({ kind: 'every', everySeconds: 1800 }, 'zh'), '每 30 分钟');
+
+  // 2. End-to-end schedules/playbook API route accepts locale: "en"
+  const store = new SuperagentStore(':memory:');
+  store.setMasterSessionId('sess-master');
+  const createdRequests = [];
+  const fakeSchedule = {
+    async catalog() { return []; },
+    async create(req) {
+      createdRequests.push(req);
+      return {
+        id: 'sched-en-1',
+        kind: req.timing.kind,
+        title: req.title,
+        prompt: req.prompt,
+        status: 'active',
+        time: req.timing.daily?.time || req.timing.weekly?.time || null,
+        target: req.target,
+      };
+    },
+  };
+  const fakeCtx = {
+    get: (key) => (key === 'schedule' ? fakeSchedule : null),
+    effect: (fn) => fn(),
+    connection: {
+      fetch: {
+        routes: new Map(),
+        register(def) {
+          this.routes.set(def.path, def);
+          return () => this.routes.delete(def.path);
+        },
+      },
+    },
+  };
+  const runtime = new SuperagentRuntime(fakeCtx, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  registerSuperagentApi(fakeCtx, runtime);
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  const route = fakeCtx.connection.fetch.routes.get('/api/corilo-superagent/schedules/playbook');
+  const res = await route.fetch(new Request('http://localhost/api/corilo-superagent/schedules/playbook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      playbookId: 'daily-briefing',
+      timeZone: 'America/New_York',
+      time: '08:00',
+      locale: 'en',
+    }),
+  }));
+  const json = await res.json();
+  assert.equal(json.ok, true);
+  assert.equal(json.value.title, 'Daily Morning Briefing');
+  assert.equal(createdRequests.length, 1);
+  assert.equal(createdRequests[0].title, 'Daily Morning Briefing');
+  assert.doesNotMatch(createdRequests[0].prompt, /[\u4e00-\u9fff]/);
+});

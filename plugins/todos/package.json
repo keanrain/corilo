@@ -1,6 +1,6 @@
 {
   "name": "@corilo/dsh-todos",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -32,7 +32,8 @@
     "date-values.mjs",
     "reminders.mjs",
     "schedule-queries.mjs",
-    "action-cards.mjs"
+    "action-cards.mjs",
+    "smart-date.mjs"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -83,7 +84,8 @@
         "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-message-quotes",
-        "@deepseek-ai/dsh-client-ui-action-cards"
+        "@deepseek-ai/dsh-client-ui-action-cards",
+        "@deepseek-ai/dsh-client-ui-settings-general"
       ]
     }
   }

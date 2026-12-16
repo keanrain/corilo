@@ -51,16 +51,50 @@ export function formatBytes(bytes) {
   return `${(b / 1024).toFixed(1)} KB`;
 }
 
-export function formatDateTime(iso) {
+let activeClientLocale = '';
+
+export function normalizeLocaleTag(raw) {
+  if (typeof raw !== 'string') return '';
+  const clean = raw.trim();
+  if (!clean) return '';
+  if (/^zh$/i.test(clean)) return 'zh-CN';
+  if (/^en$/i.test(clean)) return 'en-US';
+  return clean;
+}
+
+export function setClientLocale(raw) {
+  activeClientLocale = normalizeLocaleTag(raw);
+}
+
+export function formatDateTime(iso, locale) {
   if (!iso) return '';
   try {
-    return new Date(iso).toLocaleString();
+    const tag = normalizeLocaleTag(locale) || activeClientLocale || undefined;
+    return new Date(iso).toLocaleString(tag);
   } catch {
     return iso;
   }
 }
 
-export function formatRelativeTime(iso, t) {
+export function formatCleanupConfirmMessage(task, diffData, t) {
+  const path = diffData?.worktreePath || task?.worktreePath || '';
+  if (task?.worktreeMerged) {
+    return t('confirmCleanupDesc').replace('{path}', path);
+  }
+  const branch = diffData?.worktreeBranch || task?.worktreeBranch || 'HEAD';
+  const aheadCount = typeof diffData?.aheadCount === 'number' && diffData.aheadCount > 0
+    ? diffData.aheadCount
+    : 0;
+  const ahead = aheadCount > 0
+    ? t('confirmCleanupAheadSuffix').replace('{n}', String(aheadCount))
+    : '';
+  return t('confirmCleanupUnmergedDesc')
+    .replace('{branch}', branch)
+    .replace('{ahead}', ahead)
+    .replace('{path}', path);
+}
+
+export function formatRelativeTime(iso, t, locale) {
   if (!iso) return '';
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return iso;
@@ -72,7 +106,7 @@ export function formatRelativeTime(iso, t) {
   if (hours < 24) return t('timeHoursAgo').replace('{n}', String(hours));
   const days = Math.floor(hours / 24);
   if (days < 7) return t('timeDaysAgo').replace('{n}', String(days));
-  return formatDateTime(iso);
+  return formatDateTime(iso, locale);
 }
 
 export function shortenPath(dir, workspaces = {}) {

@@ -6,21 +6,26 @@ const MAX_EXCERPT_CHARS = 400
 
 export function isTutorSessionId(ctx, sessionId) {
   if (!sessionId) return false
-  const sessions = ctx.get?.('sessions')
-  if (!sessions) return false
-  const binding = sessions.binding?.(sessionId)
-  if (binding?.session) {
-    const snap = binding.session.getSnapshot?.()
-    if (snap?.removed || snap?.subagent) return false
-    const livePreset = binding.session.projections?.faceOf?.('agentPreset')?.getSnapshot?.()
-    if (typeof livePreset === 'string') return livePreset === 'learn-tutor'
+  try {
+    const sessions = ctx?.get?.('sessions') ?? ctx?.sessions
+    if (!sessions) return false
+    const binding = sessions.binding?.(sessionId)
+    if (binding?.session) {
+      const snap = binding.session.getSnapshot?.()
+      if (snap?.removed || snap?.subagent) return false
+      const livePreset = binding.session.projections?.faceOf?.('agentPreset')?.getSnapshot?.()
+      if (typeof livePreset === 'string') return livePreset === 'learn-tutor'
+    }
+    const list = sessions.list?.getSnapshot?.()
+    const row = list?.byId?.[sessionId]
+    if (row?.removed || row?.origin === 'subagent' || row?.subagent) return false
+    const preset = list?.projectionsBySession?.[sessionId]?.values?.agentPreset
+      ?? row?.projectionValues?.agentPreset
+      ?? row?.agentPreset
+    return preset === 'learn-tutor'
+  } catch {
+    return false
   }
-  const list = sessions.list?.getSnapshot?.()
-  const row = list?.byId?.[sessionId]
-  if (row?.origin === 'subagent') return false
-  const preset = list?.projectionsBySession?.[sessionId]?.values?.agentPreset
-    ?? row?.projectionValues?.agentPreset
-  return preset === 'learn-tutor'
 }
 
 export function insertIntoComposer(inputActions, text) {
@@ -43,19 +48,20 @@ export function formatSelectionExcerpt(raw) {
 }
 
 export function SelectionProbeAction(props) {
-  const { readText, clearSelection, dismiss, inputActions, useAccess, t } = props
+  const { readText, clearSelection, dismiss, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
-  if (!sessionId) return null
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
+  if (!sessionId) return null
   function handleProbe() {
     const excerpt = formatSelectionExcerpt(readText?.())
     if (!excerpt) {
       dismiss?.()
       return
     }
-    if (!insertIntoComposer(inputActions, t('prompt.probeSelection', { excerpt }))) return
-    clearSelection?.()
+    const inserted = insertIntoComposer(inputActions, t('prompt.probeSelection', { excerpt }))
+    if (inserted) clearSelection?.()
     dismiss?.()
+    ctx?.get?.('contextMenus')?.notify?.(t(inserted ? 'prompt.inserted' : 'prompt.insertFailed'), inserted)
   }
   return (
     <button
@@ -75,10 +81,14 @@ export function SelectionProbeAction(props) {
 }
 
 export function DocumentStudyAction(props) {
-  const { absolutePath, inputActions, useAccess, t } = props
+  const { absolutePath, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
-  if (!sessionId || !absolutePath) return null
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
+  if (!sessionId || !absolutePath) return null
+  function handleStudy() {
+    const inserted = insertIntoComposer(inputActions, t('prompt.studyDocument', { path: absolutePath }))
+    ctx?.get?.('contextMenus')?.notify?.(t(inserted ? 'prompt.inserted' : 'prompt.insertFailed'), inserted)
+  }
   return (
     <button
       type="button"
@@ -86,7 +96,7 @@ export function DocumentStudyAction(props) {
       data-action="study-document"
       disabled={!canSend}
       title={t('document.studyHint')}
-      onClick={() => insertIntoComposer(inputActions, t('prompt.studyDocument', { path: absolutePath }))}
+      onClick={handleStudy}
     >
       <BookOpen size={13} aria-hidden="true" />
       {t('document.study')}
@@ -95,21 +105,14 @@ export function DocumentStudyAction(props) {
 }
 
 export function registerNativeIntegrations(ctx, slot, tabId) {
-  ctx.inject?.(['commandUi'], scope => {
-    scope.effect(() => scope.commandUi.decorate({
-      name: 'review',
-      available: session => isTutorSessionId(ctx, session?.sessionId),
-      ui: {
-        kind: 'action',
-        run(session) {
-          if (!isTutorSessionId(ctx, session?.sessionId)) return
-          try {
-            ctx.get?.('sidebarRight')?.openTab?.(tabId, { params: { view: 'map' } })
-          } catch {}
-        },
-      },
-    }), 'learn-anything.command-review-ui')
-  })
-  slot('conversation.chat.selection-actions', { id: tabId, order: 10 }, SelectionProbeAction)
-  slot('sidebar.right.tab.document.actions', { id: tabId, order: 20 }, DocumentStudyAction)
+  ctx.effect(() => ctx.on?.('command/executed', (sessionId, name, result) => {
+    if (name !== 'review' || result?.kind !== 'success' || !isTutorSessionId(ctx, sessionId)) return
+    try {
+      const sidebarRight = ctx.get?.('sidebarRight')
+      if (sidebarRight?.mounted && sidebarRight.mounted.getSnapshot?.() !== sessionId) return
+      sidebarRight?.openTab?.(tabId, { params: { view: 'map' } })
+    } catch {}
+  }), 'learn-anything.command-review-sync')
+  slot('conversation.chat.selection-actions', { id: tabId, order: 10 }, props => <SelectionProbeAction {...props} ctx={ctx} />)
+  slot('sidebar.right.tab.document.actions', { id: tabId, order: 20 }, props => <DocumentStudyAction {...props} ctx={ctx} />)
 }

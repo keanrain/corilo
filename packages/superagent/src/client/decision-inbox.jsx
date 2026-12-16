@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BellRing, ExternalLink, GitBranch, GitMerge, RotateCcw, Send, Trash2 } from 'lucide-react';
-import { apiCall, emitMutated, formatRelativeTime, reviewMeta, shortenPath } from './api.js';
+import { apiCall, emitMutated, formatCleanupConfirmMessage, formatRelativeTime, reviewMeta, shortenPath } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
 export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onSelectTask, onOpenDiff, onNotify, onError }) {
@@ -205,7 +205,7 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
         message={
           confirmState?.kind === 'merge'
             ? t('confirmMergeDesc').replace('{branch}', confirmState?.task?.worktreeBranch || '')
-            : t('confirmCleanupDesc').replace('{path}', confirmState?.task?.worktreePath || '')
+            : formatCleanupConfirmMessage(confirmState?.task, null, t)
         }
         confirmLabel={confirmState?.kind === 'merge' ? t('mergeWorktree') : t('cleanupWorktree')}
         danger={confirmState?.kind === 'cleanup'}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Bot, ExternalLink } from 'lucide-react';
+import { ArrowUpRight, Bot, ExternalLink, GitBranch } from 'lucide-react';
 import {
   apiCall,
   emitMutated,
@@ -9,6 +9,7 @@ import {
   statusMeta,
 } from './api.js';
 import { statusStore, useStatusStore } from './status-store.js';
+import { openDiffInRightSidebar } from './diff-review.jsx';
 
 const TERMINAL_STATUSES = new Set(['done', 'failed', 'cancelled']);
 
@@ -36,21 +37,44 @@ function extractRawArgs(block) {
   }
 }
 
-function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, notifyToast }) {
+function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPanel, notifyToast }) {
   const settled = phase === 'result';
   const resultJson = settled ? extractJsonResult(block) : null;
   const args = extractRawArgs(block);
   const taskId = resultJson?.id || args?.task_id || '';
+  const initialTerminal = Boolean(resultJson?.status && TERMINAL_STATUSES.has(resultJson.status));
 
   const [liveTask, setLiveTask] = useState(resultJson?.id ? resultJson : null);
   const [busyChoice, setBusyChoice] = useState('');
   const [error, setError] = useState('');
-  const lastObservedRef = useRef({ status: '', updatedAt: '', checkedTerminal: false });
+  const mountedRef = useRef(true);
+  const abortRef = useRef(null);
+  const reqSeqRef = useRef(0);
+  const lastObservedRef = useRef({
+    status: resultJson?.status || '',
+    updatedAt: resultJson?.updatedAt || '',
+    checkedTerminal: initialTerminal,
+  });
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      reqSeqRef.current += 1;
+    };
+  }, []);
 
   const refreshTask = useCallback(async () => {
     if (!taskId) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++reqSeqRef.current;
     try {
-      const next = await apiCall('tasks/read', { id: taskId });
+      const next = await apiCall('tasks/read', { id: taskId }, controller.signal);
+      if (!mountedRef.current || controller.signal.aborted || reqSeqRef.current !== seq) return;
       setLiveTask(next);
       lastObservedRef.current = {
         status: next?.status || '',
@@ -74,9 +98,17 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, n
 
   useEffect(() => {
     if (!taskId) return;
+    if (initialTerminal) {
+      lastObservedRef.current = {
+        status: resultJson?.status || '',
+        updatedAt: resultJson?.updatedAt || '',
+        checkedTerminal: true,
+      };
+      return;
+    }
     lastObservedRef.current = { status: '', updatedAt: '', checkedTerminal: false };
     void refreshTask();
-  }, [taskId, refreshTask]);
+  }, [taskId, initialTerminal, resultJson?.status, resultJson?.updatedAt, refreshTask]);
 
   const activeStatus = liveTask?.status;
   const isTerminal = Boolean(activeStatus && TERMINAL_STATUSES.has(activeStatus));
@@ -84,7 +116,8 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, n
   useEffect(() => {
     if (!taskId) return undefined;
     const unsubMutated = onMutated((detail) => {
-      if (isTerminal && detail?.id !== taskId) return;
+      if (detail?.id && detail.id !== taskId && detail.kind !== 'clear_finished') return;
+      if (isTerminal && detail?.id !== taskId && detail.kind !== 'clear_finished') return;
       void refreshTask();
     });
     if (isTerminal) return unsubMutated;
@@ -125,11 +158,10 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, n
       await apiCall('tasks/decide', { id: taskId, choice, note: '' });
       emitMutated({ kind: 'decide', id: taskId });
       notifyToast?.(t('decisionSent'), { onOpen: openPanel });
-      await refreshTask();
     } catch (err) {
-      setError(err.message);
+      if (mountedRef.current) setError(err.message);
     } finally {
-      setBusyChoice('');
+      if (mountedRef.current) setBusyChoice('');
     }
   }
 
@@ -148,6 +180,7 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, n
   const sMeta = statusMeta(status, t);
   const role = task?.role || args?.role || 'worker';
   const rMeta = roleMeta(role, t);
+  const canReviewDiff = Boolean((task?.worktreePath || task?.worktreeBranch) && !task?.worktreeCleaned && taskId);
 
   return (
     <div className="corilo-sa-chat-card" aria-label={title}>
@@ -196,6 +229,19 @@ function LiveTaskToolCard({ block, phase, toolName, t, openSession, openPanel, n
           {task?.totalTokens > 0 && <span>{formatTokens(task.totalTokens)} tok</span>}
         </div>
         <div className="corilo-sa-actions">
+          {canReviewDiff && (
+            <button
+              type="button"
+              className="sa-sm"
+              onClick={() => openDiffInRightSidebar(ctx, taskId, {
+                parentSessionId: task?.workerParentSessionId,
+                masterSessionId: statusStore.getSnapshot()?.masterSessionId,
+                title: task?.title || title,
+              })}
+            >
+              <GitBranch size={11} />{t('reviewDiffBtn')}
+            </button>
+          )}
           {task?.workerSessionId && (
             <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
               <ExternalLink size={11} />{t('openWorker')}
@@ -222,10 +268,11 @@ function makeCompactToolRow(labelKey, summarize) {
       );
     }
     if (block?.isError) {
+      const reason = block.error?.reason || block.error?.code || t('statusFailed');
       return (
         <div className="corilo-sa-chat-row" style={{ color: 'var(--forest-danger)' }}>
           <Bot size={13} />
-          <span>{label}：{block.error?.reason || block.error?.code || t('statusFailed')}</span>
+          <span>{t('toolErrorLine').replace('{label}', label).replace('{reason}', String(reason))}</span>
         </div>
       );
     }
@@ -332,6 +379,7 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
         { name: 'tool.call.toolview', key: toolName, locale: NS },
         (props) => (
           <LiveTaskToolCard
+            ctx={ctx}
             block={props.block}
             phase={props.phase}
             toolName={toolName}

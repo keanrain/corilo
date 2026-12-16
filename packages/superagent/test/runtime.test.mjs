@@ -789,4 +789,297 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
   assert.equal(statusJson.value.queued, 1);
   assert.equal(statusJson.value.tasks[0].title, 'Refactor auth middleware');
   assert.equal(statusJson.value.tasks[0].role, 'worker');
+
+  // Subagent session is rejected by /dispatch
+  const subagentRes = await dispatchCmd.handler({
+    rawInput: 'Should fail from subagent',
+    agent: { id: 'child-1', cwd: dataDir, session: { header: { origin: 'subagent', parentSession: 'sess-user', delegationDepth: 1 } } },
+    attachments: [],
+    signal: new AbortController().signal,
+  });
+  assert.equal(subagentRes.kind, 'error');
+  assert.match(subagentRes.text, /subagent/i);
+
+  // Aborted signal is rejected by /dispatch
+  const ac = new AbortController();
+  ac.abort();
+  const abortedRes = await dispatchCmd.handler({
+    rawInput: 'Aborted dispatch',
+    agent: { id: 'sess-user', cwd: dataDir },
+    attachments: [],
+    signal: ac.signal,
+  });
+  assert.equal(abortedRes.kind, 'error');
+});
+
+test('Master Session scope.tools.guard blocks send_message/interrupt_agent/wait_agent on SuperAgent workers while allowing non-SuperAgent subagents', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+  const { buildMasterPrompt } = await import('../src/host/prompts.js');
+
+  const prompt = buildMasterPrompt({ masterSessionId: 'sess-master', maxConcurrent: 3 });
+  assert.match(prompt, /send_message/);
+  assert.match(prompt, /interrupt_agent/);
+  assert.match(prompt, /wait_agent/);
+  assert.match(prompt, /subagent_fork/);
+
+  const store = new SuperagentStore(':memory:');
+  const ctx = new Context();
+  t.after(async () => {
+    runtime.stop();
+    store.close();
+    await ctx.fiber.dispose();
+  });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  const liveAgents = new Map();
+  ctx.provide('agents');
+  ctx.set('agents', {
+    get: (id) => liveAgents.get(id),
+    list: () => [...liveAgents.values()],
+  });
+
+  const runtime = new SuperagentRuntime(ctx, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  store.setMasterSessionId('sess-master');
+
+  const masterAgent = {
+    id: 'sess-master',
+    ctx,
+    session: { id: 'sess-master', header: { agentPreset: 'superagent-coordinator' } },
+  };
+  liveAgents.set('sess-master', masterAgent);
+  assert.equal(runtime.decorateAgent(masterAgent), true);
+
+  // Create a running SuperAgent worker task
+  const task = store.createTask({ title: 'Guarded worker', brief: 'Run tests' });
+  store.markTaskLaunching(task.id, 'worker-sess-1', { parentSessionId: 'sess-master' });
+  liveAgents.set('worker-sess-1', {
+    id: 'worker-sess-1',
+    session: { id: 'worker-sess-1', header: { parentSession: 'sess-master', origin: 'subagent' } },
+  });
+
+  // send_message / interrupt_agent / wait_agent targeting SuperAgent worker MUST be blocked
+  const sendDenial = ctx.tools.checkGuards({
+    name: 'send_message',
+    arguments: { agent: 'worker-sess-1', message: 'hello' },
+    agent: masterAgent,
+  });
+  assert.ok(sendDenial?.reason, 'send_message targeting SuperAgent worker must be blocked');
+  assert.match(sendDenial.reason, /superagent_message/);
+
+  const interruptDenial = ctx.tools.checkGuards({
+    name: 'interrupt_agent',
+    arguments: { agent: 'worker-sess-1' },
+    agent: masterAgent,
+  });
+  assert.ok(interruptDenial?.reason, 'interrupt_agent targeting SuperAgent worker must be blocked');
+  assert.match(interruptDenial.reason, /superagent_cancel/);
+
+  const waitTargetDenial = ctx.tools.checkGuards({
+    name: 'wait_agent',
+    arguments: { agent: 'worker-sess-1', timeout_ms: 10000 },
+    agent: masterAgent,
+  });
+  assert.ok(waitTargetDenial?.reason, 'wait_agent targeting SuperAgent worker must be blocked');
+  assert.match(waitTargetDenial.reason, /\[Superagent Report\]/);
+
+  const waitBareDenial = ctx.tools.checkGuards({
+    name: 'wait_agent',
+    arguments: { timeout_ms: 10000 },
+    agent: masterAgent,
+  });
+  assert.ok(waitBareDenial?.reason, 'bare wait_agent with only SuperAgent workers running must be blocked');
+
+  // Non-SuperAgent child (e.g. subagent_fork) MUST still be allowed
+  liveAgents.set('fork-sess-1', {
+    id: 'fork-sess-1',
+    session: { id: 'fork-sess-1', header: { parentSession: 'sess-master', origin: 'subagent' } },
+  });
+  assert.equal(
+    ctx.tools.checkGuards({
+      name: 'send_message',
+      arguments: { agent: 'fork-sess-1', message: 'second opinion?' },
+      agent: masterAgent,
+    }),
+    undefined,
+  );
+  assert.equal(
+    ctx.tools.checkGuards({
+      name: 'interrupt_agent',
+      arguments: { agent: 'fork-sess-1' },
+      agent: masterAgent,
+    }),
+    undefined,
+  );
+  assert.equal(
+    ctx.tools.checkGuards({
+      name: 'wait_agent',
+      arguments: { timeout_ms: 10000 },
+      agent: masterAgent,
+    }),
+    undefined,
+  );
+});
+
+test('clearFinishedTasks SQL atomically protects uncleaned worktrees and merge/cleanup reject running tasks with 409', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({ get: () => null }, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  // 1. Running worktree task -> mergeWorktree & cleanupWorktree reject with 409
+  const runningTask = store.createTask({ title: 'Running WT', brief: 'Active work', cwd: '/tmp', isolateWorktree: true });
+  store.markTaskLaunching(runningTask.id, 'sess-run-wt', {
+    worktreePath: '/tmp/fake-wt-running',
+    worktreeBranch: `superagent/${runningTask.id}`,
+  });
+  await assert.rejects(() => runtime.mergeWorktree(runningTask.id), { status: 409 });
+  await assert.rejects(() => runtime.cleanupWorktree(runningTask.id), { status: 409 });
+
+  // 2. Finished task with uncleaned worktree MUST NOT be deleted by store.clearFinishedTasks() even with empty excludeIds
+  const uncleanedTask = store.createTask({ title: 'Uncleaned Done WT', brief: 'Keep me', cwd: '/tmp', isolateWorktree: true });
+  store.markTaskLaunching(uncleanedTask.id, 'sess-uncleaned-wt', {
+    worktreePath: '/tmp/fake-wt-uncleaned',
+    worktreeBranch: `superagent/${uncleanedTask.id}`,
+  });
+  store.recordReport(uncleanedTask.id, { kind: 'ready', summary: 'Done' });
+
+  const plainDoneTask = store.createTask({ title: 'Plain Done', brief: 'Deletable' });
+  store.markTaskLaunching(plainDoneTask.id, 'sess-plain-done');
+  store.recordReport(plainDoneTask.id, { kind: 'ready', summary: 'Done' });
+
+  const res = store.clearFinishedTasks([]);
+  assert.equal(res.count, 1, 'only plain finished task should be deleted');
+  assert.equal(store.getTask(plainDoneTask.id), null);
+  assert.ok(store.getTask(uncleanedTask.id), 'finished task with uncleaned worktree must survive clearFinishedTasks');
+
+  // Once marked cleaned, clearFinishedTasks removes it cleanly
+  store.markWorktreeCleaned(uncleanedTask.id);
+  const res2 = store.clearFinishedTasks([]);
+  assert.equal(res2.count, 1);
+  assert.equal(store.getTask(uncleanedTask.id), null);
+});
+
+test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog and blocks wait_agent during queued/pending work', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+
+  const store = new SuperagentStore(':memory:');
+  const ctx = new Context();
+  t.after(async () => {
+    runtime.stop();
+    store.close();
+    await ctx.fiber.dispose();
+  });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  const liveAgents = new Map();
+  ctx.provide('agents');
+  ctx.set('agents', {
+    get: (id) => liveAgents.get(id),
+    list: () => [...liveAgents.values()],
+  });
+
+  // Expose durable subagentCatalog projection for a cold/evicted worker ("agent-1")
+  const masterSession = { id: 'sess-master', header: { agentPreset: 'superagent-coordinator' } };
+  const catalogEntries = [
+    { id: 'worker-cold-1', name: 'agent-1', mode: 'continuable', label: '[Worker] Cold task', createdAt: 1000 },
+    { id: 'fork-cold-2', name: 'agent-2', mode: 'continuable', label: 'Fork helper', createdAt: 1001 },
+  ];
+  const origGetProjections = ctx.sessionProjections.getProjections.bind(ctx.sessionProjections);
+  ctx.sessionProjections.getProjections = (session, keys) => {
+    if (session === masterSession && Array.isArray(keys) && keys.includes('subagentCatalog')) {
+      return { values: { subagentCatalog: catalogEntries } };
+    }
+    return origGetProjections(session, keys);
+  };
+
+  const runtime = new SuperagentRuntime(ctx, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  store.setMasterSessionId('sess-master');
+
+  const masterAgent = {
+    id: 'sess-master',
+    ctx,
+    session: masterSession,
+  };
+  liveAgents.set('sess-master', masterAgent);
+  assert.equal(runtime.decorateAgent(masterAgent), true);
+
+  // 1. Cold/evicted SuperAgent worker (NOT in liveAgents!) resolved by short name "agent-1" via subagentCatalog
+  const coldTask = store.createTask({ title: 'Cold Worker Task', brief: 'Finished earlier' });
+  store.markTaskLaunching(coldTask.id, 'worker-cold-1', { parentSessionId: 'sess-master' });
+  store.recordReport(coldTask.id, { kind: 'ready', summary: 'Done' });
+  assert.equal(liveAgents.has('worker-cold-1'), false, 'worker-cold-1 must not be in live agents');
+
+  const coldSendDenial = ctx.tools.checkGuards({
+    name: 'send_message',
+    arguments: { agent: 'agent-1', message: 'resume please' },
+    agent: masterAgent,
+  });
+  assert.ok(coldSendDenial?.reason, 'send_message by subagentCatalog name "agent-1" must be blocked');
+  assert.match(coldSendDenial.reason, /superagent_message/);
+
+  const coldInterruptDenial = ctx.tools.checkGuards({
+    name: 'interrupt_agent',
+    arguments: { agent: 'agent-1' },
+    agent: masterAgent,
+  });
+  assert.ok(coldInterruptDenial?.reason, 'interrupt_agent by subagentCatalog name "agent-1" must be blocked');
+  assert.match(coldInterruptDenial.reason, /superagent_cancel/);
+
+  // Non-SuperAgent cold subagent ("agent-2") in subagentCatalog remains allowed
+  assert.equal(
+    ctx.tools.checkGuards({
+      name: 'send_message',
+      arguments: { agent: 'agent-2', message: 'ping fork' },
+      agent: masterAgent,
+    }),
+    undefined,
+  );
+
+  // 2. Bare wait_agent is allowed when no SuperAgent tasks are running, queued, or pending
+  assert.equal(store.countRunning(), 0);
+  assert.equal(store.getStats().queued, 0);
+  assert.equal(runtime.pendingWorkerTasks.size, 0);
+  assert.equal(
+    ctx.tools.checkGuards({ name: 'wait_agent', arguments: { timeout_ms: 5000 }, agent: masterAgent }),
+    undefined,
+  );
+
+  // 3. Bare wait_agent MUST be blocked while a task is still queued (countRunning === 0)
+  const queuedTask = store.createTask({ title: 'Queued Task', brief: 'Waiting to launch' });
+  assert.equal(store.countRunning(), 0);
+  assert.equal(store.getStats().queued, 1);
+  const queuedWaitDenial = ctx.tools.checkGuards({
+    name: 'wait_agent',
+    arguments: { timeout_ms: 5000 },
+    agent: masterAgent,
+  });
+  assert.ok(queuedWaitDenial?.reason, 'wait_agent must be blocked while a SuperAgent task is queued');
+
+  // Cancel queued task so queued === 0, then verify pendingWorkerTasks alone also blocks wait_agent
+  store.cancelTask(queuedTask.id, 'done testing queued');
+  assert.equal(store.getStats().queued, 0);
+  assert.equal(store.countRunning(), 0);
+  runtime.pendingWorkerTasks.set('pending-sess-1', { taskId: coldTask.id });
+  const pendingWaitDenial = ctx.tools.checkGuards({
+    name: 'wait_agent',
+    arguments: { timeout_ms: 5000 },
+    agent: masterAgent,
+  });
+  assert.ok(pendingWaitDenial?.reason, 'wait_agent must be blocked while pendingWorkerTasks is non-empty');
+  runtime.pendingWorkerTasks.delete('pending-sess-1');
 });

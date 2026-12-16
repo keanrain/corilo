@@ -4,6 +4,13 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.9
+
+- 在严格保持 `learn-tutor` 预设隔离与纯插件形态前提下接入 DSH `0.3.0-rc.1` 对话流：新增 `/review` 零 token 到期复习摘要命令（配合 `command/executed` 校验当前挂载会话后打开右侧学习栏）、导师会话专属划词「划词深究」与右侧文档预览「导师精读」（填入输入框后给出清晰确认吐司）。
+  Integrate into the DSH `0.3.0-rc.1` conversation flow while strictly preserving `learn-tutor` preset scoping and plugin-only boundaries: add zero-token `/review` due-review summary command (opening the Learning sidebar only when the active mounted session matches), tutor-only chat selection "Probe" and document preview "Study" actions with composer-insertion feedback toasts.
+- 升级向 Notes/Todos 的跨插件移交：按 Todos `/identity` 能力协商携带可编辑轮换的幂等 `requestId`、使用相对 `document.baseURI` 路径、补齐跨页打开吐司与 Notes `corilo-notes:open` 深链联动。
+  Upgrade cross-plugin handoffs to Notes and Todos with capability-negotiated rotating `requestId`s, `document.baseURI`-relative endpoints, cross-page open toasts and `corilo-notes:open` deep-linking.
+
 ## 0.4.0-alpha.8
 
 - 接入共享 `design/shadcn-dsh.css` 令牌层，统一右侧学习面板 44px 分段顶栏、续学卡片、路线时间线、视觉对照卡与 Radio Card 交互练习题卡至 DeepSeek Harness `--dsw-*` 亮/暗双色规范，并修正暗色选项徽标对比度及窄屏 44px 触控热区。

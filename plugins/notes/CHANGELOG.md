@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.4
+
+- 全面融入 DSH `0.3.0-rc.1` 主对话流与设置中心：新增 `/note` 零 token 快速记录至 `Later.md` 与近期笔记选择弹窗、`@` 笔记引用（支持 `@note:`/`@笔记:` 前缀与 2 层目录钻取）、右侧边栏窗口化笔记预览（含刷新/重试与一键跳转编辑）、划词与文件右键/文档工具栏「存入笔记」、iframe `openNote(path, line)` 冷启动深链，以及并入 DSH 原生设置弹窗的笔记工作区状态页。
+  Integrate deeply into DSH `0.3.0-rc.1` chat and Settings: add zero-token `/note` quick capture to `Later.md` and recent-notes picker, `@` note references (with `@note:` prefix filtering and 2-level folder drill-down), windowed right-sidebar note preview (with refresh/retry and jump-to-edit), chat selection and file/document "Save to Notes", cold-start iframe `openNote(path, line)` deep-linking, and a native DSH Settings section.
+- 将 `NotesStore`/`WorkspaceStore` 升级为写优先公平读写锁（读/搜并发、写互斥），将 `searchNotes` 改为流式背压喂入 `@vscode/ripgrep` 并修复早退流与 Node 24 异步异常边界，保持 `vendor/filesmd` 与 CSP 零改动。
+  Upgrade `NotesStore`/`WorkspaceStore` to a writer-fair reader-writer lock (concurrent reads/searches, exclusive writes) and stream files with backpressure into `@vscode/ripgrep` with hardened early-close and Node 24 error teardown while keeping `vendor/filesmd` and CSP unchanged.
+
 ## 0.15.3
 
 - 采用与 DeepSeek Harness `--dsw-*` 及其他 Corilo 插件统一的 shadcn/ui (New York) 界面语言重构 Files.md 适配器样式（保持上游 `vendor/filesmd` 零改动），移除纸纹与外框间隙，采用平铺侧栏、1px 发丝边界、52px 粘性工具栏、圆角方框任务勾选框与中性内联代码胶囊。

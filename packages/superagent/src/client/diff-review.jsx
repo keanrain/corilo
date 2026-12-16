@@ -1,11 +1,41 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DiffBlock } from '@deepseek-ai/dsh-client-ui-primitives/client';
 import { FileCode, GitBranch, GitMerge, RefreshCw, Trash2 } from 'lucide-react';
-import { apiCall, emitMutated } from './api.js';
+import { apiCall, emitMutated, formatCleanupConfirmMessage } from './api.js';
+import { statusStore } from './status-store.js';
 
 export const DIFF_TAB_ID = '@corilo/superagent-diff';
 export const DIFF_TAB_KIND = 'corilo-superagent-diff';
 export const DIFF_RESOURCE_PREFIX = 'dsh-resource://corilo-superagent-diff/task/';
+
+let cancelPendingDiffOpen = () => {};
+
+const taskTitleCache = new Map();
+const taskTitleListeners = new Set();
+
+function rememberTaskTitle(taskId, title) {
+  if (!taskId || typeof title !== 'string' || !title.trim()) return;
+  const clean = title.trim();
+  if (taskTitleCache.get(taskId) === clean) return;
+  taskTitleCache.set(taskId, clean);
+  for (const fn of [...taskTitleListeners]) {
+    try { fn(); } catch {}
+  }
+}
+
+function resolveCachedTaskTitle(taskId) {
+  if (!taskId) return '';
+  const direct = taskTitleCache.get(taskId);
+  if (direct) return direct;
+  const snap = statusStore.getSnapshot?.();
+  const matched = Array.isArray(snap?.tasks) ? snap.tasks.find((item) => item.id === taskId) : null;
+  return matched?.title || '';
+}
+
+function subscribeTaskTitles(listener) {
+  taskTitleListeners.add(listener);
+  return () => taskTitleListeners.delete(listener);
+}
 
 export function diffResourceAddress(taskId) {
   return `${DIFF_RESOURCE_PREFIX}${encodeURIComponent(taskId)}`;
@@ -23,28 +53,114 @@ export function parseDiffResourceAddress(address) {
   }
 }
 
-export function canOpenDiffInRightSidebar(ctx) {
+function resolveUiWorkspace(ctx) {
+  return ctx?.uiWorkspace ?? ctx?.get?.('uiWorkspace') ?? null;
+}
+
+export function canOpenDiffInRightSidebar(ctx, { parentSessionId, masterSessionId } = {}) {
   const sidebarRight = ctx?.get?.('sidebarRight') ?? null;
   if (!sidebarRight || typeof sidebarRight.openResource !== 'function') return false;
   if (typeof sidebarRight.mounted?.getSnapshot === 'function') {
-    return Boolean(sidebarRight.mounted.getSnapshot());
+    if (sidebarRight.mounted.getSnapshot()) return true;
+    const targetSession = parentSessionId || masterSessionId;
+    const uiWorkspace = resolveUiWorkspace(ctx);
+    return Boolean(targetSession && typeof uiWorkspace?.openSession === 'function');
   }
   return true;
 }
 
-export function openDiffInRightSidebar(ctx, taskId) {
+function waitAndOpenDiffResource(sidebarRight, targetSessionId, address) {
+  const options = { kind: DIFF_TAB_KIND };
+  let attempts = 0;
+  let unsub = null;
+  let timer = null;
+  let rafId = 0;
+  let done = false;
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    unsub?.();
+    if (timer) clearTimeout(timer);
+    if (rafId) cancelAnimationFrame(rafId);
+  };
+
+  const tryOpen = () => {
+    if (done) return true;
+    const mounted = sidebarRight.mounted?.getSnapshot?.();
+    if (mounted && (!targetSessionId || mounted === targetSessionId)) {
+      try {
+        sidebarRight.openResource(address, options);
+        finish();
+        return true;
+      } catch {
+        // Wait for arriving session's right sidebar store to finish mounting.
+      }
+    }
+    return false;
+  };
+
+  unsub = sidebarRight.mounted?.subscribe?.(() => {
+    if (!done && !rafId) {
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        tryOpen();
+      });
+    }
+  }) ?? null;
+
+  const tick = () => {
+    if (tryOpen()) return;
+    attempts += 1;
+    if (attempts >= 25) {
+      // Final fallback if any session mounted the right sidebar.
+      const mounted = sidebarRight.mounted?.getSnapshot?.();
+      if (mounted) {
+        try { sidebarRight.openResource(address, options); } catch {}
+      }
+      finish();
+      return;
+    }
+    timer = setTimeout(tick, 40);
+  };
+
+  timer = setTimeout(tick, 0);
+  return finish;
+}
+
+export function openDiffInRightSidebar(ctx, taskId, { parentSessionId, masterSessionId, title } = {}) {
   if (!taskId) return false;
+  if (title) rememberTaskTitle(taskId, title);
   const sidebarRight = ctx?.get?.('sidebarRight') ?? null;
   if (!sidebarRight || typeof sidebarRight.openResource !== 'function') return false;
-  if (typeof sidebarRight.mounted?.getSnapshot === 'function' && !sidebarRight.mounted.getSnapshot()) {
+  const address = diffResourceAddress(taskId);
+  const options = { kind: DIFF_TAB_KIND };
+
+  const hasMountedCheck = typeof sidebarRight.mounted?.getSnapshot === 'function';
+  if (!hasMountedCheck || sidebarRight.mounted.getSnapshot()) {
+    try {
+      sidebarRight.openResource(address, options);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const targetSession = parentSessionId || masterSessionId;
+  const uiWorkspace = resolveUiWorkspace(ctx);
+  if (!targetSession || typeof uiWorkspace?.openSession !== 'function') {
     return false;
   }
+
+  cancelPendingDiffOpen();
+  cancelPendingDiffOpen = () => {};
   try {
-    sidebarRight.openResource(diffResourceAddress(taskId), { kind: DIFF_TAB_KIND });
-    return true;
+    uiWorkspace.openSession(targetSession);
   } catch {
     return false;
   }
+  cancelPendingDiffOpen = waitAndOpenDiffResource(sidebarRight, targetSession, address);
+  return true;
 }
 
 export function buildDiffBlockLabels(t) {
@@ -93,15 +209,37 @@ function RawUnifiedDiff({ diff, t }) {
   );
 }
 
+function UntrackedFilesBox({ untrackedFiles, t }) {
+  if (!Array.isArray(untrackedFiles) || !untrackedFiles.length) return null;
+  return (
+    <div className="corilo-sa-untracked-box">
+      <div className="corilo-sa-untracked-head">
+        {t('untrackedFilesLabel')} ({untrackedFiles.length})
+      </div>
+      <ul className="corilo-sa-untracked-list">
+        {untrackedFiles.map((filePath) => (
+          <li key={filePath}><code>{filePath}</code></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function StructuredDiffViewer({ diffData, selectedPath, onSelectPath, t }) {
   const files = Array.isArray(diffData?.files) ? diffData.files : [];
+  const untrackedFiles = Array.isArray(diffData?.untrackedFiles) ? diffData.untrackedFiles : [];
   const labels = useMemo(() => buildDiffBlockLabels(t), [t]);
   const activeFile = files.find((f) => f.path === selectedPath) || files[0] || null;
   const hasNativeDiffBlock = typeof DiffBlock === 'function';
 
   if (!files.length) {
-    if (diffData?.diff) {
-      return <RawUnifiedDiff diff={diffData.diff} t={t} />;
+    if (diffData?.diff || untrackedFiles.length > 0) {
+      return (
+        <>
+          <UntrackedFilesBox untrackedFiles={untrackedFiles} t={t} />
+          {diffData?.diff && <RawUnifiedDiff diff={diffData.diff} t={t} />}
+        </>
+      );
     }
     return <p style={{ margin: 0, color: 'var(--forest-muted)' }}>{t('noDiffChanges')}</p>;
   }
@@ -172,10 +310,17 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
 
   function SidebarDiffTitle({ useTabInfo }) {
     const { tab } = useTabInfo();
+    const taskId = parseDiffResourceAddress(tab?.contentId);
+    const cachedTitle = useSyncExternalStore(
+      subscribeTaskTitles,
+      () => resolveCachedTaskTitle(taskId),
+      () => resolveCachedTaskTitle(taskId),
+    );
+    const label = cachedTitle ? `${t('diffReviewTabTitle')} · ${cachedTitle}` : tab.title;
     return (
-      <span className="corilo-sa-sidebar-tab-title">
+      <span className="corilo-sa-sidebar-tab-title" title={label}>
         <GitBranch size={13} aria-hidden="true" />
-        <span>{tab.title}</span>
+        <span>{label}</span>
       </span>
     );
   }
@@ -190,17 +335,27 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
     const [busy, setBusy] = useState(false);
     const [confirmAction, setConfirmAction] = useState('');
     const [error, setError] = useState('');
+    const seqRef = useRef(0);
+    const abortRef = useRef(null);
 
     const load = useCallback(async () => {
       if (!taskId) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const seq = ++seqRef.current;
       setLoading(true);
       setError('');
       try {
         const [taskDetail, diffRes] = await Promise.all([
-          apiCall('tasks/read', { id: taskId }).catch(() => null),
-          apiCall('worktree/diff', { id: taskId }),
+          apiCall('tasks/read', { id: taskId }, controller.signal).catch(() => null),
+          apiCall('worktree/diff', { id: taskId }, controller.signal),
         ]);
-        if (taskDetail) setTask(taskDetail);
+        if (controller.signal.aborted || seqRef.current !== seq) return;
+        if (taskDetail) {
+          setTask(taskDetail);
+          if (taskDetail.title) rememberTaskTitle(taskId, taskDetail.title);
+        }
         setDiffData(diffRes);
         setSelectedPath((prev) => {
           const files = Array.isArray(diffRes?.files) ? diffRes.files : [];
@@ -208,14 +363,22 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
           return files[0]?.path || '';
         });
       } catch (err) {
+        if (controller.signal.aborted || seqRef.current !== seq) return;
         setError(err instanceof Error ? err.message : String(err));
       } finally {
-        setLoading(false);
+        if (seqRef.current === seq) {
+          setLoading(false);
+        }
       }
     }, [taskId]);
 
     useEffect(() => {
       void load();
+      return () => {
+        abortRef.current?.abort();
+        abortRef.current = null;
+        seqRef.current += 1;
+      };
     }, [load]);
 
     useEffect(() => {
@@ -266,20 +429,22 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
 
     if (!taskId) {
       return (
-        <div className="corilo-sa-diff-pane">
+        <div className="corilo-sa corilo-sa-sidebar-diff corilo-sa-diff-pane">
           <p className="corilo-sa-alert">{t('diffInvalidTask')}</p>
         </div>
       );
     }
 
     const untrackedFiles = Array.isArray(diffData?.untrackedFiles) ? diffData.untrackedFiles : [];
+    const displayTitle = task?.title || resolveCachedTaskTitle(taskId) || taskId;
+    const isDestructiveCleanup = confirmAction === 'cleanup' && !task?.worktreeMerged;
 
     return (
-      <div className="corilo-sa corilo-sa-diff-pane">
+      <div className="corilo-sa corilo-sa-sidebar-diff corilo-sa-diff-pane">
         <div className="corilo-sa-diff-pane-head">
-          <div className="corilo-sa-diff-pane-title">
+          <div className="corilo-sa-diff-pane-title" title={taskId}>
             <GitBranch size={15} aria-hidden="true" />
-            <strong>{task?.title || taskId}</strong>
+            <strong>{displayTitle}</strong>
           </div>
           <div className="corilo-sa-actions">
             <button
@@ -297,6 +462,7 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
                 type="button"
                 className="sa-sm sa-primary"
                 disabled={busy || loading || diffData?.dirty}
+                title={diffData?.dirty ? t('mergeDisabledDirtyHint') : undefined}
                 onClick={() => setConfirmAction('merge')}
               >
                 <GitMerge size={12} />{t('mergeWorktree')}
@@ -316,11 +482,11 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
         </div>
 
         {confirmAction && (
-          <div className="corilo-sa-diff-confirm">
+          <div className="corilo-sa-diff-confirm" data-danger={isDestructiveCleanup ? 'true' : undefined}>
             <span>
               {confirmAction === 'merge'
                 ? t('confirmMergeDesc').replace('{branch}', diffData?.worktreeBranch || task?.worktreeBranch || '')
-                : t('confirmCleanupDesc').replace('{path}', diffData?.worktreePath || task?.worktreePath || '')}
+                : formatCleanupConfirmMessage(task, diffData, t)}
             </span>
             <div className="corilo-sa-actions">
               <button type="button" className="sa-sm" disabled={busy} onClick={() => setConfirmAction('')}>
@@ -357,6 +523,10 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
               {diffData.truncated && <span className="corilo-sa-pill" data-tone="warn">{t('diffTruncated')}</span>}
             </div>
 
+            {diffData.dirty && !task?.worktreeMerged && !task?.worktreeCleaned && (
+              <p className="corilo-sa-diff-hint" role="note">{t('mergeDisabledDirtyHint')}</p>
+            )}
+
             <StructuredDiffViewer
               diffData={diffData}
               selectedPath={selectedPath}
@@ -372,6 +542,14 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
   ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scope) => {
     if (typeof scope.sidebarRightTabs?.register !== 'function') return;
     scope.effect(
+      () => () => {
+        cancelPendingDiffOpen();
+        cancelPendingDiffOpen = () => {};
+      },
+      'corilo-superagent: right sidebar diff pending opener cleanup',
+    );
+
+    scope.effect(
       () => scope.sidebarRightTabs.register({
         id: DIFF_TAB_ID,
         kind: DIFF_TAB_KIND,
@@ -380,24 +558,31 @@ export function registerDiffReviewTab(ctx, { NS = 'coriloSuperagent', t, notifyT
         canOpen: (address) => parseDiffResourceAddress(address) !== null,
         title: (address) => {
           const taskId = parseDiffResourceAddress(address);
-          return taskId ? `${t('diffReviewTabTitle')} · ${taskId}` : t('diffReviewTabTitle');
+          const resolved = resolveCachedTaskTitle(taskId) || taskId;
+          return resolved ? `${t('diffReviewTabTitle')} · ${resolved}` : t('diffReviewTabTitle');
         },
       }),
       'corilo-superagent: right sidebar diff review tab type',
     );
 
-    scope.slots.inject('sidebar.right.pane.tab', () =>
-      scope.slots.register(
-        { name: 'sidebar.right.pane.tab', key: DIFF_TAB_ID, locale: NS },
-        SidebarDiffBody,
+    scope.effect(
+      () => scope.slots.inject('sidebar.right.pane.tab', () =>
+        scope.slots.register(
+          { name: 'sidebar.right.pane.tab', key: DIFF_TAB_ID, locale: NS },
+          SidebarDiffBody,
+        ),
       ),
+      'corilo-superagent: right sidebar diff pane body slot',
     );
 
-    scope.slots.inject('sidebar.right.pane.tab.title', () =>
-      scope.slots.register(
-        { name: 'sidebar.right.pane.tab.title', key: DIFF_TAB_ID, locale: NS },
-        SidebarDiffTitle,
+    scope.effect(
+      () => scope.slots.inject('sidebar.right.pane.tab.title', () =>
+        scope.slots.register(
+          { name: 'sidebar.right.pane.tab.title', key: DIFF_TAB_ID, locale: NS },
+          SidebarDiffTitle,
+        ),
       ),
+      'corilo-superagent: right sidebar diff pane title slot',
     );
   });
 }

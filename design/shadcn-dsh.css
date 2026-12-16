@@ -6,6 +6,12 @@
   .corilo-sa-chat-card,
   .corilo-sa-chat-row,
   .corilo-sa-dock-chip,
+  .corilo-sa-native-settings,
+  .corilo-sa-action-card,
+  .corilo-sa-nav-badge,
+  .corilo-sa-sidebar-diff,
+  .corilo-notes-preview,
+  .corilo-notes-settings,
   .corilo-planner,
   .corilo-todos,
   .la-learning,
@@ -18,7 +24,9 @@
   .la-row,
   .la-tail,
   .la-chip,
-  .la-guide-entry
+  .la-guide-entry,
+  .la-selection-action,
+  .la-doc-action
 ) {
   /* Core shadcn/ui x DSH --dsw-* surface & ink palette */
   --ui-bg: var(--dsw-alias-bg-base, light-dark(#ffffff, #151517));
@@ -119,6 +127,12 @@ body[data-ds-dark-theme] :where(
   .corilo-sa-chat-card,
   .corilo-sa-chat-row,
   .corilo-sa-dock-chip,
+  .corilo-sa-native-settings,
+  .corilo-sa-action-card,
+  .corilo-sa-nav-badge,
+  .corilo-sa-sidebar-diff,
+  .corilo-notes-preview,
+  .corilo-notes-settings,
   .corilo-planner,
   .corilo-todos,
   .la-learning,
@@ -131,7 +145,9 @@ body[data-ds-dark-theme] :where(
   .la-row,
   .la-tail,
   .la-chip,
-  .la-guide-entry
+  .la-guide-entry,
+  .la-selection-action,
+  .la-doc-action
 ) {
   --ui-bg: var(--dsw-alias-bg-base, #151517);
   --ui-bg-subtle: var(--dsw-static-neutral-bluish-900, #1b1b1d);

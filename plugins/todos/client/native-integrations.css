@@ -52,16 +52,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 7px;
+  min-height: 28px;
+  padding: 0 9px;
   border-radius: 6px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.25));
   background: transparent;
   color: var(--dsw-alias-label-primary, inherit);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .corilo-todos-activity-btn {
+    min-height: 36px;
+    padding: 0 12px;
+  }
 }
 
 .corilo-todos-activity-btn:hover:not(:disabled) {
@@ -344,6 +351,21 @@
   color: var(--ui-fg-muted, var(--dsw-alias-label-secondary, inherit));
 }
 
+.corilo-todos-ac-settled-failed {
+  font-weight: 500;
+  color: var(--ui-red, var(--dsw-alias-label-danger, #dc2626));
+}
+
+.corilo-todos-ac-warning {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: var(--ui-r-sm, 6px);
+  background: var(--ui-amber-soft, rgba(217, 119, 6, 0.12));
+  color: var(--ui-amber, #b45309);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .corilo-todos-ac-settled-list {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -416,4 +438,217 @@
 .corilo-todos-ac-btn-primary:hover:not(:disabled) {
   background: var(--ui-primary-hover, var(--dsw-alias-brand-primary, #262930));
   opacity: 0.92;
+}
+
+/* Native DSH Settings Section (matches GeneralSection.module.css & --dsw-* tokens) */
+.corilo-todos-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+  font-family: var(--dsw-font-family, var(--forest-font, inherit));
+}
+
+.corilo-todos-settings-title {
+  margin: 0 0 -4px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+}
+
+.corilo-todos-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.corilo-todos-settings-group-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+}
+
+.corilo-todos-settings-card {
+  min-width: 0;
+  padding: 0 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--ui-border, rgba(128, 128, 128, 0.2)));
+  border-radius: var(--dsw-radius-xl, var(--ui-r-lg, 12px));
+  background: var(--dsw-alias-settings-card-fill, var(--ui-bg-subtle, transparent));
+}
+
+.corilo-todos-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2, var(--ui-border, rgba(128, 128, 128, 0.2)));
+}
+
+.corilo-todos-settings-row:last-child {
+  border-bottom: none;
+}
+
+.corilo-todos-settings-row-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.corilo-todos-settings-row-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+}
+
+.corilo-todos-settings-row-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+  overflow-wrap: anywhere;
+}
+
+.corilo-todos-settings-row-desc.is-error {
+  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+}
+
+.corilo-todos-settings-row-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.corilo-todos-settings-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--dsw-alias-fill-secondary, var(--ui-bg-muted, rgba(128, 128, 128, 0.12)));
+  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+}
+
+.corilo-todos-settings-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.corilo-todos-settings-pill.is-ok {
+  background: var(--ui-green-soft, rgba(22, 163, 74, 0.12));
+  color: var(--ui-green, #16a34a);
+}
+
+.corilo-todos-settings-pill.is-error {
+  background: var(--ui-red-soft, rgba(220, 38, 38, 0.12));
+  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+}
+
+.corilo-todos-settings-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  padding: 14px 0 16px;
+}
+
+.corilo-todos-settings-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md, var(--ui-r-md, 8px));
+  border: 0.5px solid var(--dsw-alias-border-l2, var(--ui-border, rgba(128, 128, 128, 0.18)));
+  background: var(--dsw-alias-bg-base, var(--ui-bg, transparent));
+}
+
+.corilo-todos-settings-stat-value {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+}
+
+.corilo-todos-settings-stat-value.is-alert {
+  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+}
+
+.corilo-todos-settings-stat-label {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.corilo-todos-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-md, var(--ui-r-md, 8px));
+  border: 0.5px solid var(--dsw-alias-border-l2, var(--ui-border, rgba(128, 128, 128, 0.25)));
+  background: var(--dsw-alias-bg-base, var(--ui-bg, transparent));
+  color: var(--dsw-alias-label-primary, var(--ui-fg, inherit));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.corilo-todos-settings-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, var(--ui-bg-hover, rgba(128, 128, 128, 0.1)));
+}
+
+.corilo-todos-settings-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.corilo-todos-settings-btn-primary {
+  border-color: transparent;
+  background: var(--dsw-alias-brand-primary, var(--ui-primary, #0f1115));
+  color: var(--dsw-alias-label-primary-foreground, var(--ui-primary-fg, #ffffff));
+}
+
+.corilo-todos-settings-btn-primary:hover:not(:disabled) {
+  background: var(--dsw-alias-brand-primary, var(--ui-primary-hover, #262930));
+  opacity: 0.92;
+}
+
+@media (max-width: 560px) {
+  .corilo-todos-settings-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .corilo-todos-settings-row-controls {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }

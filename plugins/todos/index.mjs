@@ -5,6 +5,7 @@ import { taskTools } from './task-tools.mjs';
 import { scheduleTools } from './schedule-tools.mjs';
 import { startReminders } from './reminders.mjs';
 import { registerTodoActionCards } from './action-cards.mjs';
+import { parseSmartDate } from './smart-date.mjs';
 
 export const name = 'corilo-todos';
 export const inject = ['tools'];
@@ -25,16 +26,34 @@ export async function apply(ctx, config) {
   ctx.inject(['commands'], (scope) => {
     scope.effect(() => scope.commands.register({
       name: 'todo',
-      description: 'Quickly add a personal task to Todos',
+      description: 'Browse today’s tasks or quickly add a task with optional smart date/time',
       input: { hint: 'Task title to add to Inbox' },
       async handler({ rawInput, signal }) {
         signal?.throwIfAborted();
-        const title = typeof rawInput === 'string' ? rawInput.trim() : '';
-        if (!title) {
+        const raw = typeof rawInput === 'string' ? rawInput.trim() : '';
+        if (!raw) {
           return { kind: 'error', text: 'Task title is required. Usage: /todo <title>' };
         }
         try {
-          const task = await store.createTask({ title });
+          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+          const parsed = parseSmartDate(raw, { timeZone });
+          const payload = parsed
+            ? {
+                title: parsed.cleanTitle,
+                startAt: parsed.startAt,
+                endAt: parsed.endAt,
+                allDay: parsed.allDay,
+                reminderAt: parsed.reminderAt,
+              }
+            : { title: raw };
+          const task = await store.createTask(payload);
+          if (parsed) {
+            const schedule =
+              parsed.matchedText && parsed.matchedText !== parsed.plannedDate
+                ? `${parsed.matchedText} (${parsed.plannedDate})`
+                : parsed.plannedDate;
+            return { kind: 'success', text: `Added task: ${task.title} [${schedule}]` };
+          }
           return { kind: 'success', text: `Added to Inbox: ${task.title}` };
         } catch (error) {
           if (signal?.aborted) throw error;

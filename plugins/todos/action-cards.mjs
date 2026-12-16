@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { taskValue } from './task-service.mjs';
 
 export const ACTION_PROPOSE_TODOS = 'corilo_propose_todos';
 export const TODO_ACTION_CARD_SKILL_NAME = 'corilo-propose-todos';
@@ -144,6 +145,15 @@ export function validateProposeTodosDetails(raw) {
       }
     }
 
+    try {
+      taskValue(clean);
+    } catch (error) {
+      return {
+        success: false,
+        error: `items[${i}]: ${error?.message || 'invalid task value'}`,
+      };
+    }
+
     normalizedItems.push(clean);
   }
 
@@ -213,7 +223,7 @@ export function registerTodoActionCards(ctx, store) {
         details: proposeTodosDetailsSchema,
         verbs: { create: { writes: true } },
         openPhases: ['failed'],
-        statusFields: ['createdCount', 'skippedCount', 'titles'],
+        statusFields: ['createdCount', 'skippedCount', 'failedCount', 'titles'],
         statusGuidance: 'Do not recreate tasks that were already created or skipped by the user.',
         async act(agent, proposal, verb, payload) {
           if (verb !== 'create') {
@@ -253,12 +263,20 @@ export function registerTodoActionCards(ctx, store) {
             }
           }
 
+          const skippedCount = items.length - selection.indices.length;
+          const failedCount = errors.length;
+
           if (createdIds.length === 0) {
             const decision = {
               cardId: proposal.cardId,
               action: ACTION_PROPOSE_TODOS,
               phase: 'failed',
-              data: { error: errors[0] || 'Failed to create tasks' },
+              data: {
+                error: errors[0] || 'Failed to create tasks',
+                failedCount,
+                skippedCount,
+                ...(errors.length ? { errors } : {}),
+              },
             };
             scope.actionCards.record(agent, decision);
             return { status: 'settled', decision };
@@ -270,9 +288,11 @@ export function registerTodoActionCards(ctx, store) {
             phase: 'created',
             data: {
               createdCount: createdIds.length,
-              skippedCount: items.length - createdIds.length,
+              skippedCount,
+              failedCount,
               titles: createdTitles,
               ids: createdIds,
+              ...(errors.length ? { errors } : {}),
             },
           };
           scope.actionCards.record(agent, decision);

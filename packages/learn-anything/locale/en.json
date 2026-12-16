@@ -225,5 +225,7 @@
   "prompt.probeSelection": "About \"{excerpt}\": help me probe the underlying concept with a Socratic question or short scenario before giving the answer.",
   "document.study": "Study",
   "document.studyHint": "Ask the tutor to ingest and study this file",
-  "prompt.studyDocument": "Please ingest and guide me through studying this file: {path}"
+  "prompt.studyDocument": "Please ingest and guide me through studying this file: {path}",
+  "prompt.inserted": "Added to composer",
+  "prompt.insertFailed": "Could not insert into composer"
 }

@@ -22,10 +22,10 @@ export function createWorkspace(ctx) {
   const frame=document.createElement('iframe');frame.title=t("Corilo Files.md 工作区");
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox');
   frame.style.cssText='position:fixed;border:0;display:none;visibility:hidden;z-index:2;background:transparent';
-  let dirty=false, settled=false, observer, target, pendingOpen=null;
+  let dirty=false, settled=false, frameLoaded=false, observer, target, pendingOpen=null;
   const listeners=new Set();
   const flushPendingOpen=()=>{
-    if(!settled||!pendingOpen)return;
+    if((!settled&&!frameLoaded)||!pendingOpen)return;
     const next=pendingOpen;
     pendingOpen=null;
     frame.contentWindow?.postMessage({
@@ -54,8 +54,14 @@ export function createWorkspace(ctx) {
     syncLocale();
     syncTheme();
     // An HTTP error page or a failed adapter load cannot send the workspace message.
-    if(frame.hasAttribute('src') && frame.contentDocument?.URL!=='about:blank'
-      && !frame.contentDocument?.getElementById('corilo-workspace-alert'))settle();
+    if(frame.hasAttribute('src') && frame.contentDocument?.URL!=='about:blank'){
+      frameLoaded=true;
+      if(!frame.contentDocument?.getElementById('corilo-workspace-alert')){
+        settle();
+      }else if(pendingOpen){
+        flushPendingOpen();
+      }
+    }
   };
   const onExternalOpen=event=>{
     const detail=event?.detail;
@@ -67,7 +73,7 @@ export function createWorkspace(ctx) {
     subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};},
     open(path,line,immediateIfSettled=false){
       pendingOpen={path,line};
-      if(settled&&(target||immediateIfSettled))flushPendingOpen();
+      if((settled||frameLoaded)&&(target||immediateIfSettled))flushPendingOpen();
     },
     attach(element){
       target=element;
@@ -78,7 +84,7 @@ export function createWorkspace(ctx) {
       observer.observe(element);
       syncTheme();
       if(pendingOpen){
-        if(settled)flushPendingOpen();
+        if(settled||frameLoaded)flushPendingOpen();
       }else{
         frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);
       }

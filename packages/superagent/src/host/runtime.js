@@ -2,6 +2,7 @@ import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { detectAgentTeams, detectVoiceInput, detectWorktrees } from './capabilities.js';
 import { createGitWorktree, getWorktreeDiff, mergeWorktree, removeWorktree } from './git-ops.js';
 import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
 import {
@@ -184,6 +185,17 @@ export class SuperagentRuntime {
     return (typeof this.ctx.get === 'function' ? this.ctx.get('workspaceRegistry') : this.ctx.workspaceRegistry) ?? null;
   }
 
+  get agentTeamsService() {
+    return (typeof this.ctx.get === 'function' ? this.ctx.get('agentTeams') : this.ctx.agentTeams) ?? null;
+  }
+
+  getLiveMasterAgent() {
+    const masterId = this.store.getMasterSessionId();
+    if (!masterId) return null;
+    const agents = (typeof this.ctx.get === 'function' ? this.ctx.get('agents') : this.ctx.agents) ?? null;
+    return agents?.get?.(masterId) ?? null;
+  }
+
   resolveMemoryTarget() {
     return resolveMemoryPath(this.dataRoot, this.store.getMemoryPath());
   }
@@ -252,6 +264,116 @@ export class SuperagentRuntime {
     return topics;
   }
 
+  resolveSuperagentWorkerRef(ref, masterAgent = null) {
+    if (typeof ref !== 'string') return null;
+    const candidate = ref.trim();
+    if (!candidate) return null;
+    const bySession = this.store.getTaskBySessionId(candidate);
+    if (bySession) return bySession;
+    const pending = this.pendingWorkerTasks.get(candidate);
+    if (pending) {
+      const pendingTask = this.store.getTask(pending.taskId);
+      if (pendingTask) return pendingTask;
+    }
+    if (candidate.startsWith('sa-')) {
+      const byTaskId = this.store.getTask(candidate);
+      if (byTaskId) return byTaskId;
+    }
+    const subagents = this.subagentService;
+    const liveAgents = this.ctx.get?.('agents')?.list?.() ?? [];
+    if (subagents && typeof subagents.namesOf === 'function' && liveAgents.length > 0) {
+      for (const live of liveAgents) {
+        if (!live?.id) continue;
+        try {
+          const names = subagents.namesOf(live);
+          if (names?.self === candidate) {
+            const matched = this.store.getTaskBySessionId(live.id);
+            if (matched) return matched;
+          }
+        } catch {}
+      }
+    }
+    // Inspect masterAgent.session's durable subagentCatalog projection so cold/evicted workers (e.g. "agent-1") cannot be cold-resumed or targeted.
+    const masterSession = masterAgent?.session;
+    if (masterSession) {
+      try {
+        const catalog = this.ctx.get?.('sessionProjections')
+          ?.getProjections?.(masterSession, ['subagentCatalog'])
+          ?.values?.subagentCatalog;
+        if (Array.isArray(catalog)) {
+          for (const entry of catalog) {
+            if (!entry || typeof entry !== 'object') continue;
+            const entryId = typeof entry.id === 'string'
+              ? entry.id
+              : (typeof entry.childId === 'string' ? entry.childId : '');
+            if (!entryId) continue;
+            if (entry.name === candidate || entryId === candidate) {
+              const matched = this.store.getTaskBySessionId(entryId);
+              if (matched) return matched;
+              const pendingMatched = this.pendingWorkerTasks.get(entryId);
+              if (pendingMatched) {
+                const pendingTask = this.store.getTask(pendingMatched.taskId);
+                if (pendingTask) return pendingTask;
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  guardMasterSubagentControl(agent, exec) {
+    const toolName = exec?.name;
+    if (toolName !== 'send_message' && toolName !== 'interrupt_agent' && toolName !== 'wait_agent') {
+      return undefined;
+    }
+    const args = exec?.arguments && typeof exec.arguments === 'object' ? exec.arguments : {};
+    const candidates = [
+      args.agent,
+      args.target,
+      args.targetId,
+      args.sessionId,
+      args.session_id,
+      args.agentId,
+      args.agent_id,
+    ].filter((val) => typeof val === 'string' && val.trim());
+
+    for (const ref of candidates) {
+      const task = this.resolveSuperagentWorkerRef(ref, agent);
+      if (!task) continue;
+      if (toolName === 'send_message') {
+        return `Blocked: "${ref}" is a SuperAgent-managed worker (task ${task.id}). Do not use send_message on superagent_dispatch workers; use superagent_message(task_id="${task.id}", message=...) instead.`;
+      }
+      if (toolName === 'interrupt_agent') {
+        return `Blocked: "${ref}" is a SuperAgent-managed worker (task ${task.id}). Do not use interrupt_agent on superagent_dispatch workers; use superagent_cancel(task_id="${task.id}") instead.`;
+      }
+      return `Blocked: "${ref}" is a SuperAgent-managed worker (task ${task.id}). Do not call wait_agent for superagent_dispatch workers; end your turn and wait for automatic [Superagent Report] messages instead.`;
+    }
+
+    const hasActiveSuperagentWork = this.store.countRunning() > 0
+      || this.pendingWorkerTasks.size > 0
+      || (this.store.getStats()?.queued ?? 0) > 0;
+    if (toolName === 'wait_agent' && hasActiveSuperagentWork) {
+      let teamEnabled = false;
+      try {
+        teamEnabled = Boolean(this.agentTeamsService?.isEnabled?.(agent));
+      } catch {}
+      const liveAgents = this.ctx.get?.('agents')?.list?.() ?? [];
+      const hasNonSuperagentChild = liveAgents.some((live) => {
+        if (!live?.id || live.id === agent?.id) return false;
+        const parentId = live.session?.header?.parentSession;
+        if (parentId !== agent?.id) return false;
+        return !this.store.getTaskBySessionId(live.id) && !this.pendingWorkerTasks.has(live.id);
+      });
+      if (!teamEnabled && !hasNonSuperagentChild) {
+        return 'Blocked: do not call wait_agent for SuperAgent-managed workers. End your turn and wait for automatic [Superagent Report] messages; wait_agent is only for subagent_fork or Agent Team teammates.';
+      }
+    }
+
+    return undefined;
+  }
+
   decorateAgent(agent) {
     if (!agent || !agent.id || this.bindings.has(agent)) return false;
     let masterId = this.store.getMasterSessionId();
@@ -312,6 +434,9 @@ export class SuperagentRuntime {
         }));
         disposers.unshift(() => { generation++; this.learningChecks.delete(agent); });
         void check.refresh();
+      }
+      if (typeof scope.tools.guard === 'function') {
+        disposers.push(scope.tools.guard((exec) => this.guardMasterSubagentControl(agent, exec)));
       }
       for (const def of createMasterTools(this)) {
         disposers.push(scope.tools.register(def));
@@ -559,8 +684,15 @@ export class SuperagentRuntime {
 
   async bindMasterSession(sessionId) {
     if (!sessionId || typeof sessionId !== 'string') throw fail('Session ID 无效');
+    if (this.store.getTaskBySessionId(sessionId) || this.store.getWorkerParent(sessionId)) {
+      throw fail('不能将子代理 Worker 会话绑定为主 Session', 400);
+    }
     const resolved = await this.sessionController?.resolveAgent(sessionId);
     if (resolved?.error) throw fail(resolved.error.message || '目标 Session 不存在', 404);
+    const header = resolved?.agent?.session?.header;
+    if (header?.origin === 'subagent' || header?.parentSession || (header?.delegationDepth ?? 0) > 0) {
+      throw fail('不能将子代理会话绑定为主 Session', 400);
+    }
     this.setMasterSession(sessionId);
     if (resolved?.agent) this.decorateAgent(resolved.agent);
     return { sessionId };
@@ -576,6 +708,16 @@ export class SuperagentRuntime {
     }
     this.decorateAgent(resolved.agent);
     return { masterId: ensured.sessionId, masterAgent: resolved.agent };
+  }
+
+  async ensureMasterAgent({ cwd } = {}) {
+    const live = this.getLiveMasterAgent();
+    if (live) {
+      this.decorateAgent(live);
+      return live;
+    }
+    const { masterAgent } = await this.resolveMasterAgent({ cwd });
+    return masterAgent;
   }
 
   async dispatchTask(args) {
@@ -725,6 +867,9 @@ export class SuperagentRuntime {
   async mergeWorktree(taskId) {
     const task = this.store.getTask(taskId);
     if (!task) throw fail('任务不存在', 404);
+    if (task.status === 'running') {
+      throw fail('任务仍在运行中，请等待任务结束或先取消后再合并 Worktree', 409);
+    }
     const res = await mergeWorktree(task);
     const updated = this.store.markWorktreeMerged(taskId);
     return { ...res, task: updated };
@@ -733,9 +878,109 @@ export class SuperagentRuntime {
   async cleanupWorktree(taskId, { deleteBranch = false, forceDeleteBranch = false } = {}) {
     const task = this.store.getTask(taskId);
     if (!task) throw fail('任务不存在', 404);
+    if (task.status === 'running') {
+      throw fail('任务仍在运行中，请等待任务结束或先取消后再清理 Worktree', 409);
+    }
     const res = await removeWorktree(task, { deleteBranch, forceDeleteBranch });
     const updated = this.store.markWorktreeCleaned(taskId);
     return { ...res, task: updated };
+  }
+
+  getWorktreeBackendInfo() {
+    return detectWorktrees(this.ctx);
+  }
+
+  getTeamStatus(explicitMasterAgent = null) {
+    const svc = this.agentTeamsService;
+    if (!svc || typeof svc.isEnabled !== 'function' || typeof svc.listTasks !== 'function') {
+      return {
+        available: false,
+        enabled: false,
+        tasks: [],
+        writeScopeWarnings: [],
+      };
+    }
+    const masterAgent = explicitMasterAgent ?? this.getLiveMasterAgent();
+    if (!masterAgent) {
+      return {
+        available: true,
+        enabled: false,
+        tasks: [],
+        writeScopeWarnings: [],
+      };
+    }
+    try {
+      const enabled = Boolean(svc.isEnabled(masterAgent));
+      const rawTasks = enabled ? svc.listTasks(masterAgent) : [];
+      const tasks = Array.isArray(rawTasks) ? rawTasks : [];
+      const writeScopeWarnings = tasks.flatMap((task) =>
+        (Array.isArray(task?.writeScopeWarnings) ? task.writeScopeWarnings : [])
+          .filter((w) => typeof w === 'string' && w.trim())
+          .map((warning) => ({
+            taskId: task.id,
+            subject: task.subject || task.id,
+            warning,
+          })),
+      );
+      return {
+        available: true,
+        enabled,
+        tasks,
+        writeScopeWarnings,
+      };
+    } catch {
+      return {
+        available: true,
+        enabled: false,
+        tasks: [],
+        writeScopeWarnings: [],
+      };
+    }
+  }
+
+  async toggleTeam(enabled, signal) {
+    if (typeof enabled !== 'boolean') {
+      throw fail('enabled 必须是布尔值', 400);
+    }
+    const svc = this.agentTeamsService;
+    if (!svc || typeof svc.setEnabled !== 'function') {
+      throw fail('当前 DSH 环境未启用 agentTeams 服务', 501);
+    }
+    let masterAgent = this.getLiveMasterAgent();
+    if (!enabled) {
+      if (!masterAgent) {
+        const masterId = this.store.getMasterSessionId();
+        if (!masterId) {
+          return {
+            available: true,
+            enabled: false,
+            tasks: [],
+            writeScopeWarnings: [],
+          };
+        }
+        const resolved = await this.sessionController?.resolveAgent?.(masterId);
+        if (!resolved || resolved.error || !resolved.agent) {
+          return {
+            available: true,
+            enabled: false,
+            tasks: [],
+            writeScopeWarnings: [],
+          };
+        }
+        masterAgent = resolved.agent;
+      }
+    } else if (!masterAgent) {
+      masterAgent = await this.ensureMasterAgent();
+    }
+    try {
+      await svc.setEnabled(masterAgent, enabled, signal);
+    } catch (err) {
+      if (err?.code === 'TEAM_LEAD_REQUIRED') {
+        throw fail(err.message || '仅根主会话可切换 Agent Team 模式', 409);
+      }
+      throw err;
+    }
+    return this.getTeamStatus(masterAgent);
   }
 
   async getCapabilities() {
@@ -767,15 +1012,25 @@ export class SuperagentRuntime {
       } catch {}
     }
 
+    const scheduleAvailable = Boolean(this.scheduleService);
+    const liveMasterAgent = this.getLiveMasterAgent();
+
     return {
       models,
       defaultModel,
       workspaces,
-      scheduleAvailable: Boolean(this.scheduleService),
+      scheduleAvailable,
+      nativeSubagents: this.supportsNativeSubagents(),
+      schedule: scheduleAvailable,
+      actionCards: Boolean(this.ctx.get?.('actionCards')),
+      learningTopics: Boolean(this.learningTopics),
+      worktrees: this.getWorktreeBackendInfo(),
+      agentTeams: detectAgentTeams(this.ctx, liveMasterAgent),
+      voiceInput: detectVoiceInput(this.ctx),
     };
   }
 
-  async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic } = {}) {
+  async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic, locale } = {}) {
     const svc = this.scheduleService;
     if (!svc || typeof svc.create !== 'function') {
       throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
@@ -787,33 +1042,64 @@ export class SuperagentRuntime {
       masterId = ensured.sessionId;
     }
 
+    const playbook = PLAYBOOKS.find((p) => p.id === playbookId);
     const req = buildPlaybookScheduleRequest(playbookId, {
       timeZone,
       time,
       weekdays,
       cwd: cwd || this.store.getDefaultCwd() || this.defaultCwd,
       topic,
+      locale,
       masterSessionId: masterId,
       masterPreset: this.masterPreset,
     });
+    const isParameterized = Boolean(playbook?.needsTopic || playbook?.needsCwd);
+    const extractParamSuffix = (title) => {
+      if (typeof title !== 'string') return '';
+      const trimmed = title.trim();
+      for (const base of [playbook?.title, playbook?.titleEn].filter(Boolean)) {
+        if (trimmed === base) return '';
+        if (trimmed.startsWith(`${base} · `)) return trimmed.slice(base.length + 3);
+      }
+      return trimmed;
+    };
+    const reqSuffix = isParameterized ? extractParamSuffix(req.title) : '';
 
-    // Deduplicate against an existing active schedule for the same playbook.
+    // Deduplicate against an existing active schedule for the same playbook (and matching parameter suffix for parameterized playbooks) on the matching target session.
     if (typeof svc.catalog === 'function') {
+      let entries;
       try {
-        const entries = await svc.catalog();
-        const existing = (Array.isArray(entries) ? entries : []).find((entry) => {
-          const isActive = entry?.status ? entry.status === 'active' : Boolean(entry?.active);
-          return isActive && matchPlaybookId(entry) === playbookId;
-        });
-        if (existing) {
-          if (typeof svc.edit === 'function') {
-            const patch = {
-              title: req.title,
-              prompt: req.prompt,
-              timing: req.timing,
-              active: true,
-            };
-            let updated = await svc.edit({
+        entries = await svc.catalog();
+      } catch (err) {
+        if (err?.name === 'SuperagentError') throw err;
+        const msg = err instanceof Error ? err.message : String(err);
+        throw fail(`读取定时任务目录失败：${msg}`, 500);
+      }
+
+      const existing = (Array.isArray(entries) ? entries : []).find((entry) => {
+        const isActive = entry?.status ? entry.status === 'active' : Boolean(entry?.active);
+        if (!isActive || matchPlaybookId(entry) !== playbookId) return false;
+        if (masterId && entry?.target?.kind === 'session' && entry.target.sessionId && entry.target.sessionId !== masterId) {
+          return false;
+        }
+        if (isParameterized) {
+          const entryTitle = typeof entry?.title === 'string' ? entry.title.trim() : '';
+          return entryTitle === req.title || extractParamSuffix(entryTitle) === reqSuffix;
+        }
+        return true;
+      });
+
+      if (existing) {
+        if (typeof svc.edit === 'function') {
+          const patch = {
+            title: req.title,
+            prompt: req.prompt,
+            timing: req.timing,
+            active: true,
+          };
+          let updated;
+          try {
+            updated = await svc.edit({
               id: existing.id,
               action: 'update',
               patch,
@@ -826,14 +1112,19 @@ export class SuperagentRuntime {
                 patch,
               }, masterId || undefined);
             }
-            if (updated && !updated.code) {
-              return { ...updated, deduplicated: true, updated: true };
-            }
+          } catch (err) {
+            if (err?.name === 'SuperagentError') throw err;
+            const msg = err instanceof Error ? err.message : String(err);
+            throw fail(`更新已有定时剧本失败：${msg}`, 400);
           }
-          return { ...existing, deduplicated: true };
+          if (updated?.code === 'schedule_not_found') throw fail('定时剧本已不存在，请重试', 404);
+          if (updated?.code === 'schedule_conflict') throw fail('定时剧本已被其他会话修改，请刷新后重试', 409);
+          if (updated?.code) throw fail(`更新已有定时剧本失败：${updated.code}`, 400);
+          if (updated) {
+            return { ...updated, deduplicated: true, updated: true };
+          }
         }
-      } catch (err) {
-        if (err?.name === 'SuperagentError') throw err;
+        return { ...existing, deduplicated: true };
       }
     }
 

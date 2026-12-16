@@ -83,7 +83,13 @@ function extractLines(text, neededSet) {
   return result;
 }
 
-function startRipgrep(query, signal, check) {
+const isBenignEarlyClose = error =>
+  error?.code === 'EPIPE' ||
+  error?.code === 'ECONNRESET' ||
+  error?.code === 'ERR_STREAM_DESTROYED' ||
+  error?.code === 'ERR_STREAM_WRITE_AFTER_END';
+
+export function startRipgrep(query, signal, check, spawnProcess = spawn) {
   const remaining = check();
   // Only stdin is searched. ripgrep never opens paths from the knowledge base.
   // Consume the rest of each matching line, and replace the match with an
@@ -91,10 +97,19 @@ function startRipgrep(query, signal, check) {
   // Escaping preserves literal queries without expanding a common character
   // into thousands of JSON submatches or copying whole paragraphs back.
   const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const child = spawn(rgPath, ['--no-config', '--line-number', '--column', '--only-matching', '--replace', '', '--no-filename', '--color', 'never', '--ignore-case', '--text', '--max-count', String(libraryLimits.results + 1), '-e', `${literal}.*`, '--', '-'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-  let bytes = 0, output = '', settled = false, stdinClosed = false;
+  const child = spawnProcess(rgPath, ['--no-config', '--line-number', '--column', '--only-matching', '--replace', '', '--no-filename', '--color', 'never', '--ignore-case', '--text', '--max-count', String(libraryLimits.results + 1), '-e', `${literal}.*`, '--', '-'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let bytes = 0, output = '', settled = false, stdinClosed = false, killTimer = null;
   let resolvePromise, rejectPromise;
   const done = new Promise((resolve, reject) => { resolvePromise = resolve; rejectPromise = reject; });
+  // Prevent Node 24 UnhandledPromiseRejection if done rejects before `await rg.done`;
+  // awaiting `rg.done` still rethrows the rejection.
+  done.catch(() => {});
+  const clearKillTimer = () => {
+    if (killTimer !== null) {
+      clearTimeout(killTimer);
+      killTimer = null;
+    }
+  };
   const finish = (error, value) => {
     if (settled) return;
     settled = true;
@@ -102,9 +117,19 @@ function startRipgrep(query, signal, check) {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
     if (error) {
-      try { child.kill(); } catch {}
+      try { child.stdin?.destroy(); } catch {}
+      try { child.stdout?.destroy(); } catch {}
+      try { child.stderr?.destroy(); } catch {}
+      try { child.kill('SIGTERM'); } catch {}
+      if (child.exitCode === null && child.signalCode === null && child.pid) {
+        killTimer = setTimeout(() => {
+          try { child.kill('SIGKILL'); } catch {}
+        }, 1500);
+        killTimer.unref?.();
+      }
       rejectPromise(error);
     } else {
+      clearKillTimer();
       resolvePromise(value);
     }
   };
@@ -112,7 +137,11 @@ function startRipgrep(query, signal, check) {
   const timer = setTimeout(() => finish(fail(413, '全文搜索超时，请缩小知识库')), remaining);
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  child.on('error', () => finish(fail(503, '全文搜索暂不可用，请检查 ripgrep 平台依赖')));
+  child.on('error', () => {
+    clearKillTimer();
+    finish(fail(503, '全文搜索暂不可用，请检查 ripgrep 平台依赖'));
+  });
+  child.on('exit', clearKillTimer);
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', data => {
     bytes += Buffer.byteLength(data);
@@ -123,9 +152,10 @@ function startRipgrep(query, signal, check) {
   child.stdin.on('close', () => { stdinClosed = true; });
   child.stdin.on('error', error => {
     stdinClosed = true;
-    if (error.code !== 'EPIPE') finish(fail(503, '全文搜索暂不可用'));
+    if (!isBenignEarlyClose(error)) finish(fail(503, '全文搜索暂不可用'));
   });
   child.on('close', code => {
+    clearKillTimer();
     stdinClosed = true;
     if (code !== 0 && code !== 1) return finish(fail(503, '全文搜索暂不可用'));
     try {
@@ -150,10 +180,11 @@ function startRipgrep(query, signal, check) {
       ok = child.stdin.write(chunk);
     } catch (error) {
       stdinClosed = true;
-      if (error.code === 'EPIPE' || error.code === 'ERR_STREAM_DESTROYED') return false;
+      if (isBenignEarlyClose(error)) return false;
       throw error;
     }
     if (ok) return true;
+    if (settled || stdinClosed || child.stdin.destroyed || child.stdin.writableEnded) return false;
     return new Promise((resolve, reject) => {
       const waitRemaining = check();
       let waited = false;
@@ -172,7 +203,7 @@ function startRipgrep(query, signal, check) {
       };
       const onDrain = () => settleWait(null, !settled && !stdinClosed);
       const onClose = () => settleWait(null, false);
-      const onError = error => settleWait(error.code === 'EPIPE' ? null : error, false);
+      const onError = error => settleWait(isBenignEarlyClose(error) ? null : error, false);
       const onAbort = () => settleWait(fail(409, '操作已取消'));
       const waitTimer = setTimeout(() => settleWait(fail(413, '全文搜索超时，请缩小知识库')), waitRemaining);
       child.stdin.once('drain', onDrain);
@@ -185,8 +216,16 @@ function startRipgrep(query, signal, check) {
   return {
     done,
     writeChunk,
-    end() { if (!child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.end(); },
-    cancel(error) { finish(error); done.catch(() => {}); },
+    end() {
+      if (settled || stdinClosed || child.stdin.destroyed || child.stdin.writableEnded) return;
+      try {
+        child.stdin.end();
+      } catch (error) {
+        stdinClosed = true;
+        if (!isBenignEarlyClose(error)) finish(fail(503, '全文搜索暂不可用'));
+      }
+    },
+    cancel(error) { finish(error); },
     isStopped: () => settled || stdinClosed,
   };
 }
@@ -206,6 +245,9 @@ export async function searchNotes(store, { query, signal } = {}) {
     .map(file => ({ path: file.path, line: null, text: file.path, kind: 'filename' }));
   if (files.length === 0) {
     return { items: [], truncated: false };
+  }
+  if (items.length > libraryLimits.results) {
+    return { items: items.slice(0, libraryLimits.results), truncated: true };
   }
   // Stream safety-reviewed files sequentially into ripgrep without holding all
   // file contents in memory at once; retain only lightweight line offsets.

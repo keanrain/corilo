@@ -119,7 +119,7 @@ async function appendQuickNote(store, rawInput, signal) {
       });
       return { kind: 'success', text: 'Saved to Later.md' };
     } catch (error) {
-      if (error?.status === 409 && !signal?.aborted && attempt < 4) continue;
+      if (error?.status === 409 && !signal?.aborted) continue;
       return { kind: 'error', text: error?.message || 'Failed to save to Later.md' };
     }
   }
@@ -133,8 +133,8 @@ function registerNoteCommand(ctx, store) {
       try {
         scope.effect(() => scope.commands.register({
           name: 'note',
-          description: 'Quickly append a note to Later.md',
-          input: { hint: 'Note text to append to Later.md' },
+          description: 'Browse recent notes or append a quick note to Later.md',
+          input: { hint: 'Optional note text to append to Later.md (leave empty to browse recent notes)' },
           handler: invocation => appendQuickNote(store, invocation?.rawInput, invocation?.signal),
         }));
       } catch (error) { warn(error); }

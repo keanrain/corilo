@@ -1,12 +1,47 @@
-/* SuperAgent extensions to design/forest.css. The host sets color-scheme. */
-:where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip) {
-  --forest-border-strong: color-mix(in srgb, var(--forest-border) 80%, var(--forest-muted));
-  --forest-added-bg: color-mix(in srgb, var(--forest-added) 12%, var(--forest-card));
+/* SuperAgent extensions to design/forest.css & design/shadcn-dsh.css. The host sets color-scheme. */
+:where(
+  .corilo-sa,
+  .corilo-sa-backdrop,
+  .corilo-sa-chat-card,
+  .corilo-sa-chat-row,
+  .corilo-sa-dock-chip,
+  .corilo-sa-native-settings,
+  .corilo-sa-action-card,
+  .corilo-sa-nav-badge,
+  .corilo-sa-sidebar-diff
+) {
+  --forest-border-strong: var(--ui-border-strong, color-mix(in srgb, var(--forest-border) 80%, var(--forest-muted)));
+  --forest-added-bg: var(--ui-green-soft, color-mix(in srgb, var(--forest-added) 12%, var(--forest-card)));
   --sa-control: var(--forest-control);
 }
 
+body[data-ds-dark-theme] :where(
+  .corilo-sa,
+  .corilo-sa-backdrop,
+  .corilo-sa-chat-card,
+  .corilo-sa-chat-row,
+  .corilo-sa-dock-chip,
+  .corilo-sa-native-settings,
+  .corilo-sa-action-card,
+  .corilo-sa-nav-badge,
+  .corilo-sa-sidebar-diff
+) {
+  --forest-border-strong: var(--ui-border-strong, rgba(255, 255, 255, 0.18));
+  --forest-added-bg: var(--ui-green-soft, rgba(74, 222, 128, 0.13));
+}
+
 @media (pointer: coarse) {
-  :where(.corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip) {
+  :where(
+    .corilo-sa,
+    .corilo-sa-backdrop,
+    .corilo-sa-chat-card,
+    .corilo-sa-chat-row,
+    .corilo-sa-dock-chip,
+    .corilo-sa-native-settings,
+    .corilo-sa-action-card,
+    .corilo-sa-nav-badge,
+    .corilo-sa-sidebar-diff
+  ) {
     --sa-control: var(--forest-hit);
   }
 }

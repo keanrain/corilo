@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 四插件 DSH `0.3.0-rc.1` 原生融合升级（P0 + P1 + P2）验证
+
+Notes `0.15.4`、Todos `0.13.3`、SuperAgent `0.6.7` 与 Learn Anything `0.4.0-alpha.9` 的源码提交 `6a7ec721ba7b68936529aa3b996431ab767fd0b7`（衔接 PR #46 `5724420` 与 PR #47 `8974e94`）完成四插件与 DSH `0.3.0-rc.1` 对话流、编排与设置中心的原生融合：含 `/note`、`/todo`（共享智能日期解析）、`/dispatch`、`/review` 命令与 `@note:`/`@task:` 前缀引用、右侧栏 Notes 窗口化预览与 SuperAgent 原生 `DiffBlock` 变更审阅、Todos 根级常驻提醒与灵动岛/去重角标、`corilo_propose_todos` 与 `superagent_decision` 原生 `action-cards`、`subagent_fork`（搭配主会话 `tools.guard`）、完整 `ctx.schedule` 定时剧本、按能力探测降级的 `ctx.agentTeams`/实验性工作树/只读语音输入状态、三插件并入 DSH 原生设置弹窗，以及 Notes 公平读写锁/流式 ripgrep、Todos 指纹幂等 `requestId` 与 SuperAgent 轮询/worktree/diff 稳定性修复（`vendor/filesmd` 与 Todos SQLite DDL 零改动）。导师市场索引固定到该提交，合并时请使用 `--merge` 保留此提交。
+
+- Linux、Node.js `24.24.0`、DSH `0.3.0-rc.1` 下，四插件构建、`npm run check:dsh`、`npm run test:tooling`（20/20）、`npm run test:startup`（9/9）、Notes 单元测试与真宿主分发测试（79 passed，1 可选 restic 跳过）、Todos 单元测试与真宿主分发测试（76/76）、SuperAgent 单元测试（43/43）与 `test:boot`（7 LLM requests, 165 tokens），以及 Learn Anything 单元测试（267/267，含 `build.test.js` 138,532 字节校验、`locale.test.js`、`market.test.js`）均通过。
+- 在临时 DSH `0.3.0-rc.1` Web profile 中用 Headless Chromium 运行全部 10 套回归测试（`plugins/notes/test/{workspace,core,i18n}_browser.py`、`plugins/todos/test/{planner,i18n}_browser.py`、`packages/superagent/test/{overview,subagent}_browser.py`、`packages/learn-anything/test/browser/{tutor_flow,practice}_browser.py`、`launcher/test/plugins_browser.py`）全部通过，并额外完成了 `/todo 明天下午3点 架构评审`、`@note:`/`@task:` 互斥前缀过滤、暗/亮色及 390px 移动端原生设置页与界面截图复检（0 控制台报错）。
+- 以上验证均使用合成数据与本地 loopback 模拟模型；`app/` 旧应用未改动，本机未安装根 `node_modules` 故未运行 legacy `app/tests/browser_*.py`；未涉及真实线上模型/ASR API、实体手机端或远端 NAS 部署验证。
+
 ## 四插件 shadcn/ui × DSH 统一界面验证
 
 Notes `0.15.3`、Todos `0.13.2`、SuperAgent `0.6.6` 与 Learn Anything `0.4.0-alpha.8` 的源码提交 `93db1548e17eaf8a3ce5f7c66de5954eacdd3b00` 新增共享令牌层 `design/shadcn-dsh.css`（1:1 映射 DSH `0.3.0-rc.1` `--dsw-*` 亮/暗双色变量），将 Todos、SuperAgent、Learn Anything 与 Notes 适配器层（保持 `plugins/notes/vendor/filesmd` 上游源码零改动）统一为一致的平铺侧栏、1px 发丝边界、圆角方框勾选框与分段控件，并在 Notes 独立 iframe 中实时同步宿主 `body[data-ds-dark-theme]`。导师市场索引固定到该提交，合并时请保留此提交。

@@ -208,3 +208,48 @@ test('getWorktreeDiff returns structured files array for modified, added, delete
   assert.equal(bin.oldText, null);
   assert.equal(bin.newText, '');
 });
+
+test('getWorktreeDiff reads bounded prefix (non-empty newText + truncated=true) for >128KB tracked files and blocks intermediate symlink escape', async (t) => {
+  const { root, repo, wtBase } = initRepo(t);
+  const { MAX_FILE_DIFF_BYTES } = await import('../src/host/git-ops.js');
+  const { symlinkSync } = await import('node:fs');
+
+  const bigBase = 'base-中文-line-0123456789\n'.repeat(6000); // > 128 KB
+  assert.ok(Buffer.byteLength(bigBase, 'utf8') > 131_072);
+  writeFileSync(join(repo, 'large-tracked.txt'), bigBase, 'utf8');
+  execFileSync('git', ['-C', repo, 'add', 'large-tracked.txt']);
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'add large tracked file'], { stdio: 'ignore' });
+
+  const task = { id: 'sa-large-tracked', cwd: repo };
+  const created = await createGitWorktree(repo, task.id, wtBase);
+  task.worktreePath = created.worktreePath;
+  task.worktreeBranch = created.worktreeBranch;
+
+  const bigUpdated = `UPDATED-HEADER-🚀\n${bigBase}`;
+  writeFileSync(join(created.worktreePath, 'large-tracked.txt'), bigUpdated, 'utf8');
+
+  // Create an outside directory with a secret file and symlink a subdirectory inside worktree to it
+  const outsideDir = join(root, 'outside-secret');
+  const { mkdirSync } = await import('node:fs');
+  mkdirSync(outsideDir, { recursive: true });
+  writeFileSync(join(outsideDir, 'secret.txt'), 'TOP_SECRET_VALUE\n', 'utf8');
+  symlinkSync(outsideDir, join(created.worktreePath, 'escaped-dir'));
+
+  const res = await getWorktreeDiff(task);
+  const large = res.files.find((f) => f.path === 'large-tracked.txt');
+  assert.ok(large, 'large-tracked.txt must be present in structured files');
+  assert.equal(large.status, 'modified');
+  assert.equal(large.binary, false);
+  assert.equal(large.truncated, true, 'oversized tracked file must set truncated: true');
+  assert.ok(large.newText.length > 0, 'oversized tracked file MUST NOT return empty newText');
+  assert.ok(large.newText.startsWith('UPDATED-HEADER-🚀\n'));
+  assert.ok(Buffer.byteLength(large.newText, 'utf8') <= MAX_FILE_DIFF_BYTES);
+  assert.equal(large.newText.includes('\uFFFD'), false);
+  assert.ok(large.oldText && large.oldText.startsWith('base-中文-line-0123456789\n'));
+  assert.ok(Buffer.byteLength(large.oldText, 'utf8') <= MAX_FILE_DIFF_BYTES);
+  assert.equal(large.oldText.includes('\uFFFD'), false);
+
+  // Ensure secret outside worktree was never leaked into diff or files
+  assert.equal(res.diff.includes('TOP_SECRET_VALUE'), false);
+  assert.equal(res.files.some((f) => (f.newText || '').includes('TOP_SECRET_VALUE')), false);
+});

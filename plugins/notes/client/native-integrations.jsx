@@ -1,13 +1,43 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { t, useLocale } from './i18n.mjs';
 import { openNoteInWorkspace } from './workspace.jsx';
+import nativeStyles from './native-integrations.css';
 
 const NOTE_PREVIEW_ID = 'corilo-note-preview';
 const MAX_NOTE_BYTES = 1024 * 1024;
 const MAX_SERIALIZE_BYTES = 32 * 1024;
+const NOTE_INDEX_TTL_MS = 8000;
+const PREVIEW_WINDOW_LINES = 400;
+const BARE_TRIGGER_LIMIT = 10;
+const BARE_TRIGGER_MAX_FOLDERS = 3;
+const TRIGGER_MAX_RESULTS = 40;
+const INDEX_MAX_LEVEL1_DIRS = 20;
+const INDEX_MAX_LEVEL2_DIRS = 10;
 const MARKDOWN_RE = /\.(md|markdown)$/i;
 const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const WORKSPACE_SWITCHED_MSG = '工作区已切换，请重新加载页面';
+const TASK_TRIGGER_RE = /^(?:task|todo|todos|待办)(?:[:：]|$)/i;
+const NOTE_PREFIX_RE = /^(?:notes?|笔记)[:：](.*)$/i;
+const NOTE_EXACT_RE = /^(?:notes?|笔记)$/i;
+
+export function parseNoteTriggerQuery(rawQuery, drilled = false) {
+  const text = typeof rawQuery === 'string' ? rawQuery : '';
+  if (drilled) {
+    return { excluded: false, explicitNoteScope: false, query: text };
+  }
+  const trimmed = text.trim();
+  if (TASK_TRIGGER_RE.test(trimmed)) {
+    return { excluded: true, explicitNoteScope: false, query: '' };
+  }
+  const prefixMatch = NOTE_PREFIX_RE.exec(trimmed);
+  if (prefixMatch) {
+    return { excluded: false, explicitNoteScope: true, query: prefixMatch[1].trimStart() };
+  }
+  if (NOTE_EXACT_RE.test(trimmed)) {
+    return { excluded: false, explicitNoteScope: true, query: '' };
+  }
+  return { excluded: false, explicitNoteScope: false, query: trimmed ? text : '' };
+}
 
 function utf8ToBase64(text) {
   const bytes = new TextEncoder().encode(text);
@@ -47,9 +77,37 @@ function sanitizeMarkdownName(rawPath) {
   return `${stem}.md`;
 }
 
+function awaitWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 function createWorkspaceClient() {
-  let cachedWorkspaceId = null;
+  let cachedIdentity = null;
   let pendingIdentity = null;
+  let noteIndexCache = null;
+  let pendingNoteIndex = null;
+  let noteIndexGeneration = 0;
+
+  function invalidateNoteIndex() {
+    noteIndexGeneration++;
+    noteIndexCache = null;
+    pendingNoteIndex = null;
+  }
 
   async function fetchIdentity() {
     if (pendingIdentity) return pendingIdentity;
@@ -66,8 +124,8 @@ function createWorkspaceClient() {
       if (!result?.ok || !result.value?.workspaceId) {
         throw Object.assign(new Error('Workspace identity unavailable'), { status: 503 });
       }
-      cachedWorkspaceId = result.value.workspaceId;
-      return cachedWorkspaceId;
+      cachedIdentity = result.value;
+      return cachedIdentity;
     })();
     try {
       return await pendingIdentity;
@@ -76,11 +134,17 @@ function createWorkspaceClient() {
     }
   }
 
-  async function getWorkspaceId(signal, forceRefresh = false) {
-    if (!forceRefresh && cachedWorkspaceId) return cachedWorkspaceId;
-    const id = await fetchIdentity();
+  async function getIdentity(signal, forceRefresh = false) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    return id;
+    if (!forceRefresh && cachedIdentity) return cachedIdentity;
+    const identity = await fetchIdentity();
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    return identity;
+  }
+
+  async function getWorkspaceId(signal, forceRefresh = false) {
+    const identity = await getIdentity(signal, forceRefresh);
+    return identity.workspaceId;
   }
 
   async function fsCall(payload, signal, allowRefresh = true) {
@@ -104,6 +168,7 @@ function createWorkspaceClient() {
     if (!result.ok) {
       const err = result.error || {};
       if (allowRefresh && err.status === 409 && err.message === WORKSPACE_SWITCHED_MSG) {
+        invalidateNoteIndex();
         await getWorkspaceId(signal, true);
         return fsCall(payload, signal, false);
       }
@@ -129,34 +194,90 @@ function createWorkspaceClient() {
     };
   }
 
-  async function listRecentNotes(signal, limit = 30) {
-    const rootEntries = await browse('', signal);
-    const notes = [];
-    const dirs = [];
-    for (const entry of rootEntries) {
-      if (entry.kind === 'directory') {
-        dirs.push(entry.name);
-      } else if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name) && entry.name !== 'Chat.md') {
-        notes.push({ path: entry.name, name: entry.name, parent: '', lastModified: entry.lastModified || 0 });
-      }
+  async function getNoteIndex(signal) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (noteIndexCache && Date.now() < noteIndexCache.expiresAt) {
+      return noteIndexCache;
     }
-    const boundedDirs = dirs.slice(0, 12);
-    const childListings = await Promise.all(
-      boundedDirs.map(dir => browse(dir, signal).then(list => ({ dir, list })).catch(() => ({ dir, list: [] }))),
-    );
-    for (const { dir, list } of childListings) {
-      for (const entry of list) {
-        if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name)) {
-          notes.push({
-            path: `${dir}/${entry.name}`,
-            name: entry.name,
-            parent: dir,
-            lastModified: entry.lastModified || 0,
-          });
+    if (!pendingNoteIndex) {
+      const generation = noteIndexGeneration;
+      const loadPromise = (async () => {
+        const rootEntries = await browse('');
+        const notes = [];
+        const level1Dirs = [];
+        for (const entry of rootEntries) {
+          if (entry.kind === 'directory') {
+            level1Dirs.push({ path: entry.name, name: entry.name, parent: '', lastModified: entry.lastModified || 0 });
+          } else if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name) && entry.name !== 'Chat.md') {
+            notes.push({ path: entry.name, name: entry.name, parent: '', lastModified: entry.lastModified || 0 });
+          }
         }
-      }
+        level1Dirs.sort((a, b) => (b.lastModified - a.lastModified) || a.path.localeCompare(b.path));
+        const boundedLevel1 = level1Dirs.slice(0, INDEX_MAX_LEVEL1_DIRS);
+        const level1Listings = await Promise.all(
+          boundedLevel1.map(dir => browse(dir.path).then(list => ({ dir: dir.path, list })).catch(() => ({ dir: dir.path, list: [] }))),
+        );
+        const level2Dirs = [];
+        for (const { dir, list } of level1Listings) {
+          for (const entry of list) {
+            if (entry.kind === 'directory') {
+              level2Dirs.push({
+                path: `${dir}/${entry.name}`,
+                name: entry.name,
+                parent: dir,
+                lastModified: entry.lastModified || 0,
+              });
+            } else if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name)) {
+              notes.push({
+                path: `${dir}/${entry.name}`,
+                name: entry.name,
+                parent: dir,
+                lastModified: entry.lastModified || 0,
+              });
+            }
+          }
+        }
+        level2Dirs.sort((a, b) => (b.lastModified - a.lastModified) || a.path.localeCompare(b.path));
+        const boundedLevel2 = level2Dirs.slice(0, INDEX_MAX_LEVEL2_DIRS);
+        const level2Listings = boundedLevel2.length > 0
+          ? await Promise.all(
+            boundedLevel2.map(dir => browse(dir.path).then(list => ({ dir: dir.path, list })).catch(() => ({ dir: dir.path, list: [] }))),
+          )
+          : [];
+        for (const { dir, list } of level2Listings) {
+          for (const entry of list) {
+            if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name)) {
+              notes.push({
+                path: `${dir}/${entry.name}`,
+                name: entry.name,
+                parent: dir,
+                lastModified: entry.lastModified || 0,
+              });
+            }
+          }
+        }
+        notes.sort((a, b) => (b.lastModified - a.lastModified) || a.path.localeCompare(b.path));
+        const snapshot = {
+          expiresAt: Date.now() + NOTE_INDEX_TTL_MS,
+          rootEntries,
+          notes,
+          dirs: [...level1Dirs, ...level2Dirs],
+        };
+        if (generation === noteIndexGeneration) {
+          noteIndexCache = snapshot;
+        }
+        return snapshot;
+      })();
+      pendingNoteIndex = loadPromise;
+      loadPromise.finally(() => {
+        if (pendingNoteIndex === loadPromise) pendingNoteIndex = null;
+      }).catch(() => {});
     }
-    notes.sort((a, b) => (b.lastModified - a.lastModified) || a.path.localeCompare(b.path));
+    return awaitWithSignal(pendingNoteIndex, signal);
+  }
+
+  async function listRecentNotes(signal, limit = 30) {
+    const { notes } = await getNoteIndex(signal);
     return notes.slice(0, limit);
   }
 
@@ -172,6 +293,7 @@ function createWorkspaceClient() {
       if (!existing) {
         try {
           await fsCall({ method: 'namedCopy', name: target, text: `${entryLine}\n` }, signal);
+          invalidateNoteIndex();
           return target;
         } catch (error) {
           if (error?.status === 409 && attempt < 4) continue;
@@ -190,6 +312,7 @@ function createWorkspaceClient() {
           data: utf8ToBase64(nextText),
           expected: existing.etag,
         }, signal);
+        invalidateNoteIndex();
         return target;
       } catch (error) {
         if (error?.status === 409 && attempt < 4) continue;
@@ -206,6 +329,7 @@ function createWorkspaceClient() {
       const candidate = index === 1 ? base : `${stem} (${index}).md`;
       try {
         const result = await fsCall({ method: 'namedCopy', name: candidate, text }, signal);
+        invalidateNoteIndex();
         return result.path || candidate;
       } catch (error) {
         if (error?.status === 409 && index < 20) continue;
@@ -215,20 +339,27 @@ function createWorkspaceClient() {
     throw Object.assign(new Error(t('menu.saveToNotesFailed')), { status: 409 });
   }
 
-  return { browse, readNote, listRecentNotes, appendToLater, saveNamedCopy };
+  return { getIdentity, browse, readNote, getNoteIndex, invalidateNoteIndex, listRecentNotes, appendToLater, saveNamedCopy };
 }
 
 function optionalInject(ctx, services, callback) {
+  const warn = err => globalThis.console?.warn?.('[corilo-notes] optional integration failed:', services, err);
   try {
     ctx.inject(services, scope => {
-      try { callback(scope); } catch {}
-    })?.catch?.(() => {});
-  } catch {}
+      try {
+        callback(scope);
+      } catch (err) {
+        warn(err);
+      }
+    })?.catch?.(warn);
+  } catch (err) {
+    warn(err);
+  }
 }
 
 function NoteSmallIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" style={{ flexShrink: 0, marginRight: 4, verticalAlign: 'middle' }}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true" className="corilo-notes-preview-icon">
       <rect x="5" y="3" width="15" height="18" rx="2" />
       <path d="M9 8h7M9 12h7M9 16h4" />
     </svg>
@@ -242,7 +373,7 @@ function createNotePreviewComponents(ctx, api) {
     const notePath = info?.tab?.navigation?.params?.path;
     const label = typeof notePath === 'string' && notePath ? notePath.split('/').pop() : t('preview.title');
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+      <span className="corilo-notes-preview-title">
         <NoteSmallIcon />
         <span>{label}</span>
       </span>
@@ -257,7 +388,18 @@ function createNotePreviewComponents(ctx, api) {
     const notePath = typeof params?.path === 'string' ? params.path : '';
     const highlightLine = Number.isInteger(params?.line) && params.line >= 1 ? params.line : null;
     const [state, setState] = useState({ status: 'loading', text: '', error: '' });
+    const [extraWindow, setExtraWindow] = useState({ above: 0, below: 0 });
+    const [reloadSeq, setReloadSeq] = useState(0);
     const highlightRef = useRef(null);
+
+    const handleReload = () => {
+      api.invalidateNoteIndex();
+      setReloadSeq(n => n + 1);
+    };
+
+    useEffect(() => {
+      setExtraWindow({ above: 0, below: 0 });
+    }, [notePath, revision, highlightLine]);
 
     useEffect(() => {
       if (!notePath) {
@@ -276,98 +418,124 @@ function createNotePreviewComponents(ctx, api) {
           }
         });
       return () => controller.abort();
-    }, [notePath, revision]);
+    }, [notePath, revision, reloadSeq]);
 
     useEffect(() => {
       if (state.status === 'ready' && highlightLine && highlightRef.current) {
         highlightRef.current.scrollIntoView({ block: 'center' });
       }
-    }, [state.status, highlightLine, notePath, revision]);
+    }, [state.status, highlightLine, notePath, revision, reloadSeq]);
 
-    const lines = state.status === 'ready' ? state.text.split(/\r?\n/) : [];
+    const lines = useMemo(
+      () => (state.status === 'ready' && state.text ? state.text.split(/\r?\n/) : []),
+      [state.status, state.text],
+    );
+
+    const { windowStart, windowEnd, visibleLines } = useMemo(() => {
+      const total = lines.length;
+      if (total <= PREVIEW_WINDOW_LINES) {
+        return { windowStart: 0, windowEnd: total, visibleLines: lines };
+      }
+      let baseStart = 0;
+      let baseEnd = PREVIEW_WINDOW_LINES;
+      if (highlightLine && highlightLine <= total) {
+        const half = Math.floor(PREVIEW_WINDOW_LINES / 2);
+        baseStart = Math.max(0, (highlightLine - 1) - half);
+        baseEnd = Math.min(total, baseStart + PREVIEW_WINDOW_LINES);
+        baseStart = Math.max(0, baseEnd - PREVIEW_WINDOW_LINES);
+      }
+      const start = Math.max(0, baseStart - extraWindow.above);
+      const end = Math.min(total, baseEnd + extraWindow.below);
+      return { windowStart: start, windowEnd: end, visibleLines: lines.slice(start, end) };
+    }, [lines, highlightLine, extraWindow.above, extraWindow.below]);
 
     return (
       <section
         aria-label={t('preview.title')}
         data-corilo-note-preview=""
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100%',
-          minHeight: 0,
-          overflow: 'hidden',
-          color: 'var(--ds-text-primary, inherit)',
-          fontSize: 13,
-        }}
+        className="corilo-notes-preview"
       >
-        <header
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            padding: '10px 14px',
-            borderBottom: '1px solid var(--ds-border-color, rgba(128,128,128,0.2))',
-            flexShrink: 0,
-          }}
-        >
-          <span
-            title={notePath}
-            style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              fontFamily: 'var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
-              fontSize: 12,
-              opacity: 0.85,
-            }}
-          >
+        <header className="corilo-notes-preview-header">
+          <span title={notePath} className="corilo-notes-preview-path">
             {notePath}
           </span>
-          <button
-            type="button"
-            disabled={!notePath}
-            onClick={() => openNoteInWorkspace(ctx, notePath, highlightLine ?? undefined)}
-            style={{
-              flexShrink: 0,
-              padding: '4px 10px',
-              borderRadius: 6,
-              border: '1px solid var(--ds-border-color, rgba(128,128,128,0.3))',
-              background: 'var(--ds-bg-secondary, rgba(128,128,128,0.08))',
-              color: 'inherit',
-              fontSize: 12,
-              cursor: notePath ? 'pointer' : 'default',
-            }}
-          >
-            {t('preview.openInNotes')}
-          </button>
+          <div className="corilo-notes-preview-actions">
+            <button
+              type="button"
+              disabled={!notePath || state.status === 'loading'}
+              onClick={handleReload}
+              className="corilo-notes-preview-refresh"
+            >
+              {t('preview.refresh')}
+            </button>
+            <button
+              type="button"
+              disabled={!notePath}
+              onClick={() => openNoteInWorkspace(ctx, notePath, highlightLine ?? undefined)}
+              className="corilo-notes-preview-open"
+            >
+              {t('preview.openInNotes')}
+            </button>
+          </div>
         </header>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '14px 16px' }}>
-          {state.status === 'loading' && <p role="status" style={{ margin: 0, opacity: 0.7 }}>{t('preview.loading')}</p>}
-          {state.status === 'error' && <p role="alert" style={{ margin: 0, color: 'var(--ds-color-danger, #c62828)' }}>{state.error}</p>}
-          {state.status === 'ready' && !state.text && <p style={{ margin: 0, opacity: 0.65 }}>{t('preview.empty')}</p>}
-          {state.status === 'ready' && state.text && (
-            <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.65 }}>
-              {lines.map((lineText, index) => {
-                const lineNumber = index + 1;
-                const isTarget = highlightLine === lineNumber;
-                return (
-                  <div
-                    key={lineNumber}
-                    ref={isTarget ? highlightRef : undefined}
-                    data-line={lineNumber}
-                    style={isTarget ? {
-                      background: 'var(--ds-bg-highlight, rgba(250, 204, 21, 0.22))',
-                      borderRadius: 4,
-                      padding: '1px 4px',
-                      margin: '0 -4px',
-                    } : undefined}
-                  >
-                    {lineText || '\u00A0'}
-                  </div>
-                );
-              })}
+        <div className="corilo-notes-preview-body">
+          {state.status === 'loading' && <p role="status" className="corilo-notes-preview-status">{t('preview.loading')}</p>}
+          {state.status === 'error' && (
+            <div className="corilo-notes-preview-error-wrap">
+              <p role="alert" className="corilo-notes-preview-error">{state.error}</p>
+              {notePath && (
+                <button
+                  type="button"
+                  onClick={handleReload}
+                  className="corilo-notes-preview-retry"
+                >
+                  {t('preview.retry')}
+                </button>
+              )}
             </div>
+          )}
+          {state.status === 'ready' && !state.text && <p className="corilo-notes-preview-status">{t('preview.empty')}</p>}
+          {state.status === 'ready' && state.text && (
+            <>
+              {windowStart > 0 && (
+                <div className="corilo-notes-preview-more-wrap is-top">
+                  <button
+                    type="button"
+                    className="corilo-notes-preview-more-btn"
+                    onClick={() => setExtraWindow(prev => ({ ...prev, above: prev.above + PREVIEW_WINDOW_LINES }))}
+                  >
+                    {`${t('preview.showEarlierLines')} (${windowStart})`}
+                  </button>
+                </div>
+              )}
+              <div className="corilo-notes-preview-lines">
+                {visibleLines.map((lineText, index) => {
+                  const lineNumber = windowStart + index + 1;
+                  const isTarget = highlightLine === lineNumber;
+                  return (
+                    <div
+                      key={lineNumber}
+                      ref={isTarget ? highlightRef : undefined}
+                      data-line={lineNumber}
+                      className={isTarget ? 'corilo-notes-preview-line-highlight' : undefined}
+                    >
+                      {lineText || '\u00A0'}
+                    </div>
+                  );
+                })}
+              </div>
+              {windowEnd < lines.length && (
+                <div className="corilo-notes-preview-more-wrap">
+                  <button
+                    type="button"
+                    className="corilo-notes-preview-more-btn"
+                    onClick={() => setExtraWindow(prev => ({ ...prev, below: prev.below + PREVIEW_WINDOW_LINES }))}
+                  >
+                    {`${t('preview.showMoreLines')} (${lines.length - windowEnd})`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -428,36 +596,32 @@ function parseTriggerValue(value) {
 function SaveDocumentToNotesAction({ absolutePath, saveDocument }) {
   useLocale();
   const [busy, setBusy] = useState(false);
+  const abortRef = useRef(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
+
   if (!absolutePath) return null;
   return (
     <button
       type="button"
+      className="corilo-notes-doc-action"
       disabled={busy}
       onClick={async () => {
         if (busy) return;
+        const controller = new AbortController();
+        abortRef.current = controller;
         setBusy(true);
         try {
-          await saveDocument(absolutePath);
+          await saveDocument(absolutePath, controller.signal);
         } catch {
           // Notification is already emitted by saveDocument.
         } finally {
-          setBusy(false);
+          if (abortRef.current === controller) abortRef.current = null;
+          if (!controller.signal.aborted) setBusy(false);
         }
-      }}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        height: 28,
-        padding: '0 8px',
-        borderRadius: 6,
-        border: '1px solid var(--ds-border-color, rgba(128,128,128,0.25))',
-        background: 'transparent',
-        color: 'inherit',
-        fontSize: 12,
-        cursor: busy ? 'wait' : 'pointer',
-        opacity: busy ? 0.6 : 1,
-        whiteSpace: 'nowrap',
       }}
     >
       {t('document.saveToNotes')}
@@ -470,6 +634,7 @@ function SaveSelectionToNotesAction({ readText, clearSelection, dismiss, saveSel
   return (
     <button
       type="button"
+      className="corilo-notes-selection-action"
       onPointerDown={event => { event.preventDefault(); }}
       onClick={() => {
         const selected = readText();
@@ -481,25 +646,248 @@ function SaveSelectionToNotesAction({ readText, clearSelection, dismiss, saveSel
         dismiss();
         void saveSelection(selected.trim());
       }}
-      style={{
-        padding: '4px 8px',
-        border: 0,
-        borderRadius: 4,
-        background: 'transparent',
-        color: 'inherit',
-        fontSize: 12,
-        cursor: 'pointer',
-        whiteSpace: 'nowrap',
-      }}
     >
       {t('selection.saveToNotes')}
     </button>
   );
 }
 
+function NotesSettingsIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="5" y="3" width="15" height="18" rx="2" />
+      <path d="M3 7h4M3 12h4M3 17h4M10 8h6M10 12h6" />
+    </svg>
+  );
+}
+
+function formatRootCounts(locale, noteCount, folderCount) {
+  if (locale === 'zh') {
+    return `${noteCount} 篇笔记 · ${folderCount} 个文件夹`;
+  }
+  const notesLabel = noteCount === 1 ? 'note' : 'notes';
+  const foldersLabel = folderCount === 1 ? 'folder' : 'folders';
+  return `${noteCount} ${notesLabel} · ${folderCount} ${foldersLabel}`;
+}
+
+function createNotesNativeSettingsSection(ctx, api) {
+  return function NotesNativeSettingsSection({ close }) {
+    const locale = useLocale();
+    const idPrefix = useId();
+    const statusHeadingId = `${idPrefix}-status`;
+    const actionsHeadingId = `${idPrefix}-actions`;
+    const integrationsHeadingId = `${idPrefix}-integrations`;
+    const [status, setStatus] = useState({
+      phase: 'loading',
+      workspaceId: '',
+      noteCount: 0,
+      folderCount: 0,
+      error: '',
+    });
+
+    useEffect(() => {
+      const controller = new AbortController();
+      let active = true;
+      setStatus(prev => ({ ...prev, phase: 'loading', error: '' }));
+      (async () => {
+        const identity = await api.getIdentity(controller.signal);
+        const entries = await api.browse('', controller.signal);
+        const latestIdentity = await api.getIdentity(controller.signal);
+        let noteCount = 0;
+        let folderCount = 0;
+        for (const entry of entries || []) {
+          if (entry.kind === 'directory') {
+            folderCount++;
+          } else if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name) && entry.name !== 'Chat.md') {
+            noteCount++;
+          }
+        }
+        if (active && !controller.signal.aborted) {
+          setStatus({
+            phase: 'ready',
+            workspaceId: latestIdentity.workspaceId || identity.workspaceId || '',
+            noteCount,
+            folderCount,
+            error: '',
+          });
+        }
+      })().catch(error => {
+        if (active && !controller.signal.aborted && error?.name !== 'AbortError') {
+          setStatus(prev => ({
+            ...prev,
+            phase: 'error',
+            error: error?.message || t('settings.statusError'),
+          }));
+        }
+      });
+      return () => {
+        active = false;
+        controller.abort();
+      };
+    }, []);
+
+    const workspaceIdPrefix = status.workspaceId ? status.workspaceId.slice(0, 12) : '';
+    const integrations = [
+      {
+        id: 'command',
+        title: t('settings.integrationCommandTitle'),
+        desc: t('settings.integrationCommandDesc'),
+      },
+      {
+        id: 'mention',
+        title: t('settings.integrationMentionTitle'),
+        desc: t('settings.integrationMentionDesc'),
+      },
+      {
+        id: 'save-file',
+        title: t('settings.integrationSaveFileTitle'),
+        desc: t('settings.integrationSaveFileDesc'),
+      },
+      {
+        id: 'selection',
+        title: t('settings.integrationSelectionTitle'),
+        desc: t('settings.integrationSelectionDesc'),
+      },
+    ];
+
+    return (
+      <div className="corilo-notes-settings" data-corilo-notes-settings="">
+        <h2 className="corilo-notes-settings-title">{t('settings.title')}</h2>
+
+        <section className="corilo-notes-settings-group" aria-labelledby={statusHeadingId}>
+          <h3 id={statusHeadingId} className="corilo-notes-settings-group-title">{t('settings.statusGroup')}</h3>
+          <div className="corilo-notes-settings-card">
+            <div className="corilo-notes-settings-row">
+              <div className="corilo-notes-settings-row-meta">
+                <div className="corilo-notes-settings-row-title">{t('settings.interfaceLabel')}</div>
+                <div className="corilo-notes-settings-row-desc">{t('settings.interfaceDescription')}</div>
+              </div>
+              <span className="corilo-notes-settings-badge">Files.md</span>
+            </div>
+
+            <div className="corilo-notes-settings-row">
+              <div className="corilo-notes-settings-row-meta">
+                <div className="corilo-notes-settings-row-title">{t('settings.workspaceIdLabel')}</div>
+                <div className="corilo-notes-settings-row-desc">{t('settings.workspaceIdDescription')}</div>
+              </div>
+              {status.phase === 'ready' && workspaceIdPrefix ? (
+                <code className="corilo-notes-settings-mono" title={status.workspaceId}>{workspaceIdPrefix}</code>
+              ) : (
+                <span className="corilo-notes-settings-value">
+                  {status.phase === 'loading' ? t('settings.loading') : t('settings.unavailable')}
+                </span>
+              )}
+            </div>
+
+            <div className="corilo-notes-settings-row">
+              <div className="corilo-notes-settings-row-meta">
+                <div className="corilo-notes-settings-row-title">{t('settings.rootCountLabel')}</div>
+                <div className="corilo-notes-settings-row-desc">{t('settings.rootCountDescription')}</div>
+              </div>
+              <span className="corilo-notes-settings-value">
+                {status.phase === 'loading'
+                  ? t('settings.loading')
+                  : status.phase === 'ready'
+                    ? formatRootCounts(locale, status.noteCount, status.folderCount)
+                    : t('settings.unavailable')}
+              </span>
+            </div>
+
+            {status.phase === 'error' && (
+              <p role="alert" className="corilo-notes-settings-error">{status.error || t('settings.statusError')}</p>
+            )}
+          </div>
+        </section>
+
+        <section className="corilo-notes-settings-group" aria-labelledby={actionsHeadingId}>
+          <h3 id={actionsHeadingId} className="corilo-notes-settings-group-title">{t('settings.actionsGroup')}</h3>
+          <div className="corilo-notes-settings-card">
+            <div className="corilo-notes-settings-row">
+              <div className="corilo-notes-settings-row-meta">
+                <div className="corilo-notes-settings-row-title">{t('settings.actionsRowTitle')}</div>
+                <div className="corilo-notes-settings-row-desc">{t('settings.actionsDescription')}</div>
+              </div>
+              <div className="corilo-notes-settings-actions">
+                <button
+                  type="button"
+                  className="corilo-notes-settings-btn corilo-notes-settings-btn-primary"
+                  onClick={() => {
+                    close?.();
+                    ctx.get?.('layout')?.selectPanel?.('corilo-notes');
+                  }}
+                >
+                  {t('settings.openWorkspace')}
+                </button>
+                <button
+                  type="button"
+                  className="corilo-notes-settings-btn corilo-notes-settings-btn-outline"
+                  onClick={() => {
+                    close?.();
+                    openNoteInWorkspace(ctx, 'Later.md');
+                  }}
+                >
+                  {t('settings.openLater')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="corilo-notes-settings-group" aria-labelledby={integrationsHeadingId}>
+          <h3 id={integrationsHeadingId} className="corilo-notes-settings-group-title">{t('settings.integrationsGroup')}</h3>
+          <div className="corilo-notes-settings-card">
+            {integrations.map(item => (
+              <div key={item.id} className="corilo-notes-settings-row">
+                <div className="corilo-notes-settings-row-meta">
+                  <div className="corilo-notes-settings-row-title">{item.title}</div>
+                  <div className="corilo-notes-settings-row-desc">{item.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    );
+  };
+}
+
 export function registerNativeIntegrations(ctx) {
   const api = createWorkspaceClient();
   let previewOpener = null;
+
+  ctx.effect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const styleId = 'corilo-notes-native-styles';
+    if (document.getElementById?.(styleId)) return undefined;
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.textContent = nativeStyles;
+    const container = document.head || document.body;
+    container?.append?.(style);
+    return () => { style.remove?.(); };
+  });
+
+  ctx.effect(() => {
+    if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') api.invalidateNoteIndex();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener?.('visibilitychange', onVisibility); };
+  });
+
+  ctx.effect(() => {
+    if (typeof ctx.on !== 'function') return undefined;
+    return ctx.on('command/executed', (_sessionId, name, result) => {
+      if (name !== 'note' || result?.kind !== 'success') return;
+      api.invalidateNoteIndex();
+      ctx.get('contextMenus')?.notify?.(t('command.note.savedToast'), true, {
+        label: t('open'),
+        failureLabel: t('openFailed'),
+        run: () => openNoteInWorkspace(ctx, 'Later.md'),
+      });
+    });
+  });
 
   const openNoteInPreviewOrWorkspace = (notePath, line) => {
     if (previewOpener && previewOpener(notePath, line)) return true;
@@ -565,14 +953,25 @@ export function registerNativeIntegrations(ctx) {
             ...(note.parent ? { detail: note.parent } : {}),
             group: { name: 'recent', label: t('command.note.recentGroup') },
           }));
-          rows.push({
-            id: '__open_notes__',
-            label: t('command.note.openWorkspace'),
-            group: { name: 'actions', label: t('command.note.actionsGroup') },
-          });
+          rows.push(
+            {
+              id: '__open_later__',
+              label: t('command.note.openLater'),
+              group: { name: 'actions', label: t('command.note.actionsGroup') },
+            },
+            {
+              id: '__open_notes__',
+              label: t('command.note.openWorkspace'),
+              group: { name: 'actions', label: t('command.note.actionsGroup') },
+            },
+          );
           return rows;
         },
         onSelect(option) {
+          if (option.id === '__open_later__') {
+            openNoteInWorkspace(ctx, 'Later.md');
+            return;
+          }
           if (option.id === '__open_notes__') {
             ctx.get('layout')?.selectPanel?.('corilo-notes');
             return;
@@ -594,60 +993,124 @@ export function registerNativeIntegrations(ctx) {
       showGroupTitle: false,
       async candidates(_session, { query, drilled, signal }) {
         const rawQuery = typeof query === 'string' ? query : '';
-        const slash = rawQuery.lastIndexOf('/');
-        const dirPath = slash >= 0 ? rawQuery.slice(0, slash).replace(/^\/+|\/+$/g, '') : '';
-        const filter = (slash >= 0 ? rawQuery.slice(slash + 1) : rawQuery).normalize('NFC').toLowerCase();
+        const parsed = parseNoteTriggerQuery(rawQuery, Boolean(drilled));
+        if (parsed.excluded) return [];
+        const effectiveQuery = parsed.query;
+        const slash = effectiveQuery.lastIndexOf('/');
+        const dirPath = slash >= 0 ? effectiveQuery.slice(0, slash).replace(/^\/+|\/+$/g, '') : '';
+        const filter = (slash >= 0 ? effectiveQuery.slice(slash + 1) : effectiveQuery).normalize('NFC').toLowerCase();
         const section = t('trigger.notesSection');
         try {
-          if (dirPath || !filter) {
+          if (dirPath) {
             const entries = await api.browse(dirPath, signal);
             if (signal.aborted) return [];
             const dirs = [];
             const notes = [];
             for (const entry of entries) {
               if (filter && !entry.name.normalize('NFC').toLowerCase().includes(filter)) continue;
-              const fullPath = dirPath ? `${dirPath}/${entry.name}` : entry.name;
+              const fullPath = `${dirPath}/${entry.name}`;
               if (entry.kind === 'directory') {
                 dirs.push({
-                  name: `${entry.name}/`,
-                  icon: 'folder',
-                  drill: true,
-                  section,
-                  value: JSON.stringify({ kind: 'directory', path: fullPath, name: entry.name }),
+                  lastModified: entry.lastModified || 0,
+                  candidate: {
+                    name: `${entry.name}/`,
+                    icon: 'folder',
+                    drill: true,
+                    section,
+                    value: JSON.stringify({ kind: 'directory', path: fullPath, name: entry.name }),
+                  },
                 });
               } else if (entry.kind === 'file' && MARKDOWN_RE.test(entry.name) && fullPath !== 'Chat.md') {
                 notes.push({
-                  name: entry.name,
-                  ...(!drilled && dirPath ? { description: dirPath } : {}),
-                  icon: 'file',
-                  section,
-                  value: JSON.stringify({ kind: 'file', path: fullPath, name: entry.name }),
+                  lastModified: entry.lastModified || 0,
+                  candidate: {
+                    name: entry.name,
+                    ...(!drilled ? { description: dirPath } : {}),
+                    icon: 'file',
+                    section,
+                    value: JSON.stringify({ kind: 'file', path: fullPath, name: entry.name }),
+                  },
                 });
               }
             }
-            dirs.sort((a, b) => a.name.localeCompare(b.name));
-            notes.sort((a, b) => a.name.localeCompare(b.name));
-            return [...dirs, ...notes].slice(0, 40);
+            dirs.sort((a, b) => a.candidate.name.localeCompare(b.candidate.name));
+            notes.sort((a, b) => (b.lastModified - a.lastModified) || a.candidate.name.localeCompare(b.candidate.name));
+            return [...dirs, ...notes].slice(0, TRIGGER_MAX_RESULTS).map(item => item.candidate);
           }
-          const [rootEntries, recent] = await Promise.all([
-            api.browse('', signal).catch(() => []),
-            api.listRecentNotes(signal, 60).catch(() => []),
-          ]);
+
+          const { rootEntries, notes, dirs } = await api.getNoteIndex(signal);
           if (signal.aborted) return [];
-          const results = [];
-          const seen = new Set();
-          for (const entry of rootEntries) {
-            if (entry.kind === 'directory' && entry.name.normalize('NFC').toLowerCase().includes(filter)) {
-              results.push({
+
+          if (!filter) {
+            const topDirs = rootEntries
+              .filter(entry => entry.kind === 'directory')
+              .sort((a, b) => ((b.lastModified || 0) - (a.lastModified || 0)) || a.name.localeCompare(b.name))
+              .map(entry => ({
                 name: `${entry.name}/`,
                 icon: 'folder',
                 drill: true,
                 section,
                 value: JSON.stringify({ kind: 'directory', path: entry.name, name: entry.name }),
-              });
+              }));
+
+            if (drilled) {
+              const rootNotes = rootEntries
+                .filter(entry => entry.kind === 'file' && MARKDOWN_RE.test(entry.name) && entry.name !== 'Chat.md')
+                .sort((a, b) => ((b.lastModified || 0) - (a.lastModified || 0)) || a.name.localeCompare(b.name))
+                .map(entry => ({
+                  name: entry.name,
+                  icon: 'file',
+                  section,
+                  value: JSON.stringify({ kind: 'file', path: entry.name, name: entry.name }),
+                }));
+              return [...topDirs, ...rootNotes].slice(0, TRIGGER_MAX_RESULTS);
             }
+
+            const recentNoteCandidates = notes.map(note => ({
+              name: note.name,
+              ...(note.parent ? { description: note.parent } : {}),
+              icon: 'file',
+              section,
+              value: JSON.stringify({ kind: 'file', path: note.path, name: note.name }),
+            }));
+
+            if (!parsed.explicitNoteScope) {
+              const folderSlots = Math.min(
+                topDirs.length,
+                Math.max(BARE_TRIGGER_MAX_FOLDERS, BARE_TRIGGER_LIMIT - recentNoteCandidates.length),
+              );
+              const noteSlots = Math.max(0, BARE_TRIGGER_LIMIT - folderSlots);
+              return [
+                ...recentNoteCandidates.slice(0, noteSlots),
+                ...topDirs.slice(0, folderSlots),
+              ].slice(0, BARE_TRIGGER_LIMIT);
+            }
+
+            const folderSlots = Math.min(
+              topDirs.length,
+              Math.max(10, TRIGGER_MAX_RESULTS - recentNoteCandidates.length),
+            );
+            const noteSlots = Math.max(0, TRIGGER_MAX_RESULTS - folderSlots);
+            return [
+              ...recentNoteCandidates.slice(0, noteSlots),
+              ...topDirs.slice(0, folderSlots),
+            ].slice(0, TRIGGER_MAX_RESULTS);
           }
-          for (const note of recent) {
+
+          const results = [];
+          const seen = new Set();
+          for (const dir of dirs) {
+            if (!dir.path.normalize('NFC').toLowerCase().includes(filter)) continue;
+            results.push({
+              name: `${dir.name}/`,
+              ...(dir.parent ? { description: dir.parent } : {}),
+              icon: 'folder',
+              drill: true,
+              section,
+              value: JSON.stringify({ kind: 'directory', path: dir.path, name: dir.name }),
+            });
+          }
+          for (const note of notes) {
             if (seen.has(note.path)) continue;
             if (!note.path.normalize('NFC').toLowerCase().includes(filter)) continue;
             seen.add(note.path);
@@ -659,7 +1122,7 @@ export function registerNativeIntegrations(ctx) {
               value: JSON.stringify({ kind: 'file', path: note.path, name: note.name }),
             });
           }
-          return results.slice(0, 40);
+          return results.slice(0, TRIGGER_MAX_RESULTS);
         } catch {
           return [];
         }
@@ -709,17 +1172,24 @@ export function registerNativeIntegrations(ctx) {
     const menus = ctx.get('contextMenus');
     try {
       const response = await remoteScope.remote.workspaceFiles.readBytes(sessionId, filePath, {}, signal);
-      if (!response?.ok) throw new Error(t('menu.readFileFailed'));
+      if (!response?.ok) {
+        if (response?.error?.code === 'workspace-file/too-large') {
+          throw new Error(t('menu.fileTooLarge'));
+        }
+        throw new Error(t('menu.readFileFailed'));
+      }
       const text = decodeUtf8TextBytes(response.value?.data);
       const savedPath = await api.saveNamedCopy(filePath, text, signal);
-      menus?.notify?.(t('menu.savedToNotes'), true, {
+      menus?.notify?.(t('menu.savedToNotes').replace('{path}', savedPath), true, {
         label: t('open'),
         failureLabel: t('openFailed'),
         run: () => { openNoteInWorkspace(ctx, savedPath); },
       });
       return savedPath;
     } catch (error) {
-      if (notifyError) menus?.notify?.(error?.message || t('menu.saveToNotesFailed'), false);
+      if (notifyError && !signal?.aborted && error?.name !== 'AbortError') {
+        menus?.notify?.(error?.message || t('menu.saveToNotesFailed'), false);
+      }
       throw error;
     }
   };
@@ -751,7 +1221,7 @@ export function registerNativeIntegrations(ctx) {
       id: 'corilo-notes.save-document',
       order: 80,
       inject: sessionId => ({
-        saveDocument: absolutePath => saveWorkspaceFileToNotes(scope, sessionId, absolutePath, { notifyError: true }),
+        saveDocument: (absolutePath, signal) => saveWorkspaceFileToNotes(scope, sessionId, absolutePath, { signal, notifyError: true }),
       }),
     }, SaveDocumentToNotesAction)));
   });
@@ -783,4 +1253,17 @@ export function registerNativeIntegrations(ctx) {
       },
     }),
   }, SaveSelectionToNotesAction)));
+
+  // 6. Native DSH Settings section (settings.section + settings.section.icon)
+  const NotesNativeSettingsSection = createNotesNativeSettingsSection(ctx, api);
+  ctx.effect(() => ctx.slots?.inject?.('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'corilo-notes',
+    order: 62,
+    label: () => t('settings.navTitle'),
+  }, NotesNativeSettingsSection)));
+  ctx.effect(() => ctx.slots?.inject?.('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon',
+    id: 'corilo-notes',
+  }, NotesSettingsIcon)));
 }

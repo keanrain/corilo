@@ -172,6 +172,38 @@ test('proposeTodosDetailsSchema validates valid items and strictly rejects inval
     );
   }
 
+  // Explicitly reject invalid dates, times, and ranges via taskValue()
+  for (const invalidSchedule of [
+    { title: 'End without start', endAt: '2026-06-02', allDay: true },
+    { title: 'Timed end without start', endAt: '2026-06-02T10:00:00Z', allDay: false },
+    { title: 'Equal all-day range', startAt: '2026-06-02', endAt: '2026-06-02', allDay: true },
+    { title: 'Reversed all-day range', startAt: '2026-06-05', endAt: '2026-06-02', allDay: true },
+    {
+      title: 'Equal timed range',
+      startAt: '2026-06-02T10:00:00Z',
+      endAt: '2026-06-02T10:00:00Z',
+      allDay: false,
+    },
+    {
+      title: 'Reversed timed range',
+      startAt: '2026-06-02T11:00:00Z',
+      endAt: '2026-06-02T10:00:00Z',
+      allDay: false,
+    },
+    { title: 'Invalid calendar date', startAt: '2026-02-30', allDay: true },
+    { title: 'Garbage date', startAt: 'not-a-date', allDay: true },
+    { title: 'Plain date on timed task', startAt: '2026-06-02', allDay: false },
+    { title: 'Instant without offset', startAt: '2026-06-02T10:00:00', allDay: false },
+    { title: 'Invalid reminderAt', reminderAt: 'tomorrow morning' },
+  ]) {
+    const res = proposeTodosDetailsSchema.safeParse({ items: [invalidSchedule] });
+    assert.equal(
+      res.success,
+      false,
+      `Expected schedule rejection for ${JSON.stringify(invalidSchedule)}`,
+    );
+  }
+
   // Explicitly reject Planner v3 forbidden & unknown fields
   for (const forbidden of [
     { title: 'Linked', notePath: 'Inbox.md' },
@@ -348,24 +380,73 @@ test('real @deepseek-ai/dsh-action-cards creates selected tasks in SQLite, prese
   assert.equal(allCreated.decision.data.createdCount, 2);
   assert.equal(allCreated.decision.data.skippedCount, 0);
 
-  // Turn 4: All items fail validation in store -> records phase 'failed', remains dismissable (openPhases)
+  // Turn 4: Invalid date proposal fails details schema at parse time -> refused before card can run
   appendProposalMessage(agent.session, {
     turn: 4,
     messageId: 'card-msg-4',
     title: 'Bad date task',
-    brief: 'Invalid date triggers store error.',
+    brief: 'Invalid date rejected by schema.',
     details: {
       items: [{ title: 'Invalid date item', startAt: 'not-a-date', allDay: true }],
     },
   });
-  const failed = await ctx.actionCards.act(agent, 'card-msg-4', 'create', { indices: [0] });
+  const invalidDateRefusal = await ctx.actionCards.act(agent, 'card-msg-4', 'create', { indices: [0] });
+  assert.deepEqual(invalidDateRefusal, { status: 'refused', reason: 'unavailable' });
+
+  // Turn 4b: All selected items fail at store runtime (409 requestId conflict on reused cardId with different payload)
+  // -> records phase 'failed' and remains dismissable via openPhases: ['failed']
+  const agentConflictAll = createLiveAgent('agent-ac-conflict-all');
+  appendProposalMessage(agentConflictAll.session, {
+    turn: 1,
+    messageId: 'card-msg-1',
+    title: 'Conflicting payload on reused cardId',
+    brief: 'Triggers 409 requestId conflict for index 0.',
+    details: {
+      items: [{ title: 'Completely different title on index 0' }],
+    },
+  });
+  const failed = await ctx.actionCards.act(agentConflictAll, 'card-msg-1', 'create', { indices: [0] });
   assert.equal(failed.status, 'settled');
   assert.equal(failed.decision.phase, 'failed');
+  assert.equal(failed.decision.data.failedCount, 1);
+  assert.equal(failed.decision.data.skippedCount, 0);
   assert.equal(typeof failed.decision.data.error, 'string');
   assert.ok(failed.decision.data.error.length > 0);
-  const dismissedAfterFail = await ctx.actionCards.act(agent, 'card-msg-4', 'dismiss');
+  const dismissedAfterFail = await ctx.actionCards.act(agentConflictAll, 'card-msg-1', 'dismiss');
   assert.equal(dismissedAfterFail.status, 'settled');
   assert.equal(dismissedAfterFail.decision.phase, 'dismissed');
+
+  // Turn 4c: Partial failure (3 items proposed; user selects [0, 1] and skips index 2;
+  // index 0 conflicts on requestId, index 1 succeeds) -> failedCount (1) distinct from skippedCount (1)!
+  const agentPartial = createLiveAgent('agent-ac-partial');
+  appendProposalMessage(agentPartial.session, {
+    turn: 1,
+    messageId: 'card-msg-1',
+    title: 'Partial failure test',
+    brief: 'Index 0 conflicts with earlier card-msg-1:0; index 1 succeeds; index 2 is skipped by user.',
+    details: {
+      items: [
+        { title: 'Conflicting index 0 title' },
+        { title: 'Partial success task' },
+        { title: 'User skipped task' },
+      ],
+    },
+  });
+  const partial = await ctx.actionCards.act(agentPartial, 'card-msg-1', 'create', {
+    indices: [0, 1],
+  });
+  assert.equal(partial.status, 'settled');
+  assert.equal(partial.decision.phase, 'created');
+  assert.equal(partial.decision.data.createdCount, 1);
+  assert.equal(partial.decision.data.skippedCount, 1);
+  assert.equal(partial.decision.data.failedCount, 1);
+  assert.deepEqual(partial.decision.data.titles, ['Partial success task']);
+  assert.equal(partial.decision.data.ids.length, 1);
+  assert.ok(Array.isArray(partial.decision.data.errors) && partial.decision.data.errors.length === 1);
+
+  // Clean creation also reports failedCount: 0
+  assert.equal(created.decision.data.failedCount, 0);
+  assert.equal(allCreated.decision.data.failedCount, 0);
 
   // Turn 5: Proposal with forbidden notePath fails details schema -> create refused, dismiss allowed
   appendProposalMessage(agent.session, {
@@ -403,6 +484,7 @@ test('real @deepseek-ai/dsh-action-cards creates selected tasks in SQLite, prese
     assert.deepEqual(titles, [
       'Default selected A',
       'Default selected B',
+      'Partial success task',
       'Team sync',
       'Write release notes',
     ]);

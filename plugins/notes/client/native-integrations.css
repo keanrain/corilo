@@ -1,0 +1,381 @@
+/* Native DSH UI styles for @corilo/dsh-notes (aligned with DSH --dsw-* tokens) */
+
+.corilo-notes-preview-title {
+  display: inline-flex;
+  align-items: center;
+}
+
+.corilo-notes-preview-icon {
+  flex-shrink: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.corilo-notes-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: var(--dsw-font-family, inherit);
+  font-size: 13px;
+}
+
+.corilo-notes-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
+  flex-shrink: 0;
+}
+
+.corilo-notes-preview-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+
+.corilo-notes-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.corilo-notes-preview-open,
+.corilo-notes-preview-refresh,
+.corilo-notes-preview-retry {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.3));
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.corilo-notes-preview-refresh {
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+
+.corilo-notes-preview-open:hover:not(:disabled),
+.corilo-notes-preview-refresh:hover:not(:disabled),
+.corilo-notes-preview-retry:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-preview-open:focus-visible,
+.corilo-notes-preview-refresh:focus-visible,
+.corilo-notes-preview-retry:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: 1px;
+}
+
+.corilo-notes-preview-open:disabled,
+.corilo-notes-preview-refresh:disabled,
+.corilo-notes-preview-retry:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.corilo-notes-preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+}
+
+.corilo-notes-preview-status {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+
+.corilo-notes-preview-error-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.corilo-notes-preview-error {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary, #dc2626);
+}
+
+.corilo-notes-preview-lines {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.65;
+}
+
+.corilo-notes-preview-line-highlight {
+  background: var(--dsw-alias-state-warn-tertiary, rgba(245, 158, 11, 0.2));
+  box-shadow: inset 2px 0 0 var(--dsw-alias-state-warn-primary, #f59e0b);
+  border-radius: var(--dsw-radius-xs, 4px);
+  padding: 1px 6px;
+  margin: 0 -6px;
+}
+
+.corilo-notes-preview-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.corilo-notes-preview-more-wrap.is-top {
+  padding: 0 0 10px;
+}
+
+.corilo-notes-preview-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.28));
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  color: var(--dsw-alias-label-secondary, inherit);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.corilo-notes-preview-more-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-preview-more-btn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: 1px;
+}
+
+/* Chat selection action (matches DSH QuoteSelection.module.css) */
+.corilo-notes-selection-action {
+  padding: 5px 10px;
+  border: 0;
+  border-left: 1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.2));
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+  font: var(--dsw-font-xs-13, 400 13px/18px var(--dsw-font-family, inherit));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.corilo-notes-selection-action:focus-visible {
+  background: var(--dsw-alias-button-floating-hover, rgba(128, 128, 128, 0.12));
+  outline: none;
+}
+
+@media (hover: hover) {
+  .corilo-notes-selection-action:hover {
+    background: var(--dsw-alias-button-floating-hover, rgba(128, 128, 128, 0.12));
+  }
+}
+
+/* Document Preview compact 24px toolbar button */
+.corilo-notes-doc-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4, rgba(128, 128, 128, 0.25));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.corilo-notes-doc-action:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.corilo-notes-doc-action:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: 1px;
+}
+
+.corilo-notes-doc-action:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+/* Native DSH Settings Section (matches GeneralSection.module.css) */
+.corilo-notes-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: var(--dsw-font-family, inherit);
+}
+
+.corilo-notes-settings-title {
+  margin: 0 0 -4px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.corilo-notes-settings-group-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-settings-card {
+  min-width: 0;
+  padding: 0 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l4, rgba(128, 128, 128, 0.22)));
+  border-radius: var(--dsw-radius-xl, 12px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2, transparent));
+}
+
+.corilo-notes-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.18));
+  flex-wrap: wrap;
+}
+
+.corilo-notes-settings-row:last-child {
+  border-bottom: none;
+}
+
+.corilo-notes-settings-row-meta {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.corilo-notes-settings-row-title {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-settings-row-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, rgba(128, 128, 128, 0.85));
+}
+
+.corilo-notes-settings-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12));
+  color: var(--dsw-alias-label-primary, inherit);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.corilo-notes-settings-mono {
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12));
+  color: var(--dsw-alias-label-primary, inherit);
+  white-space: nowrap;
+}
+
+.corilo-notes-settings-value {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary, rgba(128, 128, 128, 0.85));
+  white-space: nowrap;
+}
+
+.corilo-notes-settings-error {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-error-primary, #dc2626);
+}
+
+.corilo-notes-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.corilo-notes-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-md, 8px);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.corilo-notes-settings-btn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline-offset: 1px;
+}
+
+.corilo-notes-settings-btn-primary {
+  border: none;
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-brand-primary, #0f1115));
+  color: var(--dsw-alias-label-primary-foreground, #ffffff);
+}
+
+.corilo-notes-settings-btn-primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-brand-primary, #262930));
+}
+
+.corilo-notes-settings-btn-outline {
+  border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.32));
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.corilo-notes-settings-btn-outline:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}

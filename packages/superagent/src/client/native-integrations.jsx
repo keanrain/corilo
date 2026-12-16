@@ -1,14 +1,151 @@
-import React from 'react';
-import { Bot } from 'lucide-react';
-import { statusMeta } from './api.js';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, ExternalLink, RefreshCw, X } from 'lucide-react';
+import { apiCall, emitMutated, onMutated, statusMeta } from './api.js';
 import { statusStore, useStatusStore } from './status-store.js';
 import { registerSuperagentActionCardClient } from './action-cards.jsx';
+import { SettingsTab } from './settings-tab.jsx';
 
 const ACTIVITY_ID = 'corilo-superagent-workers';
 const OPEN_PANEL_OPTION_ID = '__open_panel__';
 
 function IslandActivityIcon() {
   return <Bot size={16} strokeWidth={1.8} aria-hidden="true" />;
+}
+
+function SettingsSectionIcon({ size = 16 }) {
+  return <Bot size={size} strokeWidth={1.8} aria-hidden="true" />;
+}
+
+function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, notifyToast }) {
+  const [data, setData] = useState(null);
+  const [caps, setCaps] = useState(null);
+  const [teamStatus, setTeamStatus] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const seqRef = useRef(0);
+  const abortRef = useRef(null);
+
+  const loadAll = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++seqRef.current;
+    setLoading(true);
+    try {
+      const [overviewRes, capsRes, teamRes] = await Promise.all([
+        apiCall('overview', { status: 'all', limit: 20 }, controller.signal),
+        apiCall('capabilities', {}, controller.signal).catch(() => null),
+        apiCall('team/status', {}, controller.signal).catch(() => null),
+      ]);
+      if (controller.signal.aborted || seqRef.current !== seq) return;
+      setData(overviewRes);
+      if (capsRes) setCaps(capsRes);
+      if (teamRes) setTeamStatus(teamRes);
+      setLoaded(true);
+      setError('');
+    } catch (err) {
+      if (controller.signal.aborted || seqRef.current !== seq) return;
+      setLoaded(true);
+      setError(err?.message || String(err));
+    } finally {
+      if (seqRef.current === seq) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+    const unsub = onMutated(() => {
+      void loadAll();
+    });
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      seqRef.current += 1;
+      unsub();
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const handleOpenPanel = useCallback(() => {
+    try { close?.(); } catch {}
+    openPanel?.();
+  }, [close, openPanel]);
+
+  const handleOpenMaster = useCallback(async () => {
+    try {
+      const res = await apiCall('master/ensure', {});
+      try { close?.(); } catch {}
+      openSession?.(res.sessionId);
+      emitMutated({ kind: 'master' });
+    } catch (err) {
+      setError(err?.message || String(err));
+    }
+  }, [close, openSession]);
+
+  const handleNotify = useCallback((msg) => {
+    setNotice(msg);
+    notifyToast?.(msg, { onOpen: openPanel });
+  }, [notifyToast, openPanel]);
+
+  return (
+    <div className="corilo-sa-native-settings">
+      <header className="corilo-sa-native-settings-head">
+        <div className="corilo-sa-native-settings-title">
+          <h2>{t('settings.navTitle')}</h2>
+          <p>{t('settings.nativeSubtitle')}</p>
+        </div>
+        <div className="corilo-sa-actions">
+          <button
+            type="button"
+            className="sa-icon-btn sa-ghost"
+            onClick={() => { if (!loading) void loadAll(); }}
+            aria-disabled={loading}
+            aria-label={t('refresh')}
+            title={t('refresh')}
+          >
+            <RefreshCw size={15} />
+          </button>
+          <button type="button" className="sa-primary" onClick={handleOpenPanel}>
+            <ExternalLink size={14} />
+            {t('settings.openSuperagent')}
+          </button>
+        </div>
+      </header>
+
+      {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
+      {notice && (
+        <p className="corilo-sa-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="sa-icon-btn sa-ghost sa-sm" onClick={() => setNotice('')} aria-label={t('close')}>
+            <X size={12} />
+          </button>
+        </p>
+      )}
+
+      {!data && !error && <div role="status">{t('loadingSettings')}</div>}
+      {data && (
+        <SettingsTab
+          data={data}
+          initialCaps={caps}
+          initialTeamStatus={teamStatus}
+          initialLoaded={loaded}
+          headingLevel={3}
+          isNativeSettings
+          t={t}
+          onOpenMaster={() => void handleOpenMaster()}
+          onNotify={handleNotify}
+          onError={setError}
+        />
+      )}
+    </div>
+  );
 }
 
 function SidebarTrailingBadge({ wide, t }) {
@@ -22,28 +159,19 @@ function SidebarTrailingBadge({ wide, t }) {
   const label = isAttention
     ? t('chipInbox').replace('{n}', String(inbox))
     : t('chipActive').replace('{n}', String(active));
-
-  if (!wide) {
-    return (
-      <span
-        className="corilo-sa-nav-badge"
-        data-compact="true"
-        data-tone={isAttention ? 'attention' : 'active'}
-        aria-hidden="true"
-      >
-        {count > 9 ? '9+' : String(count)}
-      </span>
-    );
-  }
+  const display = !wide
+    ? (count > 9 ? '9+' : String(count))
+    : (count > 99 ? '99+' : String(count));
 
   return (
     <span
       className="corilo-sa-nav-badge"
+      data-compact={!wide ? 'true' : undefined}
       data-tone={isAttention ? 'attention' : 'active'}
       title={label}
-      aria-label={label}
     >
-      {count > 99 ? '99+' : String(count)}
+      <span aria-hidden="true">{display}</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -79,11 +207,55 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
     }
   };
 
+  if (typeof ctx.on === 'function') {
+    ctx.effect(() => ctx.on('command/executed', (_sessionId, name, result) => {
+      if (name === 'dispatch' && result?.kind !== 'error') {
+        emitMutated({ kind: 'dispatch' });
+        void statusStore.refresh();
+        const rawText = typeof result?.text === 'string' ? result.text.trim() : '';
+        const match = /^Dispatched\s+\[[^\]]+\]\s*(.+)$/.exec(rawText);
+        const toastMsg = match?.[1]
+          ? t('taskDispatchedToast').replace('{title}', match[1].trim())
+          : t('cmdDispatchStatusToast');
+        notifyToast(toastMsg, { success: true, onOpen: openPanel });
+      }
+    }), 'corilo-superagent: command/executed dispatch');
+  }
+
+  const isSubagentSession = (session) => {
+    const sid = typeof session === 'string' ? session : session?.sessionId;
+    if (!sid) return false;
+    try {
+      const sessionsSvc = ctx.get?.('sessions') ?? ctx.sessions ?? null;
+      const binding = sessionsSvc?.binding?.(sid);
+      if (binding?.session?.subagent?.address) return true;
+      const snap = sessionsSvc?.list?.getSnapshot?.();
+      if (snap) {
+        const summary = snap.byId?.[sid];
+        if (summary?.origin === 'subagent' || summary?.parentId || summary?.parentSession) {
+          return true;
+        }
+        const projBySession = snap.projectionsBySession;
+        if (projBySession) {
+          if (projBySession[sid]?.values?.subagent) return true;
+          for (const proj of Object.values(projBySession)) {
+            if (Array.isArray(proj?.values?.subagentCatalog) && proj.values.subagentCatalog.some((entry) => entry?.id === sid)) {
+              return true;
+            }
+          }
+        }
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
   ctx.inject(['commandUi'], (scope) => {
     if (typeof scope.commandUi?.decorate !== 'function') return;
     scope.effect(() => scope.commandUi.decorate({
       name: 'dispatch',
-      available: () => true,
+      available: (session) => !isSubagentSession(session),
       ui: {
         kind: 'popupSelect',
         searchLabels: () => ({
@@ -154,6 +326,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
         let cachedRevision = -1;
         let cachedItems = [];
         const actionCache = new Map();
+        const stopCache = new Map();
 
         const getAction = (task) => {
           const cacheKey = `${task.id}:${task.workerSessionId || ''}:${task.workerParentSessionId || ''}`;
@@ -174,6 +347,18 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
           return { cacheKey, action };
         };
 
+        const getOnStop = (taskId) => {
+          let fn = stopCache.get(taskId);
+          if (!fn) {
+            fn = async () => {
+              await apiCall('tasks/cancel', { id: taskId });
+              emitMutated({ kind: 'cancel', id: taskId });
+            };
+            stopCache.set(taskId, fn);
+          }
+          return fn;
+        };
+
         return {
           getSnapshot: () => {
             const snap = statusStore.getSnapshot();
@@ -183,18 +368,31 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
               cachedRevision = revision;
               const tasks = Array.isArray(snap?.tasks) ? snap.tasks : [];
               const liveKeys = new Set();
+              const liveStopIds = new Set();
               const next = [];
               for (const task of tasks) {
-                if (task.status !== 'running' && task.status !== 'waiting_human') continue;
+                if (task.status !== 'running' && task.status !== 'waiting_human' && task.status !== 'queued') continue;
                 const { cacheKey, action } = getAction(task);
                 liveKeys.add(cacheKey);
-                const ts = Date.parse(task.updatedAt);
+                const isRunning = task.status === 'running';
+                const isQueued = task.status === 'queued';
+                const itemStatus = task.status === 'waiting_human'
+                  ? 'attention'
+                  : (isQueued ? 'waiting' : 'running');
+                const timeSource = isRunning
+                  ? (task.startedAt || task.createdAt || task.updatedAt)
+                  : (isQueued
+                    ? (task.createdAt || task.updatedAt)
+                    : (task.updatedAt || task.startedAt || task.createdAt));
+                const ts = Date.parse(timeSource);
+                if (isRunning || isQueued) liveStopIds.add(task.id);
                 next.push({
                   id: task.id,
-                  status: task.status === 'waiting_human' ? 'attention' : 'running',
+                  status: itemStatus,
                   text: task.title || task.id,
                   time: Number.isFinite(ts) ? ts : undefined,
                   action,
+                  ...(isRunning || isQueued ? { onStop: getOnStop(task.id) } : {}),
                   details: {
                     title: task.title || task.id,
                     description: task.humanAction ? [task.humanAction] : undefined,
@@ -203,6 +401,9 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
               }
               for (const key of actionCache.keys()) {
                 if (!liveKeys.has(key)) actionCache.delete(key);
+              }
+              for (const id of stopCache.keys()) {
+                if (!liveStopIds.has(id)) stopCache.delete(id);
               }
               cachedItems = next;
             }
@@ -237,7 +438,37 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
     ),
   );
 
-  registerSuperagentActionCardClient(ctx, { NS, openPanel, notifyToast });
+  if (typeof ctx.slots?.inject === 'function') {
+    ctx.effect(() => ctx.slots.inject('settings.section', () =>
+      ctx.slots.register(
+        {
+          name: 'settings.section',
+          id: PANEL_ID,
+          order: 60,
+          label: () => t('settings.navTitle'),
+          locale: NS,
+        },
+        (props) => (
+          <NativeSuperagentSettingsSection
+            t={props.t || t}
+            close={props.close}
+            openSession={openSession}
+            openPanel={openPanel}
+            notifyToast={notifyToast}
+          />
+        ),
+      ),
+    ), 'corilo-superagent: settings.section');
+
+    ctx.effect(() => ctx.slots.inject('settings.section.icon', () =>
+      ctx.slots.register(
+        { name: 'settings.section.icon', id: PANEL_ID },
+        SettingsSectionIcon,
+      ),
+    ), 'corilo-superagent: settings.section.icon');
+  }
+
+  registerSuperagentActionCardClient(ctx, { NS, openPanel, openSession, notifyToast });
 
   return { notifyToast };
 }

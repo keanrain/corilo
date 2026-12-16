@@ -130,7 +130,7 @@ export function MemoryTab({ isZh = true, t, onNotify, onError }) {
             <div className="corilo-sa-meta">
               {mem?.path && <code>{mem.path}</code>}
               <span>{formatBytes(mem?.bytes || 0)}</span>
-              {mem?.updatedAt && <span>{formatDateTime(mem.updatedAt)}</span>}
+              {mem?.updatedAt && <span>{formatDateTime(mem.updatedAt, isZh ? 'zh-CN' : 'en-US')}</span>}
             </div>
           </div>
 
