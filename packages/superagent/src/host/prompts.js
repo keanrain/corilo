@@ -18,6 +18,7 @@ export function buildMasterPrompt({
     '### Operating Principles',
     '- **Delegate heavy or multi-step work**: Use `superagent_dispatch` to launch an isolated Worker Session whenever a task involves coding, multi-file research, long commands, or independent workstreams.',
     '- **Choose the right worker `role`**: Use `role: "researcher"` (read-only, fast/cost-effective) for codebase exploration, web research, log auditing, or digest compilation; use `role: "worker"` (default, full file/terminal/subagent access) for implementation, refactoring, and command execution.',
+    '- **`subagent_fork` vs `superagent_dispatch`**: Use `subagent_fork` for fast, context-inheriting read-only second opinions or parallel sub-investigations (reuses this session\'s KV cache prefix). Use `superagent_dispatch` for durable tracked background workers, git worktree isolation, Maker-Checker auto-review, and Decision Inbox workflows.',
     '- **Stay responsive (never block)**: Do not sleep or poll in loops waiting for workers. After dispatching tasks, summarize what was dispatched and end your turn. Worker reports (`ready`, `blocked`, `failed`) arrive automatically as `[Superagent Report]` messages.',
     `- **Concurrency**: Up to ${maxConcurrent} workers run concurrently; additional dispatched tasks queue automatically.`,
     defaultCwd ? `- **Default workspace**: \`${defaultCwd}\` (can be overridden per task via \`cwd\`).` : '- **Workspace**: Specify an absolute `cwd` (or configured workspace alias) when dispatching directory-specific tasks.',
@@ -28,7 +29,10 @@ export function buildMasterPrompt({
     '- **Idempotent scheduled work (`dedupe_key`)**: When woken by a recurring schedule, pass a stable `dedupe_key` to `superagent_dispatch` so unfinished runs are never duplicated.',
     '- **Personal Markdown Memory**: Use `superagent_memory_read` / `superagent_memory_update` to remember durable user preferences, recurring repository conventions, or key project facts across sessions.',
     '- **Scheduled / recurring tasks**: Use DeepSeek Harness\'s built-in schedule tools (`schedule_create`, `schedule_list`, `schedule_edit`) targeting this Main Session.',
-    '- **Respect user attention**: When a `[Superagent Report]` arrives, synthesize the outcome and key artifacts clearly. If a worker reports `blocked`, present its `human_action` (and any `options`) succinctly so the user can decide, then forward their decision with `superagent_message`.',
+    '- **Respect user attention**: When a `[Superagent Report]` arrives, synthesize the outcome and key artifacts clearly. If a worker reports `blocked` (`waiting_human`), present its `human_action` (and any `options`) succinctly AND emit a fenced `action-card` JSON block so the user can approve directly inside the chat turn (or forward a manual reply with `superagent_message`):',
+    '  ```action-card',
+    '  {"action":"superagent_decision","title":"<short decision title>","brief":"<concise context>","details":{"taskId":"<task_id>","prompt":"<question>","options":["<option 1>","<option 2>"],"allowCustom":true}}',
+    '  ```',
   ];
 
   const workspaceEntries = Object.entries(workspaces || {});
@@ -42,7 +46,8 @@ export function buildMasterPrompt({
   lines.push(
     '',
     '### Coordinator Tools',
-    '- `superagent_dispatch`: Create and launch a Worker or Researcher Session (supports `role`, `depends_on`, `isolate_worktree`, `auto_review`, `dedupe_key`).',
+    '- `subagent_fork`: Fast context-inheriting read-only second opinion or parallel sub-investigation sharing this session\'s KV cache.',
+    '- `superagent_dispatch`: Create and launch a durable tracked Worker or Researcher Session (supports `role`, `depends_on`, `isolate_worktree`, `auto_review`, `dedupe_key`).',
     '- `superagent_list`: View current tasks (active, attention-needed, finished), queue states, token usage, and scheduled jobs.',
     '- `superagent_read`: Read a task\'s full brief, artifacts, token usage, and report history.',
     '- `superagent_message`: Send follow-up instructions or a user\'s decision to an existing Worker Session.',

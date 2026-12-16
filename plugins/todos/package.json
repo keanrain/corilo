@@ -31,7 +31,8 @@
     "schedule-tools.mjs",
     "date-values.mjs",
     "reminders.mjs",
-    "schedule-queries.mjs"
+    "schedule-queries.mjs",
+    "action-cards.mjs"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -81,7 +82,8 @@
         "@deepseek-ai/dsh-client-ui-input-trigger",
         "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-context-menu",
-        "@deepseek-ai/dsh-message-quotes"
+        "@deepseek-ai/dsh-message-quotes",
+        "@deepseek-ai/dsh-client-ui-action-cards"
       ]
     }
   }

@@ -96,6 +96,22 @@ export function superagentMethods(runtime) {
       ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic'],
       (args) => runtime.createPlaybookSchedule(args),
     ],
+    'schedules/create': [
+      ['title', 'prompt', 'timing', 'kind', 'time', 'timeZone', 'weekdays', 'expression', 'everySeconds', 'every_seconds', 'cwd'],
+      (args) => runtime.createSchedule(args),
+    ],
+    'schedules/update': [
+      ['id', 'patch', 'title', 'prompt', 'timing', 'kind', 'time', 'timeZone', 'weekdays', 'expression', 'everySeconds', 'every_seconds', 'active', 'expectedUpdatedAt'],
+      (args) => runtime.updateSchedule(args),
+    ],
+    'schedules/history': [
+      ['id', 'limit', 'before'],
+      (args) => runtime.getScheduleHistory(args),
+    ],
+    'schedules/delete-inactive': [
+      [],
+      () => runtime.deleteInactiveSchedules(),
+    ],
     'schedules/toggle': [
       ['id', 'active'],
       (args) => runtime.toggleSchedule(args.id, args.active),

@@ -204,5 +204,18 @@
   "操作失败": "Action failed",
   "{count} 项待处理提醒或逾期任务": "{count} pending reminders or overdue tasks",
   "提醒已触发": "Reminder due",
-  "提醒与逾期": "Reminder & overdue"
+  "提醒与逾期": "Reminder & overdue",
+  "全选": "Select all",
+  "取消全选": "Clear",
+  "已选 {selected} / {total} 项": "{selected} of {total} selected",
+  "加入待办 ({count})": "Add to Todos ({count})",
+  "忽略": "Dismiss",
+  "正在添加…": "Adding…",
+  "已添加 {count} 项待办": "Added {count} to Todos",
+  "已跳过 {count} 项": "Skipped {count}",
+  "已忽略本次待办建议": "Todo proposal dismissed",
+  "请至少选择一项待办": "Select at least one task",
+  "当前会话为只读模式，无法创建待办": "Session is read-only; cannot create tasks",
+  "当前无法执行该操作": "This action is currently unavailable",
+  "操作结果未确认，请检查待办列表": "Result unconfirmed; please check your Todos"
 }

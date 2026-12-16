@@ -142,3 +142,69 @@ test('getWorktreeDiff includes untracked files (unicode/spaces, binary, >128KB) 
   assert.equal(bigDiff.diff.includes('\uFFFD'), false, 'truncated diff must never contain U+FFFD');
   assert.equal(bigDiff.diff.isWellFormed(), true, 'truncated diff must not contain lone surrogates');
 });
+
+test('getWorktreeDiff returns structured files array for modified, added, deleted, untracked, binary, and CJK UTF-8 bounded content', async (t) => {
+  const { repo, wtBase } = initRepo(t);
+  writeFileSync(join(repo, 'remove-me.txt'), 'bye\n', 'utf8');
+  execFileSync('git', ['-C', repo, 'add', 'remove-me.txt']);
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'add remove-me'], { stdio: 'ignore' });
+
+  const task = { id: 'sa-files01', cwd: repo };
+  const created = await createGitWorktree(repo, task.id, wtBase);
+  task.worktreePath = created.worktreePath;
+  task.worktreeBranch = created.worktreeBranch;
+
+  // Modified tracked file
+  writeFileSync(join(created.worktreePath, 'app.txt'), 'line1\n中文修改🚀\n', 'utf8');
+  // Added tracked file (committed)
+  writeFileSync(join(created.worktreePath, 'added.js'), 'export const x = 1;\n', 'utf8');
+  // Deleted tracked file
+  rmSync(join(created.worktreePath, 'remove-me.txt'));
+  execFileSync('git', ['-C', created.worktreePath, 'add', '-A']);
+  execFileSync('git', ['-C', created.worktreePath, 'commit', '-m', 'modify add delete'], { stdio: 'ignore' });
+
+  // Untracked text & binary files
+  writeFileSync(join(created.worktreePath, 'notes-中文.md'), '# 笔记\n内容\n', 'utf8');
+  writeFileSync(join(created.worktreePath, 'pic.bin'), Buffer.from([0x00, 0x01, 0x02, 0x03]));
+
+  const res = await getWorktreeDiff(task);
+  assert.ok(Array.isArray(res.files), 'getWorktreeDiff must return files array');
+  const byPath = new Map(res.files.map((f) => [f.path, f]));
+
+  const mod = byPath.get('app.txt');
+  assert.ok(mod);
+  assert.equal(mod.status, 'modified');
+  assert.equal(mod.binary, false);
+  assert.equal(mod.oldText, 'line1\n');
+  assert.equal(mod.newText, 'line1\n中文修改🚀\n');
+  assert.ok(mod.additions >= 1);
+
+  const added = byPath.get('added.js');
+  assert.ok(added);
+  assert.equal(added.status, 'added');
+  assert.equal(added.oldText, null);
+  assert.equal(added.newText, 'export const x = 1;\n');
+  assert.equal(added.additions, 1);
+
+  const deleted = byPath.get('remove-me.txt');
+  assert.ok(deleted);
+  assert.equal(deleted.status, 'deleted');
+  assert.equal(deleted.oldText, 'bye\n');
+  assert.equal(deleted.newText, '');
+  assert.equal(deleted.deletions, 1);
+
+  const untracked = byPath.get('notes-中文.md');
+  assert.ok(untracked);
+  assert.equal(untracked.status, 'untracked');
+  assert.equal(untracked.binary, false);
+  assert.equal(untracked.oldText, null);
+  assert.equal(untracked.newText, '# 笔记\n内容\n');
+  assert.equal(untracked.additions, 2);
+
+  const bin = byPath.get('pic.bin');
+  assert.ok(bin);
+  assert.equal(bin.status, 'untracked');
+  assert.equal(bin.binary, true);
+  assert.equal(bin.oldText, null);
+  assert.equal(bin.newText, '');
+});

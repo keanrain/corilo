@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createGitWorktree, getWorktreeDiff, mergeWorktree, removeWorktree } from './git-ops.js';
 import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
-import { buildPlaybookScheduleRequest, PLAYBOOKS } from './playbooks.js';
+import {
+  buildPlaybookScheduleRequest,
+  buildScheduleTiming,
+  formatTiming,
+  matchPlaybookId,
+  PLAYBOOKS,
+} from './playbooks.js';
 import {
   buildMasterPrompt,
   buildReviewerBrief,
@@ -17,6 +23,7 @@ import { fail } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { createGitWorktree } from './git-ops.js';
+export { formatTiming } from './playbooks.js';
 
 const TRANSIENT_ERROR_RE = /\b(408|429|500|502|503|504)\b|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|rate.?limit|overloaded|temporarily unavailable|fetch failed|socket hang up|timed?\s*out/i;
 
@@ -68,6 +75,8 @@ export class SuperagentRuntime {
     this.pumpAgain = false;
     this.stopped = false;
     this.timer = null;
+    this.scheduleRevision = 0;
+    this.offScheduleChanged = null;
     this.abort = new AbortController();
     this.logger = typeof ctx.logger === 'function' ? ctx.logger('corilo-superagent') : console;
   }
@@ -80,6 +89,14 @@ export class SuperagentRuntime {
 
     for (const agent of this.ctx.get('agents')?.list() ?? []) this.decorateAgent(agent);
 
+    if (typeof this.ctx?.on === 'function' && !this.offScheduleChanged) {
+      const dispose = this.ctx.on('schedule/changed', () => {
+        this.scheduleRevision += 1;
+        this.logger.debug?.(`Schedule catalog changed (rev ${this.scheduleRevision})`);
+      });
+      this.offScheduleChanged = typeof dispose === 'function' ? dispose : null;
+    }
+
     this.timer = setInterval(() => {
       void this.pumpEffects();
     }, this.pollIntervalMs);
@@ -90,6 +107,10 @@ export class SuperagentRuntime {
   stop() {
     this.stopped = true;
     this.abort.abort();
+    if (this.offScheduleChanged) {
+      try { this.offScheduleChanged(); } catch {}
+      this.offScheduleChanged = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -129,6 +150,10 @@ export class SuperagentRuntime {
       enriched.childReviews = task.childReviews.map((item) => this.enrichTask(item));
     }
     return enriched;
+  }
+
+  getTask(id) {
+    return this.enrichTask(this.store.getTask(id));
   }
 
   getTaskWithReports(id) {
@@ -597,19 +622,26 @@ export class SuperagentRuntime {
     return this.enrichTask(task);
   }
 
-  async decideTask(taskId, choice, note = '') {
-    const cleanChoice = typeof choice === 'string' ? choice.trim() : '';
+  async decideTask(taskId, choiceOrPayload, note = '') {
+    let rawChoice = choiceOrPayload;
+    let rawNote = note;
+    if (choiceOrPayload && typeof choiceOrPayload === 'object' && !Array.isArray(choiceOrPayload)) {
+      rawChoice = choiceOrPayload.choice;
+      rawNote = choiceOrPayload.note ?? '';
+    }
+    const cleanChoice = typeof rawChoice === 'string' ? rawChoice.trim() : '';
     if (!cleanChoice) throw fail('决策选项不能为空');
+    const cleanNote = typeof rawNote === 'string' ? rawNote.trim() : '';
     const task = this.store.getTask(taskId);
     if (!task) throw fail('任务不存在', 404);
 
     if (cleanChoice === '取消任务') {
-      return this.cancelTask(taskId, note ? `用户选择取消：${note}` : '用户选择取消任务');
+      return this.cancelTask(taskId, cleanNote ? `用户选择取消：${cleanNote}` : '用户选择取消任务');
     }
 
     const lines = [`[用户拍板决策] 我选择：「${cleanChoice}」`];
-    if (typeof note === 'string' && note.trim()) {
-      lines.push(`补充说明：${note.trim()}`);
+    if (cleanNote) {
+      lines.push(`补充说明：${cleanNote}`);
     }
     lines.push('请按此决定继续执行并汇报结果。');
     return this.messageWorker(taskId, lines.join('\n'));
@@ -765,6 +797,46 @@ export class SuperagentRuntime {
       masterPreset: this.masterPreset,
     });
 
+    // Deduplicate against an existing active schedule for the same playbook.
+    if (typeof svc.catalog === 'function') {
+      try {
+        const entries = await svc.catalog();
+        const existing = (Array.isArray(entries) ? entries : []).find((entry) => {
+          const isActive = entry?.status ? entry.status === 'active' : Boolean(entry?.active);
+          return isActive && matchPlaybookId(entry) === playbookId;
+        });
+        if (existing) {
+          if (typeof svc.edit === 'function') {
+            const patch = {
+              title: req.title,
+              prompt: req.prompt,
+              timing: req.timing,
+              active: true,
+            };
+            let updated = await svc.edit({
+              id: existing.id,
+              action: 'update',
+              patch,
+              ...(existing.updatedAt !== undefined ? { expectedUpdatedAt: existing.updatedAt } : {}),
+            }, masterId || undefined);
+            if (updated?.code === 'schedule_conflict') {
+              updated = await svc.edit({
+                id: existing.id,
+                action: 'update',
+                patch,
+              }, masterId || undefined);
+            }
+            if (updated && !updated.code) {
+              return { ...updated, deduplicated: true, updated: true };
+            }
+          }
+          return { ...existing, deduplicated: true };
+        }
+      } catch (err) {
+        if (err?.name === 'SuperagentError') throw err;
+      }
+    }
+
     try {
       const created = await svc.create(req, masterId || undefined);
       return created;
@@ -772,6 +844,182 @@ export class SuperagentRuntime {
       const msg = err instanceof Error ? err.message : String(err);
       throw fail(`创建定时剧本失败：${msg}`, 400);
     }
+  }
+
+  async createSchedule({
+    title,
+    prompt,
+    timing,
+    kind,
+    time,
+    timeZone,
+    weekdays,
+    expression,
+    everySeconds,
+    every_seconds,
+    cwd,
+  } = {}) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.create !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+
+    const cleanTitle = typeof title === 'string' ? title.trim() : '';
+    if (!cleanTitle || cleanTitle.length > 120) {
+      throw fail('定时任务标题不能为空且不能超过 120 字');
+    }
+    const cleanPrompt = typeof prompt === 'string' ? prompt.trim() : '';
+    if (!cleanPrompt) {
+      throw fail('定时任务指令不能为空');
+    }
+
+    const rawTiming = (timing && typeof timing === 'object')
+      ? timing
+      : { kind, time, timeZone, weekdays, expression, everySeconds, every_seconds };
+    const allowedKinds = new Set(['daily', 'weekly', 'cron', 'every']);
+    const resolvedKind = typeof rawTiming.kind === 'string' ? rawTiming.kind.trim().toLowerCase() : '';
+    if (!allowedKinds.has(resolvedKind)) {
+      throw fail('自定义定时仅支持 daily、weekly、cron 或 every 类型');
+    }
+    const normalizedTiming = buildScheduleTiming(rawTiming);
+
+    let masterId = this.store.getMasterSessionId();
+    if (!masterId && this.sessionController) {
+      const ensured = await this.ensureMasterSession({ cwd });
+      masterId = ensured.sessionId;
+    }
+
+    const cleanCwd = (typeof cwd === 'string' && cwd.trim()) || this.store.getDefaultCwd() || this.defaultCwd;
+    const target = masterId
+      ? { kind: 'session', sessionId: masterId }
+      : {
+        kind: 'new_once',
+        create: {
+          ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
+          ...(cleanCwd ? { cwd: cleanCwd } : {}),
+        },
+      };
+
+    try {
+      return await svc.create(
+        {
+          title: cleanTitle,
+          prompt: cleanPrompt,
+          timing: normalizedTiming,
+          target,
+        },
+        masterId || undefined,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw fail(`创建定时任务失败：${msg}`, 400);
+    }
+  }
+
+  async updateSchedule({
+    id,
+    patch,
+    title,
+    prompt,
+    timing,
+    kind,
+    time,
+    timeZone,
+    weekdays,
+    expression,
+    everySeconds,
+    every_seconds,
+    active,
+    expectedUpdatedAt,
+  } = {}) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.edit !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
+    }
+    if (!id || typeof id !== 'string') throw fail('定时任务 ID 无效');
+
+    const basePatch = patch && typeof patch === 'object' && !Array.isArray(patch) ? { ...patch } : {};
+    const finalPatch = {};
+
+    const rawTitle = title !== undefined ? title : basePatch.title;
+    if (rawTitle !== undefined) {
+      const cleanTitle = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+      if (!cleanTitle || cleanTitle.length > 120) {
+        throw fail('定时任务标题不能为空且不能超过 120 字');
+      }
+      finalPatch.title = cleanTitle;
+    }
+
+    const rawPrompt = prompt !== undefined ? prompt : basePatch.prompt;
+    if (rawPrompt !== undefined) {
+      const cleanPrompt = typeof rawPrompt === 'string' ? rawPrompt.trim() : '';
+      if (!cleanPrompt) throw fail('定时任务指令不能为空');
+      finalPatch.prompt = cleanPrompt;
+    }
+
+    const rawTiming = timing !== undefined
+      ? timing
+      : (basePatch.timing !== undefined
+        ? basePatch.timing
+        : (kind !== undefined ? { kind, time, timeZone, weekdays, expression, everySeconds, every_seconds } : undefined));
+    if (rawTiming !== undefined) {
+      finalPatch.timing = buildScheduleTiming(rawTiming);
+    }
+
+    const rawActive = active !== undefined ? active : basePatch.active;
+    if (rawActive !== undefined) {
+      if (typeof rawActive !== 'boolean') throw fail('active 必须是布尔值');
+      finalPatch.active = rawActive;
+    }
+
+    if (Object.keys(finalPatch).length === 0) {
+      throw fail('未提供需要更新的字段');
+    }
+
+    const req = {
+      action: 'update',
+      id,
+      patch: finalPatch,
+      ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}),
+    };
+
+    let result;
+    try {
+      result = await svc.edit(req, this.store.getMasterSessionId() || undefined);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw fail(`更新定时任务失败：${msg}`, 400);
+    }
+    if (result?.code === 'schedule_not_found') throw fail('定时任务不存在', 404);
+    if (result?.code === 'schedule_conflict') throw fail('定时任务已被其他会话修改，请刷新后重试', 409);
+    return result;
+  }
+
+  async getScheduleHistory({ id, limit = 20, before } = {}) {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.history !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 历史记录服务', 503);
+    }
+    if (!id || typeof id !== 'string') throw fail('定时任务 ID 无效');
+    const parsedLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 20)));
+    const req = {
+      id,
+      limit: parsedLimit,
+      ...(typeof before === 'string' && before.trim() ? { before: before.trim() } : {}),
+    };
+    const result = await svc.history(req);
+    if (result?.code === 'schedule_not_found') throw fail('定时任务不存在', 404);
+    if (result?.code === 'delivery_cursor_not_found') throw fail('历史分页游标无效，请刷新重试', 400);
+    return result;
+  }
+
+  async deleteInactiveSchedules() {
+    const svc = this.scheduleService;
+    if (!svc || typeof svc.deleteInactive !== 'function') {
+      throw fail('当前 DSH 环境未启用 dsh-schedule 清理服务', 503);
+    }
+    const result = await svc.deleteInactive();
+    return { deleted: Math.max(0, Number(result?.deleted) || 0) };
   }
 
   async toggleSchedule(id, active) {
@@ -825,13 +1073,19 @@ export class SuperagentRuntime {
         active: entry.status ? entry.status === 'active' : Boolean(entry.active),
         status: entry.status || (entry.active ? 'active' : 'paused'),
         nextRunAt: entry.scheduledAt || entry.nextRunAt || entry.nextOccurrenceAt || null,
+        updatedAt: entry.updatedAt || null,
         time: entry.time || null,
         timeZone: entry.timeZone || null,
         weekdays: entry.weekdays || null,
         expression: entry.expression || null,
         everySeconds: entry.everySeconds || null,
+        afterSeconds: entry.afterSeconds || null,
+        rrule: entry.rrule || null,
+        timingLabel: formatTiming(entry),
+        playbookId: matchPlaybookId(entry),
         executionActive: Boolean(entry.executionActive),
         lastDeliveryAt: entry.lastDelivery?.deliveredAt || null,
+        targetKind: entry.target?.kind || null,
         targetSessionId: entry.target?.sessionId || null,
         targetsMaster: Boolean(masterId && entry.target?.sessionId === masterId),
       }));
@@ -861,6 +1115,12 @@ export class SuperagentRuntime {
     const [schedules] = await Promise.all([this.listSchedules()]);
     const settings = this.store.getSettings();
     const masterSessionId = this.store.getMasterSessionId();
+    const activePlaybookSchedule = new Map();
+    for (const sc of schedules) {
+      if (sc.playbookId && sc.active && !activePlaybookSchedule.has(sc.playbookId)) {
+        activePlaybookSchedule.set(sc.playbookId, sc.id);
+      }
+    }
     return {
       masterSessionId,
       masterLocation: this.masterLocation(masterSessionId),
@@ -887,6 +1147,7 @@ export class SuperagentRuntime {
         defaultWeekdays: p.defaultWeekdays,
         needsTopic: p.needsTopic,
         needsCwd: p.needsCwd,
+        enabledScheduleId: activePlaybookSchedule.get(p.id) || null,
       })),
       memory: this.readMemoryMeta(),
       scheduleAvailable: Boolean(this.scheduleService),

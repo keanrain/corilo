@@ -4,6 +4,7 @@ import {
   ExternalLink,
   GitBranch,
   GitMerge,
+  PanelRightOpen,
   Plus,
   RotateCcw,
   Send,
@@ -21,6 +22,11 @@ import {
   shortenPath,
   statusMeta,
 } from './api.js';
+import {
+  StructuredDiffViewer,
+  canOpenDiffInRightSidebar,
+  openDiffInRightSidebar,
+} from './diff-review.jsx';
 
 // Native modal stacking keeps Tab and Escape inside the topmost dialog.
 // Closing in layout cleanup lets the browser restore the opener before unmount.
@@ -269,8 +275,9 @@ export function DispatchDialog({ open, workspaces = {}, existingTasks = [], defa
   );
 }
 
-export function DiffModal({ task, t, onClose, onNotify }) {
+export function DiffModal({ ctx, task, t, onClose, onNotify }) {
   const [diffData, setDiffData] = useState(null);
+  const [selectedPath, setSelectedPath] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -283,6 +290,11 @@ export function DiffModal({ task, t, onClose, onNotify }) {
     try {
       const res = await apiCall('worktree/diff', { id: task.id });
       setDiffData(res);
+      setSelectedPath((prev) => {
+        const files = Array.isArray(res?.files) ? res.files : [];
+        if (prev && files.some((f) => f.path === prev)) return prev;
+        return files[0]?.path || '';
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -292,6 +304,7 @@ export function DiffModal({ task, t, onClose, onNotify }) {
 
   useEffect(() => {
     setDiffData(null);
+    setSelectedPath('');
     if (task?.id) void load();
   }, [task?.id, load]);
 
@@ -335,9 +348,17 @@ export function DiffModal({ task, t, onClose, onNotify }) {
     }
   }
 
+  const canOpenRight = canOpenDiffInRightSidebar(ctx);
+  const files = Array.isArray(diffData?.files) ? diffData.files : [];
   const lines = (diffData?.diff || '').split('\n');
   const untrackedFiles = Array.isArray(diffData?.untrackedFiles) ? diffData.untrackedFiles : [];
-  const hasAnyDiff = Boolean(diffData?.diff) || untrackedFiles.length > 0;
+  const hasAnyDiff = files.length > 0 || Boolean(diffData?.diff) || untrackedFiles.length > 0;
+
+  function handleOpenRightSidebar() {
+    if (openDiffInRightSidebar(ctx, task.id)) {
+      onClose();
+    }
+  }
 
   return (
     <>
@@ -348,9 +369,16 @@ export function DiffModal({ task, t, onClose, onNotify }) {
               <GitBranch size={16} />
               <span>{task.title}</span>
             </h2>
-            <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} disabled={busy} aria-label={t('close')}>
-              <X size={15} />
-            </button>
+            <div className="corilo-sa-actions">
+              {canOpenRight && (
+                <button type="button" className="sa-sm" disabled={busy} onClick={handleOpenRightSidebar}>
+                  <PanelRightOpen size={13} />{t('openDiffRightSidebar')}
+                </button>
+              )}
+              <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} disabled={busy} aria-label={t('close')}>
+                <X size={15} />
+              </button>
+            </div>
           </div>
 
           {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
@@ -372,45 +400,56 @@ export function DiffModal({ task, t, onClose, onNotify }) {
                 {diffData.truncated && <span className="corilo-sa-pill" data-tone="warn">{t('diffTruncated')}</span>}
               </div>
 
-              {untrackedFiles.length > 0 && (
-                <div className="corilo-sa-untracked-box">
-                  <div className="corilo-sa-untracked-head">
-                    {t('untrackedFilesLabel')} ({untrackedFiles.length})
-                  </div>
-                  <ul className="corilo-sa-untracked-list">
-                    {untrackedFiles.map((filePath) => (
-                      <li key={filePath}><code>{filePath}</code></li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {files.length > 0 ? (
+                <StructuredDiffViewer
+                  diffData={diffData}
+                  selectedPath={selectedPath}
+                  onSelectPath={setSelectedPath}
+                  t={t}
+                />
+              ) : (
+                <>
+                  {untrackedFiles.length > 0 && (
+                    <div className="corilo-sa-untracked-box">
+                      <div className="corilo-sa-untracked-head">
+                        {t('untrackedFilesLabel')} ({untrackedFiles.length})
+                      </div>
+                      <ul className="corilo-sa-untracked-list">
+                        {untrackedFiles.map((filePath) => (
+                          <li key={filePath}><code>{filePath}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-              {diffData.stat && (
-                <pre className="corilo-sa-diff-box" style={{ padding: '8px 12px', maxHeight: 140 }}>
-                  {diffData.stat}
-                </pre>
-              )}
+                  {diffData.stat && (
+                    <pre className="corilo-sa-diff-box" style={{ padding: '8px 12px', maxHeight: 140 }}>
+                      {diffData.stat}
+                    </pre>
+                  )}
 
-              {diffData.diff ? (
-                <div className="corilo-sa-diff-box" role="region" aria-label={t('inspectDiff')}>
-                  {lines.map((line, i) => {
-                    const kind = line.startsWith('+') && !line.startsWith('+++')
-                      ? 'add'
-                      : line.startsWith('-') && !line.startsWith('---')
-                        ? 'del'
-                        : line.startsWith('@@')
-                          ? 'hunk'
-                          : 'ctx';
-                    return (
-                      <span key={i} className="corilo-sa-diff-line" data-kind={kind}>
-                        {line || ' '}
-                      </span>
-                    );
-                  })}
-                </div>
-              ) : !hasAnyDiff ? (
-                <p style={{ margin: 0, color: 'var(--forest-muted)' }}>{t('noDiffChanges')}</p>
-              ) : null}
+                  {diffData.diff ? (
+                    <div className="corilo-sa-diff-box" role="region" aria-label={t('inspectDiff')}>
+                      {lines.map((line, i) => {
+                        const kind = line.startsWith('+') && !line.startsWith('+++')
+                          ? 'add'
+                          : line.startsWith('-') && !line.startsWith('---')
+                            ? 'del'
+                            : line.startsWith('@@')
+                              ? 'hunk'
+                              : 'ctx';
+                        return (
+                          <span key={i} className="corilo-sa-diff-line" data-kind={kind}>
+                            {line || ' '}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : !hasAnyDiff ? (
+                    <p style={{ margin: 0, color: 'var(--forest-muted)' }}>{t('noDiffChanges')}</p>
+                  ) : null}
+                </>
+              )}
             </>
           )}
 
