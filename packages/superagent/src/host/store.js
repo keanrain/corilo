@@ -462,21 +462,24 @@ export class SuperagentStore {
     const excluded = Array.isArray(excludeIds)
       ? [...new Set(excludeIds.filter((id) => typeof id === 'string' && id.trim()))]
       : [];
+    const uncleanedGuard = 'AND NOT (worktree_path IS NOT NULL AND worktree_cleaned = 0)';
     return this.transaction(() => {
       let finished;
       let res;
       if (excluded.length === 0) {
         finished = this.db
-          .prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL")
+          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND worker_session_id IS NOT NULL`)
           .all();
-        res = this.db.prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')").run();
+        res = this.db
+          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard}`)
+          .run();
       } else {
         const placeholders = excluded.map(() => '?').join(', ');
         finished = this.db
-          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND id NOT IN (${placeholders}) AND worker_session_id IS NOT NULL`)
+          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND id NOT IN (${placeholders}) AND worker_session_id IS NOT NULL`)
           .all(...excluded);
         res = this.db
-          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') AND id NOT IN (${placeholders})`)
+          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND id NOT IN (${placeholders})`)
           .run(...excluded);
       }
       const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
@@ -716,7 +719,7 @@ export class SuperagentStore {
     const paused = this.isPaused();
     const masterSessionId = this.getMasterSessionId();
     const rows = this.db.prepare(`
-      SELECT id, title, status, role, updated_at, human_action, worker_session_id
+      SELECT id, title, status, role, created_at, started_at, updated_at, human_action, worker_session_id
       FROM tasks
       WHERE status IN ('queued', 'running', 'waiting_human')
       ORDER BY
@@ -741,6 +744,8 @@ export class SuperagentStore {
         title: row.title,
         status: row.status,
         role: row.role,
+        createdAt: row.created_at || null,
+        startedAt: row.started_at || null,
         updatedAt: row.updated_at,
         humanAction: row.human_action || '',
         workerSessionId: row.worker_session_id || null,

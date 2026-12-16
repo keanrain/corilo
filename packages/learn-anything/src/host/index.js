@@ -132,12 +132,11 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
   const signal = invocation?.signal
   if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
   const current = now()
-  let snapshot
   try {
     if (detectBackend(cwd) === 'empty') {
       return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
     }
-    snapshot = await withWorkspaceRead(cwd, async () => {
+    const snapshot = await withWorkspaceRead(cwd, async () => {
       const p = paths(cwd)
       const course = normalizeCourse(await readJson(p.course, null))
       if (!course) return null
@@ -146,51 +145,54 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
       const freshness = kpFreshnessMap(reviews, course, kps, current)
       return { course, kps, reviews, freshness }
     })
+    if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+    if (!snapshot) {
+      return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
+    }
+    const { course, kps, reviews, freshness } = snapshot
+    const group = await selectInterleaveGroup({ course, kps, reviews, now: current, limit: 5, signal })
+    if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+    const byId = new Map(kps.map(kp => [kp.id, kp]))
+    if (group.dueCount > 0) {
+      const dueEntries = [...freshness.entries()]
+        .filter(([, info]) => info.freshness === 'due')
+        .map(([kpId, info]) => ({ kp: byId.get(kpId), info }))
+        .filter(item => item.kp)
+        .sort((a, b) => Date.parse(a.info.dueAt) - Date.parse(b.info.dueAt)
+          || (b.info.card?.lapses ?? 0) - (a.info.card?.lapses ?? 0)
+          || Number(Boolean(b.kp.capability.activeDifficulty)) - Number(Boolean(a.kp.capability.activeDifficulty))
+          || (a.kp.id < b.kp.id ? -1 : a.kp.id > b.kp.id ? 1 : 0))
+      const top = dueEntries.slice(0, 5)
+      const lines = [`Spaced review: ${group.dueCount} due`]
+      for (const { kp, info } of top) {
+        const date = formatIsoDate(info.dueAt)
+        lines.push(`- [${kp.id}] ${kp.title}${date ? ` (due ${date})` : ''}`)
+      }
+      if (group.dueCount > top.length) lines.push(`... and ${group.dueCount - top.length} more due.`)
+      return { kind: 'success', text: lines.join('\n') }
+    }
+    const upcoming = [...freshness.entries()]
+      .filter(([, info]) => info.freshness !== 'due')
+      .sort((a, b) => Date.parse(a[1].dueAt) - Date.parse(b[1].dueAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    if (upcoming.length > 0) {
+      const [nextId, nextInfo] = upcoming[0]
+      const nextTitle = byId.get(nextId)?.title ?? nextId
+      const nextDate = formatIsoDate(nextInfo.dueAt)
+      return {
+        kind: 'success',
+        text: `All caught up! 0 items due for review. Next review: ${nextDate} ([${nextId}] ${nextTitle}).`,
+      }
+    }
+    return { kind: 'success', text: 'All caught up! 0 items due for review. No spaced reviews scheduled yet.' }
   } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') {
+      return { kind: 'error', text: 'Review check cancelled.' }
+    }
     if (error?.code === 'MIGRATION_REQUIRED') {
       return { kind: 'error', text: 'JSON learner records require explicit migration before running /review.' }
     }
     return { kind: 'error', text: 'Learning records are unavailable in this workspace.' }
   }
-  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
-  if (!snapshot) {
-    return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
-  }
-  const { course, kps, reviews, freshness } = snapshot
-  const group = await selectInterleaveGroup({ course, kps, reviews, now: current, limit: 5, signal })
-  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
-  const byId = new Map(kps.map(kp => [kp.id, kp]))
-  if (group.dueCount > 0) {
-    const dueEntries = [...freshness.entries()]
-      .filter(([, info]) => info.freshness === 'due')
-      .map(([kpId, info]) => ({ kp: byId.get(kpId), info }))
-      .filter(item => item.kp)
-      .sort((a, b) => Date.parse(a.info.dueAt) - Date.parse(b.info.dueAt)
-        || (b.info.card?.lapses ?? 0) - (a.info.card?.lapses ?? 0)
-        || Number(Boolean(b.kp.capability.activeDifficulty)) - Number(Boolean(a.kp.capability.activeDifficulty))
-        || (a.kp.id < b.kp.id ? -1 : a.kp.id > b.kp.id ? 1 : 0))
-    const top = dueEntries.slice(0, 5)
-    const lines = [`Spaced review: ${group.dueCount} due`]
-    for (const { kp, info } of top) {
-      const date = formatIsoDate(info.dueAt)
-      lines.push(`- [${kp.id}] ${kp.title}${date ? ` (due ${date})` : ''}`)
-    }
-    if (group.dueCount > top.length) lines.push(`... and ${group.dueCount - top.length} more due.`)
-    return { kind: 'success', text: lines.join('\n') }
-  }
-  const upcoming = [...freshness.entries()]
-    .filter(([, info]) => info.freshness !== 'due')
-    .sort((a, b) => Date.parse(a[1].dueAt) - Date.parse(b[1].dueAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-  if (upcoming.length > 0) {
-    const [nextId, nextInfo] = upcoming[0]
-    const nextTitle = byId.get(nextId)?.title ?? nextId
-    const nextDate = formatIsoDate(nextInfo.dueAt)
-    return {
-      kind: 'success',
-      text: `All caught up! 0 items due for review. Next review: ${nextDate} ([${nextId}] ${nextTitle}).`,
-    }
-  }
-  return { kind: 'success', text: 'All caught up! 0 items due for review. No spaced reviews scheduled yet.' }
 }
 
 export async function apply(ctx, config = {}) {

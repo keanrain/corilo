@@ -143,3 +143,89 @@ test('streaming search supports multi-word and CJK queries, reads only matched f
   await fs.link(path.join(root, 'z-match.md'), path.join(root, 'hard-copy.md'));
   await assert.rejects(searchNotes(store, { query: '蓝鲸引擎' }), status(400));
 });
+
+test('early-exit truncation handles >101 matches across many streamed files without EPIPE/ECONNRESET or unhandled rejection', async t => {
+  const { root, store } = await fixture(t);
+  const line = `${'padding-'.repeat(40)}early-exit-needle\n`;
+  const chunk = line.repeat(40);
+  await Promise.all(
+    Array.from({ length: 40 }, (_, i) => fs.writeFile(path.join(root, `batch-${String(i).padStart(3, '0')}.md`), chunk)),
+  );
+  const unhandled = [];
+  const onUnhandled = reason => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+
+  const result = await searchNotes(store, { query: 'early-exit-needle' });
+  assert.equal(result.items.length, libraryLimits.results);
+  assert.equal(result.truncated, true);
+  assert.ok(result.items.every(item => item.kind === 'content' && item.text.includes('early-exit-needle')));
+  assert.equal(unhandled.length, 0, 'must not trigger UnhandledPromiseRejection');
+});
+
+test('filename-saturation short-circuits before reading bodies or spawning ripgrep', async t => {
+  const { root, store } = await fixture(t);
+  const total = libraryLimits.results + 5;
+  await Promise.all(
+    Array.from({ length: total }, (_, i) => fs.writeFile(path.join(root, `sat-target-${String(i).padStart(3, '0')}.md`), 'body text')),
+  );
+  let reads = 0;
+  store.readFile = async () => {
+    reads++;
+    throw new Error('filename saturation must short-circuit before reading bodies');
+  };
+
+  const result = await searchNotes(store, { query: 'sat-target' });
+  assert.equal(reads, 0);
+  assert.equal(result.items.length, libraryLimits.results);
+  assert.equal(result.truncated, true);
+  assert.ok(result.items.every(item => item.kind === 'filename' && item.line === null));
+  assert.equal(result.items[0].path, 'sat-target-000.md');
+  assert.equal(result.items[libraryLimits.results - 1].path, `sat-target-${String(libraryLimits.results - 1).padStart(3, '0')}.md`);
+});
+
+test('writeChunk returns false immediately if stdin closes synchronously during write() without hanging', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { startRipgrep } = await import('../library.mjs');
+
+  for (const mode of ['close-event', 'destroyed-flag', 'ended-flag', 'epipe-event']) {
+    const child = new EventEmitter();
+    child.exitCode = null;
+    child.signalCode = null;
+    child.pid = 0;
+    child.kill = () => {};
+    child.stdout = Object.assign(new EventEmitter(), { setEncoding() {}, destroy() {} });
+    child.stderr = Object.assign(new EventEmitter(), { resume() {}, destroy() {} });
+    child.stdin = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableEnded: false,
+      destroy() { this.destroyed = true; },
+      end() { this.writableEnded = true; },
+      write() {
+        if (mode === 'close-event') {
+          this.emit('close');
+        } else if (mode === 'destroyed-flag') {
+          this.destroyed = true;
+        } else if (mode === 'ended-flag') {
+          this.writableEnded = true;
+        } else if (mode === 'epipe-event') {
+          this.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+        }
+        return false;
+      },
+    });
+
+    const rg = startRipgrep('needle', undefined, () => 10_000, () => child);
+    const started = Date.now();
+    const ok = await rg.writeChunk('chunk data');
+    const elapsed = Date.now() - started;
+
+    assert.equal(ok, false, `${mode}: writeChunk must return false`);
+    assert.ok(elapsed < 500, `${mode}: writeChunk must return immediately, took ${elapsed}ms`);
+
+    child.emit('close', 0);
+    assert.deepEqual(await rg.done, []);
+  }
+});
+
+

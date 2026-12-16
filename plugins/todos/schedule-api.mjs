@@ -9,7 +9,7 @@ import {
 
 export function scheduleMethods(store) {
   return {
-    identity: [[], () => ({ id: store.identity, format: 3 })],
+    identity: [[], () => ({ id: store.identity, format: 3, requestId: true })],
     "tasks/list": [
       ["view", "query", "listId", "priority", "completed", "timeZone"],
       (a) => store.tasks(a),

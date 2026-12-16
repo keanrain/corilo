@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.3
+
+- 将提醒扫描与状态轮询迁至插件根控制器，切换聊天/笔记页面后提醒持续生效；接入 DSH 顶栏灵动岛（支持快速完成/延至明天与撤销）、侧栏去重角标、跨页通知吐司以及 DSH 原生设置页（提醒权限管理与一键导出 JSON），同步精简空闲与面板回灌请求。
+  Move reminder claiming and status polling to a persistent root controller so alerts keep running across panels; add DSH topbar session activities (with quick Done/Tomorrow and Undo), deduplicated sidebar badge, cross-page toast notices and a native DSH Settings section (notification permission and JSON export), while eliminating redundant idle and mutation polls.
+- 新增共享智能日期解析（支持中文口语时间与英文 12 小时制）接入 `/todo` 命令、`@` 任务引用（支持 `@task:`/`@待办:` 前缀与 4KB 正文序列化）、划词加入待办、显式确认的 `corilo_propose_todos` 原生提案卡与按需 Skill；在不改动 Planner v3 SQLite 表结构前提下补齐 7 个清单/提醒/逾期顺延 Agent 工具及带内容指纹校验的 `requestId` 幂等护栏。
+  Add shared smart-date parsing (colloquial Chinese and English 12h times) for `/todo`, `@` task references (with `@task:` prefix filtering and 4KB body serialization), chat selection capture, explicit-confirmation `corilo_propose_todos` Action Card with on-demand skill, 7 missing list/reminder/reschedule-overdue Agent tools and payload-fingerprinted `requestId` idempotency without modifying the Planner v3 SQLite schema.
+
 ## 0.13.2
 
 - 接入共享 `design/shadcn-dsh.css` 令牌层，将侧栏、52px 顶栏、分段优先级切换、发丝分隔任务行、圆角方框 Checkbox（保留 44×44 触控热区）与右侧平铺详情抽屉统一至 DeepSeek Harness `--dsw-*` 亮/暗双色视觉体系。

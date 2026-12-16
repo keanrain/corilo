@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
 import { Context } from "@deepseek-ai/cordis";
 import Tools from "@deepseek-ai/dsh-tools";
 import { SessionDataService } from "@deepseek-ai/dsh-session-data";
@@ -27,6 +31,23 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
   const first = await store.createTask({ title: "Idempotent task" }, { requestId: "req-1" });
   const second = await store.createTask({ title: "Idempotent task" }, { requestId: "req-1" });
   assert.equal(second.id, first.id);
+  // Equivalent canonical payload (trimmed title + explicit defaults) also replays cached task
+  const secondCanonical = await store.createTask(
+    { title: "  Idempotent task  ", body: "", priority: "normal", allDay: true },
+    { requestId: "req-1" },
+  );
+  assert.equal(secondCanonical.id, first.id);
+  assert.equal((await store.tasks({ view: "all", timeZone: "UTC" })).items.length, 1);
+
+  // Reusing same requestId with DIFFERENT payload must reject with 409 (never silently drop)
+  await assert.rejects(
+    store.createTask({ title: "Completely different task" }, { requestId: "req-1" }),
+    (e) => e.status === 409,
+  );
+  await assert.rejects(
+    store.createTask({ title: "Idempotent task", priority: "urgent" }, { requestId: "req-1" }),
+    (e) => e.status === 409,
+  );
   assert.equal((await store.tasks({ view: "all", timeZone: "UTC" })).items.length, 1);
 
   // Different requestId inserts a separate task
@@ -56,7 +77,7 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
     (e) => e.status === 400,
   );
 
-  // HTTP API route /api/corilo-todos/v2/tasks/create
+  // HTTP API routes /api/corilo-todos/v2/identity & /tasks/create
   const routes = new Map();
   const fakeCtx = {
     effect(fn) {
@@ -72,6 +93,23 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
     },
   };
   registerScheduleApi(fakeCtx, store);
+
+  const identityRoute = routes.get("/api/corilo-todos/v2/identity");
+  assert.ok(identityRoute);
+  const identityRes = await (
+    await identityRoute.fetch(
+      new Request("http://localhost/api/corilo-todos/v2/identity", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+    )
+  ).json();
+  assert.deepEqual(identityRes, {
+    ok: true,
+    value: { id: store.identity, format: 3, requestId: true },
+  });
+
   const createRoute = routes.get("/api/corilo-todos/v2/tasks/create");
   assert.ok(createRoute);
 
@@ -93,6 +131,15 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
   const http2 = await post({ value: { title: "HTTP idempotent" }, requestId: "http-req-1" });
   assert.equal(http2.ok, true);
   assert.equal(http2.value.id, http1.value.id);
+  assert.equal((await store.tasks({ view: "all", timeZone: "UTC" })).items.length, 3);
+
+  // HTTP 409 conflict when reusing requestId with different payload
+  const httpConflict = await post({
+    value: { title: "HTTP different payload" },
+    requestId: "http-req-1",
+  });
+  assert.equal(httpConflict.ok, false);
+  assert.equal(httpConflict.error.code, "schedule/409");
   assert.equal((await store.tasks({ view: "all", timeZone: "UTC" })).items.length, 3);
 
   const httpBadReqId = await post({ value: { title: "Bad" }, requestId: "bad\nid" });
@@ -279,6 +326,8 @@ test("host slash command /todo validates empty input, creates an inbox task dire
   const todoCmd = descriptors.find((d) => d.name === "todo");
   assert.ok(todoCmd, "/todo command should be registered");
   assert.equal(todoCmd.input?.hint, "Task title to add to Inbox");
+  assert.match(todoCmd.description, /browse/i);
+  assert.match(todoCmd.description, /smart/i);
 
   // Empty input rejected
   const emptyExec = await ctx.commands.execute(
@@ -290,7 +339,7 @@ test("host slash command /todo validates empty input, creates an inbox task dire
   assert.equal(emptyExec.result.kind, "error");
   assert.ok(emptyExec.result.text.length > 0);
 
-  // Valid input creates an open Inbox task with 0 LLM calls
+  // Valid plain input creates an open Inbox task with 0 LLM calls
   const okExec = await ctx.commands.execute(
     fakeAgent,
     "/todo   Review weekly roadmap  ",
@@ -300,18 +349,821 @@ test("host slash command /todo validates empty input, creates an inbox task dire
   assert.equal(okExec.result.kind, "success");
   assert.match(okExec.result.text, /Review weekly roadmap/);
 
+  // Smart date with colloquial Chinese time
+  const zhSmartExec = await ctx.commands.execute(
+    fakeAgent,
+    "/todo 明天下午3点 开会",
+    [],
+    new AbortController().signal,
+  );
+  assert.equal(zhSmartExec.result.kind, "success");
+  assert.match(zhSmartExec.result.text, /开会/);
+  assert.match(zhSmartExec.result.text, /明天下午3点/);
+
+  // Smart date with English 12h time
+  const enSmartExec = await ctx.commands.execute(
+    fakeAgent,
+    "/todo tomorrow 3pm dentist",
+    [],
+    new AbortController().signal,
+  );
+  assert.equal(enSmartExec.result.kind, "success");
+  assert.match(enSmartExec.result.text, /dentist/);
+  assert.match(enSmartExec.result.text, /tomorrow 3pm/);
+
+  // Smart date with timed range
+  const rangeExec = await ctx.commands.execute(
+    fakeAgent,
+    "/todo 明天 14:00-15:30 产品评审",
+    [],
+    new AbortController().signal,
+  );
+  assert.equal(rangeExec.result.kind, "success");
+  assert.match(rangeExec.result.text, /产品评审/);
+  assert.match(rangeExec.result.text, /14:00-15:30/);
+
   await fiber.dispose();
   assert.equal(ctx.commands.find(fakeAgent, "todo"), undefined);
 
   // Verify persisted in SQLite
   const reopened = await ScheduleService.open(root);
   try {
-    const inbox = await reopened.tasks({ view: "inbox", timeZone: "UTC" });
-    assert.equal(inbox.items.length, 1);
-    assert.equal(inbox.items[0].title, "Review weekly roadmap");
-    assert.equal(inbox.items[0].status, "open");
-    assert.equal(inbox.items[0].listId, null);
+    const all = await reopened.tasks({ view: "all", timeZone: "UTC" });
+    assert.equal(all.items.length, 4);
+    const plain = all.items.find((i) => i.title === "Review weekly roadmap");
+    assert.ok(plain);
+    assert.equal(plain.status, "open");
+    assert.equal(plain.listId, null);
+    assert.equal(plain.startAt, null);
+
+    const zhTask = all.items.find((i) => i.title === "开会");
+    assert.ok(zhTask);
+    assert.equal(zhTask.allDay, true);
+    assert.match(zhTask.startAt, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(zhTask.reminderAt && zhTask.reminderAt.endsWith("Z"));
+
+    const enTask = all.items.find((i) => i.title === "dentist");
+    assert.ok(enTask);
+    assert.equal(enTask.allDay, true);
+    assert.match(enTask.startAt, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(enTask.reminderAt && enTask.reminderAt.endsWith("Z"));
+
+    const rangeTask = all.items.find((i) => i.title === "产品评审");
+    assert.ok(rangeTask);
+    assert.equal(rangeTask.allDay, false);
+    assert.ok(rangeTask.startAt && rangeTask.endAt);
+    assert.equal(rangeTask.reminderAt, null);
   } finally {
     reopened.close();
+  }
+});
+
+test("package.json injects settings-general and built lib/client.js registers settings.section and settings.section.icon for corilo-todos", async () => {
+  const pkgRoot = fileURLToPath(new URL("../", import.meta.url));
+  const pkg = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
+  assert.ok(
+    Array.isArray(pkg.dsh?.client?.inject) &&
+      pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-ui-settings-general"),
+    "dsh.client.inject must include @deepseek-ai/dsh-client-ui-settings-general",
+  );
+
+  const clientCode = await readFile(path.join(pkgRoot, "lib/client.js"), "utf8");
+  assert.match(clientCode, /settings\.section\.icon/);
+  assert.match(clientCode, /settings\.section/);
+  assert.match(clientCode, /corilo-todos-export\.json/);
+
+  let loadedModule = null;
+  const fakeWindow = {
+    __ModuleLoader__: {
+      load(entry) {
+        loadedModule = entry;
+      },
+    },
+  };
+  const fakeElement = () => ({
+    textContent: "",
+    style: {},
+    sheet: {
+      cssRules: [],
+      insertRule() {},
+    },
+    setAttribute() {},
+    appendChild() {},
+    remove() {},
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  });
+  const fakeDocument = {
+    visibilityState: "hidden",
+    documentElement: fakeElement(),
+    head: {
+      append() {},
+      appendChild() {},
+      insertBefore() {},
+      querySelector() {
+        return null;
+      },
+      querySelectorAll() {
+        return [];
+      },
+    },
+    body: fakeElement(),
+    createElement: fakeElement,
+    createTextNode() {
+      return {};
+    },
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    getElementsByTagName() {
+      return [];
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const sandbox = {
+    window: fakeWindow,
+    self: fakeWindow,
+    globalThis: fakeWindow,
+    document: fakeDocument,
+    navigator: { userAgent: "node" },
+    HTMLElement: class {},
+    Element: class {},
+    Node: class {},
+    fetch: async () => ({
+      ok: false,
+      json: async () => ({ ok: false }),
+    }),
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    AbortSignal,
+    URL,
+    Blob,
+    Intl,
+    console,
+  };
+  fakeWindow.document = fakeDocument;
+  fakeWindow.window = fakeWindow;
+  vm.runInNewContext(clientCode, sandbox);
+  assert.ok(loadedModule && loadedModule.id === "@corilo/dsh-todos");
+  const mod = loadedModule.factory((id) => {
+    if (id === "react") return React;
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "react-dom" || id === "react-dom/client") return {};
+    throw new Error(`Unexpected require: ${id}`);
+  });
+  assert.equal(typeof mod.apply, "function");
+
+  const registeredSlots = [];
+  const effects = [];
+  const ctx = {
+    effect(fn) {
+      const cleanup = fn();
+      if (typeof cleanup === "function") effects.push(cleanup);
+      return () => {
+        if (typeof cleanup === "function") cleanup();
+      };
+    },
+    inject() {},
+    get() {
+      return undefined;
+    },
+    on() {
+      return () => {};
+    },
+    locale: {
+      register() {
+        return () => {};
+      },
+      bind() {
+        return (key) => key;
+      },
+      getSnapshot() {
+        return { active: "zh", revision: 0 };
+      },
+      subscribe() {
+        return () => {};
+      },
+    },
+    slots: {
+      inject(_name, fn) {
+        const dispose = fn();
+        return typeof dispose === "function" ? dispose : () => {};
+      },
+      register(options, Component) {
+        const entry = { options, Component, disposed: false };
+        registeredSlots.push(entry);
+        return () => {
+          entry.disposed = true;
+        };
+      },
+    },
+  };
+
+  let section;
+  let icon;
+  let selectionAction;
+  let taskTriggerSource;
+  const fetchLog = [];
+  sandbox.fetch = async (url) => {
+    const pathPart = String(url).replace(/^.*api\/corilo-todos\/v2\//, "");
+    fetchLog.push(pathPart);
+    if (pathPart === "identity") {
+      return {
+        ok: true,
+        json: async () => ({ ok: true, value: { id: "id-test-1234", format: 3, requestId: true } }),
+      };
+    }
+    if (pathPart === "reminders/claim") {
+      return { ok: true, json: async () => ({ ok: true, value: { items: [], hasMore: false } }) };
+    }
+    if (pathPart === "tasks/summary") {
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          value: { views: { inbox: 0, today: 0, upcoming: 0, completed: 0, trash: 0 }, lists: [], unreadReminders: 0 },
+        }),
+      };
+    }
+    if (pathPart === "tasks/list") {
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          value: {
+            items: [
+              { id: "uuid-task-1", title: "Buy milk", priority: "normal", startAt: null, allDay: true },
+            ],
+            total: 1,
+          },
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ ok: true, value: { items: [] } }) };
+  };
+  ctx.inject = (deps, fn) => {
+    if (Array.isArray(deps) && deps.includes("inputTriggers")) {
+      fn({
+        effect: (e) => {
+          const cleanup = e();
+          if (typeof cleanup === "function") effects.push(cleanup);
+        },
+        inputTriggers: {
+          registerSource(source) {
+            taskTriggerSource = source;
+            return () => {};
+          },
+        },
+      });
+    }
+  };
+  mod.apply(ctx);
+  try {
+    section = registeredSlots.find(
+      (entry) =>
+        entry.options?.name === "settings.section" && entry.options?.id === "corilo-todos",
+    );
+    assert.ok(section, "settings.section for corilo-todos must be registered");
+    assert.equal(section.options.order, 61);
+    assert.equal(typeof section.options.label, "function");
+    assert.equal(section.options.label(), "待办");
+    assert.equal(typeof section.options.inject, "function");
+    assert.equal(typeof section.Component, "function");
+    const controller = section.options.inject().controller;
+    assert.ok(controller);
+    assert.equal(typeof controller.syncFromPlanner, "function");
+
+    // Idle root poll must make ONLY identity + reminders/claim + tasks/summary (no reminders/upcoming, reminders/list, tasks/list)
+    await controller.poll({ claim: true });
+    assert.ok(!fetchLog.includes("reminders/upcoming"), "poll must not call reminders/upcoming");
+    assert.ok(!fetchLog.includes("reminders/list"), "idle poll must skip reminders/list");
+    assert.ok(!fetchLog.includes("tasks/list"), "idle poll must skip tasks/list");
+
+    // M1: selection-actions order must be 30 (no tie with Notes order 20)
+    selectionAction = registeredSlots.find(
+      (entry) =>
+        entry.options?.name === "conversation.chat.selection-actions" &&
+        entry.options?.id === "corilo-todos-add",
+    );
+    assert.ok(selectionAction, "corilo-todos-add selection action must be registered");
+    assert.equal(selectionAction.options.order, 30);
+
+    // M7: @task candidates must use task.title as name and task.id strictly as value
+    assert.ok(taskTriggerSource, "corilo-task input trigger source must be registered");
+    const candidates = await taskTriggerSource.candidates(null, { query: "", signal: undefined });
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].name, "Buy milk");
+    assert.equal(candidates[0].value, "uuid-task-1");
+    assert.notEqual(candidates[0].name, "uuid-task-1");
+
+    icon = registeredSlots.find(
+      (entry) =>
+        entry.options?.name === "settings.section.icon" && entry.options?.id === "corilo-todos",
+    );
+    assert.ok(icon, "settings.section.icon for corilo-todos must be registered");
+    assert.equal(typeof icon.Component, "function");
+    const svgEl = icon.Component({ size: 16 });
+    assert.equal(svgEl.type, "svg");
+    assert.equal(svgEl.props.width, 16);
+    assert.equal(svgEl.props.height, 16);
+  } finally {
+    for (const cleanup of effects) cleanup();
+  }
+  assert.equal(section.disposed, true);
+  assert.equal(icon.disposed, true);
+});
+
+test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scopes activityDismissMap, filters/caps @task, emits Undo/todo toasts, and enforces ProposeTodosCard validation parity", async () => {
+  const pkgRoot = fileURLToPath(new URL("../", import.meta.url));
+  const pkg = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
+  assert.ok(pkg.files.includes("smart-date.mjs"), "package.json files must include smart-date.mjs");
+
+  const clientCode = await readFile(path.join(pkgRoot, "lib/client.js"), "utf8");
+  let loadedModule = null;
+  const fakeWindow = {
+    __ModuleLoader__: {
+      load(entry) {
+        loadedModule = entry;
+      },
+    },
+  };
+  const fakeElement = () => ({
+    textContent: "",
+    style: {},
+    sheet: { cssRules: [], insertRule() {} },
+    setAttribute() {},
+    appendChild() {},
+    remove() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  });
+  const fakeDocument = {
+    visibilityState: "hidden",
+    documentElement: fakeElement(),
+    head: {
+      append() {},
+      appendChild() {},
+      insertBefore() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    },
+    body: fakeElement(),
+    createElement: fakeElement,
+    createTextNode() { return {}; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    getElementsByTagName() { return []; },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  let fetchHandler = async () => ({ ok: true, json: async () => ({ ok: true, value: { items: [] } }) });
+  const sandbox = {
+    window: fakeWindow,
+    self: fakeWindow,
+    globalThis: fakeWindow,
+    document: fakeDocument,
+    navigator: { userAgent: "node" },
+    HTMLElement: class {},
+    Element: class {},
+    Node: class {},
+    fetch: (url, init) => fetchHandler(url, init),
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    AbortSignal,
+    TextEncoder,
+    URL,
+    Blob,
+    Intl,
+    console,
+  };
+  fakeWindow.document = fakeDocument;
+  fakeWindow.window = fakeWindow;
+  vm.runInNewContext(clientCode, sandbox);
+  const mod = loadedModule.factory((id) => {
+    if (id === "react") return React;
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "react-dom" || id === "react-dom/client") return {};
+    throw new Error(`Unexpected require: ${id}`);
+  });
+
+  const registeredSlots = [];
+  const effects = [];
+  const toasts = [];
+  const eventHandlers = new Map();
+  let taskTriggerSource = null;
+  let actionCardSpec = null;
+
+  const ctx = {
+    effect(fn) {
+      const cleanup = fn();
+      if (typeof cleanup === "function") effects.push(cleanup);
+      return () => { if (typeof cleanup === "function") cleanup(); };
+    },
+    inject(deps, fn) {
+      if (Array.isArray(deps) && deps.includes("inputTriggers")) {
+        fn({
+          effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
+          inputTriggers: {
+            registerSource(source) {
+              taskTriggerSource = source;
+              return () => {};
+            },
+          },
+        });
+      }
+      if (Array.isArray(deps) && deps.includes("actionCards")) {
+        fn({
+          effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
+          actionCards: {
+            register(spec) {
+              actionCardSpec = spec;
+              return () => {};
+            },
+          },
+        });
+      }
+      if (Array.isArray(deps) && deps.includes("contextMenus")) {
+        fn({
+          effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
+          contextMenus: {
+            notify(text, success, action) {
+              toasts.push({ text, success, action });
+            },
+          },
+        });
+      }
+    },
+    get() { return undefined; },
+    on(event, handler) {
+      eventHandlers.set(event, handler);
+      return () => eventHandlers.delete(event);
+    },
+    locale: {
+      register() { return () => {}; },
+      bind() { return (key) => key; },
+      getSnapshot() { return { active: "zh", revision: 0 }; },
+      subscribe() { return () => {}; },
+    },
+    slots: {
+      inject(_name, fn) {
+        const dispose = fn();
+        return typeof dispose === "function" ? dispose : () => {};
+      },
+      register(options, Component) {
+        const entry = { options, Component };
+        registeredSlots.push(entry);
+        return () => {};
+      },
+    },
+  };
+
+  const updateCalls = [];
+  const listQueries = [];
+  let claimItems = [
+    { id: "notif-1", source: { id: "task-1", title: "Overdue & reminded", status: "open" }, missed: false },
+  ];
+  let unreadItems = [
+    { id: "notif-1", source: { id: "task-1", title: "Overdue & reminded", status: "open" }, missed: false },
+    { id: "notif-2", source: { id: "task-2", title: "Only reminded", status: "open" }, missed: false },
+  ];
+  let todayItems = [
+    { id: "task-1", title: "Overdue & reminded", status: "open", classification: { overdue: true, group: "逾期截止" } },
+    { id: "task-3", title: "Today normal", status: "open", classification: { overdue: false, group: "今日安排" } },
+  ];
+  const allOpenTasks = Array.from({ length: 15 }, (_, i) => ({
+    id: `t-${i}`,
+    title: `Open task ${i}`,
+    status: "open",
+    priority: "normal",
+    startAt: null,
+    allDay: true,
+    classification:
+      i === 13
+        ? { overdue: true, group: "逾期截止" }
+        : i === 12
+          ? { overdue: false, group: "今日安排" }
+          : { overdue: false, group: null },
+  }));
+
+  fetchHandler = async (url, init) => {
+    const method = String(url).replace(/^.*api\/corilo-todos\/v2\//, "");
+    const body = init?.body ? JSON.parse(init.body) : {};
+    if (method === "identity") {
+      return { ok: true, json: async () => ({ ok: true, value: { id: "id-v3-test", format: 3, requestId: true } }) };
+    }
+    if (method === "reminders/claim") {
+      const items = claimItems;
+      claimItems = [];
+      return { ok: true, json: async () => ({ ok: true, value: { items, hasMore: false } }) };
+    }
+    if (method === "tasks/summary") {
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          value: { views: { inbox: 1, today: todayItems.length, upcoming: 0, completed: 0, trash: 0 }, lists: [], unreadReminders: unreadItems.length },
+        }),
+      };
+    }
+    if (method === "reminders/list") {
+      return { ok: true, json: async () => ({ ok: true, value: { items: unreadItems } }) };
+    }
+    if (method === "reminders/read") {
+      return { ok: true, json: async () => ({ ok: true, value: { ok: true } }) };
+    }
+    if (method === "tasks/list") {
+      listQueries.push(body);
+      if (body.view === "today") {
+        return { ok: true, json: async () => ({ ok: true, value: { items: todayItems } }) };
+      }
+      const q = (body.query || "").toLowerCase();
+      const filtered = q ? allOpenTasks.filter((t) => t.title.toLowerCase().includes(q)) : allOpenTasks;
+      return { ok: true, json: async () => ({ ok: true, value: { items: filtered } }) };
+    }
+    if (method === "tasks/read") {
+      if (body.id === "missing-task") {
+        return { ok: false, status: 404, json: async () => ({ ok: false, error: { message: "记录不存在" } }) };
+      }
+      if (body.id === "task-rich") {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            value: {
+              id: "task-rich",
+              title: "Prepare launch",
+              status: "open",
+              priority: "urgent",
+              startAt: "2026-12-20",
+              endAt: null,
+              allDay: true,
+              listName: "Work",
+              reminderAt: "2026-12-20T01:00:00Z",
+              body: "A".repeat(5000),
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          value: {
+            id: body.id,
+            title: "Task to defer",
+            status: "open",
+            priority: "normal",
+            startAt: "2026-12-10",
+            endAt: null,
+            allDay: true,
+            reminderAt: "2026-12-10T01:00:00Z",
+          },
+        }),
+      };
+    }
+    if (method === "tasks/update") {
+      updateCalls.push(body);
+      return { ok: true, json: async () => ({ ok: true, value: { id: body.id, ...body.patch } }) };
+    }
+    return { ok: true, json: async () => ({ ok: true, value: {} }) };
+  };
+
+  mod.apply(ctx);
+  try {
+    const section = registeredSlots.find((s) => s.options?.name === "settings.section" && s.options?.id === "corilo-todos");
+    const controller = section.options.inject().controller;
+
+    // 1. Deduplicated badgeCount + calm reminder toast (success = true)
+    await controller.ensureApi();
+    await controller.poll({ claim: true });
+    // task-1 is BOTH overdue AND unread reminder; task-2 is unread reminder -> unique count is 2 (not 3)!
+    assert.equal(controller.getSnapshot().badgeCount, 2);
+    const reminderToast = toasts.find((t) => t.text === "Overdue & reminded");
+    assert.ok(reminderToast, "Claimed reminder should emit a toast");
+    assert.equal(reminderToast.success, true, "Reminder toast must use calm success=true tone");
+
+    // 2. Session-scoped activityDismissMap + inject(sessionId)
+    const actionsSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.actions");
+    const contentSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.content");
+    assert.deepEqual(Object.keys(actionsSlot.options.inject("sess-A")).sort(), ["controller", "sessionId"]);
+    assert.equal(actionsSlot.options.inject("sess-A").sessionId, "sess-A");
+    assert.equal(contentSlot.options.inject("sess-B").sessionId, "sess-B");
+
+    let dismissedA = 0;
+    let dismissedB = 0;
+    const unregA = controller.registerActivityDismiss("sess-A", "item-1", () => { dismissedA++; });
+    const unregB = controller.registerActivityDismiss("sess-B", "item-1", () => { dismissedB++; });
+    controller.dismissActivityOverlay("sess-A", "item-1");
+    assert.equal(dismissedA, 1);
+    assert.equal(dismissedB, 0, "Dismissing sess-A must never dismiss sess-B");
+    unregA();
+    unregB();
+
+    // 3. /todo command/executed emits localized toast with Open Todos action
+    toasts.length = 0;
+    eventHandlers.get("command/executed")?.("sess-A", "todo", { kind: "success", text: "Added" });
+    const cmdToast = toasts.find((t) => t.action?.label === "打开待办");
+    assert.ok(cmdToast, "/todo command/executed must emit a toast with 打开待办 action");
+
+    // 4. Island complete & defer emit Undo toasts that revert state
+    toasts.length = 0;
+    updateCalls.length = 0;
+    await controller.completeActivityItem({
+      id: "task-1",
+      taskId: "task-1",
+      task: { id: "task-1", title: "Overdue & reminded", status: "open" },
+      notificationIds: ["notif-1"],
+    });
+    const completeUndo = toasts.find((t) => t.action?.label === "撤销");
+    assert.ok(completeUndo, "completeActivityItem must emit an Undo toast");
+    await completeUndo.action.run();
+    assert.deepEqual(updateCalls.at(-1), { id: "task-1", patch: { status: "open" } });
+
+    toasts.length = 0;
+    updateCalls.length = 0;
+    await controller.rescheduleActivityItemToTomorrow({
+      id: "task-defer",
+      taskId: "task-defer",
+      task: { id: "task-defer", title: "Task to defer", status: "open" },
+      notificationIds: [],
+    });
+    const deferUndo = toasts.find((t) => t.action?.label === "撤销");
+    assert.ok(deferUndo, "rescheduleActivityItemToTomorrow must emit an Undo toast");
+    await deferUndo.action.run();
+    assert.deepEqual(updateCalls.at(-1), {
+      id: "task-defer",
+      patch: {
+        startAt: "2026-12-10",
+        endAt: null,
+        allDay: true,
+        reminderAt: "2026-12-10T01:00:00Z",
+      },
+    });
+
+    // 5. syncFromPlanner pollAgain when called while poll() is in flight + syncGen stale-response guard
+    await controller.poll({ claim: false });
+    let releaseFirstSummary;
+    let firstSummaryStarted;
+    const firstSummaryPromise = new Promise((r) => { firstSummaryStarted = r; });
+    let summaryCount = 0;
+    const origFetch = fetchHandler;
+    fetchHandler = async (url, init) => {
+      const method = String(url).replace(/^.*api\/corilo-todos\/v2\//, "");
+      if (method === "tasks/summary") {
+        summaryCount++;
+        if (summaryCount === 1) {
+          firstSummaryStarted();
+          await new Promise((r) => { releaseFirstSummary = r; });
+        }
+      }
+      return origFetch(url, init);
+    };
+    const inFlightPoll = controller.poll({ claim: false });
+    await firstSummaryPromise;
+    controller.syncFromPlanner({
+      summary: { views: { today: 5 }, unreadReminders: 0 },
+      mutated: true,
+    });
+    releaseFirstSummary();
+    await inFlightPoll;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(summaryCount >= 2, "syncFromPlanner during active poll must trigger follow-up poll via pollAgain");
+
+    // Stale syncFromPlanner follow-up must be ignored once a newer syncFromPlanner bumps syncGen
+    await controller.poll({ claim: false });
+    let releaseStaleToday;
+    let staleTodayStarted;
+    const staleTodayStartedPromise = new Promise((r) => { staleTodayStarted = r; });
+    fetchHandler = async (url, init) => {
+      const method = String(url).replace(/^.*api\/corilo-todos\/v2\//, "");
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (method === "tasks/list" && body.view === "today") {
+        staleTodayStarted();
+        await new Promise((r) => { releaseStaleToday = r; });
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            value: {
+              items: [
+                { id: "stale-task", title: "Stale overdue", status: "open", classification: { overdue: true, group: "逾期截止" } },
+              ],
+            },
+          }),
+        };
+      }
+      return origFetch(url, init);
+    };
+    controller.syncFromPlanner({
+      summary: { views: { today: 1 }, unreadReminders: 0 },
+      mutated: true,
+    });
+    await staleTodayStartedPromise;
+    // Newer syncFromPlanner arrives with 0 today tasks before stale fetch resolves
+    controller.syncFromPlanner({
+      summary: { views: { today: 0 }, unreadReminders: 0 },
+      todayItems: [],
+      mutated: true,
+    });
+    assert.equal(controller.getSnapshot().badgeCount, 0);
+    releaseStaleToday();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(controller.getSnapshot().badgeCount, 0, "Stale syncFromPlanner follow-up must be ignored by syncGen");
+    assert.equal(controller.getSnapshot().overdueTasks.length, 0);
+    fetchHandler = origFetch;
+
+    // 6. @task prefix filtering, bare-@ cap (10, overdue/today first), TaskTriggerIcon, rich serialize, openReference error toast
+    for (const excluded of ["note", "notes", "笔记", "note:abc", "notes:foo", "笔记:计划"]) {
+      const res = await taskTriggerSource.candidates(null, { query: excluded, signal: undefined });
+      assert.equal(res.length, 0, `@${excluded} must exclude task candidates`);
+    }
+    const bare = await taskTriggerSource.candidates(null, { query: "", signal: undefined });
+    assert.equal(bare.length, 10, "Bare @ must cap open tasks to 10");
+    assert.equal(bare[0].value, "t-13", "Overdue task must sort first on bare @");
+    assert.equal(bare[1].value, "t-12", "Today task must sort second on bare @");
+    assert.equal(typeof bare[0].icon, "function", "@task candidate icon must be a React component, not 'file'");
+
+    const explicitPrefix = await taskTriggerSource.candidates(null, { query: "task:", signal: undefined });
+    assert.equal(explicitPrefix.length, 15, "Explicit @task: prefix must not be capped at 10");
+    const bareTaskKeyword = await taskTriggerSource.candidates(null, { query: "待办", signal: undefined });
+    assert.equal(bareTaskKeyword.length, 15, "Bare @待办 must show open tasks");
+    const prefixedFilter = await taskTriggerSource.candidates(null, { query: "todo:Open task 4", signal: undefined });
+    assert.equal(prefixedFilter.length, 1);
+    assert.equal(prefixedFilter[0].value, "t-4");
+
+    const serialized = await taskTriggerSource.codec.serialize("task-rich", undefined);
+    assert.match(serialized, /listName: Work/);
+    assert.match(serialized, /reminderAt: 2026-12-20T01:00:00Z/);
+    const bodyPart = serialized.split("\n")[1];
+    assert.ok(bodyPart && bodyPart.endsWith("…"));
+    assert.ok(new TextEncoder().encode(bodyPart).byteLength <= 4100);
+
+    toasts.length = 0;
+    taskTriggerSource.openReference(null, { ref: "missing-task" });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(
+      toasts.some((t) => t.success === false),
+      "openReference failure must surface an error toast",
+    );
+
+    // 7. ProposeTodosCard client validation parity via taskValue()
+    assert.ok(actionCardSpec && typeof actionCardSpec.Body === "function");
+    const fallbackEl = React.createElement("div", { id: "fallback" }, "fallback");
+    const renderCard = (props) => {
+      const bound = actionCardSpec.Body(props);
+      return bound && typeof bound.type === "function" ? bound.type(bound.props) : bound;
+    };
+    for (const invalidItem of [
+      { title: "Bad date", startAt: "not-a-date", allDay: true },
+      { title: "Bad feb", startAt: "2026-02-30", allDay: true },
+      { title: "End without start", endAt: "2026-06-02", allDay: true },
+      { title: "Reversed range", startAt: "2026-06-05", endAt: "2026-06-02", allDay: true },
+      { title: "Plain date timed", startAt: "2026-06-02", allDay: false },
+      { title: "Bad reminder", reminderAt: "tomorrow" },
+      { title: "Forbidden note", notePath: "Inbox.md" },
+    ]) {
+      const rendered = renderCard({
+        proposal: { cardId: "c-bad", details: { items: [invalidItem] } },
+        fallback: fallbackEl,
+      });
+      assert.equal(
+        rendered,
+        fallbackEl,
+        `Malformed proposal ${JSON.stringify(invalidItem)} must cleanly render fallback`,
+      );
+    }
+    const validRendered = renderCard({
+      proposal: {
+        cardId: "c-good",
+        details: {
+          items: [
+            {
+              title: "Valid scheduled task",
+              startAt: "2026-06-01",
+              endAt: "2026-06-02",
+              allDay: true,
+              reminderAt: "2026-06-01T01:00:00Z",
+            },
+          ],
+        },
+      },
+      fallback: fallbackEl,
+    });
+    assert.notEqual(validRendered, fallbackEl, "Valid proposal must render card body");
+  } finally {
+    for (const cleanup of effects) cleanup();
   }
 });

@@ -3,12 +3,23 @@ import { CalendarPlus, ExternalLink, FilePlus2 } from 'lucide-react'
 import { request } from './api.js'
 
 const services = {
-  notes: { base: '/api/corilo-notes/', header: 'x-corilo-workspace-id', create: 'workspace/fs' },
-  todos: { base: '/api/corilo-todos/v2/', header: 'x-corilo-todos-id', create: 'tasks/create' },
+  notes: { base: 'api/corilo-notes/', header: 'x-corilo-workspace-id', create: 'workspace/fs' },
+  todos: { base: 'api/corilo-todos/v2/', header: 'x-corilo-todos-id', create: 'tasks/create' },
+}
+
+export function resolveServiceUrl(serviceOrKind, method) {
+  const service = typeof serviceOrKind === 'string' ? services[serviceOrKind] : serviceOrKind
+  const path = service.base + method
+  if (typeof document !== 'undefined' && document?.baseURI) {
+    try {
+      return new URL(path, document.baseURI).toString()
+    } catch {}
+  }
+  return '/' + path
 }
 
 async function post(service, method, body, identity, signal) {
-  const response = await fetch(service.base + method, {
+  const response = await fetch(resolveServiceUrl(service, method), {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'content-type': 'application/json', ...(identity ? { [service.header]: identity } : {}) },
     body: JSON.stringify(body),
@@ -30,11 +41,9 @@ export function createRequestId() {
 
 export function createRequestIdTracker(generate = createRequestId) {
   let current = null
-  let confirmed = false
   return {
     reset() {
       current = generate()
-      confirmed = false
       return current
     },
     current() {
@@ -42,13 +51,10 @@ export function createRequestIdTracker(generate = createRequestId) {
       return current
     },
     markConfirmed() {
-      confirmed = true
+      current = null
     },
     onEdit() {
-      if (confirmed) {
-        current = generate()
-        confirmed = false
-      }
+      current = generate()
       return current
     },
   }
@@ -83,28 +89,29 @@ export function useDestination(ctx, kind) {
     () => ctx.slots.entries('main').some(entry => entry.options.key === panel),
     () => false,
   )
-  const [id, setId] = useState(null)
+  const [info, setInfo] = useState(null)
   useEffect(() => {
-    if (!installed) { setId(null); return }
+    if (!installed) { setInfo(null); return }
     const controller = new AbortController()
     post(services[kind], 'identity', {}, null, controller.signal).then(value => {
       if (controller.signal.aborted) return
-      if (kind === 'notes' && value.namedCopy) setId(value.workspaceId)
-      if (kind === 'todos' && value.format === 3) setId(value.id)
+      if (kind === 'notes' && value.namedCopy) setInfo({ id: value.workspaceId })
+      if (kind === 'todos' && value.format === 3) setInfo({ id: value.id, supportsRequestId: Boolean(value.requestId) })
     }).catch(() => {}) // Standalone and earlier versions retain existing actions.
     return () => controller.abort()
   }, [kind, installed])
-  if (!installed || !id) return null
+  if (!installed || !info?.id) return null
   const service = services[kind]
   return {
-    id, kind,
+    id: info.id, kind,
+    ...(kind === 'todos' ? { supportsRequestId: info.supportsRequestId } : {}),
     open: () => ctx.get?.('layout')?.selectPanel(panel),
     notify: (text, action) => ctx.get?.('contextMenus')?.notify?.(text, true, action),
-    create: body => post(service, service.create, body, id),
+    create: body => post(service, service.create, body, info.id),
   }
 }
 
-function useSave(destination, t, { idempotent = false, onSaved } = {}) {
+function useSave(destination, t, { onSaved } = {}) {
   const locked = useRef(false)
   const [state, set] = useState({})
   async function save(body, label) {
@@ -203,7 +210,7 @@ function localDay(offset) {
 export function buildPlanTaskBody(draft, requestId) {
   return {
     value: { title: draft.title.trim(), body: draft.body, startAt: draft.day || null, allDay: true },
-    requestId,
+    ...(requestId ? { requestId } : {}),
   }
 }
 
@@ -212,7 +219,6 @@ export function PlanStep({ destination, goal, topic, step, t }) {
   const tracker = useRef(null)
   if (!tracker.current) tracker.current = createRequestIdTracker()
   const { save, busy, warning, result, trigger, cancel } = useSave(destination, t, {
-    idempotent: true,
     onSaved: () => tracker.current.markConfirmed(),
   })
   const close = () => cancel(setDraft)
@@ -225,8 +231,10 @@ export function PlanStep({ destination, goal, topic, step, t }) {
     setDraft({ title, day: localDay(1), body })
   }
   function editDraft(patch) {
+    const changed = draft && Object.entries(patch).some(([key, value]) => draft[key] !== value)
+    if (!changed) return
     tracker.current.onEdit()
-    setDraft(current => ({ ...current, ...patch }))
+    setDraft(current => (current ? { ...current, ...patch } : current))
   }
   if (!draft) return <button ref={trigger} type="button" data-action="to-todos" onClick={prepare}>
     <CalendarPlus size={14} />{t('send.toTodos')}
@@ -236,7 +244,7 @@ export function PlanStep({ destination, goal, topic, step, t }) {
     e.preventDefault()
     if (!title) return
     save(
-      buildPlanTaskBody(draft, tracker.current.current()),
+      buildPlanTaskBody(draft, destination.supportsRequestId ? tracker.current.current() : undefined),
       t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }),
     )
   }}>

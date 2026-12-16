@@ -91,9 +91,16 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => scope.commands.register({
       definitionId: '@corilo/superagent:dispatch',
       name: 'dispatch',
-      description: 'Dispatch a background Superagent Worker task (0 tokens)',
+      description: 'Browse active SuperAgent tasks or dispatch a new background worker',
       input: { hint: '<task title or brief>' },
       handler: async (invocation) => {
+        if (invocation?.signal?.aborted) {
+          return { kind: 'error', text: 'Dispatch cancelled.' };
+        }
+        const header = invocation?.agent?.session?.header;
+        if (header?.origin === 'subagent' || header?.parentSession || (header?.delegationDepth ?? 0) > 0) {
+          return { kind: 'error', text: '/dispatch cannot be used from a subagent session.' };
+        }
         const raw = typeof invocation?.rawInput === 'string' ? invocation.rawInput.trim() : '';
         if (!raw) {
           const summary = runtime.getStatusSummary();
@@ -103,9 +110,12 @@ export async function apply(ctx, config = {}) {
           };
         }
         const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        const title = (lines[0] || raw).slice(0, 160);
+        const title = [...(lines[0] || raw)].slice(0, 160).join('');
         const rawCwd = invocation?.agent?.cwd || invocation?.agent?.session?.header?.cwd || '';
         const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd.trim()) ? rawCwd.trim() : undefined;
+        if (invocation?.signal?.aborted) {
+          return { kind: 'error', text: 'Dispatch cancelled.' };
+        }
         try {
           const task = await runtime.dispatchTask({
             title,
@@ -141,3 +151,4 @@ export {
   createSuperagentDecisionKind,
   registerSuperagentActionCards,
 } from './action-cards.js';
+export { detectWorktrees, detectAgentTeams, detectVoiceInput } from './capabilities.js';

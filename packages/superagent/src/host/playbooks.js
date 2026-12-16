@@ -1,5 +1,9 @@
 import { fail } from './store.js';
 
+function normalizePlaybookLocale(locale) {
+  return typeof locale === 'string' && /^en\b/i.test(locale.trim()) ? 'en' : 'zh';
+}
+
 export const PLAYBOOKS = [
   {
     id: 'daily-briefing',
@@ -13,7 +17,24 @@ export const PLAYBOOKS = [
     needsTopic: false,
     needsCwd: false,
     dedupeKey: 'playbook:daily-briefing',
-    buildPrompt: ({ cwd }) => {
+    buildPrompt: ({ cwd, locale = 'zh' } = {}) => {
+      if (normalizePlaybookLocale(locale) === 'en') {
+        const steps = [
+          '[Playbook:daily-briefing]',
+          'As my personal SuperAgent coordinator, compile today\'s morning briefing:',
+          '1. Call `superagent_list` to review running, waiting-for-decision (`waiting_human`), failed, and recently completed tasks.',
+          '2. Call `superagent_memory_read` to review active priorities and preferences from personal memory.',
+          '3. If personal todo tools are available in this session, call `corilo_todos_list` to check overdue and due-today tasks.',
+          '4. Only inside the authorized, bound SuperAgent Main Session (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
+        ];
+        if (cwd) {
+          steps.push(`5. If recent repository activity is relevant, dispatch a read-only researcher worker (\`role: "researcher"\`, \`dedupe_key: "playbook:daily-briefing"\`) to inspect recent commits and key changes in workspace \`${cwd}\`.`);
+          steps.push('6. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities, due todos/reviews, and any decisions waiting for me.');
+        } else {
+          steps.push('5. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities, due todos/reviews, and any decisions waiting for me.');
+        }
+        return steps.join('\n');
+      }
       const steps = [
         '[Playbook:daily-briefing]',
         '请作为个人总管完成今日晨间简报：',
@@ -43,13 +64,24 @@ export const PLAYBOOKS = [
     needsTopic: false,
     needsCwd: false,
     dedupeKey: 'playbook:weekly-review',
-    buildPrompt: () => [
-      '[Playbook:weekly-review]',
-      '请执行每周复盘任务：',
-      '1. 调用 `superagent_list(limit=100)` 整理本周已完成、待决策及失败的任务和交付产物。',
-      '2. 若发现重要项目结论或长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
-      '3. 输出结构化周报（本周交付、遗留风险与下周建议优先项）。',
-    ].join('\n'),
+    buildPrompt: ({ locale = 'zh' } = {}) => {
+      if (normalizePlaybookLocale(locale) === 'en') {
+        return [
+          '[Playbook:weekly-review]',
+          'Run the weekly review and digest:',
+          '1. Call `superagent_list(limit=100)` to gather completed, waiting-for-decision, and failed tasks along with their deliverables and open branches.',
+          '2. If any lasting project conclusions or preference changes emerged, call `superagent_memory_update` to append a concise takeaway to personal memory.',
+          '3. Present a structured weekly digest covering this week\'s deliverables, open risks, and recommended priorities for next week.',
+        ].join('\n');
+      }
+      return [
+        '[Playbook:weekly-review]',
+        '请执行每周复盘任务：',
+        '1. 调用 `superagent_list(limit=100)` 整理本周已完成、待决策及失败的任务和交付产物。',
+        '2. 若发现重要项目结论或长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
+        '3. 输出结构化周报（本周交付、遗留风险与下周建议优先项）。',
+      ].join('\n');
+    },
   },
   {
     id: 'repo-health-check',
@@ -63,12 +95,22 @@ export const PLAYBOOKS = [
     needsTopic: false,
     needsCwd: true,
     dedupeKey: 'playbook:repo-health',
-    buildPrompt: ({ cwd }) => [
-      '[Playbook:repo-health-check]',
-      `请通过 \`superagent_dispatch\` 派发一个只读调研任务（\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}）：`,
-      '- 检查当前仓库的 git 分支与工作区整洁度、最近 7 天提交概要、核心测试通过情况以及新引入的高风险 TODO。',
-      '- 总结完后先结束当前轮次，待 Worker 汇报后再给我巡检结论。',
-    ].join('\n'),
+    buildPrompt: ({ cwd, locale = 'zh' } = {}) => {
+      if (normalizePlaybookLocale(locale) === 'en') {
+        return [
+          '[Playbook:repo-health-check]',
+          `Use \`superagent_dispatch\` to launch a read-only researcher worker (\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}):`,
+          '- Inspect the repository\'s git branch and working-tree cleanliness, a summary of commits from the past 7 days, core test health, and any newly introduced high-risk TODOs.',
+          '- End your turn after dispatching and summarize the health check findings once the worker reports back.',
+        ].join('\n');
+      }
+      return [
+        '[Playbook:repo-health-check]',
+        `请通过 \`superagent_dispatch\` 派发一个只读调研任务（\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}）：`,
+        '- 检查当前仓库的 git 分支与工作区整洁度、最近 7 天提交概要、核心测试通过情况以及新引入的高风险 TODO。',
+        '- 总结完后先结束当前轮次，待 Worker 汇报后再给我巡检结论。',
+      ].join('\n');
+    },
   },
   {
     id: 'topic-radar',
@@ -82,7 +124,14 @@ export const PLAYBOOKS = [
     needsTopic: true,
     needsCwd: false,
     dedupeKey: 'playbook:topic-radar',
-    buildPrompt: ({ topic }) => {
+    buildPrompt: ({ topic, locale = 'zh' } = {}) => {
+      if (normalizePlaybookLocale(locale) === 'en') {
+        const targetTopic = topic || 'the key technical topics and projects recorded in personal memory';
+        return [
+          '[Playbook:topic-radar]',
+          `Dispatch a read-only researcher worker (\`role: "researcher"\`, \`dedupe_key: "playbook:topic-radar"\`) to investigate recent updates, key changes, and actionable takeaways for "${targetTopic}", then present a concise digest once it reports back.`,
+        ].join('\n');
+      }
       const targetTopic = topic || '个人记忆中关注的重点技术与项目方向';
       return [
         '[Playbook:topic-radar]',
@@ -94,6 +143,7 @@ export const PLAYBOOKS = [
 
 const PLAYBOOK_TAG_RE = /\[(?:Playbook:|Scheduled Playbook:\s*)([a-z0-9-]+)\]/i;
 const WEEKDAY_LABELS = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+const WEEKDAY_LABELS_ZH = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' };
 
 export function matchPlaybookId(entry) {
   if (!entry || typeof entry !== 'object') return null;
@@ -215,38 +265,42 @@ export function buildScheduleTiming(input = {}) {
   throw fail(`不支持的定时类型：${kind || '(空)'}`);
 }
 
-function formatDurationSeconds(seconds) {
+function formatDurationSeconds(seconds, isZh = false) {
   const sec = Number(seconds);
   if (!Number.isFinite(sec) || sec <= 0) return '';
-  if (sec % 86400 === 0) return `${sec / 86400}d`;
-  if (sec % 3600 === 0) return `${sec / 3600}h`;
-  if (sec % 60 === 0) return `${sec / 60}m`;
-  return `${sec}s`;
+  if (sec % 86400 === 0) return isZh ? `${sec / 86400} 天` : `${sec / 86400}d`;
+  if (sec % 3600 === 0) return isZh ? `${sec / 3600} 小时` : `${sec / 3600}h`;
+  if (sec % 60 === 0) return isZh ? `${sec / 60} 分钟` : `${sec / 60}m`;
+  return isZh ? `${sec} 秒` : `${sec}s`;
 }
 
-export function formatTiming(entry) {
+export function formatTiming(entry, locale = 'en') {
   if (!entry || typeof entry !== 'object') return '';
+  const isZh = typeof locale === 'string' && /^zh\b/i.test(locale.trim());
   const kind = entry.kind || '';
 
   if (kind === 'daily') {
     const time = String(entry.time ?? entry.daily?.time ?? '').slice(0, 5);
     const tz = entry.timeZone ?? entry.daily?.time_zone ?? '';
-    return [time ? `Daily ${time}` : 'Daily', tz].filter(Boolean).join(' · ');
+    const prefix = isZh ? '每天' : 'Daily';
+    return [time ? `${prefix} ${time}` : prefix, tz].filter(Boolean).join(' · ');
   }
 
   if (kind === 'weekly') {
     const time = String(entry.time ?? entry.weekly?.time ?? '').slice(0, 5);
     const tz = entry.timeZone ?? entry.weekly?.time_zone ?? '';
+    const map = isZh ? WEEKDAY_LABELS_ZH : WEEKDAY_LABELS;
     const days = (entry.weekdays ?? entry.weekly?.weekdays ?? [])
-      .map((d) => WEEKDAY_LABELS[d] || String(d))
-      .join(',');
-    const head = ['Weekly', days, time].filter(Boolean).join(' ');
+      .map((d) => map[d] || String(d))
+      .join(isZh ? '、' : ',');
+    const head = [isZh ? '每周' : 'Weekly', days, time].filter(Boolean).join(' ');
     return [head, tz].filter(Boolean).join(' · ');
   }
 
   if (kind === 'every') {
     const secs = entry.everySeconds ?? entry.every_seconds;
-    const dur = formatDurationSeconds(secs);
+    const dur = formatDurationSeconds(secs, isZh);
+    if (isZh) return dur ? `每 ${dur}` : '固定间隔';
     return dur ? `Every ${dur}` : 'Every';
   }
 
@@ -258,29 +312,32 @@ export function formatTiming(entry) {
 
   if (kind === 'at') {
     const atVal = entry.at;
+    const prefix = isZh ? '定于' : 'At';
     if (atVal && typeof atVal === 'object' && atVal.date && atVal.time) {
       const tz = atVal.time_zone ?? atVal.timeZone ?? '';
-      return [`At ${atVal.date} ${String(atVal.time).slice(0, 5)}`, tz].filter(Boolean).join(' · ');
+      return [`${prefix} ${atVal.date} ${String(atVal.time).slice(0, 5)}`, tz].filter(Boolean).join(' · ');
     }
     const iso = (typeof atVal === 'string' && atVal) || entry.scheduledAt || entry.nextRunAt || '';
-    return iso ? `At ${iso}` : 'At';
+    return iso ? `${prefix} ${iso}` : prefix;
   }
 
   if (kind === 'after') {
     const secs = entry.afterSeconds ?? entry.after_seconds;
-    const dur = formatDurationSeconds(secs);
+    const dur = formatDurationSeconds(secs, isZh);
+    if (isZh) return dur ? `${dur}后` : '延迟触发';
     return dur ? `After ${dur}` : 'After';
   }
 
   if (kind === 'rrule') {
     const raw = typeof entry.rrule === 'string' ? entry.rrule.trim() : '';
-    if (!raw) return 'RRULE';
+    const prefix = isZh ? '重复规则' : 'RRULE';
+    if (!raw) return prefix;
     const compact = raw
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
       .join('; ');
-    return `RRULE ${compact}`;
+    return `${prefix} ${compact}`;
   }
 
   return kind;
@@ -288,11 +345,12 @@ export function formatTiming(entry) {
 
 export function buildPlaybookScheduleRequest(
   playbookId,
-  { timeZone = 'Asia/Shanghai', time, weekdays, cwd, topic, masterSessionId, masterPreset } = {},
+  { timeZone = 'Asia/Shanghai', time, weekdays, cwd, topic, locale, masterSessionId, masterPreset } = {},
 ) {
   const playbook = PLAYBOOKS.find((p) => p.id === playbookId);
   if (!playbook) throw fail(`未知剧本：${playbookId}`, 404);
 
+  const lang = normalizePlaybookLocale(locale);
   const tz = validateTimeZone(timeZone);
   const normalizedTime = normalizeTimeHHMMSS(time || playbook.defaultTime);
   const cleanTopic = typeof topic === 'string' ? topic.trim() : '';
@@ -317,7 +375,11 @@ export function buildPlaybookScheduleRequest(
     };
   }
 
-  const title = cleanTopic ? `${playbook.title} · ${cleanTopic.slice(0, 40)}` : playbook.title;
+  const cwdParts = playbook.needsCwd && cleanCwd ? cleanCwd.split(/[/\\]+/).filter(Boolean) : [];
+  const cwdSuffix = cwdParts.length > 0 ? cwdParts.slice(-2).join('/') : '';
+  const suffix = cleanTopic || cwdSuffix;
+  const baseTitle = lang === 'en' ? playbook.titleEn : playbook.title;
+  const title = suffix ? `${baseTitle} · ${[...suffix].slice(0, 40).join('')}` : baseTitle;
   const target = masterSessionId
     ? { kind: 'session', sessionId: masterSessionId }
     : {
@@ -330,7 +392,7 @@ export function buildPlaybookScheduleRequest(
 
   return {
     title,
-    prompt: playbook.buildPrompt({ cwd: cleanCwd, topic: cleanTopic }),
+    prompt: playbook.buildPrompt({ cwd: cleanCwd, topic: cleanTopic, locale: lang }),
     timing,
     target,
   };

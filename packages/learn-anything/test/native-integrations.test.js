@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -26,7 +26,7 @@ const {
   DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, createRequestIdTracker, openDestination,
+  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, createRequestIdTracker, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
 jsx.deregister()
 
@@ -159,15 +159,37 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.ok(dueResult.text.indexOf('[kp4]') < dueResult.text.indexOf('[kp3]'))
   assert.ok(!dueResult.text.includes('[kp1]'), '6th due item should be truncated behind top 5')
   assert.ok(!dueResult.text.includes(cwd))
+  // Aborted signal returns cancellation error without leaking cwd
+  const aborted = new AbortController()
+  aborted.abort()
+  const abortedResult = await executeReviewCommand(
+    { agent: { session }, rawInput: '', signal: aborted.signal },
+    () => new Date('2026-12-16T06:00:00Z'),
+  )
+  assert.equal(abortedResult.kind, 'error')
+  assert.match(abortedResult.text, /cancelled/i)
+  assert.ok(!abortedResult.text.includes(cwd))
+
+  // Corrupt sqlite database triggers catch path cleanly without leaking cwd
+  await writeFile(join(cwd, '.learn', 'learner.sqlite'), 'not-a-valid-sqlite-file')
+  const corruptResult = await executeReviewCommand(
+    { agent: { session }, rawInput: '', signal: new AbortController().signal },
+    () => new Date('2026-12-16T06:00:00Z'),
+  )
+  assert.equal(corruptResult.kind, 'error')
+  assert.match(corruptResult.text, /unavailable/i)
+  assert.ok(!corruptResult.text.includes(cwd))
 })
 
-test('client bundle wires /review decoration, selection action, and document study action strictly for learn-tutor', () => {
+test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', () => {
   const bundle = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
   let mod
   const slots = new Map()
   const decorations = new Map()
+  const listeners = new Map()
+  const disposers = []
   const openedTabs = []
-  const documentStub = { head: { append() {} }, createElement: () => ({ dataset: {} }) }
+  const documentStub = { head: { append() {} }, createElement: () => ({ dataset: {}, remove() {} }) }
   const windowStub = new EventTarget()
   windowStub.__ModuleLoader__ = { load: ({ factory }) => { mod = factory(require) } }
   runInNewContext(bundle, { window: windowStub, document: documentStub })
@@ -202,18 +224,40 @@ test('client bundle wires /review decoration, selection action, and document stu
     },
     list: {
       getSnapshot: () => ({
-        byId: { 'tutor-list': { id: 'tutor-list' }, 'sub-list': { id: 'sub-list', origin: 'subagent' } },
+        byId: {
+          'tutor-list': { id: 'tutor-list' },
+          'sub-list': { id: 'sub-list', origin: 'subagent' },
+          'removed-list': { id: 'removed-list', removed: true },
+        },
         projectionsBySession: {
           'tutor-list': { values: { agentPreset: 'learn-tutor' } },
           'sub-list': { values: { agentPreset: 'learn-tutor' } },
+          'removed-list': { values: { agentPreset: 'learn-tutor' } },
         },
       }),
     },
   }
 
+  let mountedSession = 'tutor-live'
+  const notifications = []
   const ctx = {
-    effect: fn => fn(),
-    get: key => ({ sessions, sidebarRight: { openTab: (kind, opts) => openedTabs.push({ kind, opts }) } }[key]),
+    effect(fn) {
+      const dispose = fn()
+      if (typeof dispose === 'function') disposers.push(dispose)
+    },
+    on(event, listener) {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event).add(listener)
+      return () => listeners.get(event)?.delete(listener)
+    },
+    get: key => ({
+      sessions,
+      contextMenus: { notify: (text, ok) => notifications.push({ text, ok }) },
+      sidebarRight: {
+        mounted: { getSnapshot: () => mountedSession },
+        openTab: (kind, opts) => openedTabs.push({ kind, opts }),
+      },
+    }[key]),
     inject(keys, setup) {
       if (keys.includes('commandUi')) {
         setup({
@@ -244,56 +288,122 @@ test('client bundle wires /review decoration, selection action, and document stu
 
   mod.apply(ctx)
 
-  const reviewDec = decorations.get('review')
-  assert.ok(reviewDec, 'commandUi.decorate must register review')
-  assert.equal(reviewDec.available({ sessionId: 'tutor-live' }), true)
-  assert.equal(reviewDec.available({ sessionId: 'tutor-list' }), true)
-  assert.equal(reviewDec.available({ sessionId: 'std-live' }), false)
-  assert.equal(reviewDec.available({ sessionId: 'tutor-sub' }), false)
-  assert.equal(reviewDec.available({ sessionId: 'sub-list' }), false)
-  assert.equal(reviewDec.available({ sessionId: 'unknown' }), false)
+  // Host /review must NOT be shadowed by a client commandUi action decoration
+  assert.equal(decorations.has('review'), false, 'client must not shadow host /review via commandUi.decorate')
+  const execListeners = listeners.get('command/executed')
+  assert.ok(execListeners && execListeners.size === 1, 'client must listen to command/executed')
+  const emitExecuted = (sessionId, name, result) => {
+    for (const fn of execListeners) fn(sessionId, name, result)
+  }
 
-  reviewDec.ui.run({ sessionId: 'std-live' })
+  // Ignored for non-review commands, error results, and non-tutor / subagent / removed / unknown sessions
+  emitExecuted('tutor-live', 'other', { kind: 'success' })
+  emitExecuted('tutor-live', 'review', { kind: 'error' })
+  emitExecuted('std-live', 'review', { kind: 'success' })
+  emitExecuted('tutor-sub', 'review', { kind: 'success' })
+  emitExecuted('sub-list', 'review', { kind: 'success' })
+  emitExecuted('removed-list', 'review', { kind: 'success' })
+  emitExecuted('unknown', 'review', { kind: 'success' })
   assert.equal(openedTabs.length, 0)
-  reviewDec.ui.run({ sessionId: 'tutor-live' })
-  assert.equal(openedTabs.length, 1)
+
+  // Guarded when user switched sidebarRight to another session while /review was in flight
+  mountedSession = 'std-live'
+  emitExecuted('tutor-live', 'review', { kind: 'success', text: 'Spaced review: 2 due' })
+  assert.equal(openedTabs.length, 0, 'must not open corilo-learn when sidebarRight.mounted switched away')
+  mountedSession = 'tutor-list'
+  emitExecuted('tutor-live', 'review', { kind: 'success', text: 'Spaced review: 2 due' })
+  assert.equal(openedTabs.length, 0, 'must not open corilo-learn when mounted session differs from event session')
+
+  // Opens corilo-learn map tab for successful /review when sidebarRight.mounted matches sessionId
+  mountedSession = 'tutor-live'
+  emitExecuted('tutor-live', 'review', { kind: 'success', text: 'Spaced review: 2 due' })
+  mountedSession = 'tutor-list'
+  emitExecuted('tutor-list', 'review', { kind: 'success', text: 'All caught up!' })
+  assert.equal(openedTabs.length, 2)
   assert.equal(openedTabs[0].kind, 'corilo-learn')
   assert.equal(openedTabs[0].opts.params.view, 'map')
+  assert.equal(openedTabs[1].kind, 'corilo-learn')
+  assert.equal(openedTabs[1].opts.params.view, 'map')
 
   assert.ok(slots.has('conversation.chat.selection-actions'))
   assert.ok(slots.has('sidebar.right.tab.document.actions'))
+  // Registered slot wrappers pass ctx so contextMenus.notify fires from the bundle
+  const selectionSlot = slots.get('conversation.chat.selection-actions')
+  const selectionEl = selectionSlot({
+    useSession: selector => selector({ sessionId: 'tutor-live', subagent: null, removed: false }),
+    useProjection: key => key === 'agentPreset' ? 'learn-tutor' : null,
+    useAccess: () => true,
+    readText: () => 'chain rule',
+    clearSelection() {},
+    dismiss() {},
+    inputActions: { captureInsertion: () => ({}), insertText: () => true },
+    t: zh,
+  })
+  selectionEl.type(selectionEl.props).props.onClick()
+  assert.deepEqual(notifications.at(-1), { text: '已填入输入框', ok: true })
+  const documentSlot = slots.get('sidebar.right.tab.document.actions')
+  const documentEl = documentSlot({
+    absolutePath: '/workspace/notes/calc.md',
+    useSession: selector => selector({ sessionId: 'tutor-live', subagent: null, removed: false }),
+    useProjection: key => key === 'agentPreset' ? 'learn-tutor' : null,
+    useAccess: () => true,
+    inputActions: { captureInsertion: () => ({}), insertText: () => false },
+    t: zh,
+  })
+  documentEl.type(documentEl.props).props.onClick()
+  assert.deepEqual(notifications.at(-1), { text: '无法填入输入框', ok: false })
+
   assert.equal(isTutorSessionId(ctx, 'tutor-live'), true)
+  assert.equal(isTutorSessionId(ctx, 'tutor-list'), true)
   assert.equal(isTutorSessionId(ctx, 'std-live'), false)
+  assert.equal(isTutorSessionId(ctx, 'removed-list'), false)
+  // Safe fallback when sessions service is missing or throws
+  assert.equal(isTutorSessionId({}, 'tutor-live'), false)
+  assert.equal(isTutorSessionId({ get() { throw new Error('boom') } }, 'tutor-live'), false)
+  assert.equal(isTutorSessionId({ sessions }, 'tutor-live'), true)
+
+  while (disposers.length) disposers.pop()()
+  assert.equal(execListeners.size, 0, 'command/executed listener must dispose cleanly')
 })
 
-test('SelectionProbeAction renders only in learn-tutor, preserves selection on pointerdown, and inserts probe without auto-sending', () => {
+test('SelectionProbeAction calls useAccess unconditionally across null/tutor transitions and inserts probe without auto-sending', () => {
   const inserted = []
+  const notifications = []
   let cleared = 0
   let dismissed = 0
   let submitted = 0
-  const baseProps = {
-    useSession: selector => selector({ sessionId: 'tutor-1', subagent: null, removed: false }),
-    useProjection: key => key === 'agentPreset' ? 'learn-tutor' : null,
-    useAccess: () => true,
+  const trace = []
+  const makeProps = ({ session = { sessionId: 'tutor-1', subagent: null, removed: false }, preset = 'learn-tutor', canSend = true, insertOk = true } = {}) => ({
+    ctx: { get: key => (key === 'contextMenus' ? { notify: (text, ok) => notifications.push({ text, ok }) } : undefined) },
+    useSession: selector => { trace.push('useSession'); return selector(session) },
+    useProjection: key => { trace.push('useProjection'); return key === 'agentPreset' ? preset : null },
+    useAccess: perm => { trace.push(`useAccess:${perm}`); return canSend },
     readText: () => '  gradient\n  descent  ',
     clearSelection: () => { cleared++ },
     dismiss: () => { dismissed++ },
     inputActions: {
       captureInsertion: () => ({ start: 0, end: 0, draftRev: 3 }),
-      insertText: (text, span) => { inserted.push({ text, span }); return true },
+      insertText: (text, span) => { inserted.push({ text, span }); return insertOk },
       submit: () => { submitted++ },
     },
+  })
+
+  // Transition: null (standard) -> learn-tutor -> null (subagent) must invoke hooks in identical order every render
+  for (const variant of [
+    { preset: 'standard', expectVisible: false },
+    { preset: 'learn-tutor', expectVisible: true },
+    { session: { sessionId: 'x', subagent: {} }, preset: 'learn-tutor', expectVisible: false },
+  ]) {
+    trace.length = 0
+    const html = render(SelectionProbeAction, makeProps(variant))
+    assert.deepEqual(trace, ['useSession', 'useProjection', 'useAccess:session/prompt'])
+    if (variant.expectVisible) assert.match(html, /划词深究/)
+    else assert.equal(html, '')
   }
 
-  // Hidden outside learn-tutor or in subagent
-  assert.equal(render(SelectionProbeAction, { ...baseProps, useProjection: () => 'standard' }), '')
-  assert.equal(render(SelectionProbeAction, { ...baseProps, useSession: s => s({ sessionId: 'x', subagent: {} }) }), '')
+  assert.match(render(SelectionProbeAction, { ...makeProps(), t: en }), /Probe/)
 
-  // Visible in learn-tutor
-  assert.match(render(SelectionProbeAction, baseProps), /划词深究/)
-  assert.match(render(SelectionProbeAction, { ...baseProps, t: en }), /Probe/)
-
-  const el = SelectionProbeAction({ ...baseProps, t: en })
+  const el = SelectionProbeAction({ ...makeProps(), t: en })
   let prevented = false
   el.props.onPointerDown({ preventDefault() { prevented = true } })
   assert.equal(prevented, true, 'onPointerDown must call preventDefault to preserve DOM selection')
@@ -305,60 +415,132 @@ test('SelectionProbeAction renders only in learn-tutor, preserves selection on p
   assert.equal(submitted, 0, 'Selection probe must not auto-submit')
   assert.equal(cleared, 1)
   assert.equal(dismissed, 1)
+  assert.deepEqual(notifications, [{ text: en('prompt.inserted'), ok: true }])
+
+  // Failed insertion emits failure toast and still dismisses selection pill without clearing selection
+  const failEl = SelectionProbeAction({ ...makeProps({ insertOk: false }), t: en })
+  failEl.props.onClick()
+  assert.equal(cleared, 1, 'must not clear selection when insertion fails')
+  assert.equal(dismissed, 2, 'must still dismiss selection pill on insertion failure')
+  assert.deepEqual(notifications.at(-1), { text: en('prompt.insertFailed'), ok: false })
+
   assert.equal(formatSelectionExcerpt('a'.repeat(500)).length, 401)
   assert.equal(insertIntoComposer({ captureInsertion: () => ({}), insertText: () => false, setDraft: () => { throw new Error('must not fallback when locked') } }, 'hi'), false)
 })
 
-test('DocumentStudyAction renders only in learn-tutor and inserts absolutePath prompt without auto-sending', () => {
+test('DocumentStudyAction calls useAccess unconditionally across null/tutor/empty-path transitions and inserts absolutePath prompt without auto-sending', () => {
   const inserted = []
+  const notifications = []
   let submitted = 0
-  const baseProps = {
-    absolutePath: '/workspace/notes/linear-algebra.pdf',
-    useSession: selector => selector({ sessionId: 'tutor-1', subagent: null, removed: false }),
-    useProjection: key => key === 'agentPreset' ? 'learn-tutor' : null,
-    useAccess: () => true,
+  const trace = []
+  const makeProps = ({ absolutePath = '/workspace/notes/linear-algebra.pdf', preset = 'learn-tutor', canSend = true, insertOk = true } = {}) => ({
+    ctx: { get: key => (key === 'contextMenus' ? { notify: (text, ok) => notifications.push({ text, ok }) } : undefined) },
+    absolutePath,
+    useSession: selector => { trace.push('useSession'); return selector({ sessionId: 'tutor-1', subagent: null, removed: false }) },
+    useProjection: key => { trace.push('useProjection'); return key === 'agentPreset' ? preset : null },
+    useAccess: perm => { trace.push(`useAccess:${perm}`); return canSend },
     inputActions: {
       captureInsertion: () => ({ start: 0, end: 0, draftRev: 9 }),
-      insertText: (text, span) => { inserted.push({ text, span }); return true },
+      insertText: (text, span) => { inserted.push({ text, span }); return insertOk },
       submit: () => { submitted++ },
     },
+  })
+
+  // Transition: non-tutor -> empty path -> active tutor must invoke hooks in identical order every render
+  for (const variant of [
+    { preset: 'standard', expectVisible: false },
+    { absolutePath: '', preset: 'learn-tutor', expectVisible: false },
+    { preset: 'learn-tutor', expectVisible: true },
+  ]) {
+    trace.length = 0
+    const html = render(DocumentStudyAction, makeProps(variant))
+    assert.deepEqual(trace, ['useSession', 'useProjection', 'useAccess:session/prompt'])
+    if (variant.expectVisible) assert.match(html, /导师精读/)
+    else assert.equal(html, '')
   }
 
-  assert.equal(render(DocumentStudyAction, { ...baseProps, useProjection: () => 'standard' }), '')
-  assert.equal(render(DocumentStudyAction, { ...baseProps, absolutePath: '' }), '')
-  assert.match(render(DocumentStudyAction, baseProps), /导师精读/)
-  assert.match(render(DocumentStudyAction, { ...baseProps, t: en }), /Study/)
+  assert.match(render(DocumentStudyAction, { ...makeProps(), t: en }), /Study/)
 
-  const el = DocumentStudyAction({ ...baseProps, t: zh })
+  const el = DocumentStudyAction({ ...makeProps(), t: zh })
   el.props.onClick()
   assert.equal(inserted.length, 1)
-  assert.ok(inserted[0].text.includes(baseProps.absolutePath))
+  assert.ok(inserted[0].text.includes('/workspace/notes/linear-algebra.pdf'))
   assert.equal(submitted, 0)
+  assert.deepEqual(notifications, [{ text: zh('prompt.inserted'), ok: true }])
+
+  const failEl = DocumentStudyAction({ ...makeProps({ insertOk: false }), t: en })
+  failEl.props.onClick()
+  assert.deepEqual(notifications.at(-1), { text: en('prompt.insertFailed'), ok: false })
 })
 
-test('PlanStep requestId stays stable across retries, regenerates only after confirmed edit, and handoff fires cross-page toast + notes deep-link', async () => {
+test('handoff resolveServiceUrl resolves Notes and Todos endpoints against document.baseURI with safe fallback', () => {
+  const origDocument = globalThis.document
+  try {
+    delete globalThis.document
+    assert.equal(resolveServiceUrl('notes', 'identity'), '/api/corilo-notes/identity')
+    assert.equal(resolveServiceUrl('notes', 'workspace/fs'), '/api/corilo-notes/workspace/fs')
+    assert.equal(resolveServiceUrl('todos', 'identity'), '/api/corilo-todos/v2/identity')
+    assert.equal(resolveServiceUrl('todos', 'tasks/create'), '/api/corilo-todos/v2/tasks/create')
+
+    globalThis.document = { baseURI: 'https://corilo.example/dsh/' }
+    assert.equal(resolveServiceUrl('notes', 'identity'), 'https://corilo.example/dsh/api/corilo-notes/identity')
+    assert.equal(resolveServiceUrl('notes', 'workspace/fs'), 'https://corilo.example/dsh/api/corilo-notes/workspace/fs')
+    assert.equal(resolveServiceUrl('todos', 'identity'), 'https://corilo.example/dsh/api/corilo-todos/v2/identity')
+    assert.equal(resolveServiceUrl('todos', 'tasks/create'), 'https://corilo.example/dsh/api/corilo-todos/v2/tasks/create')
+
+    globalThis.document = { baseURI: 'not-a-valid-url' }
+    assert.equal(resolveServiceUrl('notes', 'identity'), '/api/corilo-notes/identity')
+  } finally {
+    if (origDocument === undefined) delete globalThis.document
+    else globalThis.document = origDocument
+  }
+})
+
+test('PlanStep requestId stays stable across identical retries, rotates on edit, omits when falsy, and handoff fires cross-page toast + notes deep-link', async () => {
   let seq = 0
   const tracker = createRequestIdTracker(() => `req-${++seq}`)
   const firstId = tracker.reset()
   assert.equal(firstId, 'req-1')
-  // Retrying the same submission or editing before a confirmed save preserves requestId
+  // Identical retries without editing preserve requestId
   assert.equal(tracker.current(), 'req-1')
-  assert.equal(tracker.onEdit(), 'req-1')
-  const payload = buildPlanTaskBody({ title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17' }, tracker.current())
-  assert.deepEqual(payload, {
-    value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
-    requestId: 'req-1',
-  })
-  // After confirmed save, an edit regenerates requestId
-  tracker.markConfirmed()
+  assert.equal(tracker.current(), 'req-1')
+  // Editing the draft rotates requestId immediately so mutated content never hits a 409 fingerprint mismatch
   assert.equal(tracker.onEdit(), 'req-2')
   assert.equal(tracker.current(), 'req-2')
+
+  const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17' }
+  const payload = buildPlanTaskBody(draft, tracker.current())
+  assert.deepEqual(payload, {
+    value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
+    requestId: 'req-2',
+  })
+  // Falsy requestId is omitted so older Todos servers without requestId support never receive an unknown field
+  for (const absent of [undefined, null, '']) {
+    const legacyPayload = buildPlanTaskBody(draft, absent)
+    assert.equal(Object.hasOwn(legacyPayload, 'requestId'), false)
+    assert.deepEqual(legacyPayload, {
+      value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
+    })
+  }
+  // After confirmed save, next current() or onEdit() produces a fresh requestId
+  tracker.markConfirmed()
+  assert.equal(tracker.current(), 'req-3')
+  assert.equal(tracker.onEdit(), 'req-4')
   assert.ok(createRequestId().length >= 8)
 
   // Verify PlanStep & CopyNote static renders
-  const dummyDest = { id: 'dest-1', kind: 'todos', open() {}, create: async () => ({ id: 't1' }) }
+  const dummyDest = { id: 'dest-1', kind: 'todos', supportsRequestId: true, open() {}, create: async () => ({ id: 't1' }) }
   assert.match(render(PlanStep, { destination: dummyDest, goal: 'SQL', topic: 'Joins', step: 'Try left join' }), /data-action="to-todos"/)
   assert.match(render(CopyNote, { destination: { ...dummyDest, kind: 'notes' }, sessionId: 's', kpId: 'a', revision: 'r' }), /data-action="to-notes"/)
+
+  // Verify native action CSS uses real DSH tokens without undefined --forest-font or --ui-accent
+  const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8')
+  const nativeCss = css.slice(css.indexOf('.la-selection-action'))
+  assert.doesNotMatch(nativeCss, /--forest-font|--ui-accent/)
+  assert.match(nativeCss, /--dsw-font-xs-13/)
+  assert.match(nativeCss, /--dsw-alias-border-l4/)
+  assert.match(nativeCss, /--dsw-alias-brand-primary/)
+  assert.match(nativeCss, /height:\s*24px/)
 
   // Verify cross-page toast & CopyNote corilo-notes:open deep-link ordering
   const order = []
@@ -396,13 +578,13 @@ test('PlanStep requestId stays stable across retries, regenerates only after con
     notifications.length = 0
     const createdPayloads = []
     const todosDest = {
-      id: 'todos-1', kind: 'todos',
+      id: 'todos-1', kind: 'todos', supportsRequestId: true,
       open: () => order.push({ event: 'selectPanel', panel: 'corilo-todos' }),
       notify: (text, action) => notifications.push({ text, action }),
       create: async body => { createdPayloads.push(body); return { id: 'task-1' } },
     }
     await commitHandoff(todosDest, payload, 'Scheduled', en)
-    assert.equal(createdPayloads[0].requestId, 'req-1')
+    assert.equal(createdPayloads[0].requestId, 'req-2')
     assert.equal(notifications.length, 1)
     assert.equal(notifications[0].action.label, 'Open Todos')
     notifications[0].action.run()

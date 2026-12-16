@@ -88,10 +88,22 @@ function plannerStore(identity) {
       if (!more) {
         try { change = { ...change, summary: await read("tasks/summary", { timeZone: m.zone }) }; } catch {}
       }
-      if (g === generation) set({ ...change, loading: false, loaded: true });
+      if (g === generation) {
+        set({ ...change, loading: false, loaded: true });
+        if (!more && change.summary) {
+          return {
+            summary: change.summary,
+            todayItems:
+              m.view === "today" && !m.query && !m.listId && !m.priority
+                ? change.items
+                : undefined,
+          };
+        }
+      }
     } catch (e) {
       if (g === generation) set({ loading: false, loaded: true, error: signal.aborted ? "刷新超时，请重试" : e.message });
     }
+    return null;
   }
   retained = { get, set, subscribe, call, refresh };
   return retained;
@@ -112,17 +124,32 @@ const MUTATING_METHODS = new Set([
 ]);
 
 export function usePlanner(identity, controller = null) {
-  const { get, set, subscribe, call: rawCall, refresh } = useMemo(() => plannerStore(identity), [identity]);
+  const { get, set, subscribe, call: rawCall, refresh: rawRefresh } = useMemo(() => plannerStore(identity), [identity]);
   const s = useSyncExternalStore(subscribe, get);
   const mounted = useRef(true);
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
+  const mutatedRef = useRef(false);
 
   const call = useCallback(
     async (method, args, signal) => {
       const value = await rawCall(method, args, signal);
-      if (MUTATING_METHODS.has(method)) controller?.notifyPlannerMutation?.();
+      if (MUTATING_METHODS.has(method)) mutatedRef.current = true;
       return value;
     },
-    [rawCall, controller],
+    [rawCall],
+  );
+
+  const refresh = useCallback(
+    async (more = false) => {
+      const synced = await rawRefresh(more);
+      if (synced) {
+        const mutated = mutatedRef.current;
+        mutatedRef.current = false;
+        controllerRef.current?.syncFromPlanner?.({ ...synced, mutated });
+      }
+    },
+    [rawRefresh],
   );
 
   const showToast = useCallback((toast) => {

@@ -15,6 +15,9 @@
 }
 
 .corilo-sa *,
+.corilo-sa-native-settings *,
+.corilo-sa-action-card *,
+.corilo-sa-sidebar-diff *,
 .corilo-sa-backdrop *,
 .corilo-sa-chat-card *,
 .corilo-sa-chat-row *,
@@ -23,6 +26,9 @@
 }
 
 .corilo-sa :focus-visible,
+.corilo-sa-native-settings :focus-visible,
+.corilo-sa-action-card :focus-visible,
+.corilo-sa-sidebar-diff :focus-visible,
 .corilo-sa-backdrop :focus-visible,
 .corilo-sa-chat-card :focus-visible,
 .corilo-sa-chat-row :focus-visible,
@@ -161,6 +167,7 @@ details.corilo-sa-binding:not([open]) span {
 
 /* Unified shadcn/ui Buttons */
 .corilo-sa button,
+.corilo-sa-native-settings button,
 .corilo-sa-backdrop button,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button {
   display: inline-flex;
@@ -186,6 +193,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button:hover:not(:disabled),
+.corilo-sa-native-settings button:hover:not(:disabled),
 .corilo-sa-backdrop button:hover:not(:disabled),
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:hover:not(:disabled) {
   background: var(--ui-bg-subtle);
@@ -193,6 +201,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button:disabled,
+.corilo-sa-native-settings button:disabled,
 .corilo-sa-backdrop button:disabled,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:disabled {
   opacity: 0.48;
@@ -200,6 +209,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-primary,
+.corilo-sa-native-settings button.sa-primary,
 .corilo-sa-backdrop button.sa-primary,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary {
   background: var(--ui-primary);
@@ -209,6 +219,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-primary:hover:not(:disabled),
+.corilo-sa-native-settings button.sa-primary:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-primary:hover:not(:disabled),
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary:hover:not(:disabled) {
   background: var(--ui-primary-hover);
@@ -216,6 +227,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-ghost,
+.corilo-sa-native-settings button.sa-ghost,
 .corilo-sa-backdrop button.sa-ghost {
   background: transparent;
   border-color: transparent;
@@ -224,6 +236,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-ghost:hover:not(:disabled),
+.corilo-sa-native-settings button.sa-ghost:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-ghost:hover:not(:disabled) {
   background: var(--ui-bg-hover);
   color: var(--ui-fg);
@@ -231,17 +244,20 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-danger,
+.corilo-sa-native-settings button.sa-danger,
 .corilo-sa-backdrop button.sa-danger {
   color: var(--ui-red);
   border-color: color-mix(in srgb, var(--ui-red) 28%, var(--ui-border));
 }
 
 .corilo-sa button.sa-danger:hover:not(:disabled),
+.corilo-sa-native-settings button.sa-danger:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-danger:hover:not(:disabled) {
   background: var(--ui-red-soft);
 }
 
 .corilo-sa button.sa-sm,
+.corilo-sa-native-settings button.sa-sm,
 .corilo-sa-backdrop button.sa-sm,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-sm {
   min-height: var(--sa-control);
@@ -251,13 +267,17 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa button.sa-icon-btn,
+.corilo-sa-native-settings button.sa-icon-btn,
 .corilo-sa-backdrop button.sa-icon-btn {
   width: var(--sa-control);
   padding: 0;
 }
 
-.corilo-sa button svg, .corilo-sa-chat-row button svg { flex-shrink: 0; }
-.corilo-sa button[aria-disabled="true"] { cursor: progress; }
+.corilo-sa button svg,
+.corilo-sa-native-settings button svg,
+.corilo-sa-chat-row button svg { flex-shrink: 0; }
+.corilo-sa button[aria-disabled="true"],
+.corilo-sa-native-settings button[aria-disabled="true"] { cursor: progress; }
 .corilo-sa-tabs button:focus-visible, .corilo-sa-segmented button:focus-visible { outline-offset: -3px; }
 
 /* Status Dots & Quiet Badges */
@@ -957,6 +977,123 @@ details.corilo-sa-binding:not([open]) span {
   font-weight: 600;
 }
 
+.corilo-sa-native-settings {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-primary, var(--ui-fg));
+  font-family: var(--forest-font);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.corilo-sa-native-settings .corilo-sa-settings {
+  max-width: none;
+  gap: 28px;
+}
+
+.corilo-sa-native-settings .corilo-sa-settings-card {
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--ui-border));
+  border-radius: var(--dsw-radius-xl, var(--ui-r-lg));
+  background: var(--dsw-alias-settings-card-fill, var(--ui-bg));
+}
+
+.corilo-sa-native-settings .corilo-sa-settings-card h2,
+.corilo-sa-native-settings .corilo-sa-settings-card h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, var(--ui-fg));
+}
+
+.corilo-sa-native-settings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.corilo-sa-native-settings-title {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.corilo-sa-native-settings-title h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.corilo-sa-native-settings-title p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-cap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.corilo-sa-cap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+}
+
+.corilo-sa-cap-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.corilo-sa-cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+}
+
+.corilo-sa-cap-head svg {
+  flex-shrink: 0;
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-cap-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-cap-ctrl {
+  flex-shrink: 0;
+}
+
+.corilo-sa-cap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
 .corilo-sa-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1275,6 +1412,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 
 /* Native sidebar trailing badge (non-interactive inline span) */
 .corilo-sa-nav-badge {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1289,6 +1427,21 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   background: var(--ui-accent-soft);
   color: var(--ui-accent);
   pointer-events: none;
+}
+
+.corilo-sa-nav-badge .sr-only,
+.corilo-sa .sr-only,
+.corilo-sa-native-settings .sr-only,
+.corilo-sa-action-card .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .corilo-sa-nav-badge[data-tone="attention"] {
@@ -1340,6 +1493,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 14px 18px 16px;
   font-family: var(--forest-font);
   font-size: 13px;
   color: var(--ui-fg);
@@ -1407,9 +1561,17 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 
 .corilo-sa-action-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 6px;
+}
+
+.corilo-sa-action-card-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .corilo-sa-action-card button {
@@ -1437,6 +1599,17 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 .corilo-sa-action-card button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.corilo-sa-action-card button.sa-primary {
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
+  border-color: var(--ui-primary);
+}
+
+.corilo-sa-action-card button.sa-primary:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
 }
 
 .corilo-sa-action-card button.sa-ghost {
@@ -1599,6 +1772,22 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   border-radius: var(--ui-r-md);
   background: var(--ui-bg-subtle);
   font-size: 12.5px;
+}
+
+.corilo-sa-diff-confirm[data-danger="true"] {
+  border-color: color-mix(in srgb, var(--ui-red) 34%, var(--ui-border));
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
+}
+
+.corilo-sa-diff-hint {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--ui-r-md);
+  border: 1px solid color-mix(in srgb, var(--ui-amber) 30%, var(--ui-border));
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
+  font-size: 12px;
 }
 
 .corilo-sa-sidebar-tab-title {

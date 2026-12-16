@@ -137,3 +137,87 @@ test('parseSmartDate supports time-of-day keywords, English relative dates, and 
     reminderAt: null,
   });
 });
+
+test('parseSmartDate supports colloquial Chinese times, English 12h times, options object, and task schedule fields', async () => {
+  const { parseSmartDate: hostParse } = await import('../smart-date.mjs');
+  assert.equal(hostParse, parseSmartDate);
+
+  // Colloquial Chinese times
+  const zhPm = parseSmartDate('明天下午3点 开会', ZONE, NOW);
+  assert.equal(zhPm.cleanTitle, '开会');
+  assert.equal(zhPm.matchedText, '明天下午3点');
+  assert.equal(zhPm.plannedDate, '2026-12-01');
+  assert.equal(zhPm.reminderAt, '2026-12-01T07:00:00Z'); // 15:00 Asia/Shanghai
+  assert.equal(zhPm.startAt, '2026-12-01');
+  assert.equal(zhPm.endAt, null);
+  assert.equal(zhPm.allDay, true);
+
+  const zhEveningHalf = parseSmartDate('今晚8点半 买牛奶', ZONE, NOW);
+  assert.equal(zhEveningHalf.cleanTitle, '买牛奶');
+  assert.equal(zhEveningHalf.matchedText, '今晚8点半');
+  assert.equal(zhEveningHalf.plannedDate, '2026-11-30');
+  assert.equal(zhEveningHalf.reminderAt, '2026-11-30T12:30:00Z'); // 20:30 Asia/Shanghai
+
+  const zhMorningMin = parseSmartDate('明天上午9点15分 体检', ZONE, NOW);
+  assert.equal(zhMorningMin.cleanTitle, '体检');
+  assert.equal(zhMorningMin.plannedDate, '2026-12-01');
+  assert.equal(zhMorningMin.reminderAt, '2026-12-01T01:15:00Z'); // 09:15 Asia/Shanghai
+
+  const zhNoon = parseSmartDate('明天中午12点 聚餐', ZONE, NOW);
+  assert.equal(zhNoon.cleanTitle, '聚餐');
+  assert.equal(zhNoon.reminderAt, '2026-12-01T04:00:00Z'); // 12:00 Asia/Shanghai
+
+  const zhTomorrowMorning = parseSmartDate('明早8点半 跑步', ZONE, NOW);
+  assert.equal(zhTomorrowMorning.cleanTitle, '跑步');
+  assert.equal(zhTomorrowMorning.reminderAt, '2026-12-01T00:30:00Z'); // 08:30 Asia/Shanghai
+
+  // Trailing digit separated by space must NOT be consumed as minutes
+  const zhSpaceDigit = parseSmartDate('明天下午3点 5个任务', ZONE, NOW);
+  assert.equal(zhSpaceDigit.cleanTitle, '5个任务');
+  assert.equal(zhSpaceDigit.reminderAt, '2026-12-01T07:00:00Z');
+
+  // English 12h times
+  const enPm = parseSmartDate('tomorrow 3pm dentist', ZONE, NOW);
+  assert.equal(enPm.cleanTitle, 'dentist');
+  assert.equal(enPm.matchedText, 'tomorrow 3pm');
+  assert.equal(enPm.plannedDate, '2026-12-01');
+  assert.equal(enPm.reminderAt, '2026-12-01T07:00:00Z');
+
+  const enAmMin = parseSmartDate('today 9:30am standup', ZONE, NOW);
+  assert.equal(enAmMin.cleanTitle, 'standup');
+  assert.equal(enAmMin.matchedText, 'today 9:30am');
+  assert.equal(enAmMin.plannedDate, '2026-11-30');
+  assert.equal(enAmMin.reminderAt, '2026-11-30T01:30:00Z');
+
+  const enPmMin = parseSmartDate('tomorrow 3:30pm design review', ZONE, NOW);
+  assert.equal(enPmMin.cleanTitle, 'design review');
+  assert.equal(enPmMin.matchedText, 'tomorrow 3:30pm');
+  assert.equal(enPmMin.reminderAt, '2026-12-01T07:30:00Z');
+
+  const en12pm = parseSmartDate('today 12pm lunch', ZONE, NOW);
+  assert.equal(en12pm.reminderAt, '2026-11-30T04:00:00Z');
+
+  const en12am = parseSmartDate('tomorrow 12am deploy', ZONE, NOW);
+  assert.equal(en12am.reminderAt, '2026-11-30T16:00:00Z'); // 00:00 Asia/Shanghai on Dec 1
+
+  const en12hRange = parseSmartDate('tomorrow 3pm-4:30pm workshop', ZONE, NOW);
+  assert.equal(en12hRange.cleanTitle, 'workshop');
+  assert.equal(en12hRange.allDay, false);
+  assert.equal(en12hRange.startAt, '2026-12-01T07:00:00Z');
+  assert.equal(en12hRange.endAt, '2026-12-01T08:30:00Z');
+  assert.equal(en12hRange.reminderAt, null);
+
+  // Invalid 12h hour is not consumed
+  const bad12h = parseSmartDate('tomorrow 13pm meeting', ZONE, NOW);
+  assert.equal(bad12h.cleanTitle, '13pm meeting');
+  assert.equal(bad12h.reminderAt, null);
+
+  // Options object signature { timeZone, now }
+  const withOpts = parseSmartDate('明天下午3点 开会', { timeZone: ZONE, now: NOW });
+  assert.equal(withOpts.cleanTitle, '开会');
+  assert.equal(withOpts.startAt, '2026-12-01');
+  assert.equal(withOpts.endAt, null);
+  assert.equal(withOpts.allDay, true);
+  assert.equal(withOpts.reminderAt, '2026-12-01T07:00:00Z');
+});
+

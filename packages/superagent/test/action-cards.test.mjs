@@ -45,6 +45,7 @@ test('superagent_decision action card settles waiting_human -> running, records 
   const store = new SuperagentStore(':memory:');
   const registered = new Map();
   const recorded = [];
+  const recordedByCard = new Map();
   const effects = [];
 
   const fakeActionCards = {
@@ -54,6 +55,10 @@ test('superagent_decision action card settles waiting_human -> running, records 
     },
     record(agent, decision) {
       recorded.push({ agent, decision });
+      recordedByCard.set(decision.cardId, decision);
+    },
+    view() {
+      return { decisions: Object.fromEntries(recordedByCard.entries()) };
     },
   };
 
@@ -85,7 +90,31 @@ test('superagent_decision action card settles waiting_human -> running, records 
   assert.deepEqual(kind.openPhases, ['failed']);
   assert.deepEqual(kind.statusFields, ['taskId', 'choice', 'note', 'taskStatus']);
 
-  const fakeAgent = { id: 'sess-master' };
+  const fakeAgent = { id: 'sess-master', session: { id: 'sess-master' } };
+  const otherAgent = { id: 'sess-other', session: { id: 'sess-other' } };
+
+  // Unbound master -> unauthorized
+  assert.deepEqual(
+    await kind.act(
+      fakeAgent,
+      { cardId: 'card-unauth', action: SUPERAGENT_DECISION_ACTION, details: { taskId: 'sa-1', options: ['Go'] } },
+      'decide',
+      { choice: 'Go' },
+    ),
+    { status: 'refused', reason: 'unauthorized' },
+  );
+
+  // Bind Master Session; non-master agent is still refused as unauthorized
+  store.setMasterSessionId('sess-master');
+  assert.deepEqual(
+    await kind.act(
+      otherAgent,
+      { cardId: 'card-other', action: SUPERAGENT_DECISION_ACTION, details: { taskId: 'sa-1', options: ['Go'] } },
+      'decide',
+      { choice: 'Go' },
+    ),
+    { status: 'refused', reason: 'unauthorized' },
+  );
 
   // Missing task -> refused not_found
   const missingRes = await kind.act(
@@ -116,13 +145,22 @@ test('superagent_decision action card settles waiting_human -> running, records 
   });
   assert.equal(runtime.getTask(task.id).status, 'waiting_human');
 
-  // Invalid verb / payload refused cleanly
+  // Invalid verb / payload / allowCustom=false choice refused cleanly
   assert.deepEqual(
     await kind.act(fakeAgent, { cardId: 'card-1', details: { taskId: task.id, options: ['SQLite'] } }, 'other', { choice: 'SQLite' }),
     { status: 'refused', reason: 'unsupported_verb' },
   );
   assert.deepEqual(
     await kind.act(fakeAgent, { cardId: 'card-1', details: { taskId: task.id, options: ['SQLite'] } }, 'decide', { choice: '   ' }),
+    { status: 'refused', reason: 'invalid_choice' },
+  );
+  assert.deepEqual(
+    await kind.act(
+      fakeAgent,
+      { cardId: 'card-strict', details: { taskId: task.id, options: ['SQLite', 'Markdown'], allowCustom: false } },
+      'decide',
+      { choice: 'Postgres' },
+    ),
     { status: 'refused', reason: 'invalid_choice' },
   );
   assert.deepEqual(
@@ -133,7 +171,7 @@ test('superagent_decision action card settles waiting_human -> running, records 
   // Valid decide transitions waiting_human -> running and records decision
   const res = await kind.act(
     fakeAgent,
-    { cardId: 'card-ok', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task.id, options: ['SQLite', 'Markdown'] } },
+    { cardId: 'card-ok', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task.id, options: ['SQLite', 'Markdown'], allowCustom: false } },
     'decide',
     { choice: 'SQLite', note: 'Keep WAL mode' },
   );
@@ -153,6 +191,44 @@ test('superagent_decision action card settles waiting_human -> running, records 
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].agent, fakeAgent);
   assert.deepEqual(recorded[0].decision, res.decision);
+
+  // Replay of already-settled card returns existing decision idempotently (even though task is now running)
+  const replay = await kind.act(
+    fakeAgent,
+    { cardId: 'card-ok', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task.id, options: ['SQLite', 'Markdown'] } },
+    'decide',
+    { choice: 'Markdown' },
+  );
+  assert.equal(replay.status, 'settled');
+  assert.deepEqual(replay.decision, res.decision);
+  assert.equal(recorded.length, 1);
+
+  // Runtime decideTask failure settles with phase: 'failed' and error message, allowing retry
+  const task2 = store.createTask({ title: 'Decision Task 2', brief: 'Test failure handling' });
+  store.markTaskLaunching(task2.id, 'sess-worker-2', { parentSessionId: 'sess-master' });
+  store.recordReport(task2.id, { kind: 'blocked', summary: 'Blocked', humanAction: 'Pick', options: ['Retry'] });
+  const origDecide = runtime.decideTask.bind(runtime);
+  runtime.decideTask = async () => { throw new Error('disk busy'); };
+  const failRes = await kind.act(
+    fakeAgent,
+    { cardId: 'card-fail', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task2.id, options: ['Retry'] } },
+    'decide',
+    { choice: 'Retry' },
+  );
+  assert.equal(failRes.status, 'settled');
+  assert.equal(failRes.decision.phase, 'failed');
+  assert.equal(failRes.decision.data.error, 'disk busy');
+
+  // Retrying a failed card is allowed once error clears
+  runtime.decideTask = origDecide;
+  const retryRes = await kind.act(
+    fakeAgent,
+    { cardId: 'card-fail', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task2.id, options: ['Retry'] } },
+    'decide',
+    { choice: 'Retry' },
+  );
+  assert.equal(retryRes.status, 'settled');
+  assert.equal(retryRes.decision.phase, 'decided');
 
   // Clean dispose removes registration
   assert.equal(effects.length, 1);

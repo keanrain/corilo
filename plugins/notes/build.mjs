@@ -1,4 +1,4 @@
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { copyFile, readFile } from 'node:fs/promises';
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)));
 // Reproduce the pinned Harness lazy-CJS contract; React/store identities come
@@ -8,6 +8,15 @@ await build({
   entryPoints: ['client/index.jsx'], outfile: 'lib/client.js', bundle: true,
   format: 'cjs', platform: 'browser', target: 'es2022',
   loader: { '.css': 'text' },
+  plugins: [{
+    name: 'minify-css-text',
+    setup(b) {
+      b.onLoad({ filter: /\.css$/ }, async a => {
+        const { code } = await transform(await readFile(a.path, 'utf8'), { loader: 'css', minify: true });
+        return { contents: code, loader: 'text' };
+      });
+    },
+  }],
   // Minify the body only: the banner/footer loader wrapper is added after minification.
   minify: true, legalComments: 'eof',
   define: { 'process.env.NODE_ENV': '"production"' },

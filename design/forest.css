@@ -1,7 +1,7 @@
 /* Neutral surfaces and light blue highlights. Keep the existing Forest custom property names for plugin compatibility.
  * Original token structure based on Mayoi’s MIT-licensed Qoder palette.
  * The plugin surfaces inherit the embedding document’s color scheme. */
-:where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) {
+:where(.corilo-notes-workspace, .corilo-notes, .corilo-notes-preview, .corilo-notes-settings, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-sa-native-settings, .corilo-sa-action-card, .corilo-sa-nav-badge, .corilo-sa-sidebar-diff, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail, .la-selection-action, .la-doc-action) {
   --forest-shell: light-dark(#f7f7f7, #141414);
   --forest-card: light-dark(#ffffff, #1f1f1f);
   --forest-surface: light-dark(#ffffff, #252525);
@@ -80,5 +80,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.corilo-notes-workspace, .corilo-notes, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail) { --forest-press: 0s; --forest-popup: 0s; --forest-motion-duration: 0s; --forest-reveal-delay: 0s; }
+  :where(.corilo-notes-workspace, .corilo-notes, .corilo-notes-preview, .corilo-notes-settings, .corilo-sa, .corilo-sa-backdrop, .corilo-sa-chat-card, .corilo-sa-chat-row, .corilo-sa-dock-chip, .corilo-sa-native-settings, .corilo-sa-action-card, .corilo-sa-nav-badge, .corilo-sa-sidebar-diff, .corilo-planner, .corilo-todos, .la-learning, .la-task-entry, .la-learning-empty, .la-overview, .la-card, .la-quiz, .la-flash, .la-row, .la-tail, .la-selection-action, .la-doc-action) { --forest-press: 0s; --forest-popup: 0s; --forest-motion-duration: 0s; --forest-reveal-delay: 0s; }
 }

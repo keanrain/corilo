@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.7
+
+- 消除四层客户端轮询风暴（新增轻量 `/status` 接口、单实例自适应状态源、终态卡片停询与面板回灌），修复 `clearFinishedTasks()` 未合并 worktree/分支泄漏（含 SQL 原子护栏与未合并分支强删警示）以及 `getWorktreeDiff()` 的 UTF-8 截断、未跟踪文件与单进程流式 `git cat-file --batch` 边界。
+  Eliminate multi-layer polling storms (lightweight `/status` endpoint, shared adaptive client store, terminal-card stop and panel hydration), fix `clearFinishedTasks()` worktree/branch leaks (with atomic SQL guards and explicit unmerged-branch deletion warnings) and harden `getWorktreeDiff()` with UTF-8-safe truncation, untracked files and batched streaming `git cat-file --batch`.
+- 全面接入 DSH `0.3.0-rc.1` 原生编排与交互：`/dispatch` 命令、顶栏灵动岛（含排队/运行/待拍板与停止动作）、侧栏角标、`superagent_decision` 聊天内原生决策提案卡（支持自定义提交与上下文入口）、`subagent_fork`（搭配主会话 `tools.guard` 保护托管 Worker 不被越权操控）、右侧栏原生 `DiffBlock` 变更审阅、完整 `ctx.schedule` 定时剧本增改查/历史/多实例去重与双语化，以及按能力探测优雅降级的 `ctx.agentTeams`、实验性工作树、语音输入只读状态与 DSH 原生设置页。
+  Integrate DSH `0.3.0-rc.1` native orchestration and UI: `/dispatch` command, topbar session activities (queued/running/attention with stop), sidebar badge, in-chat `superagent_decision` Action Card (with custom form and context links), `subagent_fork` (with Master `tools.guard` isolating managed workers), native right-sidebar `DiffBlock` change review, full `ctx.schedule` playbook CRUD/history/dedupe/localization, and capability-probed `ctx.agentTeams`, experimental worktree, read-only voice-input readiness and native DSH Settings section.
+
 ## 0.6.6
 
 - 接入共享 `design/shadcn-dsh.css` 令牌层，统一 52px 顶栏、四列发丝指标条、shadcn 分段筛选器、决策收件箱、任务行与内联对话卡片至 DeepSeek Harness `--dsw-*` 亮/暗双色规范，同时遵守桌面/触屏热区与 `prefers-reduced-motion` 约束。

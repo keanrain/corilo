@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { SQLiteStore } from "./sqlite-store.mjs";
 import { fields, text, taskValue, classifyTask, taskClock } from "./task-service.mjs";
 import {
@@ -71,8 +71,15 @@ export class ScheduleService extends SQLiteStore {
     const clean = taskValue(value);
     await this.check();
     const cacheKey = requestId ? `${this.identity}:${requestId}` : null;
+    const fingerprint = cacheKey
+      ? createHash("sha256").update(JSON.stringify(clean)).digest("hex")
+      : null;
     if (cacheKey && this._idempotencyCache?.has(cacheKey)) {
-      return { ...this._idempotencyCache.get(cacheKey) };
+      const entry = this._idempotencyCache.get(cacheKey);
+      if (entry.fingerprint !== fingerprint) {
+        throw fail("请求标识已用于不同的任务内容", 409);
+      }
+      return { ...entry.task };
     }
     const created = this.transaction(() => {
       this.assertListExists(clean.listId);
@@ -111,7 +118,7 @@ export class ScheduleService extends SQLiteStore {
         const oldestKey = this._idempotencyCache.keys().next().value;
         this._idempotencyCache.delete(oldestKey);
       }
-      this._idempotencyCache.set(cacheKey, { ...created });
+      this._idempotencyCache.set(cacheKey, { fingerprint, task: { ...created } });
     }
     return created;
   }

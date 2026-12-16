@@ -3,6 +3,7 @@ import { apiCall, onMutated } from './api.js';
 
 const ACTIVE_POLL_MS = 5000;
 const IDLE_POLL_MS = 15000;
+const LIVE_STATUSES = new Set(['queued', 'running', 'waiting_human']);
 
 const INITIAL_SNAPSHOT = Object.freeze({
   loaded: false,
@@ -27,6 +28,8 @@ function sameTasks(left, right) {
       || a.title !== b.title
       || a.status !== b.status
       || a.role !== b.role
+      || a.createdAt !== b.createdAt
+      || a.startedAt !== b.startedAt
       || a.updatedAt !== b.updatedAt
       || a.humanAction !== b.humanAction
       || a.workerSessionId !== b.workerSessionId
@@ -51,19 +54,25 @@ function sameSnapshot(left, right) {
     && sameTasks(left.tasks, right.tasks);
 }
 
+function normalizeTaskItem(task) {
+  return Object.freeze({
+    id: task.id,
+    title: task.title || '',
+    status: task.status || '',
+    role: task.role || 'worker',
+    createdAt: task.createdAt || null,
+    startedAt: task.startedAt || null,
+    updatedAt: task.updatedAt || '',
+    humanAction: task.humanAction || '',
+    workerSessionId: task.workerSessionId || null,
+    workerParentSessionId: task.workerParentSessionId || null,
+  });
+}
+
 function normalizeSnapshot(raw) {
   if (!raw || typeof raw !== 'object') return INITIAL_SNAPSHOT;
   const tasks = Array.isArray(raw.tasks)
-    ? Object.freeze(raw.tasks.map((task) => Object.freeze({
-      id: task.id,
-      title: task.title || '',
-      status: task.status || '',
-      role: task.role || 'worker',
-      updatedAt: task.updatedAt || '',
-      humanAction: task.humanAction || '',
-      workerSessionId: task.workerSessionId || null,
-      workerParentSessionId: task.workerParentSessionId || null,
-    })))
+    ? Object.freeze(raw.tasks.map(normalizeTaskItem))
     : Object.freeze([]);
   return Object.freeze({
     loaded: true,
@@ -78,6 +87,45 @@ function normalizeSnapshot(raw) {
   });
 }
 
+function statusSortRank(status) {
+  if (status === 'waiting_human') return 0;
+  if (status === 'running') return 1;
+  return 2;
+}
+
+function extractLiveTasksFromOverview(overview, fallbackTasks) {
+  const stats = overview?.stats || {};
+  const activeCount = Number(stats.active) || 0;
+  const waitingCount = Number(stats.waiting_human) || 0;
+  if (activeCount === 0 && waitingCount === 0) return [];
+
+  const filter = overview?.status || 'all';
+  if (filter === 'all' || filter === 'active') {
+    const byId = new Map();
+    for (const item of Array.isArray(overview?.tasks) ? overview.tasks : []) {
+      if (item && LIVE_STATUSES.has(item.status)) byId.set(item.id, item);
+    }
+    for (const item of Array.isArray(overview?.inbox) ? overview.inbox : []) {
+      if (item && LIVE_STATUSES.has(item.status) && !byId.has(item.id)) byId.set(item.id, item);
+    }
+    return [...byId.values()]
+      .sort((a, b) => {
+        const diff = statusSortRank(a.status) - statusSortRank(b.status);
+        if (diff !== 0) return diff;
+        return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+      })
+      .slice(0, 30);
+  }
+
+  // For filtered views ('attention' / 'finished'), keep prior live tasks unless we only have waiting_human.
+  if (activeCount === 0) {
+    return (Array.isArray(overview?.inbox) ? overview.inbox : [])
+      .filter((item) => item && item.status === 'waiting_human')
+      .slice(0, 30);
+  }
+  return Array.isArray(fallbackTasks) ? fallbackTasks : [];
+}
+
 function isDocumentVisible() {
   return typeof document === 'undefined' || document.visibilityState === 'visible';
 }
@@ -88,6 +136,8 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
   let timer = null;
   let inFlight = false;
   let pendingRefresh = false;
+  let panelActive = false;
+  let activeController = null;
   let unsubMutated = null;
   let visibilityHandler = null;
 
@@ -113,9 +163,16 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
     }
   }
 
+  function abortInFlight() {
+    if (activeController) {
+      try { activeController.abort(); } catch {}
+      activeController = null;
+    }
+  }
+
   function scheduleNext() {
     clearTimer();
-    if (listeners.size === 0 || !isDocumentVisible()) return;
+    if (panelActive || listeners.size === 0 || !isDocumentVisible()) return;
     const delay = (snapshot.active > 0 || snapshot.inbox > 0) ? ACTIVE_POLL_MS : IDLE_POLL_MS;
     timer = setTimeout(() => {
       timer = null;
@@ -124,21 +181,26 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
   }
 
   async function refresh() {
-    if (listeners.size === 0) return snapshot;
+    if (panelActive || listeners.size === 0) return snapshot;
     if (inFlight) {
       pendingRefresh = true;
       return snapshot;
     }
     clearTimer();
     inFlight = true;
+    const controller = new AbortController();
+    activeController = controller;
     try {
-      const raw = await fetchStatus();
-      applyRaw(raw);
+      const raw = await fetchStatus(controller.signal);
+      if (!controller.signal.aborted) {
+        applyRaw(raw);
+      }
     } catch {
-      // Keep last known snapshot on transient fetch error and retry on schedule.
+      // Keep last known snapshot on transient fetch error or abort and retry on schedule.
     } finally {
+      if (activeController === controller) activeController = null;
       inFlight = false;
-      if (listeners.size > 0) {
+      if (!panelActive && listeners.size > 0) {
         if (pendingRefresh && isDocumentVisible()) {
           pendingRefresh = false;
           void refresh();
@@ -158,29 +220,59 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
     return applyRaw(raw);
   }
 
+  function hydrateFromOverview(overview) {
+    if (!overview || typeof overview !== 'object') return snapshot;
+    const stats = overview.stats || {};
+    const tasks = extractLiveTasksFromOverview(overview, snapshot.tasks);
+    return applyRaw({
+      active: Number(stats.active) || 0,
+      running: Number(stats.running) || 0,
+      queued: Number(stats.queued) || 0,
+      waitingHuman: Number(stats.waiting_human) || 0,
+      inbox: Number(stats.inbox ?? stats.attention) || 0,
+      paused: Boolean(overview.paused),
+      masterSessionId: overview.masterSessionId || null,
+      tasks,
+    });
+  }
+
+  function setPanelActive(active) {
+    const next = Boolean(active);
+    if (panelActive === next) return;
+    panelActive = next;
+    if (panelActive) {
+      clearTimer();
+      pendingRefresh = false;
+      abortInFlight();
+    } else if (listeners.size > 0 && isDocumentVisible()) {
+      scheduleNext();
+    }
+  }
+
   function start() {
     unsubMutated = onMutated(() => {
-      if (isDocumentVisible()) {
+      if (!panelActive && isDocumentVisible()) {
         void refresh();
       }
     });
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       visibilityHandler = () => {
         if (isDocumentVisible()) {
-          void refresh();
+          if (!panelActive) void refresh();
         } else {
           clearTimer();
         }
       };
       document.addEventListener('visibilitychange', visibilityHandler);
     }
-    if (isDocumentVisible()) {
+    if (!panelActive && isDocumentVisible()) {
       void refresh();
     }
   }
 
   function stop() {
     clearTimer();
+    abortInFlight();
     pendingRefresh = false;
     unsubMutated?.();
     unsubMutated = null;
@@ -209,6 +301,8 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
     getSnapshot,
     refresh,
     fetchOnce,
+    hydrateFromOverview,
+    setPanelActive,
   };
 }
 

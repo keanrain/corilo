@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ExternalLink,
+  GitBranch,
+  Layers,
+  Mic,
+  Plus,
+  Save,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { apiCall, emitMutated } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
@@ -20,20 +30,34 @@ function workspacesToRows(map) {
   return Object.entries(map || {}).map(([alias, path]) => ({ alias, path }));
 }
 
-function rowsToWorkspaces(rows) {
+function rowsToWorkspaces(rows, t) {
   const out = {};
   for (const row of rows) {
     const alias = row.alias.trim();
     const path = row.path.trim();
     if (!alias && !path) continue;
-    if (!alias || !path) throw new Error('工作区别名和路径需同时填写完整');
+    if (!alias || !path) throw new Error(t('settingsWorkspaceRowIncomplete'));
     out[alias] = path;
   }
   return out;
 }
 
-export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
-  const [caps, setCaps] = useState({ models: [], defaultModel: null, workspaces: [] });
+export function SettingsTab({
+  data,
+  t,
+  onOpenMaster,
+  onNotify,
+  onError,
+  initialCaps = null,
+  initialTeamStatus = null,
+  initialLoaded = false,
+  headingLevel = 2,
+  isNativeSettings = false,
+}) {
+  const CardHeading = headingLevel === 3 ? 'h3' : 'h2';
+  const [caps, setCaps] = useState(() => initialCaps || { models: [], defaultModel: null, workspaces: [] });
+  const [teamStatus, setTeamStatus] = useState(() => initialTeamStatus || null);
+  const [togglingTeam, setTogglingTeam] = useState(false);
   const [defaultCwd, setDefaultCwd] = useState(data?.settings?.defaultCwd || '');
   const [maxConcurrent, setMaxConcurrent] = useState(String(data?.settings?.maxConcurrent ?? 3));
   const [maxRuntimeMinutes, setMaxRuntimeMinutes] = useState(String(data?.settings?.maxRuntimeMinutes ?? 60));
@@ -54,12 +78,32 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   useEffect(() => {
+    if (initialCaps) setCaps(initialCaps);
+  }, [initialCaps]);
+
+  useEffect(() => {
+    if (initialTeamStatus) setTeamStatus(initialTeamStatus);
+  }, [initialTeamStatus]);
+
+  useEffect(() => {
+    if (initialLoaded) return undefined;
     let alive = true;
-    apiCall('capabilities', {})
-      .then((res) => { if (alive && res) setCaps(res); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
+    const controller = new AbortController();
+    if (!initialCaps) {
+      apiCall('capabilities', {}, controller.signal)
+        .then((res) => { if (alive && res) setCaps(res); })
+        .catch(() => {});
+    }
+    if (!initialTeamStatus) {
+      apiCall('team/status', {}, controller.signal)
+        .then((res) => { if (alive && res) setTeamStatus(res); })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [initialCaps, initialTeamStatus, initialLoaded]);
 
   const settingsJson = JSON.stringify(data?.settings || {});
   useEffect(() => {
@@ -113,7 +157,7 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const workspaces = rowsToWorkspaces(aliasRows);
+      const workspaces = rowsToWorkspaces(aliasRows, t);
       const wModel = workerSelectVal === '__custom__' || !hasCatalog
         ? { provider: customWorkerProvider.trim(), model: customWorkerModel.trim() }
         : decodeModel(workerSelectVal);
@@ -166,12 +210,174 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
     }
   }
 
+  async function handleToggleTeam(nextEnabled) {
+    if (togglingTeam) return;
+    setTogglingTeam(true);
+    try {
+      const updated = await apiCall('team/toggle', { enabled: nextEnabled });
+      setTeamStatus(updated);
+      setCaps((prev) => ({
+        ...prev,
+        agentTeams: {
+          available: Boolean(updated?.available),
+          enabled: Boolean(updated?.enabled),
+          taskCount: Array.isArray(updated?.tasks) ? updated.tasks.length : 0,
+          writeScopeWarningCount: Array.isArray(updated?.writeScopeWarnings) ? updated.writeScopeWarnings.length : 0,
+        },
+      }));
+      emitMutated({ kind: 'team' });
+      onNotify?.(nextEnabled ? t('capTeamEnabledToast') : t('capTeamDisabledToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingTeam(false);
+    }
+  }
+
   const finishedCount = (data?.stats?.done || 0) + (data?.stats?.cancelled || 0);
+
+  const voiceInput = caps.voiceInput || { enabled: false, ready: false, phase: null, selection: null, providers: [] };
+  const activeVoiceProvider = (() => {
+    const selectedId = voiceInput.selection?.providerId;
+    if (selectedId) {
+      const matched = (voiceInput.providers || []).find((p) => p.id === selectedId);
+      return matched?.name || selectedId;
+    }
+    return voiceInput.providers?.[0]?.name || voiceInput.providers?.[0]?.id || '';
+  })();
+
+  const teamAvailable = Boolean(teamStatus?.available ?? caps.agentTeams?.available);
+  const teamEnabled = Boolean(teamStatus?.enabled ?? caps.agentTeams?.enabled);
+  const teamTaskCount = Array.isArray(teamStatus?.tasks)
+    ? teamStatus.tasks.length
+    : (caps.agentTeams?.taskCount ?? 0);
+  const teamWarningCount = Array.isArray(teamStatus?.writeScopeWarnings)
+    ? teamStatus.writeScopeWarnings.length
+    : (caps.agentTeams?.writeScopeWarningCount ?? 0);
+
+  const worktrees = caps.worktrees || { available: false, engine: 'git-ops', supportsDiffMerge: false };
+  const nativeSubagentsActive = Boolean(caps.nativeSubagents);
+  const scheduleActive = Boolean(caps.schedule ?? caps.scheduleAvailable ?? data?.scheduleAvailable);
+  const actionCardsActive = Boolean(caps.actionCards);
 
   return (
     <form className="corilo-sa-settings corilo-sa-form" onSubmit={save}>
+      <section className="corilo-sa-settings-card corilo-sa-capabilities-card">
+        <CardHeading>{t('settingsCapabilitiesTitle')}</CardHeading>
+        <div className="corilo-sa-cap-list">
+          <div className="corilo-sa-cap-row">
+            <div className="corilo-sa-cap-main">
+              <div className="corilo-sa-cap-head">
+                <Mic size={14} aria-hidden="true" />
+                <strong>{t('capVoiceTitle')}</strong>
+                <span
+                  className="corilo-sa-pill"
+                  data-tone={voiceInput.enabled ? (voiceInput.ready ? 'accent' : 'warn') : 'muted'}
+                >
+                  {voiceInput.enabled
+                    ? (voiceInput.ready ? t('capVoiceReady') : t('capVoiceNeedsSetup'))
+                    : t('capVoiceNotEnabled')}
+                </span>
+              </div>
+              <p className="corilo-sa-cap-desc">
+                {voiceInput.enabled ? (
+                  <>
+                    {activeVoiceProvider
+                      ? t('capVoiceProvider')
+                        .replace('{provider}', activeVoiceProvider)
+                        .replace('{phase}', voiceInput.phase || 'unknown')
+                      : t('capVoiceSetupHint')}
+                    {!voiceInput.ready && activeVoiceProvider ? ` · ${t('capVoiceSetupHint')}` : ''}
+                  </>
+                ) : t('capVoiceEnableHint')}
+              </p>
+            </div>
+          </div>
+
+          <div className="corilo-sa-cap-row">
+            <div className="corilo-sa-cap-main">
+              <div className="corilo-sa-cap-head">
+                <Users size={14} aria-hidden="true" />
+                <strong>{t('capTeamTitle')}</strong>
+                <span
+                  className="corilo-sa-pill"
+                  data-tone={teamAvailable ? (teamEnabled ? 'accent' : 'neutral') : 'muted'}
+                >
+                  {teamAvailable
+                    ? (teamEnabled ? t('capTeamEnabled') : t('capTeamAvailable'))
+                    : t('capTeamUnavailable')}
+                </span>
+                {teamAvailable && teamEnabled && (
+                  <span className="corilo-sa-pill" data-tone="neutral">
+                    {t('capTeamTaskCount').replace('{n}', String(teamTaskCount))}
+                  </span>
+                )}
+                {teamAvailable && teamWarningCount > 0 && (
+                  <span className="corilo-sa-pill" data-tone="warn">
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    {t('capTeamWarnings').replace('{n}', String(teamWarningCount))}
+                  </span>
+                )}
+              </div>
+              {!teamAvailable && (
+                <p className="corilo-sa-cap-desc">{t('capTeamUnavailableHint')}</p>
+              )}
+            </div>
+            {teamAvailable && (
+              <div className="corilo-sa-cap-ctrl">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={teamEnabled}
+                  className={teamEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
+                  disabled={busy || togglingTeam}
+                  onClick={() => void handleToggleTeam(!teamEnabled)}
+                >
+                  {teamEnabled ? t('capTeamToggleDisable') : t('capTeamToggleEnable')}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="corilo-sa-cap-row">
+            <div className="corilo-sa-cap-main">
+              <div className="corilo-sa-cap-head">
+                <GitBranch size={14} aria-hidden="true" />
+                <strong>{t('capWorktreeTitle')}</strong>
+                <span className="corilo-sa-pill" data-tone={worktrees.available ? 'accent' : 'neutral'}>
+                  {worktrees.available ? t('capWorktreeDshDetected') : t('capWorktreeGitOpsOnly')}
+                </span>
+              </div>
+              <p className="corilo-sa-cap-desc">
+                {worktrees.available ? t('capWorktreeDshHint') : t('capWorktreeGitOpsHint')}
+              </p>
+            </div>
+          </div>
+
+          <div className="corilo-sa-cap-row">
+            <div className="corilo-sa-cap-main">
+              <div className="corilo-sa-cap-head">
+                <Layers size={14} aria-hidden="true" />
+                <strong>{t('capIntegrationsTitle')}</strong>
+              </div>
+              <div className="corilo-sa-cap-chips">
+                <span className="corilo-sa-pill" data-tone={nativeSubagentsActive ? 'accent' : 'muted'}>
+                  {t('capNativeSubagents')} · {nativeSubagentsActive ? t('capStatusActive') : t('capStatusInactive')}
+                </span>
+                <span className="corilo-sa-pill" data-tone={scheduleActive ? 'accent' : 'muted'}>
+                  {t('capSchedule')} · {scheduleActive ? t('capStatusActive') : t('capStatusInactive')}
+                </span>
+                <span className="corilo-sa-pill" data-tone={actionCardsActive ? 'accent' : 'muted'}>
+                  {t('capActionCards')} · {actionCardsActive ? t('capStatusActive') : t('capStatusInactive')}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="corilo-sa-settings-card">
-        <h2>{t('settingsModelsTitle')}</h2>
+        <CardHeading>{t('settingsModelsTitle')}</CardHeading>
         <div className="corilo-sa-grid-2">
           <label>
             {t('settingsWorkerModelLabel')}
@@ -275,7 +481,7 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
       </section>
 
       <section className="corilo-sa-settings-card">
-        <h2>{t('settingsWorkspacesTitle')}</h2>
+        <CardHeading>{t('settingsWorkspacesTitle')}</CardHeading>
         <label>
           {t('settingsDefaultCwd')}
           <input value={defaultCwd} placeholder={t('taskCwdPlaceholder')} disabled={busy} onChange={(e) => setDefaultCwd(e.target.value)} />
@@ -294,13 +500,13 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
               {aliasRows.map((row, idx) => (
                 <div key={idx} className="corilo-sa-alias-row">
                   <input
-                    placeholder="alias"
+                    placeholder={t('settingsAliasNamePlaceholder')}
                     value={row.alias}
                     disabled={busy}
                     onChange={(e) => setAliasRows((prev) => prev.map((r, i) => (i === idx ? { ...r, alias: e.target.value } : r)))}
                   />
                   <input
-                    placeholder="/abs/path"
+                    placeholder={t('settingsAliasPathPlaceholder')}
                     value={row.path}
                     disabled={busy}
                     onChange={(e) => setAliasRows((prev) => prev.map((r, i) => (i === idx ? { ...r, path: e.target.value } : r)))}
@@ -342,7 +548,7 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
       </section>
 
       <section className="corilo-sa-settings-card">
-        <h2>{t('settingsBudgetsTitle')}</h2>
+        <CardHeading>{t('settingsBudgetsTitle')}</CardHeading>
         <div className="corilo-sa-grid-2">
           <label>
             {t('settingsMaxConcurrent')}
@@ -383,7 +589,7 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
       </section>
 
       <section className="corilo-sa-settings-card">
-        <h2>{t('settingsPresets')}</h2>
+        <CardHeading>{t('settingsPresets')}</CardHeading>
         <dl className="corilo-sa-kv">
           <dt>{t('settingsCoordinatorPreset')}</dt>
           <dd><code>{data?.masterPreset || 'superagent-coordinator'}</code></dd>
@@ -405,7 +611,9 @@ export function SettingsTab({ data, t, onOpenMaster, onNotify, onError }) {
                 </button>
               </span>
             ) : (
-              <span style={{ color: 'var(--forest-muted)' }}>{t('settingsUnbound')}</span>
+              <span style={{ color: 'var(--forest-muted)' }}>
+                {t(isNativeSettings ? 'settingsUnboundNative' : 'settingsUnbound')}
+              </span>
             )}
           </dd>
         </dl>

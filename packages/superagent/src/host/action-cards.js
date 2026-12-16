@@ -60,11 +60,27 @@ export function createSuperagentDecisionKind(actionCards, runtime) {
       if (verb !== 'decide') {
         return { status: 'refused', reason: 'unsupported_verb' };
       }
+      const masterId = runtime.store?.getMasterSessionId?.() ?? null;
+      if (!agent?.id || !masterId || agent.id !== masterId) {
+        return { status: 'refused', reason: 'unauthorized' };
+      }
+
+      const existing = typeof actionCards?.view === 'function' && agent?.session
+        ? actionCards.view(agent.session)?.decisions?.[proposal?.cardId]
+        : null;
+      if (existing && existing.phase && existing.phase !== 'failed') {
+        return { status: 'settled', decision: existing };
+      }
+
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return { status: 'refused', reason: 'invalid_payload' };
       }
       const choice = typeof payload.choice === 'string' ? payload.choice.trim() : '';
       if (!choice || choice.length > MAX_CHOICE_LEN) {
+        return { status: 'refused', reason: 'invalid_choice' };
+      }
+      const options = Array.isArray(proposal?.details?.options) ? proposal.details.options : [];
+      if (proposal?.details?.allowCustom === false && !options.includes(choice)) {
         return { status: 'refused', reason: 'invalid_choice' };
       }
       if (payload.note !== undefined && typeof payload.note !== 'string') {
@@ -84,20 +100,39 @@ export function createSuperagentDecisionKind(actionCards, runtime) {
         return { status: 'refused', reason: 'not_waiting' };
       }
 
-      const updated = await runtime.decideTask(taskId, { choice, note });
-      const decision = {
-        cardId: proposal.cardId,
-        action: SUPERAGENT_DECISION_ACTION,
-        phase: 'decided',
-        data: {
-          taskId,
-          choice,
-          ...(note ? { note } : {}),
-          taskStatus: updated.status,
-        },
-      };
-      actionCards.record(agent, decision);
-      return { status: 'settled', decision };
+      try {
+        const updated = await runtime.decideTask(taskId, { choice, note });
+        const decision = {
+          cardId: proposal.cardId,
+          action: SUPERAGENT_DECISION_ACTION,
+          phase: 'decided',
+          data: {
+            taskId,
+            choice,
+            ...(note ? { note } : {}),
+            taskStatus: updated.status,
+          },
+        };
+        actionCards.record(agent, decision);
+        return { status: 'settled', decision };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        const failedDecision = {
+          cardId: proposal.cardId,
+          action: SUPERAGENT_DECISION_ACTION,
+          phase: 'failed',
+          data: {
+            taskId,
+            choice,
+            ...(note ? { note } : {}),
+            error: message,
+          },
+        };
+        try {
+          actionCards.record(agent, failedDecision);
+        } catch {}
+        return { status: 'settled', decision: failedDecision };
+      }
     },
   };
 }

@@ -1,6 +1,6 @@
 {
   "name": "@corilo/superagent",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Personal Superagent coordinator for DeepSeek Harness: Main Session + role-routed Workers + Maker-Checker + Playbooks + Forest UI",
   "type": "module",
   "license": "MIT",
@@ -53,7 +53,8 @@
         "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-ui-action-cards",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-settings-general"
       ],
       "external": [
         "@deepseek-ai/dsh-client-ui-primitives/client"
