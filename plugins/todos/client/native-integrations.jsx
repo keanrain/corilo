@@ -913,6 +913,24 @@ function TodoSidebarBadge({ wide, controller }) {
   );
 }
 
+function ActivityCheckIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.25 8.5 6.5 11.75 12.75 4.75" />
+    </svg>
+  );
+}
+
 function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId }) {
   useTodosLocale();
   useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -928,7 +946,6 @@ function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId
 
   const taskTitle = entry.task?.title || '';
   const completeLabel = uiText('完成：{title}', { title: taskTitle });
-  const tomorrowLabel = uiText('推迟到明天：{title}', { title: taskTitle });
 
   async function runAction(fn) {
     if (busy) return;
@@ -946,7 +963,7 @@ function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId
     <span className="corilo-todos-activity-actions" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
-        className="corilo-todos-activity-btn corilo-todos-activity-btn-primary"
+        className="corilo-todos-activity-icon-btn"
         title={completeLabel}
         aria-label={completeLabel}
         disabled={busy}
@@ -955,20 +972,7 @@ function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId
           void runAction(() => controller.completeActivityItem(entry));
         }}
       >
-        {uiText('完成')}
-      </button>
-      <button
-        type="button"
-        className="corilo-todos-activity-btn"
-        title={tomorrowLabel}
-        aria-label={tomorrowLabel}
-        disabled={busy}
-        onClick={(e) => {
-          e.stopPropagation();
-          void runAction(() => controller.rescheduleActivityItemToTomorrow(entry));
-        }}
-      >
-        {uiText('明天')}
+        <ActivityCheckIcon />
       </button>
     </span>
   );

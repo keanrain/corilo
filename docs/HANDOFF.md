@@ -8,6 +8,13 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## Todos `0.13.4` 顶栏待办浮层行尾图标化验证
+
+Todos `0.13.4` 的源码提交 `4aeb9d049f7995b026c0f3ea0dbc4c72984d76af` 将 DSH `session-panel` 待办提醒折叠行尾部的「完成」「明天」文字按钮替换为单个贴合宿主 `24×24` 槽位的 `✓` 图标按钮（`.corilo-todos-activity-icon-btn`），修复宿主 `:where(button)` 样式覆盖导致的文字粘连与标题挤压问题，展开区与列表条数保持不变。
+
+- Linux、Node.js `24.24.0`、DSH `0.3.0-rc.1` 下，`npm run check:dsh`、`npm run test:tooling`（20/20）及 `npm --prefix plugins/todos test`（76/76，含单图标渲染断言与 `0.13.4` 独立 tarball 真宿主启动验收）全部通过。
+- 在临时 DSH `0.3.0-rc.1` Web profile 中用 Headless Chromium 运行 `plugins/todos/test/planner_browser.py`、`plugins/todos/test/i18n_browser.py`，并额外用 8 条合成逾期中文任务实机截图复查了默认态/悬停态及点击 `✓` 完成任务（条目 8 → 7）。以上验证均使用合成数据；未改动 `Notes`、`SuperAgent`、`Learn Anything` 及 `app/` 旧应用，未涉及实体手机端或远端部署验证。
+
 ## 四插件 DSH `0.3.0-rc.1` 原生融合升级（P0 + P1 + P2）验证
 
 Notes `0.15.4`、Todos `0.13.3`、SuperAgent `0.6.7` 与 Learn Anything `0.4.0-alpha.9` 的源码提交 `6a7ec721ba7b68936529aa3b996431ab767fd0b7`（衔接 PR #46 `5724420` 与 PR #47 `8974e94`）完成四插件与 DSH `0.3.0-rc.1` 对话流、编排与设置中心的原生融合：含 `/note`、`/todo`（共享智能日期解析）、`/dispatch`、`/review` 命令与 `@note:`/`@task:` 前缀引用、右侧栏 Notes 窗口化预览与 SuperAgent 原生 `DiffBlock` 变更审阅、Todos 根级常驻提醒与灵动岛/去重角标、`corilo_propose_todos` 与 `superagent_decision` 原生 `action-cards`、`subagent_fork`（搭配主会话 `tools.guard`）、完整 `ctx.schedule` 定时剧本、按能力探测降级的 `ctx.agentTeams`/实验性工作树/只读语音输入状态、三插件并入 DSH 原生设置弹窗，以及 Notes 公平读写锁/流式 ripgrep、Todos 指纹幂等 `requestId` 与 SuperAgent 轮询/worktree/diff 稳定性修复（`vendor/filesmd` 与 Todos SQLite DDL 零改动）。导师市场索引固定到该提交，合并时请使用 `--merge` 保留此提交。
