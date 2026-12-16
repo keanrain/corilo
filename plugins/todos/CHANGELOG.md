@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.4
+
+- 将 DSH 顶栏灵动岛待办提醒折叠行尾部的「完成」「明天」双文字按钮精简为单个原生 `24×24` 槽位 `✓` 图标按钮，修复宿主 `session-panel` 样式覆盖导致的文字粘连与标题挤压问题，悬停/聚焦高亮并保留完整无障碍标签与点击完成撤销能力。
+  Replace the cramped "Done" / "Tomorrow" text buttons on collapsed DSH session-panel activity rows with a single native `24×24` checkmark icon button, fixing host `session-panel` style collision and title truncation while preserving hover/focus highlights, accessible labels, and one-click completion with Undo.
+
 ## 0.13.3
 
 - 将提醒扫描与状态轮询迁至插件根控制器，切换聊天/笔记页面后提醒持续生效；接入 DSH 顶栏灵动岛（支持快速完成/延至明天与撤销）、侧栏去重角标、跨页通知吐司以及 DSH 原生设置页（提醒权限管理与一键导出 JSON），同步精简空闲与面板回灌请求。

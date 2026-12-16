@@ -752,8 +752,13 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
   fakeWindow.document = fakeDocument;
   fakeWindow.window = fakeWindow;
   vm.runInNewContext(clientCode, sandbox);
+  const testReact = {
+    ...React,
+    useSyncExternalStore: (subscribe, getSnapshot, getServerSnapshot) =>
+      React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot ?? getSnapshot),
+  };
   const mod = loadedModule.factory((id) => {
-    if (id === "react") return React;
+    if (id === "react") return testReact;
     if (id === "react/jsx-runtime") return jsxRuntime;
     if (id === "react-dom" || id === "react-dom/client") return {};
     throw new Error(`Unexpected require: ${id}`);
@@ -813,7 +818,10 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     },
     locale: {
       register() { return () => {}; },
-      bind() { return (key) => key; },
+      bind() {
+        return (key, params) =>
+          params ? String(key).replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? "")) : key;
+      },
       getSnapshot() { return { active: "zh", revision: 0 }; },
       subscribe() { return () => {}; },
     },
@@ -955,12 +963,27 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     assert.ok(reminderToast, "Claimed reminder should emit a toast");
     assert.equal(reminderToast.success, true, "Reminder toast must use calm success=true tone");
 
-    // 2. Session-scoped activityDismissMap + inject(sessionId)
+    // 2. Session-scoped activityDismissMap + inject(sessionId) + compact icon-only row action
     const actionsSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.actions");
     const contentSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.content");
     assert.deepEqual(Object.keys(actionsSlot.options.inject("sess-A")).sort(), ["controller", "sessionId"]);
     assert.equal(actionsSlot.options.inject("sess-A").sessionId, "sess-A");
     assert.equal(contentSlot.options.inject("sess-B").sessionId, "sess-B");
+
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const actionHtml = renderToStaticMarkup(
+      React.createElement(actionsSlot.Component, {
+        itemId: "task-1",
+        controller,
+        sessionId: "sess-A",
+      }),
+    );
+    assert.equal((actionHtml.match(/<button\b/g) || []).length, 1, "Collapsed activity row must render only one compact icon button");
+    assert.match(actionHtml, /class="corilo-todos-activity-icon-btn"/);
+    assert.match(actionHtml, /aria-label="完成：Overdue &amp; reminded"/);
+    assert.match(actionHtml, /<svg\b/);
+    assert.doesNotMatch(actionHtml, />完成</, "Collapsed row must not render inline text buttons");
+    assert.doesNotMatch(actionHtml, />明天</, "Collapsed row must not render inline defer text button");
 
     let dismissedA = 0;
     let dismissedB = 0;
