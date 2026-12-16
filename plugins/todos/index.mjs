@@ -4,6 +4,7 @@ import { registerScheduleApi } from './schedule-api.mjs';
 import { taskTools } from './task-tools.mjs';
 import { scheduleTools } from './schedule-tools.mjs';
 import { startReminders } from './reminders.mjs';
+import { registerTodoActionCards } from './action-cards.mjs';
 
 export const name = 'corilo-todos';
 export const inject = ['tools'];
@@ -20,6 +21,7 @@ export async function apply(ctx, config) {
   });
   for (const tool of [...taskTools(store), ...scheduleTools(store)]) ctx.tools.register(tool);
   await ctx.inject(['connection'], scope => registerScheduleApi(scope, store));
+  registerTodoActionCards(ctx, store);
   ctx.inject(['commands'], (scope) => {
     scope.effect(() => scope.commands.register({
       name: 'todo',

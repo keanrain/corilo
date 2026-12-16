@@ -1335,8 +1335,299 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   font: var(--forest-t-xs)/1.45 var(--forest-mono);
 }
 
+/* Native superagent_decision Action Card */
+.corilo-sa-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: var(--forest-font);
+  font-size: 13px;
+  color: var(--ui-fg);
+}
+
+.corilo-sa-action-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.corilo-sa-action-card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-accent);
+}
+
+.corilo-sa-action-card-taskid {
+  font-family: var(--forest-mono);
+  font-size: 11px;
+  color: var(--ui-fg-subtle);
+}
+
+.corilo-sa-action-card-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.corilo-sa-action-card-prompt {
+  margin: 0;
+  color: var(--ui-fg);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.corilo-sa-action-card-settled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--ui-r-md);
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-accent-border);
+}
+
+.corilo-sa-action-card-chosen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ui-accent);
+}
+
+.corilo-sa-action-card-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
+  white-space: pre-wrap;
+}
+
+.corilo-sa-action-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.corilo-sa-action-card button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--ui-r-sm);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.corilo-sa-action-card button:hover:not(:disabled) {
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
+}
+
+.corilo-sa-action-card button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.corilo-sa-action-card button.sa-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ui-fg-muted);
+}
+
+/* Structured DiffBlock review (modal + right sidebar) */
+.corilo-sa-diff-split {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 220px;
+  max-height: 62vh;
+}
+
+.corilo-sa-diff-files {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  overflow-y: auto;
+}
+
+.corilo-sa-diff-file-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 8px;
+  min-height: 32px;
+  border-radius: var(--ui-r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  text-align: left;
+  color: var(--ui-fg);
+}
+
+.corilo-sa-diff-file-btn[data-selected="true"] {
+  background: var(--ui-bg);
+  border-color: var(--ui-border);
+  font-weight: 600;
+}
+
+.corilo-sa-diff-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: var(--ui-r-xs);
+  font-family: var(--forest-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--ui-bg-muted);
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-diff-status[data-tone="accent"] {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.corilo-sa-diff-status[data-tone="warn"] {
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
+}
+
+.corilo-sa-diff-status[data-tone="danger"] {
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
+}
+
+.corilo-sa-diff-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--forest-mono);
+  font-size: 11.5px;
+}
+
+.corilo-sa-diff-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--forest-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.corilo-sa-diff-add { color: var(--ui-accent); }
+.corilo-sa-diff-del { color: var(--ui-red); }
+
+.corilo-sa-diff-viewer {
+  min-width: 0;
+  overflow: auto;
+}
+
+.corilo-sa-diff-binary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  color: var(--ui-fg-muted);
+  font-size: 12.5px;
+}
+
+.corilo-sa-diff-pane {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.corilo-sa-diff-pane .corilo-sa-diff-split {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: none;
+}
+
+.corilo-sa-diff-pane .corilo-sa-diff-files {
+  max-height: 180px;
+}
+
+.corilo-sa-diff-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.corilo-sa-diff-pane-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.corilo-sa-diff-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  font-size: 12.5px;
+}
+
+.corilo-sa-sidebar-tab-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Schedule editor & delivery history */
+.corilo-sa-schedule-editor,
+.corilo-sa-schedule-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+}
+
 /* The plugin panel may be narrow even with a wide browser viewport. */
 @container (max-width: 740px) {
+  .corilo-sa-diff-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .corilo-sa-diff-files {
+    max-height: 160px;
+  }
   .corilo-sa-header {
     grid-template-columns: minmax(0, 1fr);
     padding: 10px 14px 6px;

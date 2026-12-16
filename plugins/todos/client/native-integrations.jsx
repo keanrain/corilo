@@ -915,4 +915,350 @@ export function registerNativeIntegrations(ctx, controller) {
       AddSelectionToTodosAction,
     ),
   );
+
+  // 6. Action Card UI for corilo_propose_todos.
+  function BoundProposeTodosCard(props) {
+    return <ProposeTodosCard {...props} controller={controller} />;
+  }
+  ctx.inject(['actionCards'], (scope) => {
+    scope.effect(() =>
+      scope.actionCards.register({
+        action: 'corilo_propose_todos',
+        locale: 'corilo-todos',
+        Body: BoundProposeTodosCard,
+      }),
+    );
+  });
+}
+
+const PROPOSED_TODO_ALLOWED_KEYS = new Set([
+  'title',
+  'body',
+  'priority',
+  'startAt',
+  'endAt',
+  'allDay',
+  'reminderAt',
+]);
+const PROPOSED_TODO_PRIORITIES = new Set(['normal', 'high', 'urgent']);
+
+function parseProposedTodoItems(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
+  if (Object.keys(details).some((key) => key !== 'items')) return null;
+  const rawItems = details.items;
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 20) return null;
+  const parsed = [];
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    if (Object.keys(item).some((key) => !PROPOSED_TODO_ALLOWED_KEYS.has(key))) return null;
+    if (typeof item.title !== 'string') return null;
+    const title = item.title.trim();
+    if (!title || [...title].length > 200) return null;
+    if (item.body !== undefined && (typeof item.body !== 'string' || [...item.body].length > 4000)) {
+      return null;
+    }
+    if (item.priority !== undefined && !PROPOSED_TODO_PRIORITIES.has(item.priority)) return null;
+    if (item.allDay !== undefined && typeof item.allDay !== 'boolean') return null;
+    for (const field of ['startAt', 'endAt', 'reminderAt']) {
+      if (item[field] !== undefined && item[field] !== null && typeof item[field] !== 'string') {
+        return null;
+      }
+    }
+    parsed.push({
+      title,
+      body: item.body ?? '',
+      priority: item.priority ?? 'normal',
+      startAt: item.startAt ?? null,
+      endAt: item.endAt ?? null,
+      allDay: item.allDay ?? true,
+      reminderAt: item.reminderAt ?? null,
+    });
+  }
+  return parsed;
+}
+
+function formatProposedItemDate(item, language, zone) {
+  if (!item?.startAt) return '';
+  if (item.allDay && /^\d{4}-\d{2}-\d{2}$/.test(item.startAt)) {
+    return plannerRelativeDateLabel(item.startAt, language, zone);
+  }
+  return plannerRelativeDateLabel(item.startAt, language, zone);
+}
+
+function actionCardRefusalMessage(reason, tr) {
+  if (reason === 'no_items_selected') return tr('请至少选择一项待办');
+  if (reason === 'read-only') return tr('当前会话为只读模式，无法创建待办');
+  return tr('当前无法执行该操作');
+}
+
+function ProposeTodosCardBody({ proposal, decision, summary, act, t, controller, items }) {
+  const language = useTodosLocale();
+  const tr = (key, params) => (typeof t === 'function' ? t(key, params) : uiText(key, params));
+  const [selected, setSelected] = useState(() => new Set(items.map((_, index) => index)));
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const phase = decision?.phase;
+  const isOffer = !decision || phase === 'failed';
+  const isCreated = phase === 'created';
+  const isDismissed = phase === 'dismissed';
+
+  const selectedIndices = items
+    .map((_, index) => index)
+    .filter((index) => selected.has(index));
+  const allSelected = selectedIndices.length === items.length;
+  const zone = deviceZone();
+
+  function toggleIndex(index) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+    if (errorMsg) setErrorMsg('');
+  }
+
+  function toggleAll() {
+    if (allSelected) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(items.map((_, index) => index)));
+    }
+    if (errorMsg) setErrorMsg('');
+  }
+
+  async function handleCreate() {
+    if (busy || selectedIndices.length === 0) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const result = await act('create', { indices: selectedIndices });
+      if (!result) {
+        setErrorMsg(tr('操作失败'));
+        return;
+      }
+      if (result.status === 'settled' && result.decision?.phase === 'created') {
+        controller.notifyExternalMutation();
+        const createdCount = Number(result.decision.data?.createdCount) || selectedIndices.length;
+        controller.notifyToast(tr('已添加 {count} 项待办', { count: createdCount }), true, {
+          label: tr('打开待办'),
+          failureLabel: tr('打开失败'),
+          run: () => controller.openPanel(),
+        });
+      } else if (result.status === 'settled' && result.decision?.phase === 'failed') {
+        const hostError = result.decision.data?.error;
+        setErrorMsg(typeof hostError === 'string' && hostError ? hostError : tr('添加待办失败'));
+      } else if (result.status === 'refused') {
+        setErrorMsg(actionCardRefusalMessage(result.reason, tr));
+      } else if (result.status === 'unconfirmed') {
+        setErrorMsg(tr('操作结果未确认，请检查待办列表'));
+      }
+    } catch (error) {
+      setErrorMsg(error?.message || tr('添加待办失败'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDismiss() {
+    if (busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const result = await act('dismiss');
+      if (!result) {
+        setErrorMsg(tr('操作失败'));
+      } else if (result.status === 'refused') {
+        setErrorMsg(actionCardRefusalMessage(result.reason, tr));
+      } else if (result.status === 'unconfirmed') {
+        setErrorMsg(tr('操作结果未确认，请检查待办列表'));
+      }
+    } catch (error) {
+      setErrorMsg(error?.message || tr('操作失败'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isCreated) {
+    const createdTitles = Array.isArray(decision?.data?.titles)
+      ? decision.data.titles.filter((title) => typeof title === 'string' && title.trim())
+      : [];
+    const createdCount =
+      Number.isInteger(decision?.data?.createdCount)
+        ? decision.data.createdCount
+        : createdTitles.length;
+    const skippedCount =
+      Number.isInteger(decision?.data?.skippedCount) ? decision.data.skippedCount : 0;
+
+    return (
+      <div className="corilo-todos corilo-todos-ac">
+        {summary}
+        <div className="corilo-todos-ac-settled" role="status">
+          <div className="corilo-todos-ac-settled-head">
+            <span className="corilo-todos-ac-settled-badge" aria-hidden="true">✓</span>
+            <span>{tr('已添加 {count} 项待办', { count: createdCount })}</span>
+            {skippedCount > 0 && (
+              <span className="corilo-todos-ac-settled-skipped">
+                · {tr('已跳过 {count} 项', { count: skippedCount })}
+              </span>
+            )}
+          </div>
+          {createdTitles.length > 0 && (
+            <ul className="corilo-todos-ac-settled-list">
+              {createdTitles.map((title, idx) => (
+                <li key={`${idx}-${title}`} className="corilo-todos-ac-settled-item">
+                  {title}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <footer className="corilo-todos-ac-footer">
+          <button
+            type="button"
+            className="corilo-todos-ac-btn corilo-todos-ac-btn-secondary"
+            onClick={() => controller.openPanel()}
+          >
+            {tr('打开待办')}
+          </button>
+        </footer>
+      </div>
+    );
+  }
+
+  if (isDismissed) {
+    return (
+      <div className="corilo-todos corilo-todos-ac">
+        {summary}
+        <p role="status" className="corilo-todos-ac-status">
+          {tr('已忽略本次待办建议')}
+        </p>
+      </div>
+    );
+  }
+
+  if (!isOffer) {
+    return (
+      <div className="corilo-todos corilo-todos-ac">
+        {summary}
+      </div>
+    );
+  }
+
+  const hostFailure =
+    phase === 'failed' && typeof decision?.data?.error === 'string' && decision.data.error
+      ? decision.data.error
+      : phase === 'failed'
+        ? tr('添加待办失败')
+        : '';
+  const alertText = errorMsg || hostFailure;
+
+  return (
+    <div className="corilo-todos corilo-todos-ac" data-card-id={proposal.cardId}>
+      {summary}
+      <div className="corilo-todos-ac-toolbar">
+        <span className="corilo-todos-ac-count">
+          {tr('已选 {selected} / {total} 项', {
+            selected: selectedIndices.length,
+            total: items.length,
+          })}
+        </span>
+        {items.length > 1 && (
+          <button
+            type="button"
+            className="corilo-todos-ac-link"
+            disabled={busy}
+            onClick={toggleAll}
+          >
+            {allSelected ? tr('取消全选') : tr('全选')}
+          </button>
+        )}
+      </div>
+      <ul className="corilo-todos-ac-list">
+        {items.map((item, index) => {
+          const isChecked = selected.has(index);
+          const dateBadge = formatProposedItemDate(item, language, zone);
+          const reminderBadge = item.reminderAt
+            ? plannerRelativeDateLabel(item.reminderAt, language, zone)
+            : '';
+          return (
+            <li
+              key={index}
+              className={`corilo-todos-ac-row${isChecked ? '' : ' is-unchecked'}`}
+            >
+              <label className="corilo-todos-ac-item">
+                <input
+                  type="checkbox"
+                  className="corilo-todos-ac-checkbox"
+                  checked={isChecked}
+                  disabled={busy}
+                  onChange={() => toggleIndex(index)}
+                />
+                <span className="corilo-todos-ac-item-main">
+                  <span className="corilo-todos-ac-item-head">
+                    <span className="corilo-todos-ac-item-title">{item.title}</span>
+                    {item.priority !== 'normal' && (
+                      <span
+                        className={`corilo-todos-ac-badge corilo-todos-ac-badge-${item.priority}`}
+                      >
+                        {tr(item.priority === 'urgent' ? '紧急' : '高')}
+                      </span>
+                    )}
+                    {dateBadge && (
+                      <span className="corilo-todos-ac-badge">{dateBadge}</span>
+                    )}
+                    {reminderBadge && (
+                      <span className="corilo-todos-ac-badge">
+                        {tr('提醒')} · {reminderBadge}
+                      </span>
+                    )}
+                  </span>
+                  {item.body && item.body.trim() ? (
+                    <span className="corilo-todos-ac-item-body">{item.body.trim()}</span>
+                  ) : null}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {alertText ? (
+        <p role="alert" className="corilo-todos-ac-error">
+          {alertText}
+        </p>
+      ) : null}
+      <footer className="corilo-todos-ac-footer">
+        <button
+          type="button"
+          className="corilo-todos-ac-btn corilo-todos-ac-btn-ghost"
+          disabled={busy}
+          onClick={() => {
+            void handleDismiss();
+          }}
+        >
+          {tr('忽略')}
+        </button>
+        <button
+          type="button"
+          className="corilo-todos-ac-btn corilo-todos-ac-btn-primary"
+          disabled={busy || selectedIndices.length === 0}
+          onClick={() => {
+            void handleCreate();
+          }}
+        >
+          {busy
+            ? tr('正在添加…')
+            : tr('加入待办 ({count})', { count: selectedIndices.length })}
+        </button>
+      </footer>
+    </div>
+  );
+}
+
+export function ProposeTodosCard(props) {
+  const items = parseProposedTodoItems(props.proposal?.details);
+  if (!items) return props.fallback ?? null;
+  return <ProposeTodosCardBody key={props.proposal?.cardId} {...props} items={items} />;
 }

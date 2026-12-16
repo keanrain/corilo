@@ -126,15 +126,34 @@ export function formatScheduleCadence(sc, t, isZh = true) {
   }
   if (sc.kind === 'weekly' && hhmm) {
     const map = isZh ? WEEKDAY_NAMES_ZH : WEEKDAY_NAMES_EN;
-    const days = (sc.weekdays || []).map((d) => map[d] || String(d)).join('、');
+    const days = (sc.weekdays || []).map((d) => map[d] || String(d)).join(isZh ? '、' : ', ');
     return `${days || t('cadenceWeekly')} ${hhmm}${tz}`;
   }
   if (sc.kind === 'every' && sc.everySeconds) {
-    const mins = Math.round(sc.everySeconds / 60);
-    return mins >= 60 ? `${t('cadenceEveryHours').replace('{n}', String(Math.round(mins / 60)))}` : `${t('cadenceEveryMins').replace('{n}', String(mins))}`;
+    if (sc.everySeconds % 3600 === 0) {
+      return t('cadenceEveryHours').replace('{n}', String(sc.everySeconds / 3600));
+    }
+    if (sc.everySeconds % 60 === 0) {
+      return t('cadenceEveryMins').replace('{n}', String(sc.everySeconds / 60));
+    }
+    return t('cadenceEverySecs').replace('{n}', String(sc.everySeconds));
   }
   if (sc.kind === 'cron' && sc.expression) {
     return `cron: ${sc.expression}${tz}`;
   }
-  return sc.kind || '';
+  if (sc.kind === 'at') {
+    return `${t('cadenceAt')} ${formatDateTime(sc.nextRunAt || sc.scheduledAt || '')}`;
+  }
+  if (sc.kind === 'after' && sc.afterSeconds) {
+    const mins = Math.round(sc.afterSeconds / 60);
+    return mins >= 1
+      ? t('cadenceAfterMins').replace('{n}', String(mins))
+      : t('cadenceAfterSecs').replace('{n}', String(sc.afterSeconds));
+  }
+  if (sc.kind === 'rrule') {
+    return sc.timingLabel || `RRULE: ${sc.rrule || ''}`;
+  }
+  return sc.timingLabel || sc.kind || '';
 }
+
+export const notifyMutated = emitMutated;

@@ -42,6 +42,7 @@ import { SettingsTab } from './settings-tab.jsx';
 import { DiffModal, DispatchDialog, TaskDetailDialog } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
+import { registerDiffReviewTab } from './diff-review.jsx';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
@@ -568,6 +569,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       />
 
       <DiffModal
+        ctx={ctx}
         task={diffTask}
         t={t}
         onClose={() => setDiffTask(null)}
@@ -735,4 +737,5 @@ export function apply(ctx) {
   );
 
   registerChatSlots(ctx, { NS, fallbackT: t, openSession, openPanel, notifyToast });
+  registerDiffReviewTab(ctx, { NS, t, notifyToast });
 }

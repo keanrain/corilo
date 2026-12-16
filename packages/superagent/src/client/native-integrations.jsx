@@ -2,6 +2,7 @@ import React from 'react';
 import { Bot } from 'lucide-react';
 import { statusMeta } from './api.js';
 import { statusStore, useStatusStore } from './status-store.js';
+import { registerSuperagentActionCardClient } from './action-cards.jsx';
 
 const ACTIVITY_ID = 'corilo-superagent-workers';
 const OPEN_PANEL_OPTION_ID = '__open_panel__';
@@ -235,6 +236,8 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
       (props) => <SidebarTrailingBadge wide={props.wide} t={props.t || t} />,
     ),
   );
+
+  registerSuperagentActionCardClient(ctx, { NS, openPanel, notifyToast });
 
   return { notifyToast };
 }

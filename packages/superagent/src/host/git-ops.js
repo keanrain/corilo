@@ -7,6 +7,8 @@ import { fail } from './store.js';
 const execFileAsync = promisify(execFile);
 export const MAX_DIFF_BYTES = 65_536;
 export const MAX_UNTRACKED_FILE_BYTES = 131_072; // 128 KB
+export const MAX_FILE_DIFF_BYTES = 32_768; // 32 KiB per file for structured DiffBlock view
+export const MAX_DIFF_FILES = 25;
 
 export function truncateUtf8Bytes(text, maxBytes) {
   if (typeof text !== 'string' || !text) return '';
@@ -23,6 +25,10 @@ export function truncateUtf8Bytes(text, maxBytes) {
 
 async function git(cwd, args) {
   return execFileAsync('git', args, { cwd, maxBuffer: 4 * 1024 * 1024 });
+}
+
+async function gitBuffer(cwd, args) {
+  return execFileAsync('git', args, { cwd, encoding: 'buffer', maxBuffer: 4 * 1024 * 1024 });
 }
 
 async function resolveRepoRoot(cwd) {
@@ -123,6 +129,241 @@ function buildUntrackedDiffs(worktreePath, untrackedFiles) {
   return { statLines, diffSections };
 }
 
+function parseNameStatusZ(raw) {
+  if (!raw) return [];
+  const tokens = raw.split('\0');
+  const entries = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const code = tokens[i++];
+    if (!code) break;
+    if (code.startsWith('R') || code.startsWith('C')) {
+      const oldPath = tokens[i++];
+      const newPath = tokens[i++];
+      if (!newPath) break;
+      entries.push({
+        status: code.startsWith('R') ? 'renamed' : 'added',
+        oldPath,
+        path: newPath,
+      });
+    } else {
+      const filePath = tokens[i++];
+      if (!filePath) break;
+      const status = code === 'A'
+        ? 'added'
+        : code === 'D'
+          ? 'deleted'
+          : 'modified';
+      entries.push({ status, oldPath: filePath, path: filePath });
+    }
+  }
+  return entries;
+}
+
+function parseNumstatZ(raw) {
+  const stats = new Map();
+  if (!raw) return stats;
+  const tokens = raw.split('\0');
+  let i = 0;
+  while (i < tokens.length) {
+    const line = tokens[i++];
+    if (!line) break;
+    const firstTab = line.indexOf('\t');
+    const secondTab = firstTab >= 0 ? line.indexOf('\t', firstTab + 1) : -1;
+    if (firstTab < 0 || secondTab < 0) continue;
+    const addStr = line.slice(0, firstTab);
+    const delStr = line.slice(firstTab + 1, secondTab);
+    let filePath = line.slice(secondTab + 1);
+    if (filePath === '') {
+      // Rename/copy format in git diff --numstat -z: <add>\t<del>\t\0<old>\0<new>\0
+      i += 1; // skip oldPath
+      filePath = tokens[i++] || '';
+    }
+    if (!filePath) continue;
+    const binary = addStr === '-' || delStr === '-';
+    stats.set(filePath, {
+      binary,
+      additions: binary ? 0 : (Number.parseInt(addStr, 10) || 0),
+      deletions: binary ? 0 : (Number.parseInt(delStr, 10) || 0),
+    });
+  }
+  return stats;
+}
+
+function readBoundedWorkingText(fullPath) {
+  let st;
+  try {
+    st = lstatSync(fullPath);
+  } catch {
+    return { binary: false, text: '' };
+  }
+  if (!st.isFile()) return { binary: false, text: '' };
+  if (st.size > MAX_UNTRACKED_FILE_BYTES) {
+    return { binary: false, text: '', oversized: true };
+  }
+  let buf;
+  try {
+    buf = readFileSync(fullPath);
+  } catch {
+    return { binary: false, text: '' };
+  }
+  if (buf.includes(0)) return { binary: true, text: '' };
+  return { binary: false, text: truncateUtf8Bytes(buf.toString('utf8'), MAX_FILE_DIFF_BYTES) };
+}
+
+async function readBoundedGitBlob(worktreePath, ref, relPath) {
+  try {
+    const { stdout } = await gitBuffer(worktreePath, ['show', `${ref}:${relPath}`]);
+    const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
+    if (buf.includes(0)) return { binary: true, text: null };
+    return { binary: false, text: truncateUtf8Bytes(buf.toString('utf8'), MAX_FILE_DIFF_BYTES) };
+  } catch {
+    return { binary: false, text: null };
+  }
+}
+
+async function collectStructuredFiles(worktreePath, baseBranch, untrackedFiles) {
+  let diffBase = baseBranch;
+  try {
+    const { stdout } = await git(worktreePath, ['merge-base', baseBranch, 'HEAD']);
+    if (stdout.trim()) diffBase = stdout.trim();
+  } catch {}
+
+  let trackedEntries = [];
+  let numstatMap = new Map();
+  try {
+    const { stdout: nsOut } = await git(worktreePath, ['diff', '--name-status', '-z', diffBase]);
+    trackedEntries = parseNameStatusZ(nsOut);
+  } catch {}
+  try {
+    const { stdout: numOut } = await git(worktreePath, ['diff', '--numstat', '-z', diffBase]);
+    numstatMap = parseNumstatZ(numOut);
+  } catch {}
+
+  const files = [];
+  const seenPaths = new Set();
+
+  for (const entry of trackedEntries) {
+    if (files.length >= MAX_DIFF_FILES) break;
+    seenPaths.add(entry.path);
+    const ns = numstatMap.get(entry.path) || { binary: false, additions: 0, deletions: 0 };
+    if (ns.binary) {
+      files.push({
+        path: entry.path,
+        status: entry.status,
+        additions: 0,
+        deletions: 0,
+        binary: true,
+        oldText: null,
+        newText: '',
+      });
+      continue;
+    }
+
+    let isBinary = false;
+    let oldText = null;
+    let newText = '';
+
+    if (entry.status !== 'added') {
+      const oldBlob = await readBoundedGitBlob(worktreePath, diffBase, entry.oldPath);
+      if (oldBlob.binary) {
+        isBinary = true;
+      } else {
+        oldText = oldBlob.text;
+      }
+    }
+
+    if (!isBinary && entry.status !== 'deleted') {
+      const working = readBoundedWorkingText(join(worktreePath, entry.path));
+      if (working.binary) {
+        isBinary = true;
+      } else {
+        newText = working.text;
+      }
+    }
+
+    files.push({
+      path: entry.path,
+      status: entry.status,
+      additions: isBinary ? 0 : ns.additions,
+      deletions: isBinary ? 0 : ns.deletions,
+      binary: isBinary,
+      oldText: isBinary ? null : oldText,
+      newText: isBinary ? '' : newText,
+    });
+  }
+
+  for (const relPath of untrackedFiles) {
+    if (files.length >= MAX_DIFF_FILES) break;
+    if (seenPaths.has(relPath)) continue;
+    seenPaths.add(relPath);
+    const fullPath = join(worktreePath, relPath);
+    let st;
+    try {
+      st = lstatSync(fullPath);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink() || !st.isFile()) {
+      files.push({
+        path: relPath,
+        status: 'untracked',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        oldText: null,
+        newText: '',
+      });
+      continue;
+    }
+    if (st.size > MAX_UNTRACKED_FILE_BYTES) {
+      files.push({
+        path: relPath,
+        status: 'untracked',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        oldText: null,
+        newText: '',
+      });
+      continue;
+    }
+    let rawBuf;
+    try {
+      rawBuf = readFileSync(fullPath);
+    } catch {
+      continue;
+    }
+    if (rawBuf.includes(0)) {
+      files.push({
+        path: relPath,
+        status: 'untracked',
+        additions: 0,
+        deletions: 0,
+        binary: true,
+        oldText: null,
+        newText: '',
+      });
+      continue;
+    }
+    const fullText = rawBuf.toString('utf8');
+    const lineCount = fullText.length === 0
+      ? 0
+      : (fullText.endsWith('\n') ? fullText.slice(0, -1) : fullText).split('\n').length;
+    files.push({
+      path: relPath,
+      status: 'untracked',
+      additions: lineCount,
+      deletions: 0,
+      binary: false,
+      oldText: null,
+      newText: truncateUtf8Bytes(fullText, MAX_FILE_DIFF_BYTES),
+    });
+  }
+
+  return files;
+}
+
 export async function getWorktreeDiff(task) {
   if (!task?.worktreePath) throw fail('该任务未使用隔离 Git Worktree');
   if (!existsSync(task.worktreePath)) {
@@ -205,6 +446,8 @@ export async function getWorktreeDiff(task) {
     diff = truncateUtf8Bytes(diff, MAX_DIFF_BYTES);
   }
 
+  const files = await collectStructuredFiles(task.worktreePath, baseBranch, untrackedFiles);
+
   return {
     taskId: task.id,
     worktreePath: task.worktreePath,
@@ -217,6 +460,7 @@ export async function getWorktreeDiff(task) {
     stat,
     diff,
     truncated,
+    files,
   };
 }
 

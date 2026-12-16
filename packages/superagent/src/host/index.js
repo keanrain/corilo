@@ -5,6 +5,7 @@ import z from '@deepseek-ai/schemastery';
 import { SuperagentStore } from './store.js';
 import { SuperagentRuntime } from './runtime.js';
 import { registerSuperagentApi } from './api.js';
+import { registerSuperagentActionCards } from './action-cards.js';
 
 export const name = 'corilo-superagent';
 export const inject = ['tools', 'systemPrompt'];
@@ -84,6 +85,8 @@ export async function apply(ctx, config = {}) {
     registerSuperagentApi(scope, runtime);
   });
 
+  registerSuperagentActionCards(ctx, runtime);
+
   ctx.inject(['commands'], (scope) => {
     scope.effect(() => scope.commands.register({
       definitionId: '@corilo/superagent:dispatch',
@@ -131,4 +134,10 @@ export { SuperagentStore } from './store.js';
 export { SuperagentRuntime } from './runtime.js';
 export { superagentMethods, registerSuperagentApi } from './api.js';
 export { createMasterTools, createWorkerTools } from './tools.js';
-export { PLAYBOOKS, buildPlaybookScheduleRequest } from './playbooks.js';
+export { PLAYBOOKS, buildPlaybookScheduleRequest, buildScheduleTiming, formatTiming, matchPlaybookId } from './playbooks.js';
+export {
+  SUPERAGENT_DECISION_ACTION,
+  decisionDetailsSchema,
+  createSuperagentDecisionKind,
+  registerSuperagentActionCards,
+} from './action-cards.js';

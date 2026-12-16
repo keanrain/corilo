@@ -5,22 +5,31 @@ export const PLAYBOOKS = [
     id: 'daily-briefing',
     title: '每日晨间简报',
     titleEn: 'Daily Morning Briefing',
-    description: '每天定时梳理未完成任务、近期产出、个人记忆重点与今日待办优先级。',
-    descriptionEn: 'Synthesize active tasks, recent deliverables, personal memory, and top 3 daily priorities.',
+    description: '每天定时梳理未完成任务、待办到期项、学习复习进度、个人记忆重点与今日优先级。',
+    descriptionEn: 'Synthesize active tasks, overdue/today todos, Learn Anything review progress, memory, and top 3 priorities.',
     defaultKind: 'daily',
     defaultTime: '09:00',
     defaultWeekdays: [1, 2, 3, 4, 5],
     needsTopic: false,
     needsCwd: false,
     dedupeKey: 'playbook:daily-briefing',
-    buildPrompt: ({ cwd }) => [
-      '[Scheduled Playbook: daily-briefing]',
-      '请作为个人总管完成今日晨间简报：',
-      '1. 调用 `superagent_list` 检查当前正在运行、待决策（`waiting_human`）或失败的任务，以及近期已完成交付。',
-      '2. 调用 `superagent_memory_read` 读取个人记忆里的近期关注点与偏好。',
-      cwd ? `3. 如需结合项目动态，可派发一个 \`role: "researcher"\`、\`dedupe_key: "playbook:daily-briefing"\` 的只读调研 Worker 检查工作区 \`${cwd}\` 的最近提交与待办。` : '3. 如有可用待办/笔记工具，也顺便汇总今日到期事项。',
-      '4. 最后给我一份不超过 10 行的「今日 Top 3 优先事项 + 需要你拍板的事项」简报。',
-    ].join('\n'),
+    buildPrompt: ({ cwd }) => {
+      const steps = [
+        '[Playbook:daily-briefing]',
+        '请作为个人总管完成今日晨间简报：',
+        '1. 调用 `superagent_list` 检查当前正在运行、待决策（`waiting_human`）或失败的任务，以及近期已完成交付。',
+        '2. 调用 `superagent_memory_read` 读取个人记忆里的近期关注点与偏好。',
+        '3. 若当前会话已启用待办工具，调用 `corilo_todos_list` 检查已逾期（overdue）与今日到期（today）的个人待办事项。',
+        '4. 仅在已授权且绑定的 SuperAgent 主会话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
+      ];
+      if (cwd) {
+        steps.push(`5. 如需结合项目动态，可派发一个 \`role: "researcher"\`、\`dedupe_key: "playbook:daily-briefing"\` 的只读调研 Worker 检查工作区 \`${cwd}\` 的最近提交与关键变更。`);
+        steps.push('6. 最后给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。');
+      } else {
+        steps.push('5. 最后给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。');
+      }
+      return steps.join('\n');
+    },
   },
   {
     id: 'weekly-review',
@@ -35,7 +44,7 @@ export const PLAYBOOKS = [
     needsCwd: false,
     dedupeKey: 'playbook:weekly-review',
     buildPrompt: () => [
-      '[Scheduled Playbook: weekly-review]',
+      '[Playbook:weekly-review]',
       '请执行每周复盘任务：',
       '1. 调用 `superagent_list(limit=100)` 整理本周已完成、待决策及失败的任务和交付产物。',
       '2. 若发现重要项目结论或长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
@@ -55,7 +64,7 @@ export const PLAYBOOKS = [
     needsCwd: true,
     dedupeKey: 'playbook:repo-health',
     buildPrompt: ({ cwd }) => [
-      '[Scheduled Playbook: repo-health-check]',
+      '[Playbook:repo-health-check]',
       `请通过 \`superagent_dispatch\` 派发一个只读调研任务（\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}）：`,
       '- 检查当前仓库的 git 分支与工作区整洁度、最近 7 天提交概要、核心测试通过情况以及新引入的高风险 TODO。',
       '- 总结完后先结束当前轮次，待 Worker 汇报后再给我巡检结论。',
@@ -67,7 +76,7 @@ export const PLAYBOOKS = [
     titleEn: 'Topic Research Radar',
     description: '围绕你指定的主题或技术方向定期检索最新动态，形成简洁简报。',
     descriptionEn: 'Track updates on a topic you care about and compile a concise digest.',
-    defaultKind: 'daily',
+    defaultKind: 'weekly',
     defaultTime: '20:00',
     defaultWeekdays: [1, 4],
     needsTopic: true,
@@ -76,14 +85,35 @@ export const PLAYBOOKS = [
     buildPrompt: ({ topic }) => {
       const targetTopic = topic || '个人记忆中关注的重点技术与项目方向';
       return [
-        '[Scheduled Playbook: topic-radar]',
+        '[Playbook:topic-radar]',
         `请派发一个只读调研 Worker（\`role: "researcher"\`, \`dedupe_key: "playbook:topic-radar"\`），围绕主题「${targetTopic}」检索最新进展、关键变化与可行建议，汇总成简明简报后汇报。`,
       ].join('\n');
     },
   },
 ];
 
-function validateTimeZone(tz) {
+const PLAYBOOK_TAG_RE = /\[(?:Playbook:|Scheduled Playbook:\s*)([a-z0-9-]+)\]/i;
+const WEEKDAY_LABELS = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+
+export function matchPlaybookId(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  if (typeof entry.prompt === 'string') {
+    const tagged = PLAYBOOK_TAG_RE.exec(entry.prompt);
+    if (tagged && PLAYBOOKS.some((p) => p.id === tagged[1])) {
+      return tagged[1];
+    }
+  }
+  const title = typeof entry.title === 'string' ? entry.title.trim() : '';
+  if (!title) return null;
+  for (const pb of PLAYBOOKS) {
+    if (title === pb.title || title === pb.titleEn || title.startsWith(`${pb.title} · `) || title.startsWith(`${pb.titleEn} · `)) {
+      return pb.id;
+    }
+  }
+  return null;
+}
+
+export function validateTimeZone(tz) {
   const clean = typeof tz === 'string' && tz.trim() ? tz.trim() : 'Asia/Shanghai';
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: clean }).format(new Date());
@@ -93,7 +123,7 @@ function validateTimeZone(tz) {
   }
 }
 
-function normalizeTimeHHMMSS(raw) {
+export function normalizeTimeHHMMSS(raw) {
   const s = typeof raw === 'string' ? raw.trim() : '';
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
   if (!match) throw fail('时间格式无效，请使用 HH:mm（例如 09:00）');
@@ -104,6 +134,156 @@ function normalizeTimeHHMMSS(raw) {
     throw fail('时间超出合法范围');
   }
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+export function normalizeWeekdays(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw fail('weekdays 必须包含 1-7 之间的有效星期');
+  }
+  const validDays = [...new Set(raw.map(Number))]
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+  if (!validDays.length) throw fail('weekdays 必须包含 1-7 之间的有效星期');
+  return validDays;
+}
+
+export function buildScheduleTiming(input = {}) {
+  if (!input || typeof input !== 'object') throw fail('定时规则无效');
+  const kind = typeof input.kind === 'string' ? input.kind.trim().toLowerCase() : '';
+  if (kind === 'daily') {
+    const src = input.daily && typeof input.daily === 'object' ? input.daily : input;
+    const tz = validateTimeZone(src.time_zone ?? src.timeZone ?? input.timeZone);
+    const time = normalizeTimeHHMMSS(src.time ?? input.time);
+    return { kind: 'daily', daily: { time, time_zone: tz } };
+  }
+  if (kind === 'weekly') {
+    const src = input.weekly && typeof input.weekly === 'object' ? input.weekly : input;
+    const tz = validateTimeZone(src.time_zone ?? src.timeZone ?? input.timeZone);
+    const time = normalizeTimeHHMMSS(src.time ?? input.time);
+    const weekdays = normalizeWeekdays(src.weekdays ?? input.weekdays);
+    return { kind: 'weekly', weekly: { time, time_zone: tz, weekdays } };
+  }
+  if (kind === 'cron') {
+    const src = input.cron && typeof input.cron === 'object' ? input.cron : input;
+    const tz = validateTimeZone(src.time_zone ?? src.timeZone ?? input.timeZone);
+    const expression = typeof (src.expression ?? input.expression) === 'string'
+      ? (src.expression ?? input.expression).trim()
+      : '';
+    if (!expression || expression.split(/\s+/).length !== 5) {
+      throw fail('Cron 表达式必须为 5 段（分 时 日 月 周）');
+    }
+    return { kind: 'cron', cron: { expression, time_zone: tz } };
+  }
+  if (kind === 'every') {
+    const rawSec = input.every_seconds ?? input.everySeconds;
+    const seconds = Number(rawSec);
+    if (!Number.isInteger(seconds) || seconds < 60) {
+      throw fail('间隔时间必须为不少于 60 秒的整数');
+    }
+    return { kind: 'every', every_seconds: seconds };
+  }
+  if (kind === 'after') {
+    const rawSec = input.after_seconds ?? input.afterSeconds;
+    const seconds = Number(rawSec);
+    if (!Number.isInteger(seconds) || seconds < 1) {
+      throw fail('延迟秒数必须为正整数');
+    }
+    return { kind: 'after', after_seconds: seconds };
+  }
+  if (kind === 'at') {
+    const at = input.at;
+    if (typeof at === 'string' && at.trim()) {
+      return { kind: 'at', at: at.trim() };
+    }
+    if (at && typeof at === 'object' && typeof at.date === 'string' && typeof at.time === 'string') {
+      return {
+        kind: 'at',
+        at: {
+          date: at.date.trim(),
+          time: normalizeTimeHHMMSS(at.time),
+          time_zone: validateTimeZone(at.time_zone ?? at.timeZone),
+        },
+      };
+    }
+    throw fail('绝对触发时间 at 格式无效');
+  }
+  if (kind === 'rrule') {
+    const rrule = typeof input.rrule === 'string' ? input.rrule.trim() : '';
+    if (!rrule) throw fail('RRULE 规则不能为空');
+    return { kind: 'rrule', rrule };
+  }
+  throw fail(`不支持的定时类型：${kind || '(空)'}`);
+}
+
+function formatDurationSeconds(seconds) {
+  const sec = Number(seconds);
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  if (sec % 86400 === 0) return `${sec / 86400}d`;
+  if (sec % 3600 === 0) return `${sec / 3600}h`;
+  if (sec % 60 === 0) return `${sec / 60}m`;
+  return `${sec}s`;
+}
+
+export function formatTiming(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  const kind = entry.kind || '';
+
+  if (kind === 'daily') {
+    const time = String(entry.time ?? entry.daily?.time ?? '').slice(0, 5);
+    const tz = entry.timeZone ?? entry.daily?.time_zone ?? '';
+    return [time ? `Daily ${time}` : 'Daily', tz].filter(Boolean).join(' · ');
+  }
+
+  if (kind === 'weekly') {
+    const time = String(entry.time ?? entry.weekly?.time ?? '').slice(0, 5);
+    const tz = entry.timeZone ?? entry.weekly?.time_zone ?? '';
+    const days = (entry.weekdays ?? entry.weekly?.weekdays ?? [])
+      .map((d) => WEEKDAY_LABELS[d] || String(d))
+      .join(',');
+    const head = ['Weekly', days, time].filter(Boolean).join(' ');
+    return [head, tz].filter(Boolean).join(' · ');
+  }
+
+  if (kind === 'every') {
+    const secs = entry.everySeconds ?? entry.every_seconds;
+    const dur = formatDurationSeconds(secs);
+    return dur ? `Every ${dur}` : 'Every';
+  }
+
+  if (kind === 'cron') {
+    const expr = entry.expression ?? entry.cron?.expression ?? '';
+    const tz = entry.timeZone ?? entry.cron?.time_zone ?? '';
+    return [expr ? `Cron ${expr}` : 'Cron', tz].filter(Boolean).join(' · ');
+  }
+
+  if (kind === 'at') {
+    const atVal = entry.at;
+    if (atVal && typeof atVal === 'object' && atVal.date && atVal.time) {
+      const tz = atVal.time_zone ?? atVal.timeZone ?? '';
+      return [`At ${atVal.date} ${String(atVal.time).slice(0, 5)}`, tz].filter(Boolean).join(' · ');
+    }
+    const iso = (typeof atVal === 'string' && atVal) || entry.scheduledAt || entry.nextRunAt || '';
+    return iso ? `At ${iso}` : 'At';
+  }
+
+  if (kind === 'after') {
+    const secs = entry.afterSeconds ?? entry.after_seconds;
+    const dur = formatDurationSeconds(secs);
+    return dur ? `After ${dur}` : 'After';
+  }
+
+  if (kind === 'rrule') {
+    const raw = typeof entry.rrule === 'string' ? entry.rrule.trim() : '';
+    if (!raw) return 'RRULE';
+    const compact = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('; ');
+    return `RRULE ${compact}`;
+  }
+
+  return kind;
 }
 
 export function buildPlaybookScheduleRequest(
@@ -120,8 +300,7 @@ export function buildPlaybookScheduleRequest(
 
   let timing;
   if (Array.isArray(weekdays) && weekdays.length > 0) {
-    const validDays = [...new Set(weekdays.map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort((a, b) => a - b);
-    if (!validDays.length) throw fail('weekdays 必须包含 1-7 之间的有效星期');
+    const validDays = normalizeWeekdays(weekdays);
     timing = {
       kind: 'weekly',
       weekly: { time: normalizedTime, time_zone: tz, weekdays: validDays },
