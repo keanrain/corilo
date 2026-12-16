@@ -1,4 +1,4 @@
-/* SuperAgent uses the shared theme in design/forest.css. */
+/* SuperAgent follows the unified shadcn/ui (New York) x DSH --dsw-* specification. */
 
 .corilo-sa {
   container-type: inline-size;
@@ -7,9 +7,10 @@
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  color: var(--forest-text);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
   font-family: var(--forest-font);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
 }
 
@@ -26,18 +27,19 @@
 .corilo-sa-chat-card :focus-visible,
 .corilo-sa-chat-row :focus-visible,
 .corilo-sa-dock-chip:focus-visible {
-  outline: 2px solid var(--forest-focus);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 
-/* Session and scheduling controls remain visible on every tab. */
+/* Unified 52px header bar matching DSH & sibling plugins */
 .corilo-sa-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 24px;
-  padding: 14px 24px 8px;
-  background: var(--forest-card);
+  gap: 6px 20px;
+  min-height: 52px;
+  padding: 10px 24px 8px;
+  background: var(--ui-bg);
 }
 
 .corilo-sa-brand {
@@ -53,32 +55,33 @@
 .corilo-sa-emblem {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--forest-active);
-  color: var(--forest-accent);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-fg);
   flex-shrink: 0;
 }
 
 .corilo-sa-title-line h1 {
   margin: 0;
-  font-size: var(--forest-t-xl);
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
 }
 
 .corilo-sa-binding {
-  font-size: var(--forest-t-sm);
-  color: var(--forest-muted);
-  margin-left: 38px;
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
+  margin-left: 34px;
   overflow-wrap: anywhere;
 }
 
 .corilo-sa-binding summary, div.corilo-sa-binding {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .corilo-sa-binding summary {
@@ -90,7 +93,7 @@
 }
 
 .corilo-sa-binding summary::-webkit-details-marker { display: none; }
-.corilo-sa-binding summary:hover { color: var(--forest-accent); }
+.corilo-sa-binding summary:hover { color: var(--ui-fg); }
 .corilo-sa-binding summary svg { flex-shrink: 0; }
 .corilo-sa-binding[open] summary svg { transform: rotate(180deg); }
 
@@ -105,7 +108,7 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-binding code {
   display: block;
-  color: var(--forest-text);
+  color: var(--ui-fg);
   font: var(--forest-t-xs)/1.5 var(--forest-mono);
   user-select: text;
   max-height: 5em;
@@ -115,31 +118,39 @@ details.corilo-sa-binding:not([open]) span {
 .corilo-sa-telemetry {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 0;
+  gap: 0;
   margin: 0;
-  padding: 10px 0;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
-  font-size: var(--forest-t-sm);
-  color: var(--forest-muted);
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
+  font-size: 12px;
+  color: var(--ui-fg-muted);
+  overflow: hidden;
 }
 
 .corilo-sa-telemetry > div {
   display: flex;
   align-items: baseline;
-  gap: 2px 10px;
+  justify-content: space-between;
+  gap: 4px 10px;
   flex-wrap: wrap;
-  padding-inline: 16px;
+  padding: 10px 14px;
+  border-inline-end: 1px solid var(--ui-border-subtle);
+}
+
+.corilo-sa-telemetry > div:last-child {
+  border-inline-end: none;
 }
 
 .corilo-sa-telemetry dd {
   margin: 0;
-  color: var(--forest-text);
-  font-size: var(--forest-t-lg);
+  color: var(--ui-fg);
+  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.corilo-sa-telemetry dd[data-warn="true"] { color: var(--forest-warning); }
+.corilo-sa-telemetry dd[data-warn="true"] { color: var(--ui-amber); }
 
 .corilo-sa-actions {
   display: flex;
@@ -148,7 +159,7 @@ details.corilo-sa-binding:not([open]) span {
   gap: 8px;
 }
 
-/* Shared Buttons & Pills */
+/* Unified shadcn/ui Buttons */
 .corilo-sa button,
 .corilo-sa-backdrop button,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button {
@@ -160,78 +171,83 @@ details.corilo-sa-binding:not([open]) span {
   min-width: var(--sa-control);
   max-width: 100%;
   padding: 0 12px;
-  border-radius: var(--forest-r-control);
-  border: 1px solid var(--forest-border);
-  background: var(--forest-card);
-  color: var(--forest-text);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  box-shadow: var(--ui-shadow-xs);
   font: inherit;
-  font-size: var(--forest-t-sm);
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: normal;
   overflow-wrap: anywhere;
-  transition: background var(--forest-motion), border-color var(--forest-motion);
+  transition: background-color var(--forest-motion), border-color var(--forest-motion), color var(--forest-motion);
 }
 
 .corilo-sa button:hover:not(:disabled),
 .corilo-sa-backdrop button:hover:not(:disabled),
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:hover:not(:disabled) {
-  background: var(--forest-surface-hover);
-  border-color: var(--forest-border-strong);
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
 }
 
 .corilo-sa button:disabled,
 .corilo-sa-backdrop button:disabled,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .corilo-sa button.sa-primary,
 .corilo-sa-backdrop button.sa-primary,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary {
-  background: var(--forest-fill);
-  color: var(--forest-fill-text);
-  border-color: var(--forest-fill);
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
+  border-color: var(--ui-primary);
+  box-shadow: none;
 }
 
 .corilo-sa button.sa-primary:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-primary:hover:not(:disabled),
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-primary:hover:not(:disabled) {
-  background: var(--forest-fill-hover);
-  border-color: var(--forest-fill-hover);
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
 }
 
 .corilo-sa button.sa-ghost,
 .corilo-sa-backdrop button.sa-ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--forest-muted);
+  box-shadow: none;
+  color: var(--ui-fg-muted);
 }
 
 .corilo-sa button.sa-ghost:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-ghost:hover:not(:disabled) {
-  background: var(--forest-hover);
-  color: var(--forest-text);
+  background: var(--ui-bg-hover);
+  color: var(--ui-fg);
   border-color: transparent;
 }
 
 .corilo-sa button.sa-danger,
 .corilo-sa-backdrop button.sa-danger {
-  color: var(--forest-danger);
-  border-color: color-mix(in srgb, var(--forest-danger) 28%, var(--forest-border));
+  color: var(--ui-red);
+  border-color: color-mix(in srgb, var(--ui-red) 28%, var(--ui-border));
 }
 
 .corilo-sa button.sa-danger:hover:not(:disabled),
 .corilo-sa-backdrop button.sa-danger:hover:not(:disabled) {
-  background: var(--forest-danger-tint);
+  background: var(--ui-red-soft);
 }
 
 .corilo-sa button.sa-sm,
 .corilo-sa-backdrop button.sa-sm,
 :is(.corilo-sa-chat-card, .corilo-sa-chat-row) button.sa-sm {
-  padding: 0 9px;
-  font-size: var(--forest-t-xs);
+  min-height: var(--sa-control);
+  padding: 0 10px;
+  border-radius: var(--ui-r-sm);
+  font-size: 12px;
 }
 
 .corilo-sa button.sa-icon-btn,
@@ -244,27 +260,20 @@ details.corilo-sa-binding:not([open]) span {
 .corilo-sa button[aria-disabled="true"] { cursor: progress; }
 .corilo-sa-tabs button:focus-visible, .corilo-sa-segmented button:focus-visible { outline-offset: -3px; }
 
-@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .corilo-sa button.sa-primary {
-    transition: background var(--forest-motion), transform var(--forest-press) ease;
-  }
-  .corilo-sa button.sa-primary:active:not(:disabled):not(:focus-visible) { transform: scale(.97); }
-}
-
-/* Status Dots & Pills */
+/* Status Dots & Quiet Badges */
 .corilo-sa-dot {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--forest-faint);
+  background: var(--ui-fg-subtle);
 }
 
-.corilo-sa-dot[data-tone="accent"] { background: var(--forest-accent); }
-.corilo-sa-dot[data-tone="warn"] { background: var(--forest-warning); }
-.corilo-sa-dot[data-tone="danger"] { background: var(--forest-danger); }
-.corilo-sa-dot[data-tone="muted"] { background: var(--forest-faint); }
+.corilo-sa-dot[data-tone="accent"] { background: var(--ui-accent); }
+.corilo-sa-dot[data-tone="warn"] { background: var(--ui-amber); }
+.corilo-sa-dot[data-tone="danger"] { background: var(--ui-red); }
+.corilo-sa-dot[data-tone="muted"] { background: var(--ui-fg-subtle); }
 
 .corilo-sa-pill {
   display: inline-flex;
@@ -273,60 +282,62 @@ details.corilo-sa-binding:not([open]) span {
   min-height: 20px;
   max-width: 100%;
   padding: 0 7px;
-  border-radius: var(--forest-r-tag);
-  background: var(--forest-shell);
-  font-size: var(--forest-t-xs);
+  border-radius: var(--ui-r-xs);
+  background: var(--ui-bg-muted);
+  font-size: 11.5px;
   font-weight: 500;
-  color: var(--forest-muted);
+  color: var(--ui-fg-muted);
   overflow-wrap: anywhere;
 }
 
 .corilo-sa-pill[data-tone="accent"] {
-  background: var(--forest-active);
-  color: var(--forest-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
 }
 
 .corilo-sa-pill[data-tone="warn"] {
-  background: var(--forest-warning-tint);
-  color: var(--forest-warning);
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
 }
 
 .corilo-sa-pill[data-tone="danger"] {
-  background: var(--forest-danger-tint);
-  color: var(--forest-danger);
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
 }
 
-/* Tabs */
+/* Primary Navigation Tabs */
 .corilo-sa-tabs {
   display: flex;
   flex-shrink: 0;
-  gap: 2px;
+  gap: 4px;
   padding: 0 24px;
-  border-bottom: 1px solid var(--forest-border);
-  background: var(--forest-card);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   overflow-x: auto;
 }
 
 .corilo-sa-tabs button {
-  min-height: max(40px, var(--sa-control));
-  padding: 0 12px;
+  min-height: max(38px, var(--sa-control));
+  padding: 0 10px;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 1.5px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: var(--forest-muted);
+  box-shadow: none;
+  color: var(--ui-fg-muted);
+  font-size: 13px;
   font-weight: 500;
 }
 
 .corilo-sa-tabs button:hover:not(:disabled) {
   background: transparent;
-  color: var(--forest-text);
+  color: var(--ui-fg);
   border-color: transparent;
 }
 
 .corilo-sa-tabs button[aria-selected="true"] {
-  color: var(--forest-accent);
-  border-bottom-color: var(--forest-highlight);
+  color: var(--ui-fg);
+  border-bottom-color: var(--ui-primary);
   font-weight: 600;
 }
 
@@ -335,17 +346,18 @@ details.corilo-sa-binding:not([open]) span {
   align-items: center;
   justify-content: center;
   min-width: 18px;
-  height: 17px;
+  height: 18px;
   padding: 0 5px;
-  border-radius: 9px;
-  font-size: var(--forest-t-xs);
+  border-radius: var(--ui-r-xs);
+  background: var(--ui-bg-muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--forest-muted);
+  color: var(--ui-fg-muted);
 }
 
 .corilo-sa-tab-count[data-warn="true"] {
-  background: var(--forest-warning-tint);
-  color: var(--forest-warning);
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
 }
 
 /* Body Canvas */
@@ -354,25 +366,27 @@ details.corilo-sa-binding:not([open]) span {
   min-height: 0;
   overflow-y: auto;
   padding: 20px 24px max(32px, env(safe-area-inset-bottom));
+  background: var(--ui-bg);
   overflow-wrap: anywhere;
   scroll-padding: 10px;
 }
 
 .corilo-sa-wrap {
-  max-width: 1020px;
+  max-width: 920px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 /* Alerts & Toasts */
 .corilo-sa-alert {
   padding: 10px 14px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-danger-tint);
-  color: var(--forest-danger);
-  font-size: var(--forest-t-sm);
+  border-radius: var(--ui-r-md);
+  border: 1px solid color-mix(in srgb, var(--ui-red) 24%, transparent);
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
+  font-size: 13px;
   margin: 0;
 }
 
@@ -382,10 +396,11 @@ details.corilo-sa-binding:not([open]) span {
   justify-content: space-between;
   gap: 8px;
   padding: 9px 14px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-active);
-  color: var(--forest-accent);
-  font-size: var(--forest-t-sm);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 13px;
   margin: 0;
 }
 
@@ -405,9 +420,9 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-section-head h2 {
   margin: 0;
-  font-size: var(--forest-t-md);
-  font-weight: 600;
-  color: var(--forest-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ui-fg-subtle);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -418,20 +433,21 @@ details.corilo-sa-binding:not([open]) span {
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-inbox-card[data-kind="waiting_human"] {
-  border-inline-start: 2px solid var(--forest-warning-mark);
+  border-color: color-mix(in srgb, var(--ui-amber) 34%, var(--ui-border));
 }
 
 .corilo-sa-inbox-card[data-kind="worktree"] {
-  border-inline-start: 2px solid var(--forest-accent);
+  border-color: var(--ui-accent-border);
 }
 
 .corilo-sa-inbox-card[data-kind="failed"] {
-  border-inline-start: 2px solid var(--forest-danger);
+  border-color: color-mix(in srgb, var(--ui-red) 34%, var(--ui-border));
 }
 
 .corilo-sa-inbox-top {
@@ -443,32 +459,35 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-inbox-title {
   margin: 0;
-  font-size: var(--forest-body);
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .corilo-sa-question {
-  font-size: var(--forest-body);
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ui-fg);
 }
 
 .corilo-sa-choice-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-sm {
-  border: none;
-  color: var(--forest-accent);
-  background: var(--forest-shell);
-  padding: 4px 12px;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-fg);
+  background: var(--ui-bg);
+  box-shadow: var(--ui-shadow-xs);
+  padding: 0 11px;
   text-align: left;
 }
 
 :is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn:hover:not(:disabled) {
-  background: var(--forest-active);
-  color: var(--forest-accent);
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-fg);
 }
 
 .corilo-sa-inline-reply {
@@ -482,15 +501,15 @@ details.corilo-sa-binding:not([open]) span {
   min-width: 0;
   min-height: var(--sa-control);
   padding: 0 10px;
-  border-radius: var(--forest-r-control);
-  border: 1px solid var(--forest-border);
-  background: var(--forest-surface);
-  color: var(--forest-text);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
   font: inherit;
-  font-size: var(--forest-t-sm);
+  font-size: 13px;
 }
 
-/* Filter + View Toolbar */
+/* Filter + View Toolbar — Exact shadcn Segmented Control */
 .corilo-sa-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -502,60 +521,74 @@ details.corilo-sa-binding:not([open]) span {
 .corilo-sa-segmented {
   display: inline-flex;
   max-width: 100%;
-  align-items: stretch;
-  padding: 0;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-muted);
   gap: 2px;
 }
 
 .corilo-sa-segmented button {
+  min-height: var(--sa-control);
   font-variant-numeric: tabular-nums;
   padding: 0 10px;
   border: none;
+  box-shadow: none;
   background: transparent;
-  color: var(--forest-muted);
-  border-radius: var(--forest-r-control);
-  font-size: var(--forest-t-sm);
+  color: var(--ui-fg-muted);
+  border-radius: var(--ui-r-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.corilo-sa-segmented button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ui-fg);
 }
 
 .corilo-sa-segmented button[aria-pressed="true"],
 .corilo-sa-segmented button[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--forest-active);
-  color: var(--forest-accent);
-  font-weight: 600;
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  box-shadow: var(--ui-shadow-xs);
+  font-weight: 550;
 }
 
-/* Keep row actions visually secondary, including when another row is selected. */
+/* Row action buttons: crisp shadcn outline sm */
 .corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm {
-  border: none;
-  background: transparent;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  box-shadow: var(--ui-shadow-xs);
 }
 .corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger) {
-  color: var(--forest-accent);
+  color: var(--ui-fg);
 }
 .corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:hover:not(:disabled) {
-  background: var(--forest-active);
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
 }
 .corilo-sa .corilo-sa-row-footer button.sa-danger:hover:not(:disabled) {
-  background: var(--forest-danger-tint);
+  background: var(--ui-red-soft);
 }
 
-/* Task Hairline List */
+/* Hairline Task List */
 .corilo-sa-rows {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
   overflow: hidden;
 }
 
 .corilo-sa-row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--forest-border);
-  transition: background var(--forest-motion);
+  gap: 5px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  transition: background-color var(--forest-motion);
 }
 
 .corilo-sa-row:last-child {
@@ -563,7 +596,7 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa-row:hover {
-  background: var(--forest-surface-hover);
+  background: var(--ui-bg-subtle);
 }
 
 .corilo-sa-row-top {
@@ -576,7 +609,7 @@ details.corilo-sa-binding:not([open]) span {
 .corilo-sa-row-main {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
   flex: 1;
 }
@@ -585,17 +618,19 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-row-title {
   margin: 0;
-  font-size: var(--forest-body);
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 550;
   min-width: 0;
   flex: 1;
 }
 
 .corilo-sa button.sa-task-link {
   display: block;
+  min-height: var(--sa-control);
   padding: calc((var(--sa-control) - 1.5em) / 2) 0;
   background: transparent;
   border: none;
+  box-shadow: none;
   color: inherit;
   text-align: start;
   font: inherit;
@@ -603,8 +638,9 @@ details.corilo-sa-binding:not([open]) span {
   overflow-wrap: anywhere;
 }
 .corilo-sa button.sa-task-link:hover:not(:disabled) {
-  color: var(--forest-accent);
+  color: var(--ui-accent);
   background: transparent;
+  border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -614,18 +650,18 @@ details.corilo-sa-binding:not([open]) span {
   flex-wrap: wrap;
   max-width: 55%;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
-  font-size: var(--forest-t-sm);
-  color: var(--forest-muted);
+  font-size: 12px;
+  color: var(--ui-fg-subtle);
   font-variant-numeric: tabular-nums;
 }
 
 .corilo-sa-row-summary {
   margin: 0;
-  padding-left: 15px;
-  font-size: var(--forest-body);
-  color: var(--forest-muted);
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -639,7 +675,8 @@ details.corilo-sa-binding:not([open]) span {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-left: 15px;
+  padding-left: 16px;
+  margin-top: 2px;
 }
 
 .corilo-sa-meta {
@@ -647,7 +684,7 @@ details.corilo-sa-binding:not([open]) span {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  font-size: var(--forest-t-xs);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--forest-muted);
   min-width: 0;
@@ -695,8 +732,9 @@ details.corilo-sa-binding:not([open]) span {
   position: relative;
   overflow-x: auto;
   padding: 20px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-dag-svg {
@@ -727,7 +765,7 @@ details.corilo-sa-binding:not([open]) span {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--forest-muted);
+  color: var(--ui-fg-subtle);
   margin: 0 0 2px;
 }
 
@@ -737,17 +775,18 @@ details.corilo-sa-binding:not([open]) span {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
+  box-shadow: none;
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--forest-motion), background var(--forest-motion);
+  transition: border-color var(--forest-motion), background-color var(--forest-motion);
 }
 
 .corilo-sa-dag-node:hover {
-  border-color: var(--forest-accent);
-  background: var(--forest-card);
+  border-color: var(--ui-border-strong);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-dag-node-top {
@@ -771,7 +810,7 @@ details.corilo-sa-binding:not([open]) span {
   justify-content: space-between;
   gap: 6px;
   font-size: var(--forest-t-xs);
-  color: var(--forest-muted);
+  color: var(--ui-fg-muted);
 }
 
 /* Playbooks & Schedules */
@@ -785,21 +824,22 @@ details.corilo-sa-binding:not([open]) span {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-playbook-card h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .corilo-sa-playbook-card p {
   margin: 0;
-  font-size: var(--forest-body);
-  color: var(--forest-muted);
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
   flex: 1;
 }
 
@@ -808,7 +848,7 @@ details.corilo-sa-binding:not([open]) span {
   flex-direction: column;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid var(--forest-border);
+  border-top: 1px solid var(--ui-border-subtle);
 }
 
 .corilo-sa-weekday-row {
@@ -818,14 +858,15 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa-weekday-row button {
+  min-height: var(--sa-control);
   padding: 0 8px;
-  font-size: var(--forest-t-xs);
+  font-size: 12px;
 }
 
 .corilo-sa-weekday-row button[aria-pressed="true"] {
-  background: var(--forest-fill);
-  color: var(--forest-fill-text);
-  border-color: var(--forest-fill);
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
+  border-color: var(--ui-primary);
 }
 
 /* Memory Editor */
@@ -834,20 +875,21 @@ details.corilo-sa-binding:not([open]) span {
   flex-direction: column;
   gap: 12px;
   padding: 16px 18px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-memory-editor {
   width: 100%;
   min-height: 360px;
   padding: 12px 14px;
-  border-radius: var(--forest-r-control);
-  border: 1px solid var(--forest-border);
-  background: var(--forest-surface);
-  color: var(--forest-text);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-subtle);
+  color: var(--ui-fg);
   font-family: var(--forest-mono);
-  font-size: var(--forest-body);
+  font-size: 13px;
   line-height: 1.65;
   resize: vertical;
 }
@@ -855,8 +897,9 @@ details.corilo-sa-binding:not([open]) span {
 .corilo-sa-md-preview {
   min-height: 300px;
   padding: 12px 16px;
-  border-radius: var(--forest-r-control);
-  background: var(--forest-surface);
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -875,19 +918,19 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-md-preview pre {
   padding: 10px 12px;
-  border-radius: var(--forest-r-control);
-  background: var(--forest-shell);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-muted);
   overflow-x: auto;
   font-family: var(--forest-mono);
-  font-size: var(--forest-t-sm);
+  font-size: 12.5px;
 }
 
 .corilo-sa-md-preview code {
   font-family: var(--forest-mono);
-  font-size: var(--forest-t-sm);
-  padding: 1px 4px;
+  font-size: 12.5px;
+  padding: 1px 5px;
   border-radius: 4px;
-  background: var(--forest-card);
+  background: var(--ui-bg-muted);
 }
 
 /* Settings Form */
@@ -903,8 +946,9 @@ details.corilo-sa-binding:not([open]) span {
   flex-direction: column;
   gap: 12px;
   padding: 16px 18px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
 }
 
 .corilo-sa-settings-card h2 {
@@ -1097,20 +1141,21 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   flex-direction: column;
   gap: 5px;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--forest-shell);
-  font-size: var(--forest-body);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-bg-subtle);
+  font-size: 13px;
 }
 
 /* Diff Viewer */
 .corilo-sa-diff-box {
   margin: 0;
   padding: 10px 0;
-  border-radius: 8px;
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
   font-family: var(--forest-mono);
-  font-size: var(--forest-t-xs);
+  font-size: 12px;
   line-height: 1.55;
   overflow-x: auto;
   max-height: 420px;
@@ -1123,17 +1168,17 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 }
 
 .corilo-sa-diff-line[data-kind="add"] {
-  background: var(--forest-added-bg);
-  color: var(--forest-added);
+  background: var(--ui-green-soft);
+  color: var(--ui-green);
 }
 
 .corilo-sa-diff-line[data-kind="del"] {
-  background: var(--forest-danger-tint);
-  color: var(--forest-danger);
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
 }
 
 .corilo-sa-diff-line[data-kind="hunk"] {
-  color: var(--forest-changed);
+  color: var(--ui-accent);
   font-weight: 600;
 }
 
@@ -1144,21 +1189,23 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   text-align: center;
   gap: 8px;
   padding: 40px 20px;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
-  color: var(--forest-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
+  color: var(--ui-fg-muted);
 }
 
 .corilo-sa-empty h2 {
   margin: 0;
   font-size: 14px;
-  color: var(--forest-text);
+  font-weight: 600;
+  color: var(--ui-fg);
 }
 
 .corilo-sa-empty p {
   margin: 0;
   max-width: 460px;
-  font-size: var(--forest-body);
+  font-size: 13px;
 }
 
 /* Inline Chat Tool Card & Composer Dock Chip */
@@ -1166,14 +1213,14 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin: 4px 0;
-  border-radius: var(--forest-r-card);
-  background: var(--forest-card);
-  border: 1px solid var(--forest-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
   font-family: var(--forest-font);
-  font-size: var(--forest-t-sm);
-  color: var(--forest-text);
+  font-size: 13px;
+  color: var(--ui-fg);
 }
 
 .corilo-sa-chat-card-top {
@@ -1189,12 +1236,12 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--forest-r-control);
-  background: var(--forest-surface);
-  border: 1px solid var(--forest-border);
-  font-size: var(--forest-t-sm);
-  color: var(--forest-muted);
+  padding: 8px 12px;
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
+  font-size: 13px;
+  color: var(--ui-fg-muted);
 }
 
 .corilo-sa-dock-chip {
@@ -1203,27 +1250,27 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   align-items: center;
   gap: 6px;
   padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--forest-border);
-  background: var(--forest-card);
-  color: var(--forest-text);
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
   font-family: var(--forest-font);
-  font-size: var(--forest-t-xs);
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background var(--forest-motion), border-color var(--forest-motion);
+  transition: background-color var(--forest-motion), border-color var(--forest-motion);
 }
 
 .corilo-sa-dock-chip[data-attention="true"] {
-  background: var(--forest-warning-tint);
-  border-color: color-mix(in srgb, var(--forest-warning) 35%, transparent);
-  color: var(--forest-warning);
+  background: var(--ui-amber-soft);
+  border-color: color-mix(in srgb, var(--ui-amber) 35%, transparent);
+  color: var(--ui-amber);
 }
 
 .corilo-sa-dock-chip:hover {
-  border-color: var(--forest-accent);
-  background: var(--forest-surface-hover);
+  border-color: var(--ui-border-strong);
+  background: var(--ui-bg-subtle);
 }
 
 /* The plugin panel may be narrow even with a wide browser viewport. */
@@ -1291,5 +1338,5 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 
 @media (pointer: coarse), (max-width: 640px) {
   .corilo-sa-dock-chip, .corilo-sa-chat-card, .corilo-sa-chat-row { --sa-control: var(--forest-hit); }
-  .corilo-sa :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px; }
+  :is(.corilo-sa, .corilo-sa-backdrop) :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px; }
 }

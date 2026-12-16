@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.3
+
+- 采用与 DeepSeek Harness `--dsw-*` 及其他 Corilo 插件统一的 shadcn/ui (New York) 界面语言重构 Files.md 适配器样式（保持上游 `vendor/filesmd` 零改动），移除纸纹与外框间隙，采用平铺侧栏、1px 发丝边界、52px 粘性工具栏、圆角方框任务勾选框与中性内联代码胶囊。
+  Restyle the Files.md adapter layer to the unified shadcn/ui (New York) × DeepSeek Harness `--dsw-*` design grammar without modifying upstream `vendor/filesmd`, replacing paper grain and outer gaps with a flush sidebar, 1px hairlines, a 52px sticky toolbar, rounded-square task checkboxes and neutral inline-code chips.
+- 实时将宿主 `body[data-ds-dark-theme]` 亮/暗主题同步至独立工作区 iframe，并在系统深色、DSH 手动浅色下隔离上游暗色变量，保持亮/暗双色高对比度。
+  Sync the host `body[data-ds-dark-theme]` light/dark state into the isolated workspace iframe and isolate upstream dark-mode CSS variables when the OS is dark while DSH is explicitly light.
+
 ## 0.15.2
 
 - 恢复 0.15.0 的灰绿文件树、图标工具栏和正文排版。保留自适应分栏、冲突时的草稿保护和清晰的已完成项，窄屏工具栏为关闭按钮留出独立的触控区域。

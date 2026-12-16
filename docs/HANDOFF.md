@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 四插件 shadcn/ui × DSH 统一界面验证
+
+Notes `0.15.3`、Todos `0.13.2`、SuperAgent `0.6.6` 与 Learn Anything `0.4.0-alpha.8` 的源码提交 `93db1548e17eaf8a3ce5f7c66de5954eacdd3b00` 新增共享令牌层 `design/shadcn-dsh.css`（1:1 映射 DSH `0.3.0-rc.1` `--dsw-*` 亮/暗双色变量），将 Todos、SuperAgent、Learn Anything 与 Notes 适配器层（保持 `plugins/notes/vendor/filesmd` 上游源码零改动）统一为一致的平铺侧栏、1px 发丝边界、圆角方框勾选框与分段控件，并在 Notes 独立 iframe 中实时同步宿主 `body[data-ds-dark-theme]`。导师市场索引固定到该提交，合并时请保留此提交。
+
+- Linux、Node.js `24.24.0`、DSH `0.3.0-rc.1` 下，四插件构建（`plugins/notes`、`plugins/todos`、`packages/superagent`、`packages/learn-anything`）、仓库兼容性与工具链检查（`check:dsh`、`test:tooling` 20 项）、Notes 69 项单元测试（1 项可选 restic 跳过，改后复跑 `workspace-assets.test.mjs` / `workspace.test.mjs` 13 项）、Todos 66 项单元测试、SuperAgent 19 项单元测试与真实 DSH 启动测试（`test:boot`）及 Learn Anything 259 项单元测试均通过。
+- 在临时 DSH `0.3.0-rc.1` Web profile 中用 Headless Chromium 运行 `plugins/notes/test/workspace_browser.py`（含亮/暗双色表面、WCAG AA 对比度及「系统深色 + DSH 手动浅色」隔离）、`plugins/notes/test/core_browser.py`、`plugins/notes/test/i18n_browser.py`、`plugins/todos/test/planner_browser.py`、`packages/superagent/test/overview_browser.py`、`packages/superagent/test/subagent_browser.py`、`packages/learn-anything/test/browser/tutor_flow_browser.py`、`packages/learn-anything/test/browser/practice_browser.py` 与四插件联测 `launcher/test/plugins_browser.py` 全部通过，并逐页采集复查了四插件亮/暗双色实际渲染截图。
+- 以上验证均使用合成数据与本地 loopback 模拟模型；`app/` 旧应用未改动，本机未安装根 `node_modules` 故未运行 legacy `app/tests/browser_*.py`；未涉及真实线上模型、实体手机端或远端部署验证。
+
 ## SuperAgent 原生子代理侧栏与导师入口过滤验证
 
 SuperAgent `0.6.5` 与 Learn Anything `0.4.0-alpha.7` 的源码提交 `99137a1988766c0fb57d0e7fbf2a72c00cb18c85`（功能合并自 PR #43 `067b0cf`）将新建 Worker 迁移为 DSH 原生可续聊 subagent 并在右侧面板展示，同时将右侧栏「学习」导览入口限定为仅在 `learn-tutor` 预设会话中显示。Notes `0.15.2` 与 Todos `0.13.1` 保持不变。导师市场索引固定到该提交，合并时请保留此提交。

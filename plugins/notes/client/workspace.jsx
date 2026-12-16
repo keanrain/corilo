@@ -25,21 +25,25 @@ export function createWorkspace(ctx) {
   };
   const guard=event=>{if(dirty){event.preventDefault();event.returnValue='';}};
   const syncLocale = () => { frame.title=t('Corilo Files.md 工作区');frame.contentWindow?.postMessage({type:'corilo-workspace-locale',locale:ui.getSnapshot()},location.origin); };
+  const syncTheme = () => { frame.contentWindow?.postMessage({type:'corilo-workspace-theme',dark:document.body.hasAttribute('data-ds-dark-theme')},location.origin); };
   const loaded=()=>{
     syncLocale();
+    syncTheme();
     // An HTTP error page or a failed adapter load cannot send the workspace message.
     if(frame.hasAttribute('src') && frame.contentDocument?.URL!=='about:blank'
       && !frame.contentDocument?.getElementById('corilo-workspace-alert'))settle();
   };
   ctx.effect(()=>{
     const unsubscribe=ui.subscribe(syncLocale);frame.addEventListener('load',loaded);
+    const themeObserver=new MutationObserver(syncTheme);
+    themeObserver.observe(document.body,{attributes:true,attributeFilter:['data-ds-dark-theme']});
     document.body.append(frame);window.addEventListener('message',message);window.addEventListener('beforeunload',guard);window.addEventListener('resize',resize);
-    return()=>{unsubscribe();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);};
+    return()=>{unsubscribe();themeObserver.disconnect();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);};
   });
   return {
     snapshot:()=>settled,
     subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};},
-    attach(element){target=element;if(!frame.src)frame.src='api/corilo-notes/workspace/index.html';frame.style.display='block';resize();observer=new ResizeObserver(resize);observer.observe(element);frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);return()=>{observer.disconnect();target=null;frame.style.display='none';};},
+    attach(element){target=element;if(!frame.src)frame.src='api/corilo-notes/workspace/index.html';frame.style.display='block';resize();observer=new ResizeObserver(resize);observer.observe(element);syncTheme();frame.contentWindow?.postMessage({type:'corilo-workspace-visible'},location.origin);return()=>{observer.disconnect();target=null;frame.style.display='none';};},
   };
 }
 function Pending() {

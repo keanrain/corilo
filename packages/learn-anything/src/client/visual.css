@@ -1,19 +1,20 @@
-/* All visual interactions stay in their own conversation row. */
+/* Visual interaction cards aligned to unified shadcn/ui (New York) x DSH --dsw-* tokens. */
 .la-card:is(.la-simulate, .la-compare, .la-recall) {
   width: 100%;
   max-width: 720px;
-  padding: clamp(14px, 3%, 22px);
-  font-size: var(--forest-t-md);
-  line-height: 1.65;
+  padding: 16px 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 .la-card:is(.la-simulate, .la-compare, .la-recall) h3 {
-  font-size: clamp(17px, 1.5vw, 19px);
+  font-size: 14.5px;
+  font-weight: 600;
 }
 .la-simulate .la-preview,
 .la-recall-back {
   display: grid;
   gap: 8px;
-  border-block-start: 1px solid var(--forest-border);
+  border-block-start: 1px solid var(--ui-border-subtle);
   padding-top: 12px;
 }
 .la-simulate .la-preview {
@@ -22,35 +23,36 @@
 }
 .la-simulate .la-preview strong,
 .la-simulate .la-preview .la-flex small {
-  color: var(--forest-accent);
+  color: var(--ui-fg);
 }
 .la-simulate .la-controls input[type="range"] {
   max-width: 100%;
   cursor: pointer;
 }
-.la-compare .la-prediction { gap: 9px; padding-block: 14px; }
+.la-compare .la-prediction { gap: 9px; padding-block: 12px; }
 .la-compare .la-prediction > button { justify-self: start; }
 .la-compare .la-prediction > strong { white-space: pre-wrap; }
 .la-prediction > div[aria-live],
 .la-recall-example {
-  padding: 12px;
-  border-radius: var(--forest-r-control);
-  background: var(--forest-shell);
+  padding: 10px 12px;
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-bg-subtle);
 }
 .la-prediction > div[aria-live] strong,
-.la-recall-example strong { color: var(--forest-accent); }
+.la-recall-example strong { color: var(--ui-fg); }
 .la-recall-back {
-  gap: 14px;
-  font-size: 15px;
+  gap: 12px;
+  font-size: 13.5px;
 }
 .la-recall .la-recall-back > p { white-space: pre-wrap; }
 .la-card .la-visual-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
   border: 0;
   min-inline-size: 0;
-  font-size: var(--forest-t-md);
+  font-size: 13px;
 }
 .la-visual-choices label,
 .la-filter-rows {
@@ -58,24 +60,29 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  min-height: var(--forest-control);
+  min-height: var(--ui-h-md);
 }
 .la-visual-choices label {
-  border: 1px solid var(--forest-border);
-  border-radius: var(--forest-r-control);
-  padding: 4px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg);
+  padding: 0 10px;
+}
+.la-visual-choices label:hover {
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
 }
 .la-visual-choices label:has(:checked) {
-  background: var(--forest-active);
-  border-color: var(--forest-highlight);
-  color: var(--forest-accent);
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent);
+  color: var(--ui-fg);
 }
 .la-card :is(.la-visual-choices, .la-filter-rows) input {
   margin: 0;
   min-height: 0;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   cursor: inherit;
 }
 
@@ -83,14 +90,14 @@
 .la-compare { container: la-comparison / inline-size; }
 .la-filter-rows {
   justify-self: start;
-  font-size: var(--forest-t-sm);
-  color: var(--forest-muted);
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
 }
 .la-compare .la-cell-label { display: none; }
 .la-compare .la-table table[data-columns] { min-width: 100%; }
 .la-compare [data-different="true"] th {
-  box-shadow: inset 3px 0 var(--forest-highlight);
-  background: var(--forest-active);
+  box-shadow: inset 2.5px 0 var(--ui-accent);
+  background: var(--ui-accent-soft);
 }
 .la-compare .la-table code { overflow-wrap: anywhere; }
 @container la-comparison (max-width: 530px) {

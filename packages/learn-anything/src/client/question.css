@@ -1,47 +1,48 @@
-/* The live tool and its history also appear in narrow chat columns. */
+/* Practice question cards use shadcn/ui Radio Card proportions and DSH --dsw-* tokens. */
 .la-card.la-practice, .la-card.la-receipt {
   container-type: inline-size;
   width: min(100%, 680px);
   text-align: start;
   white-space: normal;
-  font-size: var(--forest-body);
-  line-height: var(--forest-line);
-  color: var(--forest-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ui-fg);
 }
-.la-card.la-practice { padding: clamp(14px, 3vw, 22px); gap: 14px; }
+.la-card.la-practice { padding: 16px 18px; gap: 12px; }
 .la-practice header, .la-practice footer, .la-practice footer > div, .la-receipt summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: var(--forest-t-sm);
-  font-weight: 550;
-  color: var(--forest-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ui-fg-muted);
 }
-.la-practice header { color: var(--forest-muted); }
+.la-practice header { color: var(--ui-fg-subtle); }
 .la-practice header span::after { content: "·"; margin-inline-start: 8px; }
-.la-practice h2 { line-height: 1.5; }
+.la-practice h2 { font-size: 15px; font-weight: 600; line-height: 1.45; }
 .la-practice .la-choices {
   border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 3px;
+  gap: 6px;
 }
 .la-choices label {
   position: relative;
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 17px;
+  grid-template-columns: 22px minmax(0, 1fr) 16px;
   align-items: center;
-  gap: 12px;
-  min-height: 46px;
-  padding: 8px 14px 8px 10px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--forest-r-control);
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 12px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
   white-space: pre-wrap;
   line-height: 1.5;
-  font-size: var(--forest-body);
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 450;
+  transition: background-color var(--forest-motion), border-color var(--forest-motion);
 }
 .la-choices input {
   position: absolute;
@@ -52,47 +53,53 @@
   cursor: pointer;
   opacity: 0;
 }
-.la-choices label:has(:focus-visible) { outline: 2px solid var(--forest-focus); outline-offset: -1px; }
+.la-choices label:has(:focus-visible) { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 .la-choices b, .la-choices i { display: grid; place-items: center; }
 .la-choices b {
-  color: var(--forest-muted);
-  background: var(--forest-shell);
-  border-radius: 50%;
-  height: 26px;
-  font: 550 var(--forest-t-sm) var(--forest-font);
+  color: var(--ui-fg-muted);
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-xs);
+  height: 22px;
+  font: 600 11.5px var(--forest-font);
 }
-.la-choices i { height: 17px; color: var(--forest-accent); }
-.la-choices input[type="checkbox"] + b { border-radius: var(--forest-r-control); }
+.la-choices i { height: 16px; color: var(--ui-accent); }
+.la-choices input[type="checkbox"] + b { border-radius: 4px; }
 @media (hover:hover) {
-  .la-choices label[data-checked="false"]:hover { background: var(--forest-surface-hover); }
+  .la-choices label[data-checked="false"]:hover { background: var(--ui-bg-subtle); border-color: var(--ui-border-strong); }
 }
-.la-choices label[data-checked="true"] { border-color: var(--forest-highlight); background: var(--forest-active); color: var(--forest-accent); font-weight: 550; }
+.la-choices label[data-checked="true"] { border-color: var(--ui-accent); background: var(--ui-accent-soft); color: var(--ui-fg); font-weight: 500; }
 .la-choices input:checked + b {
-  background: var(--forest-highlight); color: #142638;
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-primary-fg);
 }
 .la-practice textarea {
-  display: block; width: 100%; padding: 12px; resize: vertical; font-size: 16px;
-  line-height: 28px; color: var(--forest-text); border: 1px solid var(--forest-border);
-  background: var(--forest-shell);
+  display: block; width: 100%; padding: 10px 12px; resize: vertical; font-size: 13.5px;
+  line-height: 1.6; color: var(--ui-fg); border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md); background: var(--ui-bg-subtle);
 }
+.la-practice textarea:focus { background: var(--ui-bg); border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft); outline: none; }
 .la-card .la-clue {
-  border-inline-start: 3px solid var(--forest-selection); color: var(--forest-muted); padding-inline: 12px;
-  font-size: var(--forest-t-md);
+  border-inline-start: 2px solid var(--ui-accent); color: var(--ui-fg-muted); padding: 8px 12px;
+  border-radius: 0 var(--ui-r-sm) var(--ui-r-sm) 0;
+  background: var(--ui-bg-subtle);
+  font-size: 12.5px;
 }
 .la-practice footer { justify-content: space-between; padding-top: 4px; }
-.la-practice footer > div { gap: 2px; }
-.la-practice footer button:not(.la-primary) { color: var(--forest-muted); font-weight: 500; }
-.la-practice footer button[data-action="hint"] { color: var(--forest-accent); }
-.la-practice button.la-primary { margin-inline-start: auto; gap: 10px; min-height: 36px; }
-.la-practice button.la-primary:disabled { opacity: 1; background: var(--forest-shell); color: var(--forest-muted); }
-.la-practice [role="alert"] { color: var(--forest-danger); }
+.la-practice footer > div { gap: 4px; }
+.la-practice footer button:not(.la-primary) { color: var(--ui-fg-muted); font-weight: 500; }
+.la-practice footer button[data-action="hint"] { color: var(--ui-fg); }
+.la-practice button.la-primary { margin-inline-start: auto; gap: 8px; }
+.la-practice button.la-primary:disabled { opacity: 1; background: var(--ui-bg-muted); border-color: var(--ui-border); color: var(--ui-fg-subtle); }
+.la-practice [role="alert"] { color: var(--ui-red); }
 .la-practice .la-retry { justify-self: start; }
-.la-card.la-receipt { padding: 3px 12px; background: var(--forest-shell); border: 0; }
-.la-receipt summary { list-style: none; color: var(--forest-muted); }
+.la-card.la-receipt { padding: 6px 12px; background: var(--ui-bg-subtle); border: 1px solid var(--ui-border); }
+.la-receipt summary { list-style: none; color: var(--ui-fg-muted); }
 .la-receipt summary::-webkit-details-marker { display: none; }
 .la-receipt:not([open]) summary svg { transform: rotate(-90deg); }
-.la-receipt .la-mine { border-inline-start: 3px solid var(--forest-accent); padding-inline-start: 12px; }
-.la-receipt ol { margin: 0; list-style: upper-alpha; padding-inline-start: 28px; }
+.la-receipt .la-mine { border-inline-start: 2px solid var(--ui-accent); padding-inline-start: 10px; }
+.la-receipt ol { margin: 0; list-style: upper-alpha; padding-inline-start: 24px; }
 .la-receipt p, .la-receipt li { user-select: text; white-space: pre-wrap; }
 @container (min-width: 480px) {
   .la-practice .la-choices:has(label:last-child:nth-child(2)) { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -100,7 +107,7 @@
 @container (max-width: 350px) {
   .la-practice footer > div { flex-basis: 100%; justify-content: space-between; }
   .la-practice button.la-primary { width: 100%; }
-  .la-practice h2 { font-size: 17px; }
+  .la-practice h2 { font-size: 14.5px; }
 }
 @media (pointer: coarse), (max-width: 640px) {
   .la-practice button, .la-practice button.la-primary, .la-practice summary, .la-receipt summary {

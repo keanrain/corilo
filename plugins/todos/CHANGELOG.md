@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.13.2
+
+- 接入共享 `design/shadcn-dsh.css` 令牌层，将侧栏、52px 顶栏、分段优先级切换、发丝分隔任务行、圆角方框 Checkbox（保留 44×44 触控热区）与右侧平铺详情抽屉统一至 DeepSeek Harness `--dsw-*` 亮/暗双色视觉体系。
+  Adopt the shared `design/shadcn-dsh.css` token layer mapped 1:1 to DeepSeek Harness `--dsw-*` light/dark tokens across the flush sidebar, 52px header, segmented priority pills, hairline task rows, rounded-square checkboxes (preserving 44×44 touch targets) and flush detail sheet.
+
 ## 0.13.1
 
 - 界面以黑白灰为主，淡蓝色强调选中项和进度。减少重复的分隔线与底色，保留清晰的键盘焦点。
