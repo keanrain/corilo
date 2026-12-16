@@ -20,6 +20,7 @@ import {
 import zh from '../../locale/zh.json';
 import en from '../../locale/en.json';
 import forest from '../../../../design/forest.css';
+import shadcnDsh from '../../../../design/shadcn-dsh.css';
 import forestTokens from './forest-tokens.css';
 import styles from './styles.css';
 import {
@@ -597,7 +598,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const sheet = document.createElement('style');
     sheet.dataset.plugin = 'corilo-superagent';
-    sheet.textContent = `${forest}\n${forestTokens}\n${styles}`;
+    sheet.textContent = `${forest}\n${shadcnDsh}\n${forestTokens}\n${styles}`;
     document.head.append(sheet);
     return () => sheet.remove();
   });

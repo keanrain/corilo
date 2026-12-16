@@ -59,13 +59,23 @@ def run():
      expect(pending).to_be_hidden()
      expect(iframe).to_be_visible()
      frame=iframe.content_frame
-     expect(frame.locator('#content')).to_have_css('border-radius','10px')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(242, 244, 242)')
+     expect(frame.locator('#content')).to_have_css('border-radius','0px')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
      page.emulate_media(color_scheme='dark')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(36, 38, 36)')
-     expect(frame.locator('#content')).to_have_css('background-color','rgb(25, 27, 26)')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(27, 27, 29)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(21, 21, 23)')
+     # Explicit DSH light mode must override OS prefers-color-scheme: dark inside the iframe.
+     page.evaluate("() => document.body.removeAttribute('data-ds-dark-theme')")
+     expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
      page.emulate_media(color_scheme='light')
+     expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
+     page.evaluate("() => document.body.setAttribute('data-ds-dark-theme', '')")
+     expect(frame.locator('body')).to_have_css('background-color','rgb(27, 27, 29)')
+     expect(frame.locator('#content')).to_have_css('background-color','rgb(21, 21, 23)')
+     page.evaluate("() => document.body.removeAttribute('data-ds-dark-theme')")
+     expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
      expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
      expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)
      actual=page.frames[-1]
@@ -113,8 +123,8 @@ def run():
       return cm.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
      }''')
      assert abs(measure-800)<1, measure
-     expect(frame.locator('.tree-item.selected').first).to_have_css('background-color','rgba(75, 111, 90, 0.12)')
-     assert actual.evaluate("getComputedStyle(document.body, '::before').maskImage !== 'none'")
+     expect(frame.locator('.tree-item.selected').first).to_have_css('background-color','rgb(235, 238, 242)')
+     assert actual.evaluate("getComputedStyle(document.body, '::before').content === 'none'")
      assert frame.locator('#corilo-input, #corilo-model, #corilo-send').count()==0
      page.once('dialog',lambda dialog:dialog.accept('原生目录'))
      frame.locator('#new-folder').click();wait(lambda:(notes/'原生目录').is_dir())
@@ -172,7 +182,7 @@ def run():
       return .2126*r+.7152*g+.0722*b
      # CodeMirror can replace spans on theme changes. Let Playwright resolve the
      # current item for each check, then measure contrast for the verified pair.
-     for theme,ink,paper in [('dark',(148,157,150),(25,27,26)),('light',(99,98,97),(255,255,255))]:
+     for theme,ink,paper in [('dark',(173,178,184),(21,21,23)),('light',(97,102,107),(255,255,255))]:
       page.emulate_media(color_scheme=theme)
       expect(frame.locator('#editor2-container')).to_have_css('background-color',f'rgb{paper}')
       expect(done).to_have_css('color',f'rgb{ink}')

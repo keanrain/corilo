@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6
+
+- 接入共享 `design/shadcn-dsh.css` 令牌层，统一 52px 顶栏、四列发丝指标条、shadcn 分段筛选器、决策收件箱、任务行与内联对话卡片至 DeepSeek Harness `--dsw-*` 亮/暗双色规范，同时遵守桌面/触屏热区与 `prefers-reduced-motion` 约束。
+  Adopt the shared `design/shadcn-dsh.css` token layer mapped 1:1 to DeepSeek Harness `--dsw-*` light/dark tokens across the 52px header, hairline telemetry strip, segmented controls, Decision Inbox, task rows and inline chat cards while preserving desktop/touch hit targets and `prefers-reduced-motion`.
+
 ## 0.6.5
 
 - Worker 改为以 DSH 原生可续聊 subagent 启动并挂载到主会话，不再归入左侧「未分组」列表。在主会话或 Superagent 面板打开 Worker 时直接在右侧面板展开，保留旧版顶层 Worker 的回退兼容，不改动数据库表结构。

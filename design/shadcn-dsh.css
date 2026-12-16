@@ -1,0 +1,163 @@
+/* Unified shadcn/ui (New York) token layer mapped 1:1 to DeepSeek Harness --dsw-* tokens.
+ * Scoped to host-DOM surfaces (Todos, SuperAgent, Learn Anything); Notes mirrors the same palette in workspace/host.css. */
+:where(
+  .corilo-sa,
+  .corilo-sa-backdrop,
+  .corilo-sa-chat-card,
+  .corilo-sa-chat-row,
+  .corilo-sa-dock-chip,
+  .corilo-planner,
+  .corilo-todos,
+  .la-learning,
+  .la-task-entry,
+  .la-learning-empty,
+  .la-overview,
+  .la-card,
+  .la-quiz,
+  .la-flash,
+  .la-row,
+  .la-tail,
+  .la-chip,
+  .la-guide-entry
+) {
+  /* Core shadcn/ui x DSH --dsw-* surface & ink palette */
+  --ui-bg: var(--dsw-alias-bg-base, light-dark(#ffffff, #151517));
+  --ui-bg-subtle: light-dark(var(--dsw-static-neutral-bluish-50, #f9fafb), var(--dsw-static-neutral-bluish-900, #1b1b1d));
+  --ui-bg-muted: light-dark(var(--dsw-static-neutral-bluish-60, #f4f5f7), var(--dsw-alias-bg-layer-1, #232325));
+  --ui-bg-hover: light-dark(var(--dsw-static-neutral-bluish-75, #f1f3f5), var(--dsw-alias-bg-layer-2, #2a2a2d));
+  --ui-bg-active: light-dark(var(--dsw-static-neutral-bluish-100, #ebeef2), var(--dsw-alias-bg-layer-3, #333438));
+
+  --ui-fg: var(--dsw-alias-label-primary, light-dark(#0f1115, #f9fafb));
+  --ui-fg-muted: var(--dsw-alias-label-secondary, light-dark(#61666b, #adb2b8));
+  --ui-fg-subtle: var(--dsw-alias-label-tertiary, light-dark(#81858c, #787d85));
+
+  --ui-border: var(--dsw-alias-border-l2, light-dark(rgba(15, 17, 21, 0.09), rgba(255, 255, 255, 0.10)));
+  --ui-border-subtle: var(--dsw-alias-border-l1, light-dark(rgba(15, 17, 21, 0.055), rgba(255, 255, 255, 0.06)));
+  --ui-border-strong: var(--dsw-alias-border-l4, light-dark(rgba(15, 17, 21, 0.16), rgba(255, 255, 255, 0.18)));
+
+  --ui-primary: var(--dsw-alias-brand-primary, light-dark(#0f1115, #f9fafb));
+  --ui-primary-fg: var(--dsw-alias-label-primary-foreground, light-dark(#ffffff, #0f1115));
+  --ui-primary-hover: light-dark(#262930, #e5e7eb);
+
+  --ui-accent: light-dark(var(--dsw-static-deepseek-500, #4176e6), var(--dsw-static-deepseek-400, #7aaaff));
+  --ui-accent-soft: light-dark(rgba(65, 118, 230, 0.09), rgba(122, 170, 255, 0.14));
+  --ui-accent-border: light-dark(rgba(65, 118, 230, 0.24), rgba(122, 170, 255, 0.28));
+
+  --ui-green: light-dark(#16a34a, #4ade80);
+  --ui-green-soft: light-dark(rgba(22, 163, 74, 0.10), rgba(74, 222, 128, 0.13));
+  --ui-amber: light-dark(#b45309, #f59e0b);
+  --ui-amber-soft: light-dark(rgba(217, 119, 6, 0.10), rgba(245, 158, 11, 0.14));
+  --ui-red: light-dark(#dc2626, #f87171);
+  --ui-red-soft: light-dark(rgba(220, 38, 38, 0.09), rgba(248, 113, 113, 0.13));
+
+  --ui-ring: light-dark(rgba(65, 118, 230, 0.34), rgba(122, 170, 255, 0.38));
+  --ui-shadow-xs: light-dark(0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35));
+  --ui-shadow-sm: light-dark(0 1px 3px rgba(15, 17, 21, 0.06), 0 2px 6px rgba(0, 0, 0, 0.45));
+  --ui-shadow-pop: light-dark(
+    0 8px 24px -6px rgba(15, 17, 21, 0.12),
+    0 10px 30px -6px rgba(0, 0, 0, 0.52)
+  ), 0 0 0 1px var(--ui-border);
+
+  /* Unified shadcn/ui New York geometry */
+  --ui-r-xs: 5px;
+  --ui-r-sm: 6px;
+  --ui-r-md: 8px;
+  --ui-r-lg: 10px;
+  --ui-h-sm: 28px;
+  --ui-h-md: 32px;
+  --ui-h-lg: 36px;
+
+  /* Map legacy --forest-* tokens directly onto the unified shadcn/ui x DSH palette */
+  --forest-shell: var(--ui-bg);
+  --forest-card: var(--ui-bg);
+  --forest-surface: var(--ui-bg);
+  --forest-surface-hover: var(--ui-bg-subtle);
+  --forest-surface-pressed: var(--ui-bg-active);
+  --forest-border: var(--ui-border);
+  --forest-border-strong: var(--ui-border-strong);
+  --forest-shadow-card: none;
+  --forest-shadow-pop: var(--ui-shadow-pop);
+  --forest-text: var(--ui-fg);
+  --forest-muted: var(--ui-fg-muted);
+  --forest-faint: var(--ui-fg-subtle);
+  --forest-hover: var(--ui-bg-hover);
+  --forest-active: var(--ui-bg-active);
+  --forest-highlight: var(--ui-accent);
+  --forest-selection: var(--ui-accent-soft);
+  --forest-focus: var(--ui-accent);
+  --forest-accent: var(--ui-fg);
+  --forest-fill: var(--ui-primary);
+  --forest-fill-hover: var(--ui-primary-hover);
+  --forest-fill-pressed: var(--ui-primary-hover);
+  --forest-fill-text: var(--ui-primary-fg);
+  --forest-check-text: var(--ui-primary-fg);
+  --forest-danger: var(--ui-red);
+  --forest-danger-fill: var(--ui-red);
+  --forest-danger-text: var(--ui-primary-fg);
+  --forest-danger-tint: var(--ui-red-soft);
+  --forest-warning: var(--ui-amber);
+  --forest-warning-mark: var(--ui-amber);
+  --forest-warning-tint: var(--ui-amber-soft);
+  --forest-added: var(--ui-green);
+  --forest-added-bg: var(--ui-green-soft);
+  --forest-changed: var(--ui-accent);
+  --forest-r-card: var(--ui-r-lg);
+  --forest-r-control: var(--ui-r-md);
+  --forest-r-tag: var(--ui-r-xs);
+  --forest-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif);
+  --forest-mono: var(--ds-font-family-code, "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace);
+  --forest-control: var(--ui-h-md);
+  --forest-row: var(--ui-h-md);
+  --forest-body: 13.5px;
+  --forest-line: 1.55;
+}
+
+/* Explicit dark-theme bridge when DSH sets data-ds-dark-theme on body */
+body[data-ds-dark-theme] :where(
+  .corilo-sa,
+  .corilo-sa-backdrop,
+  .corilo-sa-chat-card,
+  .corilo-sa-chat-row,
+  .corilo-sa-dock-chip,
+  .corilo-planner,
+  .corilo-todos,
+  .la-learning,
+  .la-task-entry,
+  .la-learning-empty,
+  .la-overview,
+  .la-card,
+  .la-quiz,
+  .la-flash,
+  .la-row,
+  .la-tail,
+  .la-chip,
+  .la-guide-entry
+) {
+  --ui-bg: var(--dsw-alias-bg-base, #151517);
+  --ui-bg-subtle: var(--dsw-static-neutral-bluish-900, #1b1b1d);
+  --ui-bg-muted: var(--dsw-alias-bg-layer-1, #232325);
+  --ui-bg-hover: var(--dsw-alias-bg-layer-2, #2a2a2d);
+  --ui-bg-active: var(--dsw-alias-bg-layer-3, #333438);
+  --ui-fg: var(--dsw-alias-label-primary, #f9fafb);
+  --ui-fg-muted: var(--dsw-alias-label-secondary, #adb2b8);
+  --ui-fg-subtle: var(--dsw-alias-label-tertiary, #787d85);
+  --ui-border: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.10));
+  --ui-border-subtle: var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.06));
+  --ui-border-strong: var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.18));
+  --ui-primary: var(--dsw-alias-brand-primary, #f9fafb);
+  --ui-primary-fg: var(--dsw-alias-label-primary-foreground, #0f1115);
+  --ui-primary-hover: #e5e7eb;
+  --ui-accent: var(--dsw-static-deepseek-400, #7aaaff);
+  --ui-accent-soft: rgba(122, 170, 255, 0.14);
+  --ui-accent-border: rgba(122, 170, 255, 0.28);
+  --ui-green: #4ade80;
+  --ui-green-soft: rgba(74, 222, 128, 0.13);
+  --ui-amber: #f59e0b;
+  --ui-amber-soft: rgba(245, 158, 11, 0.14);
+  --ui-red: #f87171;
+  --ui-red-soft: rgba(248, 113, 113, 0.13);
+  --ui-ring: rgba(122, 170, 255, 0.38);
+  --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ui-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --ui-shadow-pop: 0 10px 30px -6px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--ui-border);
+}

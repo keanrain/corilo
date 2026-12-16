@@ -29,9 +29,21 @@ function coriloTranslate() {
 }
 coriloTranslate();
 coriloNotesUI.subscribe(coriloTranslate);
+function coriloApplyTheme(dark) {
+  const isDark = Boolean(dark);
+  document.documentElement.toggleAttribute('data-ds-dark-theme', isDark);
+  document.body.toggleAttribute('data-ds-dark-theme', isDark);
+  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+}
+try {
+  if (parent !== window && parent.document?.body) {
+    coriloApplyTheme(parent.document.body.hasAttribute('data-ds-dark-theme'));
+  }
+} catch {}
 window.addEventListener('message',event=>{
-  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='corilo-workspace-locale')return;
-  if(typeof event.data.locale==='string')coriloNotesUI.setLocale(event.data.locale);
+  if(event.source!==parent||event.origin!==location.origin)return;
+  if(event.data?.type==='corilo-workspace-locale'&&typeof event.data.locale==='string')coriloNotesUI.setLocale(event.data.locale);
+  if(event.data?.type==='corilo-workspace-theme')coriloApplyTheme(event.data.dark);
 });
 
 const dirty = () => [editor, editor2].some(cm => cm?.path && !cm.isClean()) || Boolean(coriloSaving) || Boolean(chatInput?.value);

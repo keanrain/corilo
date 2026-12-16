@@ -3,6 +3,7 @@ import { Planner } from './planner.jsx';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createIdentityProbe, loadIdentity, pendingDelay } from './identity-probe.mjs';
 import tokens from '../../../design/forest.css';
+import shadcnDsh from '../../../design/shadcn-dsh.css';
 
 function Pending({ text }) {
   const [show, setShow] = useState(false);
@@ -26,7 +27,7 @@ export function apply(ctx) {
   probe.refresh();
   ctx.effect(() => {
     const sheet = document.createElement('style');
-    sheet.textContent = tokens;
+    sheet.textContent = `${tokens}\n${shadcnDsh}`;
     document.head.append(sheet);
     return () => sheet.remove();
   });

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw } from 'lucide-react'
 import forest from '../../../../design/forest.css'
+import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
 import visualStyle from './visual.css'
 import questionStyle from './question.css'
@@ -189,7 +190,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const sheet = document.createElement('style')
     sheet.dataset.plugin = name
-    sheet.textContent = [forest, styles, visualStyle, questionStyle].join('\n')
+    sheet.textContent = [forest, shadcnDsh, styles, visualStyle, questionStyle].join('\n')
     document.head.append(sheet)
     return () => sheet.remove()
   })

@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.8
+
+- 接入共享 `design/shadcn-dsh.css` 令牌层，统一右侧学习面板 44px 分段顶栏、续学卡片、路线时间线、视觉对照卡与 Radio Card 交互练习题卡至 DeepSeek Harness `--dsw-*` 亮/暗双色规范，并修正暗色选项徽标对比度及窄屏 44px 触控热区。
+  Adopt the shared `design/shadcn-dsh.css` token layer mapped 1:1 to DeepSeek Harness `--dsw-*` light/dark tokens across the 44px segmented learning header, resume card, roadmap timeline, visual comparison cards and Radio Card practice prompts, while fixing dark-mode option badge contrast and 44px narrow/touch controls.
+
 ## 0.4.0-alpha.7
 
 - 右侧栏导览中的「学习」入口改为按会话预设过滤，仅在使用导师预设（`learn-tutor`）的对话中显示，普通对话与 SuperAgent 主会话中自动隐藏。

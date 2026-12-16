@@ -1,103 +1,179 @@
-/* Save errors sit below the editor. */
-body{box-sizing:border-box}
-#corilo-empty button,#corilo-workspace-alert button{cursor:pointer;font:12px/1.5 system-ui;background:var(--col-bg);color:var(--col-tx);border:1px solid var(--col-border);border-radius:var(--forest-r-control);padding:4px 8px;min-height:var(--forest-control)}
-#corilo-empty button:hover,#corilo-workspace-alert button:hover{background:var(--corilo-hover)}
-#corilo-workspace-alert{order:100;flex:none;max-height:45%;overflow:auto;box-sizing:border-box;background:var(--col-bg-alt);padding:8px 12px;border-top:1px solid var(--col-border);font:13px/1.5 system-ui}
-#corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))){display:none}
-#corilo-error:empty{display:none}
-#corilo-error{color:var(--forest-danger);white-space:pre-wrap;overflow-wrap:anywhere}
-#corilo-workspace-alert button{margin:6px 8px 0 0}
-#corilo-latest textarea{display:block;width:100%;min-height:80px;box-sizing:border-box;background:var(--forest-card);color:var(--forest-text);border:1px solid var(--forest-border);border-radius:var(--forest-r-control);padding:8px;margin-top:8px;font:var(--forest-t-md)/1.6 var(--forest-font)}
-@media(max-width:670px),(pointer:coarse){
-  #corilo-empty button,#corilo-workspace-alert button{min-height:var(--forest-hit)}
-  #corilo-latest textarea{font-size:var(--forest-t-lg)}
-}
+/* Notes workspace adapter stylesheet — unified shadcn/ui (New York) x DeepSeek Harness --dsw-* grammar.
+ * Preserves pinned Files.md vendor sources untouched and syncs with DSH light/dark themes. */
 
-/* Notes only: no capture page or capture entry in the tree. */
-#sidebar li:has(> .sidebar-chat),#sidebar .sidebar-chat,#chat-container,#close-chat,#fullscreen-chat{display:none!important}
-#corilo-empty{position:fixed;inset:0 0 0 var(--corilo-empty-left,0);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--col-tx-alt);font:14px/1.5 var(--font);pointer-events:none}
-#corilo-empty[hidden]{display:none}
-#corilo-empty p{margin:0}
-#corilo-empty button{pointer-events:auto;float:none!important;margin:0!important}
-
-/* The Files.md iframe keeps the original Forest palette. Sizes, type and
-   motion still come from the shared stylesheet. */
+/* Unified design tokens matching design/shadcn-dsh.css and DSH 0.3.0-rc.1 */
 :root.corilo-notes-workspace {
-  --forest-shell: light-dark(#f2f4f2, #242624);
-  --forest-card: light-dark(#ffffff, #191b1a);
-  --forest-surface-hover: light-dark(#f6f6f6, #2d332e);
-  --forest-border: light-dark(#e3e6e3, #363c37);
-  --forest-grain-ink: light-dark(rgb(0 0 0 / .055), rgb(0 0 0 / .14));
-  --forest-shadow-card: -4px 0 12px -8px light-dark(rgb(0 0 0 / .12), rgb(0 0 0 / .35));
-  --forest-shadow-pop: 0 8px 24px -6px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .5)), 0 0 0 1px var(--forest-border);
-  --forest-text: light-dark(#141414, #d9dcd9);
-  --forest-muted: light-dark(#636261, #949d96);
-  --forest-faint: light-dark(#838280, #6b736d);
-  --forest-hover: light-dark(rgba(0, 0, 0, .04), rgba(220, 240, 225, .05));
-  --forest-active: light-dark(rgba(75, 111, 90, .12), rgba(77, 156, 97, .2));
-  --forest-selection: light-dark(rgba(75, 111, 90, .22), rgba(77, 156, 97, .32));
-  --forest-accent: light-dark(#4b6f5a, #8ee5a1);
-  --forest-fill: light-dark(#4b6f5a, #4d9c61);
-  --forest-fill-hover: light-dark(#436651, #62ad78);
-  --forest-fill-text: light-dark(#fdfdfd, #080807);
-  --forest-check-text: light-dark(#fdfdfd, #080807);
-  --forest-focus: var(--forest-accent);
-}
-body.corilo-shell-grain::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--forest-grain-ink);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
-  mask-size: 128px 128px;
+  --ui-bg: light-dark(#ffffff, #151517);
+  --ui-bg-subtle: light-dark(#f9fafb, #1b1b1d);
+  --ui-bg-muted: light-dark(#f4f5f7, #232325);
+  --ui-bg-hover: light-dark(#f1f3f5, #2a2a2d);
+  --ui-bg-active: light-dark(#ebeef2, #333438);
+
+  --ui-fg: light-dark(#0f1115, #f9fafb);
+  --ui-fg-muted: light-dark(#61666b, #adb2b8);
+  --ui-fg-subtle: light-dark(#81858c, #787d85);
+
+  --ui-border: light-dark(rgba(15, 17, 21, 0.09), rgba(255, 255, 255, 0.10));
+  --ui-border-subtle: light-dark(rgba(15, 17, 21, 0.055), rgba(255, 255, 255, 0.06));
+  --ui-border-strong: light-dark(rgba(15, 17, 21, 0.16), rgba(255, 255, 255, 0.18));
+
+  --ui-primary: light-dark(#0f1115, #f9fafb);
+  --ui-primary-fg: light-dark(#ffffff, #0f1115);
+  --ui-primary-hover: light-dark(#262930, #e5e7eb);
+
+  --ui-accent: light-dark(#4176e6, #7aaaff);
+  --ui-accent-soft: light-dark(rgba(65, 118, 230, 0.09), rgba(122, 170, 255, 0.14));
+  --ui-accent-selection: light-dark(rgba(65, 118, 230, 0.18), rgba(122, 170, 255, 0.28));
+
+  --ui-amber: light-dark(#b45309, #f59e0b);
+  --ui-red: light-dark(#dc2626, #f87171);
+  --ui-red-soft: light-dark(rgba(220, 38, 38, 0.09), rgba(248, 113, 113, 0.13));
+
+  --ui-shadow-xs: light-dark(0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35));
+  --ui-shadow-pop: light-dark(
+    0 8px 24px -6px rgba(15, 17, 21, 0.12),
+    0 10px 30px -6px rgba(0, 0, 0, 0.52)
+  ), 0 0 0 1px var(--ui-border);
+
+  --ui-r-xs: 5px;
+  --ui-r-sm: 6px;
+  --ui-r-md: 8px;
+  --ui-r-lg: 10px;
+
+  /* Map shared --forest-* tokens onto the unified shadcn/ui x DSH palette */
+  --forest-shell: var(--ui-bg-subtle);
+  --forest-card: var(--ui-bg);
+  --forest-surface: var(--ui-bg);
+  --forest-surface-hover: var(--ui-bg-muted);
+  --forest-border: var(--ui-border);
+  --forest-shadow-card: none;
+  --forest-shadow-pop: var(--ui-shadow-pop);
+  --forest-text: var(--ui-fg);
+  --forest-muted: var(--ui-fg-muted);
+  --forest-faint: var(--ui-fg-subtle);
+  --forest-hover: var(--ui-bg-hover);
+  --forest-active: var(--ui-bg-active);
+  --forest-selection: var(--ui-accent-selection);
+  --forest-accent: var(--ui-accent);
+  --forest-fill: var(--ui-primary);
+  --forest-fill-hover: var(--ui-primary-hover);
+  --forest-fill-text: var(--ui-primary-fg);
+  --forest-check-text: var(--ui-primary-fg);
+  --forest-focus: var(--ui-accent);
+  --forest-danger: var(--ui-red);
+  --forest-warning: var(--ui-amber);
+  --forest-r-control: var(--ui-r-md);
+  --forest-r-tag: var(--ui-r-xs);
+  --forest-r-card: var(--ui-r-lg);
+  --forest-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+  --forest-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
-/* Map the Files.md extension styles to Forest without modifying the pinned editor. */
+/* Explicit dark-theme bridge synced from DSH host body[data-ds-dark-theme] */
+:root.corilo-notes-workspace[data-ds-dark-theme] {
+  --ui-bg: #151517;
+  --ui-bg-subtle: #1b1b1d;
+  --ui-bg-muted: #232325;
+  --ui-bg-hover: #2a2a2d;
+  --ui-bg-active: #333438;
+  --ui-fg: #f9fafb;
+  --ui-fg-muted: #adb2b8;
+  --ui-fg-subtle: #787d85;
+  --ui-border: rgba(255, 255, 255, 0.10);
+  --ui-border-subtle: rgba(255, 255, 255, 0.06);
+  --ui-border-strong: rgba(255, 255, 255, 0.18);
+  --ui-primary: #f9fafb;
+  --ui-primary-fg: #0f1115;
+  --ui-primary-hover: #e5e7eb;
+  --ui-accent: #7aaaff;
+  --ui-accent-soft: rgba(122, 170, 255, 0.14);
+  --ui-accent-selection: rgba(122, 170, 255, 0.28);
+  --ui-amber: #f59e0b;
+  --ui-red: #f87171;
+  --ui-red-soft: rgba(248, 113, 113, 0.13);
+  --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ui-shadow-pop: 0 10px 30px -6px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--ui-border);
+}
+
+/* Map Files.md CSS variables cleanly without modifying vendor sources */
 :root {
   --font: var(--forest-font);
   --font-mono: var(--forest-mono);
-  --corilo-accent: var(--forest-accent);
-  --corilo-accent-soft: var(--forest-active);
-  --corilo-hover: var(--forest-hover);
-  --corilo-selected: var(--forest-active);
-  --color-neo-blue: var(--forest-accent) !important;
-  --color-neo-orange: var(--forest-warning) !important;
-  --color-neo-lime: var(--forest-active) !important;
-  --col-tx: var(--forest-text) !important;
-  --col-tx-alt: var(--forest-muted) !important;
-  --col-tx-hover: var(--forest-accent) !important;
-  --col-bg: var(--forest-card) !important;
-  --col-bg-alt: var(--forest-shell) !important;
-  --col-bg-active: var(--forest-active) !important;
-  --col-border: var(--forest-border) !important;
-  --col-url: var(--forest-accent) !important;
-  --col-inline-code: var(--forest-text) !important;
-  --col-inline-code-bg: var(--forest-surface-hover) !important;
-  --col-marker: var(--forest-accent) !important;
+  --corilo-accent: var(--ui-accent);
+  --corilo-accent-soft: var(--ui-accent-soft);
+  --corilo-hover: var(--ui-bg-hover);
+  --corilo-selected: var(--ui-bg-active);
+  --color-neo-blue: var(--ui-accent) !important;
+  --color-neo-orange: var(--ui-amber) !important;
+  --color-neo-lime: var(--ui-accent-soft) !important;
+  --col-tx: var(--ui-fg) !important;
+  --col-tx-alt: var(--ui-fg-muted) !important;
+  --col-tx-hover: var(--ui-fg) !important;
+  --col-bg: var(--ui-bg) !important;
+  --col-bg-alt: var(--ui-bg-subtle) !important;
+  --col-bg-active: var(--ui-bg-active) !important;
+  --col-border: var(--ui-border) !important;
+  --col-url: var(--ui-accent) !important;
+  --col-link: var(--ui-fg) !important;
+  --col-link-hover: var(--ui-accent) !important;
+  --col-accent: var(--ui-fg) !important;
+  --col-tx-sel: var(--ui-fg) !important;
+  --col-inline-code: var(--ui-fg) !important;
+  --col-inline-code-bg: var(--ui-bg-muted) !important;
+  --col-code-bg: var(--ui-bg-subtle) !important;
+  --col-marker: var(--ui-fg-subtle) !important;
 }
-body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
+
+body {
+  box-sizing: border-box;
+  background-color: var(--ui-bg-subtle);
+  color: var(--ui-fg);
+}
+body.corilo-shell-grain {
+  font: 14px/1.7 var(--forest-font);
+  background-color: var(--ui-bg-subtle);
+}
+/* Clean architectural canvas without paper grain noise */
+body.corilo-shell-grain::before {
+  content: none;
+  display: none;
+}
+
+/* Notes only: no capture page or capture entry in the tree. */
+#sidebar li:has(> .sidebar-chat),
+#sidebar .sidebar-chat,
+#chat-container,
+#close-chat,
+#fullscreen-chat {
+  display: none !important;
+}
+
+/* Flush full-bleed editor surface matching Todos & SuperAgent */
 #content.corilo-forest-card {
   min-width: 0;
-  margin: var(--forest-gap-card) var(--forest-gap-card) var(--forest-gap-card) 0;
-  max-height: calc(100% - 2 * var(--forest-gap-card));
+  margin: 0;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--ui-bg);
   overflow: hidden;
 }
-/* Let CodeMirror measure each pane's real viewport. Files.md normally floats
-   a half-window panel over the first editor, hiding long lines and its cursor. */
+
+/* Let CodeMirror measure each pane's real viewport in split view. */
 #content.corilo-forest-card.editor2-open {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   grid-auto-rows: minmax(0, 1fr);
   gap: 1px;
-  background: var(--forest-border);
+  background: var(--ui-border);
 }
-#editor-container, #editor2-container {
+#editor-container,
+#editor2-container {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--forest-card);
+  background: var(--ui-bg);
 }
 #editor2-container {
   position: relative;
@@ -117,13 +193,21 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   padding-inline: max(0px, calc((100% - var(--normal-width)) / 2));
 }
 #content #editor2-container .CodeMirror-scroll { padding-top: 0; }
+
+/* Split pane top navigation controls */
 #nav-buttons {
   order: -1;
   position: static;
-  align-self: flex-end;
-  margin: 3px 6px 0;
-  padding: 0;
-  background: var(--forest-card);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--ui-bg);
+  border-bottom: 1px solid var(--ui-border-subtle);
 }
 #nav-buttons button {
   display: inline-flex;
@@ -133,82 +217,475 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
   height: var(--forest-control);
   padding: 0;
   top: auto;
-  color: var(--forest-muted);
-  border-radius: var(--forest-r-control);
+  color: var(--ui-fg-muted);
+  border-radius: var(--ui-r-md);
+  line-height: 1;
+  transition: background-color var(--forest-motion), color var(--forest-motion);
+}
+#nav-buttons button svg { width: 16px; height: 16px; stroke: currentColor !important; }
+#nav-buttons button:hover { background: var(--ui-bg-hover); color: var(--ui-fg); }
+
+/* Flush sidebar with crisp 1px right hairline border matching Todos */
+#sidebar,
+.sidebar {
+  background: var(--ui-bg-subtle) !important;
+}
+#sidebar {
+  box-sizing: border-box !important;
+  max-width: calc(100vw - 300px);
+  padding: 0 8px 12px;
+  border-inline-end: 1px solid var(--ui-border);
+  font-size: 13px;
+  color: var(--ui-fg-muted);
+}
+
+/* Sticky 52px sidebar toolbar matching Todos & SuperAgent top bar rhythm */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 10px 2px 8px;
+  margin: 0 0 6px;
+  background: var(--ui-bg-subtle);
+  border: 0;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  text-align: left;
+}
+#toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--forest-control);
+  height: var(--forest-control);
+  margin: 0;
+  padding: 0;
+  border-radius: var(--ui-r-md);
+  color: var(--ui-fg-muted);
+  transition: background-color var(--forest-motion), color var(--forest-motion);
+}
+#toolbar button:hover {
+  background: var(--ui-bg-hover);
+  color: var(--ui-fg);
+}
+#toolbar button svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor !important;
+  color: inherit;
+}
+#new-file svg {
+  color: inherit;
+  top: 0;
+}
+#toolbar button:hover svg,
+#new-file:hover svg {
+  stroke: currentColor !important;
+  color: var(--ui-fg);
+}
+
+/* Close sidebar & resize handle */
+#close-sidebar {
+  width: 32px;
+  height: 32px;
+  top: 10px;
+  right: 10px;
+  border-radius: var(--ui-r-md);
+  color: var(--ui-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
   line-height: 1;
 }
-#nav-buttons button svg { width: 18px; height: 18px; stroke: currentColor; }
-#nav-buttons button:hover { background: var(--forest-hover); }
-#close-sidebar:focus-visible { opacity: 1; }
-#sidebar { max-width: calc(100vw - 300px); border-inline-end: 0; font-size: var(--forest-t-sm); }
-#toolbar { background: transparent; border: 0; }
-#toolbar button { width: var(--forest-control); height: var(--forest-control); border-radius: var(--forest-r-control); }
-#toolbar button:hover { background: var(--forest-hover); }
-#toolbar button svg { width: 16px; height: 16px; }
-#sidebar .resize:hover::after, #sidebar .resize:focus-visible::after, body.dragging #sidebar .resize::after {
-  inset-inline-end: 5px;
-  width: 2px;
-  background: radial-gradient(ellipse 2px 45px at center var(--corilo-divider-y, 50%), var(--forest-accent), transparent);
+#close-sidebar:hover {
+  background: var(--ui-bg-hover);
+  color: var(--ui-fg);
 }
-.tree-container li span.tree-item { min-height: var(--forest-row); }
-.cm-s-hypermd-light pre.CodeMirror-line { font-size: var(--forest-t-md); line-height: 1.7; }
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 { font-size: var(--forest-t-2xl); font-weight: 600; }
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 { font-size: var(--forest-t-xl); font-weight: 600; }
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 { font-size: var(--forest-t-lg); font-weight: 600; }
-.cm-s-hypermd-light .CodeMirror-selected, .cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected { background: var(--forest-selection); }
+#close-sidebar:focus-visible { opacity: 1; }
+#sidebar .resize:hover::after,
+#sidebar .resize:focus-visible::after,
+body.dragging #sidebar .resize::after {
+  inset-inline-end: 0;
+  width: 2px;
+  background: radial-gradient(ellipse 2px 48px at center var(--corilo-divider-y, 50%), var(--ui-accent), transparent);
+}
+
+/* Crisp shadcn tooltips */
+#toolbar button::after,
+#close-sidebar::after,
+#go-backward::after,
+#go-forward::after,
+#close-editor2::after {
+  background: var(--ui-primary) !important;
+  color: var(--ui-primary-fg) !important;
+  border-radius: var(--ui-r-sm) !important;
+  font-size: 11.5px !important;
+  padding: 4px 8px !important;
+  box-shadow: var(--ui-shadow-xs) !important;
+}
+#toolbar button::before,
+#close-sidebar::before,
+#go-backward::before,
+#go-forward::before,
+#close-editor2::before {
+  border-bottom-color: var(--ui-primary) !important;
+}
+
+/* File tree: identical cadence and active state to Todos sidebar nav items */
+.tree-container > ul:first-of-type {
+  margin: 4px 0;
+  padding: 0;
+}
+.tree-container li span.tree-item {
+  min-height: 32px;
+  border-radius: var(--ui-r-md) !important;
+  margin-inline-end: 0 !important;
+  padding-inline: 6px;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ui-fg-muted);
+  transition: background-color var(--forest-motion), color var(--forest-motion);
+}
+.tree-container li span.tree-item:hover {
+  background-color: var(--ui-bg-hover) !important;
+  color: var(--ui-fg) !important;
+}
+.tree-container li span.tree-item:hover .tree-mod_icon svg {
+  stroke: var(--ui-fg) !important;
+}
+.tree-container span.tree-item.tree-leaf.selected,
+.tree-container span.tree-item.tree-leaf.selected:hover {
+  background-color: var(--ui-bg-active) !important;
+  color: var(--ui-fg) !important;
+  font-weight: 550;
+}
+.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg {
+  stroke: var(--ui-fg) !important;
+}
+
+/* Draw one crisp file glyph in the folder icon's 22px slot so files align with folders. */
+.tree-container li span.tree-item.tree-leaf > span.tree-icon {
+  display: inline-block !important;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 4px;
+  vertical-align: -5px;
+  font-size: 0;
+  color: transparent;
+  background: var(--ui-fg-subtle);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+.tree-container span.tree-item.tree-leaf:hover > span.tree-icon,
+.tree-container span.tree-item.tree-leaf.selected > span.tree-icon {
+  background: var(--ui-fg);
+}
+
+/* Clean Markdown reading & editing typography */
+.cm-s-hypermd-light pre.CodeMirror-line {
+  font-size: 14px;
+  line-height: 1.72;
+  color: var(--ui-fg);
+}
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+}
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.4;
+}
+.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cm-s-hypermd-light .CodeMirror-selected,
+.cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected {
+  background: var(--ui-accent-selection);
+}
 .CodeMirror .CodeMirror-cursor {
-  color: var(--forest-focus);
+  color: var(--ui-accent);
   border-left-color: currentColor;
   background: transparent !important;
 }
+.cm-s-hypermd-light span.cm-link,
+.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink {
+  color: var(--ui-accent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-accent) 35%, transparent) !important;
+}
+.cm-s-hypermd-light pre.CodeMirror-activeline span.cm-link,
+.cm-s-hypermd-light pre.CodeMirror-activeline span.cm-string.cm-url.cm-hmd-barelink {
+  background: var(--ui-accent-soft) !important;
+  color: var(--ui-accent) !important;
+}
+.cm-s-hypermd-light span.cm-link:hover,
+.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink:hover {
+  color: var(--ui-accent) !important;
+  border-bottom: 1px solid var(--ui-accent) !important;
+}
+.cm-s-hypermd-light .cm-strong { font-weight: 650; }
+.cm-s-hypermd-light .cm-inline-code:not(.cm-formatting):not(.cm-hmd-indented-code),
+.cm-s-hypermd-light span.cm-inline-code:not(.cm-formatting):not(.cm-hmd-indented-code) {
+  background: var(--ui-bg-muted) !important;
+  color: var(--ui-fg) !important;
+  border: 1px solid var(--ui-border-subtle) !important;
+  border-radius: var(--ui-r-xs) !important;
+  padding: 1px 5px !important;
+  font-family: var(--forest-mono) !important;
+  font-size: 0.88em !important;
+}
+.cm-s-hypermd-light div.HyperMD-codeblock-bg {
+  background: var(--ui-bg-subtle) !important;
+  border-color: var(--ui-border) !important;
+}
+.cm-s-hypermd-light pre.HyperMD-quote-1::before {
+  background: var(--ui-border-strong) !important;
+  width: 3px !important;
+  border-radius: 2px;
+}
+.cm-s-hypermd-light pre.HyperMD-quote-1 {
+  background: transparent !important;
+  color: var(--ui-fg-muted);
+}
+#content table,
+#content th,
+#content td,
+.CodeMirror.cm-s-hypermd-light pre.HyperMD-table-row .hmd-table-column,
+.CodeMirror.cm-s-hypermd-light pre.HyperMD-table-row .hmd-table-column[data-column="0"],
+.CodeMirror.cm-s-hypermd-light pre.HyperMD-table-row.HyperMD-table-row-0 .hmd-table-column {
+  border-color: var(--ui-border);
+}
+
+/* Unified shadcn/ui rounded-square task checkboxes matching Todos */
+.CodeMirror .cm-formatting-task.cm-property ~ .cm-list-1 {
+  color: var(--ui-fg-muted);
+  opacity: 1;
+  text-decoration: line-through;
+  text-decoration-color: var(--ui-border-strong);
+}
+.CodeMirror span.cm-formatting-task {
+  filter: none !important;
+  opacity: 1 !important;
+  position: relative;
+  box-sizing: border-box;
+  width: 16px !important;
+  height: 16px !important;
+  margin-inline-end: 6px;
+  vertical-align: -3px !important;
+  border-radius: var(--ui-r-xs);
+  background: var(--ui-bg) none !important;
+  box-shadow: inset 0 0 0 1.5px var(--ui-border-strong);
+  transition: background-color var(--forest-motion), box-shadow var(--forest-motion);
+}
+.CodeMirror span.cm-formatting-task:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ui-fg);
+}
+.CodeMirror span.cm-formatting-task.cm-property {
+  background-color: var(--ui-primary) !important;
+  box-shadow: none;
+}
+.CodeMirror span.cm-formatting-task.cm-property::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ui-primary-fg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/14px no-repeat;
+}
+
+/* Command Palette (#search / #move) & Context Menu (.sidebar-ctx-menu) — shadcn Popover/Command */
+#search,
+#move {
+  padding: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg);
+  box-shadow: var(--ui-shadow-pop);
+}
+#search-input,
+#move-input {
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-family: var(--forest-font);
+  color: var(--ui-fg);
+  margin-bottom: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  transition: border-color var(--forest-motion), background-color var(--forest-motion), box-shadow var(--forest-motion);
+}
+#search-input:focus,
+#move-input:focus {
+  border-color: var(--ui-accent);
+  background: var(--ui-bg);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+#search-results li,
+#move-results li {
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: var(--ui-r-sm);
+  color: var(--ui-fg-muted);
+}
+#search-results .focused,
+#move-results .focused {
+  background-color: var(--ui-bg-active);
+  color: var(--ui-fg);
+  border-radius: var(--ui-r-sm);
+}
+
+.sidebar-ctx-menu {
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  box-shadow: var(--ui-shadow-pop);
+  padding: 4px;
+  font-size: 13px;
+}
+.sidebar-ctx-menu-item {
+  padding: 6px 10px;
+  border-radius: var(--ui-r-sm);
+  color: var(--ui-fg);
+}
+.sidebar-ctx-menu-item:hover {
+  background: var(--ui-bg-hover);
+}
+
+/* Empty state & conflict/save alert bar — shadcn buttons & alert */
+#corilo-empty {
+  position: fixed;
+  inset: 0 0 0 var(--corilo-empty-left, 0);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--ui-fg-muted);
+  font: 13.5px/1.5 var(--forest-font);
+  pointer-events: none;
+}
+#corilo-empty[hidden] { display: none; }
+#corilo-empty p { margin: 0; }
+#corilo-empty button,
+#corilo-workspace-alert button {
+  cursor: pointer;
+  font: 500 13px/1.4 var(--forest-font);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  box-shadow: var(--ui-shadow-xs);
+  padding: 0 12px;
+  min-height: var(--forest-control);
+  transition: background-color var(--forest-motion), border-color var(--forest-motion);
+}
+#corilo-empty button:hover,
+#corilo-workspace-alert button:hover {
+  background: var(--ui-bg-subtle);
+  border-color: var(--ui-border-strong);
+}
+#corilo-empty button {
+  pointer-events: auto;
+  float: none !important;
+  margin: 0 !important;
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
+  border-color: var(--ui-primary);
+  box-shadow: none;
+}
+#corilo-empty button:hover {
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
+}
+
+#corilo-workspace-alert {
+  order: 100;
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  box-sizing: border-box;
+  background: var(--ui-bg-subtle);
+  padding: 10px 14px;
+  border-top: 1px solid var(--ui-border);
+  font: 13px/1.5 var(--forest-font);
+}
+#corilo-workspace-alert:not(:has(#corilo-error:not(:empty),#corilo-resolution:not([hidden]),#corilo-latest:not([hidden]))) {
+  display: none;
+}
+#corilo-error:empty { display: none; }
+#corilo-error {
+  color: var(--ui-red);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#corilo-workspace-alert button { margin: 8px 8px 0 0; }
+#corilo-latest textarea {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  box-sizing: border-box;
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-md);
+  padding: 8px 10px;
+  margin-top: 8px;
+  font: 13.5px/1.6 var(--forest-font);
+}
+
+/* Focus outlines */
 #open-sidebar { border: 0; padding: 0; }
-#open-sidebar:focus-visible, #sidebar button:focus-visible, #nav-buttons button:focus-visible,
-#corilo-empty button:focus-visible, #corilo-workspace-alert :focus-visible {
-  outline: 2px solid var(--forest-focus);
+#open-sidebar:focus-visible,
+#sidebar button:focus-visible,
+#nav-buttons button:focus-visible,
+#corilo-empty button:focus-visible,
+#corilo-workspace-alert :focus-visible {
+  outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 #open-sidebar:focus-visible { opacity: 1; outline-offset: -2px; }
-#corilo-empty button { background: var(--forest-fill); color: var(--forest-fill-text); }
-#corilo-empty button:hover { background: var(--forest-fill-hover); }
+
+/* Responsive touch targets and mobile drawer */
 @media (max-width: 670px), (pointer: coarse) {
   #sidebar { min-width: 260px; }
-  #toolbar button, #close-sidebar, #nav-buttons button { min-width: var(--forest-hit); min-height: var(--forest-hit); }
-  /* Reserve the close button's hit area. Its parent extends 6px past the drawer. */
-  #toolbar { padding-inline-end: var(--forest-hit); }
+  #toolbar {
+    min-height: var(--forest-hit);
+    gap: 0;
+    padding: 4px var(--forest-hit) 4px 0;
+  }
+  #toolbar button,
+  #close-sidebar,
+  #nav-buttons button {
+    min-width: var(--forest-hit);
+    min-height: var(--forest-hit);
+    width: var(--forest-hit);
+    height: var(--forest-hit);
+  }
   #toolbar button svg { margin-inline: auto; }
-  #close-sidebar { opacity: 1; right: 6px; }
+  #close-sidebar { opacity: 1; top: 4px; right: 6px; }
   .tree-container li span.tree-item { min-height: var(--forest-hit); }
+  #corilo-empty button,
+  #corilo-workspace-alert button { min-height: var(--forest-hit); }
+  #corilo-latest textarea,
+  #search-input,
+  #move-input { font-size: 16px; }
 }
-@media (max-width: 670px) {
-  #content.corilo-forest-card { margin-inline-start: var(--forest-gap-card); }
-  #sidebar { max-width: min(85vw, 320px); min-width: 0; }
-}
-
-#sidebar,.sidebar{background:transparent!important}
-.tree-container li span.tree-item{border-radius:var(--forest-r-control)!important;margin-inline-end:6px!important}
-.tree-container li span.tree-item:hover{background-color:var(--corilo-hover)!important;color:var(--col-tx)!important}
-.tree-container li span.tree-item:hover .tree-mod_icon svg{stroke:var(--col-tx-alt)!important}
-.tree-container span.tree-item.tree-leaf.selected,.tree-container span.tree-item.tree-leaf.selected:hover{background-color:var(--corilo-selected)!important;color:var(--col-tx)!important;font-weight:400}
-.tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg{stroke:var(--col-tx)!important}
-/* Files.md hides the plain-file glyph, so root files sat flush left and nested ones were padded instead.
-   Draw one file icon in the folder icon's 22px slot and line files up with folders at the same depth. */
-.tree-container li span.tree-item.tree-leaf>span.tree-icon{display:inline-block!important;flex:none;width:22px;height:22px;margin-inline-end:4px;vertical-align:-5px;font-size:0;color:transparent;background:var(--col-tx-alt);
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/18px no-repeat;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3.5V8h4.5'/%3E%3C/svg%3E") center/18px no-repeat}
-.tree-container span.tree-item.tree-leaf.selected>span.tree-icon{background:var(--forest-accent)}
-#toolbar button:hover svg{stroke:var(--corilo-accent)!important}
-.cm-s-hypermd-light span.cm-link,.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink{color:var(--corilo-accent)!important;border-bottom:1px solid color-mix(in srgb,var(--corilo-accent) 35%,transparent)!important}
-.cm-s-hypermd-light pre.CodeMirror-activeline span.cm-link,.cm-s-hypermd-light pre.CodeMirror-activeline span.cm-string.cm-url.cm-hmd-barelink{background:var(--corilo-accent-soft)!important;color:var(--corilo-accent)!important}
-.cm-s-hypermd-light span.cm-link:hover,.cm-s-hypermd-light span.cm-string.cm-url.cm-hmd-barelink:hover{color:var(--corilo-accent)!important;border-bottom:1px solid var(--corilo-accent)!important}
-.cm-s-hypermd-light .cm-strong{font-weight:650}
-.cm-s-hypermd-light pre.HyperMD-quote-1:before{background:var(--col-border)!important;width:3px!important}
-.cm-s-hypermd-light pre.HyperMD-quote-1{background:transparent!important;color:var(--col-tx-alt)}
 
 /* Phones: the file list is a drawer over the note, never a column that squeezes it. */
-#corilo-scrim{display:none}
-@media(max-width:670px){
-  /* Keep the Files.md opener at the left edge without reserving a row above the note. */
-  #open-sidebar, #open-sidebar:hover {
+#corilo-scrim { display: none; }
+@media (max-width: 670px) {
+  #content.corilo-forest-card { margin: 0; }
+  #sidebar { max-width: min(85vw, 320px); min-width: 0; }
+  #open-sidebar,
+  #open-sidebar:hover {
     top: calc(50% - var(--forest-hit) / 2);
     width: var(--forest-hit);
     height: var(--forest-hit);
@@ -222,31 +699,41 @@ body.corilo-shell-grain { font: var(--forest-t-md)/1.7 var(--forest-font); }
     left: 4px;
     width: 7px;
     height: 7px;
-    background: var(--forest-card);
-    border: solid var(--forest-muted);
+    background: var(--ui-bg);
+    border: solid var(--ui-fg-muted);
     border-width: 1.5px 1.5px 0 0;
     transform: translateY(-50%) rotate(45deg);
   }
-  body.sidebar-open #sidebar{position:fixed!important;top:var(--forest-hit);left:0;bottom:0;height:auto!important;width:min(85vw,320px)!important;z-index:9000;background:var(--forest-shell)!important;box-shadow:var(--forest-shadow-pop)}
-  body.sidebar-open #corilo-scrim{display:block;position:fixed;inset:0;background:var(--forest-scrim);z-index:8999}
+  body.sidebar-open #sidebar {
+    position: fixed !important;
+    top: var(--forest-hit);
+    left: 0;
+    bottom: 0;
+    height: auto !important;
+    width: min(85vw, 320px) !important;
+    z-index: 9000;
+    background: var(--ui-bg-subtle) !important;
+    box-shadow: var(--ui-shadow-pop);
+  }
+  body.sidebar-open #corilo-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: var(--forest-scrim);
+    z-index: 8999;
+  }
 }
 
-/* Task checkboxes: replace HyperMD's blue/orange sprite with the Forest box. */
-.CodeMirror .cm-formatting-task.cm-property ~ .cm-list-1 {
-  color: var(--forest-muted);
-  opacity: 1;
-  text-decoration: line-through;
-}
 @media (prefers-reduced-motion: reduce) {
-  #open-sidebar, #close-sidebar, #toolbar button::before, #toolbar button::after,
-  #close-sidebar::before, #close-sidebar::after, #nav-buttons button::before, #nav-buttons button::after {
+  #open-sidebar,
+  #close-sidebar,
+  #toolbar button::before,
+  #toolbar button::after,
+  #close-sidebar::before,
+  #close-sidebar::after,
+  #nav-buttons button::before,
+  #nav-buttons button::after {
     transition: none;
   }
   .sidebar-blink { animation: none; }
 }
-.CodeMirror span.cm-formatting-task{filter:none!important;opacity:1!important;position:relative;box-sizing:border-box;width:16px!important;height:16px!important;margin-inline-end:6px;vertical-align:-3px!important;border-radius:var(--forest-r-tag);background:transparent none!important;box-shadow:inset 0 0 0 1.5px var(--forest-faint);transition:background-color var(--forest-motion),box-shadow var(--forest-motion)}
-.CodeMirror span.cm-formatting-task:hover{box-shadow:inset 0 0 0 1.5px var(--forest-accent)}
-.CodeMirror span.cm-formatting-task.cm-property{background-color:var(--forest-accent)!important;box-shadow:none}
-.CodeMirror span.cm-formatting-task.cm-property::after{content:"";position:absolute;inset:0;background:var(--forest-check-text);
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/16px no-repeat;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.2 2.6 2.6L12 5.4'/%3E%3C/svg%3E") center/16px no-repeat}
