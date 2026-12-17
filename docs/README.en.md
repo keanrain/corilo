@@ -9,6 +9,7 @@
 | Continue studying from the Main Session | [SuperAgent](../packages/superagent/README.md) · [Register topics and resume a course](../packages/learn-anything/README.en.md#continue-learning-from-superagent) |
 | Check features and backup scope | [Product scope](PRODUCT.en.md) · [Data and behavior](PRODUCT-SPEC.en.md) |
 | Change the UI or integrate DSH | [Interaction design](DESIGN.en.md) · [Architecture](TECHNICAL_DESIGN.en.md) |
+| Review pedagogy & learning-science references | [Learn Anything pedagogy & learning-science references](reference/learn-anything-pedagogy-references.en.md) |
 | Develop, verify or release | [Developer commands](DEVELOPMENT.en.md) · [Handoff and evidence (Chinese)](HANDOFF.md) · [Release process](RELEASING.en.md) |
 
 For past proposals, handoffs and legacy applications, see the [history index](history/README.md).
