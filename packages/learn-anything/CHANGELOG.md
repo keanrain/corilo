@@ -4,6 +4,13 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.10
+
+- 原生学习体验 A/B/C 三期（F1–F6）：新增 `reader.txt` 原文对读与可点击来源芯片、聊天 `learn_next` 下一步操作卡片（含草稿保护）、会话面板无剧透「学习岛」续学与保鲜回访入口、只读动手终端观察工具（`learn_terminal_list`/`learn_terminal_read`）、基于 DSH `spawn` 子代理的长材料预读（`material_preread`）以及公开 `input.dock` 阶段的只读阶段目标栏。
+  Native learning experience Phases A–C (F1–F6): add `reader.txt` side-by-side source reading and clickable source chips, in-chat `learn_next` action cards with composer-draft protection, spoiler-free Session Panel Learning Island for resume and due-review prompts, read-only hands-on terminal inspection (`learn_terminal_list`/`learn_terminal_read`), DSH `spawn` subagent long-material pre-reading (`material_preread`), and a read-only stage goal dock via the public `input.dock` slot.
+- 教回学徒（M2 `learn_apprentice`）：新增只读工具 `learn_apprentice`、聊天学徒试做卡片与笔记页「教给学徒」按钮；按课程领域分流（程序/概念用看讲解的专家审核，解读/手艺并行跑盲专家并按 `must`/`consider` 分档），配合宿主侧逐字引用核对，专家答案仅导师可见且不写入学习证据。
+  Teach-back apprentice (M2 `learn_apprentice`): add read-only `learn_apprentice` tool, in-chat apprentice attempt card and Notes-page "Teach apprentice" button; route audits by course domain (note-aware expert for procedural/conceptual; parallel blind expert with `must`/`consider` tiers for interpretive/craft) plus host-side verbatim quote verification, keeping expert answers tutor-only and never recording learning evidence.
+
 ## 0.4.0-alpha.9
 
 - 在严格保持 `learn-tutor` 预设隔离与纯插件形态前提下接入 DSH `0.3.0-rc.1` 对话流：新增 `/review` 零 token 到期复习摘要命令（配合 `command/executed` 校验当前挂载会话后打开右侧学习栏）、导师会话专属划词「划词深究」与右侧文档预览「导师精读」（填入输入框后给出清晰确认吐司）。
