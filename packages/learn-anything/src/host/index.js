@@ -12,7 +12,7 @@ import { emptyReviews, selectInterleaveGroup } from './review.js'
 import { detectBackend, listKps, paths, readJson, withWorkspaceRead } from './store.js'
 import { titleAfterGoal } from './title.js'
 import { checkPracticeEvidence, registerPractice } from './practice.js'
-import { ALL_TOOLS, INGEST_TOOLS, PREREAD_TOOLS, withToolTransaction } from './tools.js'
+import { ALL_TOOLS, APPRENTICE_TOOLS, INGEST_TOOLS, PREREAD_TOOLS, withToolTransaction } from './tools.js'
 import { resolveSourceTargets } from './ingest.js'
 import { registerTerminalTools } from './terminal.js'
 import { registerLearnNextSkill } from './action-cards.js'
@@ -117,13 +117,14 @@ function protectLearningData(ctx, exec) {
 const output = {
   schema: {
     type: 'object', additionalProperties: false,
-    properties: { text: { type: 'string', required: true }, stats: { type: 'json' }, visual: { type: 'json' }, sources: { type: 'json' } },
+    properties: { text: { type: 'string', required: true }, stats: { type: 'json' }, visual: { type: 'json' }, sources: { type: 'json' }, apprentice: { type: 'json' } },
   },
   render: (_args, value) => [{ type: 'text', text: value.text }],
   presentationMeta: (_args, value) => ({
     learnStats: value.stats,
     ...(value.visual ? { learnVisual: value.visual } : {}),
     ...(value.sources?.length ? { learnSources: value.sources } : {}),
+    ...(value.apprentice ? { learnApprentice: value.apprentice } : {}),
   }),
 }
 
@@ -256,7 +257,7 @@ export async function apply(ctx, config = {}) {
   registerTerminalTools(ctx, { logger })
   registerLearnNextSkill(ctx)
   ctx.tools.guard(exec => protectLearningData(ctx, exec))
-  for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS, ...PREREAD_TOOLS]) {
+  for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS, ...PREREAD_TOOLS, ...APPRENTICE_TOOLS]) {
     ctx.tools.register(defineTool({
       name: tool.name, description: tool.description, parameters: tool.parameters, output,
       isConcurrencySafe: args => tool.isReadOnly?.(args) ?? Boolean(tool.readOnly),
@@ -308,6 +309,7 @@ export async function apply(ctx, config = {}) {
           stats: result.stats,
           ...(result.visual ? { visual: result.visual } : {}),
           ...(result.sources?.length ? { sources: result.sources } : {}),
+          ...(result.apprentice ? { apprentice: result.apprentice } : {}),
         }
       },
     }))

@@ -177,7 +177,7 @@ function Desk(props) {
                 openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
             : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                onOpenSource={onOpenSource} goBack={backToMap} anyDraft={drafts.length > detached.length} />}
+                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={drafts.length > detached.length} />}
       </div>
     </section>
   )

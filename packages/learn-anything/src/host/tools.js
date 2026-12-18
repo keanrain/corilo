@@ -9,6 +9,7 @@ import { learnNote as note } from './tools/note.js'
 import { learnReview as review } from './tools/review.js'
 import { learnVisual as visual } from './tools/visual.js'
 import { materialPreread } from './preread.js'
+import { learnApprentice } from './apprentice.js'
 
 // Host and direct calls must agree on the snapshot boundary. A map read
 // already obtains its outline, revision and stats in one SQLite transaction.
@@ -43,3 +44,5 @@ export const ALL_TOOLS = [learnMap, learnNote, learnReview, learnVisual]
 export { INGEST_TOOLS } from './ingest.js'
 export { materialPreread }
 export const PREREAD_TOOLS = [materialPreread]
+export { learnApprentice }
+export const APPRENTICE_TOOLS = [learnApprentice]

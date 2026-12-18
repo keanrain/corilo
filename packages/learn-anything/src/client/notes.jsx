@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, NotebookPen, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, GraduationCap, NotebookPen, Plus, Trash2 } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
 import { download, notePatch, request } from './api.js'
 
@@ -76,7 +76,18 @@ function Export({ sessionId, kpId, t, dirty, anyDraft }) {
   )
 }
 
-export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft, onOpenSource }) {
+function TeachApprentice({ t, prompt, kpId, title, empty, dirty, busy }) {
+  const reason = empty ? 'apprentice.teachEmpty' : dirty ? 'apprentice.teachUnsaved' : !prompt ? 'chip.busy' : null
+  return (
+    <button type="button" data-action="teach-apprentice" disabled={Boolean(reason) || busy}
+      title={t(reason ?? 'apprentice.teachHint')} aria-description={reason ? t(reason) : undefined}
+      onClick={() => prompt?.(t('prompt.teachApprentice', { kpId, title }))}>
+      <GraduationCap size={14} aria-hidden="true" />{t('apprentice.teachBtn')}
+    </button>
+  )
+}
+
+export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft, onOpenSource, prompt }) {
   const [newEntry, setNewEntry] = useState(null)
   const { view } = doc
   if (!view) return (
@@ -139,6 +150,8 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
         </label>
         <div className="la-note-actions">
           <Export key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
+          <TeachApprentice t={t} prompt={prompt} kpId={view.kpId} title={view.title}
+            empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} dirty={dirty} busy={doc.busy} />
           {notes && <CopyNote key={JSON.stringify([notes.id, view.kpId, doc.base.revision])} destination={notes}
             sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} disabled={dirty || doc.busy || !!doc.error} t={t} />}
         </div>

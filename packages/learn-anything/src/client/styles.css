@@ -575,3 +575,25 @@ button.la-source-btn:not(:disabled):hover {
 @media (hover: hover) {
   .la-stage-hide:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12)); color: var(--dsw-alias-label-primary); }
 }
+
+/* Teach-back apprentice card */
+.la-apprentice { gap: 10px; }
+.la-apprentice .la-eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.la-apprentice p { margin: 0; overflow-wrap: anywhere; }
+.la-apprentice-task strong, .la-apprentice-answer strong { font-weight: 600; margin-inline-end: 4px; }
+.la-apprentice-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.la-apprentice-steps li { overflow-wrap: anywhere; line-height: 1.5; padding-inline-start: 6px; border-inline-start: 2px solid transparent; }
+.la-apprentice-steps li[data-suspect] { border-inline-start-color: var(--dsw-alias-state-error-primary, #d14343); }
+.la-apprentice-basis {
+  display: inline-block; font-size: 11.5px; line-height: 18px; padding: 0 6px; margin-inline-end: 6px;
+  border-radius: 999px; border: 1px solid var(--ui-border); color: var(--ui-fg-subtle); white-space: nowrap;
+}
+.la-apprentice-steps li[data-basis="note"] .la-apprentice-basis { color: var(--dsw-alias-state-success-primary, #2f855a); border-color: currentColor; }
+.la-apprentice-steps li[data-basis="guess"] .la-apprentice-basis { color: var(--dsw-alias-state-warn-label, #b7791f); border-color: currentColor; }
+.la-apprentice-quote { display: block; margin-top: 2px; color: var(--ui-fg-subtle); font-size: 12.5px; }
+.la-apprentice-flag { display: block; color: var(--dsw-alias-state-error-primary, #d14343); font-size: 12px; }
+.la-apprentice-block { display: grid; gap: 4px; }
+.la-apprentice-block ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.la-apprentice-block[data-kind="must"] .la-eyebrow { color: var(--dsw-alias-state-warn-label, #b7791f); }
+.la-apprentice-block > summary { cursor: pointer; color: var(--ui-fg-subtle); font-size: 12.5px; }
+.la-apprentice-foot { font-size: 12.5px; }

@@ -72,7 +72,7 @@ test('one tutor preset, three opt-in settings, ten native tools and a single cli
   assert.deepEqual(Config({}), { useDecisions: false, decisionsIncludeRepoBlocks: false, decisionTimeoutMs: 1200 })
   const { tools, projections, sections, call } = await workspace(t)
   assert.deepEqual([...tools.keys()].sort(), [
-    'ingest_material', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_preread', 'material_read', 'material_search',
+    'ingest_material', 'learn_apprentice', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_preread', 'material_read', 'material_search',
   ])
   assert.equal(sections.length, 1)
   assert.equal(sections[0].name, 'learn-anything:pedagogy')

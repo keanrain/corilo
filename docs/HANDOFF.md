@@ -8,6 +8,15 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## Learn Anything 教回学徒（M2 `learn_apprentice`）验收
+
+分支 `feat/learn-anything-apprentice`（堆叠于 `feat/learn-anything-native-abc` / PR #52 之上）实现 [教回学徒设计](reference/learn-anything-apprentice.md)：新增只读工具 `learn_apprentice` 与复用的 `subagent-json.js` spawn 子代理封装、按课程领域分流（程序/概念用看讲解的专家审核；解读/手艺并行跑盲专家再分 `must`/`consider` 两档）、宿主侧逐字引用核对、聊天卡片（隐藏仅导师可见的专家答案）与笔记页「教给学徒」按钮、`prompts/pedagogy.md` 教回规则，以及 `npm run eval:apprentice` 合成案例评测。版本号未升级（仍为 `0.4.0-alpha.9`），实现与验收提交 `d3e9bf2`。
+
+- 插件单测与构建：Linux、Node.js `24.24.0` 下，`packages/learn-anything` 运行 `npm test`（280/280，含新增 `test/apprentice.test.js` 6 项：引用核对、程序/手艺分流、子代理降级/超时/中止、真宿主注册与元信息脱敏、卡片与笔记按钮渲染）及 `npm run build` 均通过；收紧盲审核 `must` 提示词后复跑 `test/apprentice.test.js`（6/6）与构建通过。
+- 真实 Cordis / Harness 启动与浏览器：`npm run test:boot`（`useDecisions=false/true` 均通过，真实导师工具列表含 `learn_apprentice`）；在临时 DSH `0.3.0-rc.1` Web profile 中用 Headless Chromium 运行 `test/browser/native_abc_browser.py` 通过并核对截图：点击笔记页「教给学徒」触发 `learn_apprentice` 与两个真实 `spawn` 子代理，渲染学徒卡片、标出伪造引用步骤与 `must` 缺口，确认专家答案未出现在页面，0 控制台/页面报错（以上为合成数据与 loopback 模拟模型）。
+- 真实模型直连评测（DeepSeek V4.1 Flash，`deepseek-flash`）：运行 `npm run eval:apprentice`（20 个合成案例 × 缺规则/完整两版，1 轮 40 次试验；直连 API 替代 DSH spawn，仅评估提示词与审核链路，不代表真实子代理工具调用）。程序（n=11）与概念（n=4）缺失检出 100%、静默泄漏 0%、完整讲解 100% 答对，`must` 误报 2/11 与 0/4；手艺（n=5）收紧 `must` 定义后复跑（10 次试验）：`must` 误报由 3/5 降至 1/5，`must` 检出 3/5，`must`+`consider` 检出 5/5，静默泄漏 0%；延迟 p50 约 7–11s、p90 约 14–27s。
+- 未验证与边界：未用真实模型跑完整 DSH 端到端会话，未在真实学习者或实体手机上验证，未改动 `app/` 旧应用与其他插件。知识隔离为软约束（DSH `0.3.0-rc.1` 不可按子代理裁剪工具），依赖提示词、宿主逐字引用检查与专家审核；学徒结果不写入学习证据。
+
 ## Learn Anything 原生学习体验 A/B/C 三期（F1–F6）验收
 
 分支 `feat/learn-anything-native-abc`（基于 `origin/main` `2e726b0`）实现 [原生学习体验设计](reference/learn-anything-native-learning-design.md) 的 F1 原文对读（`reader.txt` + 来源芯片）、F2 `learn_next` 下一步卡片、F3 会话面板学习岛、F4 只读动手终端、F5 子代理长材料预读与 F6 只读阶段目标栏，并包含材料标题引用与滚动小计划的提示词调整。验收中修复：暗色模式主按钮字色不可读与非标准 `--dsw-alias-*` 变量名、笔记条目来源芯片被撑满整行、草稿保护重复弹顶部 toast 遮挡顶栏/学习岛、学习岛“回访”按钮溢出截断、地图资料芯片贴字、阶段栏与总进度文案区分、聊天非可点芯片无样式、输入框状态不可读时改为按“有草稿”拒发、`prepare-reader` 非法 id 返回 400、来源打开失败时提示、地图/笔记材料元数据重复读盘、`terminal.js` 优先取 `agent.session?.id`、`test:boot` 工具清单过期，并将 `native_abc_browser.py` 并入 `npm run test:browser`。实现与验收提交 `e2ba919`。

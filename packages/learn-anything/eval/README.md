@@ -9,6 +9,7 @@
 - `npm run eval` 通过环境中的 `DEEPSEEK_API_KEY` 请求真实模型，会产生费用。首次使用可加 `-- --case demo`。带上 `-- --companion /absolute/path/to/trusted-service.mjs` 会在隔离进程中额外加载指定的 Cordis 服务，开启 `useDecisions`。只使用受信任、可自行取得授权的本地服务。DSH 标准包未附带该服务。真实模型的生成存在随机性，请重复采样并人工核对。
 - `LEARN_REQUIRE_SANDBOX=1 npm run eval:mock` 要求 DSH 成功运行命令。未开启严格模式时，只有宿主明确拒绝无沙箱执行才允许标为 `unavailable`。真实模型的 SQL 实作检查始终要求沙箱输出。独立的 `node:sqlite` 对照只运行固定的合成查询。
 - `node eval/material-search.mjs` 在合成教材上检查本地检索结果和耗时。
+- `npm run eval:apprentice` 用 `eval/apprentice-cases.json` 的 20 个合成案例（程序 11、概念 4、手艺 5）评估教回学徒：每例分别给“删掉一条关键规则”和“完整”两版讲解，走产品里的 `runApprentice`（同一提示词、引用核对与 must/consider 分档），再由同一模型按标准答案评分。默认 `deepseek-flash`、1 轮，约 40 次试验，会产生费用。它用直连 API 替代 DSH spawn，只衡量提示词质量；真实子代理链路由 `native_abc_browser.py` 验证。可加 `-- --domain craft`、`-- --repeats 2`、`-- --out result.json`。
 
 程序场景覆盖两笔游客单、熟手、完整示范、中止、忘记和照抄。隔日回访用预置的历史时间。其他场景检查概念模拟、原文块引用和真实改稿。追问次数和术语检查只供筛查，需人工判断引导是否合适。验收还应检查导师是否过早透露答案、是否真的理解学习者做过什么。
 
