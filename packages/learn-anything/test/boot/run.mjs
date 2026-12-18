@@ -9,6 +9,8 @@ import { map, resume, simulate } from './fixtures.mjs'
 const learningTools = [
   'learn_map', 'learn_note', 'learn_review', 'learn_visual', 'learn_question', 'learn_feedback',
   'ingest_material', 'material_list', 'material_search', 'material_read',
+  // Real DSH provides terminalController and subagents, so F4/F5 tools register too.
+  'learn_terminal_list', 'learn_terminal_read', 'material_preread',
 ]
 // Feed the model-visible revision from the preceding tool result back through
 // the real DSH argument schema. This also checks that the host forwards it.

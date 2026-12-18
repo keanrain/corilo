@@ -1,13 +1,14 @@
 import React, { useState } from 'react'
-import { Archive, ArrowLeft, Copy, Download, FileText, NotebookPen, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, NotebookPen, Plus, Trash2 } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
 import { download, notePatch, request } from './api.js'
 
 const kinds = { aha: 'notes.kindAha', pitfall: 'notes.kindPitfall', work: 'notes.kindWork' }
 const literal = value => typeof value === 'string' ? value : JSON.stringify(value)
 
-function LegacyArchive({ archive, t }) {
+function LegacyArchive({ archive, sourceLabels, t }) {
   if (!archive) return null
+  const cite = (ref) => sourceLabels?.[ref] ?? ref
   return (
     <details className="la-sheet la-archive">
       <summary><Archive size={14} />{t('notes.legacyTitle')}</summary>
@@ -23,8 +24,8 @@ function LegacyArchive({ archive, t }) {
           {model.examples.map((example, n) => <div className="la-example" key={n}>
             {example?.input != null && example?.output != null ? <>
               <p>{literal(example.input)} → {literal(example.output)}</p>
-              <small>{[example.polarity, example.checked && t('notes.checked'), example.source,
-                ...(Array.isArray(example.sources) ? example.sources : [])].filter(Boolean).map(literal).join(' · ')}</small>
+              <small>{[example.polarity, example.checked && t('notes.checked'), example.source && cite(example.source),
+                ...(Array.isArray(example.sources) ? example.sources.map(cite) : [])].filter(Boolean).map(literal).join(' · ')}</small>
             </> : literal(example)}
           </div>)}
         </section>
@@ -75,7 +76,7 @@ function Export({ sessionId, kpId, t, dirty, anyDraft }) {
   )
 }
 
-export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft }) {
+export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft, onOpenSource }) {
   const [newEntry, setNewEntry] = useState(null)
   const { view } = doc
   if (!view) return (
@@ -89,6 +90,8 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
   const patch = notePatch(view, draft)
   const dirty = Object.keys(patch).length > 0
   const criteria = course?.capstone?.criteria.filter(c => view.servesCriteria.includes(c.id)) ?? []
+  const sourceLabels = view.sourceLabels ?? {}
+  const sourceTargets = view.sourceTargets ?? {}
   function edit(next) {
     doc.edit(Object.keys(notePatch(view, next)).length ? next : null)
   }
@@ -115,7 +118,19 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
       <section className="la-sheet">
         <h2>{view.title}</h2>
         {view.sources.length > 0 && <div className="la-flex" role="group" aria-label={t('notes.sourceLabel')}>
-          {view.sources.map((source, i) => <code key={i}>{source}</code>)}
+          {view.sources.map((source, i) => {
+            const label = sourceLabels[source]
+            const target = sourceTargets[source]
+            if (label && onOpenSource && target) {
+              return <button key={i} type="button" className="la-source-chip la-source-btn" data-source-ref={source}
+                title={t('source.open', { title: label })} onClick={() => onOpenSource(source, target)}>
+                <BookOpen size={12} aria-hidden="true" />{label}
+              </button>
+            }
+            return label
+              ? <span key={i} className="la-source-chip" title={source}>{label}</span>
+              : <code key={i}>{source}</code>
+          })}
         </div>}
         {criteria.map(c => <p className="la-muted" key={c.id}>{c.text}</p>)}
         <label>{t('notes.intuitionLabel')}
@@ -146,11 +161,20 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
           <textarea name="entry" autoFocus={!!entry.key && entry.key === newEntry}
             rows={3} maxLength={1500} value={entry.text} aria-label={t(kinds[entry.kind])}
             placeholder={t('notes.entryPlaceholder')} onChange={e => update(i, { text: e.target.value })} />
+          {entry.source && sourceLabels[entry.source] && (
+            onOpenSource && sourceTargets[entry.source]
+              ? <button type="button" className="la-source-chip la-source-btn la-source-hint" data-source-ref={entry.source}
+                  title={t('source.open', { title: sourceLabels[entry.source] })}
+                  onClick={() => onOpenSource(entry.source, sourceTargets[entry.source])}>
+                  <BookOpen size={12} aria-hidden="true" />{sourceLabels[entry.source]}
+                </button>
+              : <small className="la-muted la-source-hint">{sourceLabels[entry.source]}</small>
+          )}
           <input name="source" maxLength={2000} value={entry.source ?? ''} aria-label={t('notes.sourceLabel')}
             placeholder={t('notes.sourcePlaceholder')} onChange={e => update(i, { source: e.target.value })} />
         </div>)}
       </fieldset>
-      <LegacyArchive archive={view.legacyArchive} t={t} />
+      <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />
     </div>
   )
 }

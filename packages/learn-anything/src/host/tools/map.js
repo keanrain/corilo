@@ -43,6 +43,8 @@ function describeMap(view, revision, receipt) {
   if (learner.strengths.length) lines.push(`擅长 ${learner.strengths.join('、')}`)
   if (learner.watchouts.length) lines.push(`留意 ${learner.watchouts.join('、')}`)
   if (!receipt) {
+    const labels = view.sourceLabels ?? {}
+    const cite = (ref) => labels[ref] ? `${labels[ref]} [${ref}]` : ref
     for (const chapter of chapters) {
       lines.push('[' + chapter.id + '] ' + chapter.title)
       for (const kp of chapter.kps) {
@@ -50,13 +52,13 @@ function describeMap(view, revision, receipt) {
         const context = [
           kp.prerequisites.length && `先修 ${kp.prerequisites.join(', ')}`,
           kp.servesCriteria.length && `对应 ${kp.servesCriteria.join(', ')}`,
-          kp.sources.length && `材料 ${kp.sources.join(', ')}`,
+          kp.sources.length && `材料 ${kp.sources.map(cite).join(', ')}`,
           kp.activeDifficulty,
         ].filter(Boolean)
         lines.push(`- [${kp.id}] ${kp.title}（${[kp.status, status, ...context].join(' · ')}）`)
       }
     }
-    for (const resource of view.resources) lines.push(`- ${resource.title} ${resource.url} ${resource.note}`)
+    for (const resource of view.resources) lines.push(`- ${resource.title} ${cite(resource.url)} ${resource.note}`)
   }
   return { text: lines.join('\n'), stats, ...(revision && { revision }) }
 }
@@ -124,7 +126,7 @@ async function update(args, cwd, now, options) {
 export const learnMap = {
   name: 'learn_map',
   managesReadTransaction: true,
-  description: 'Read the course and resume point, save a complete map (goal and chapters required, reuse stable ids), or update a status, criterion, learner profile or resume point. Status changes do not verify mastery.',
+  description: 'Read the course and resume point, save the current map snapshot (goal and chapters required, reuse stable ids—for new or broad topics, start small with 1 focused stage of 2–4 nodes instead of a full textbook syllabus, and append later chapters on demand), or update a status, criterion, learner profile or resume point. Status changes do not verify mastery.',
   parameters: {
     action: { ...required, enum: ['read', 'save', 'update'] },
     expected: { ...string, description: 'Copy expected from learn_map(read) to replace an existing route or change a node status or criterion. On conflict, read and reconcile before editing.' },

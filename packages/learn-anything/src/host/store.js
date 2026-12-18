@@ -397,6 +397,12 @@ export async function writeJson(file, value) {
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   try { await writeFile(tmp, JSON.stringify(value, null, 2) + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 }); await rename(tmp, file) } finally { await rm(tmp, { force: true }) }
 }
+export async function writeText(file, text) {
+  if (logicalPath(file)) throw new Error('Expected a non-logical workspace file')
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+  try { await writeFile(tmp, String(text), { encoding: 'utf8', flag: 'wx', mode: 0o600 }); await rename(tmp, file) } finally { await rm(tmp, { force: true }) }
+}
 export async function appendJsonl(file, value) {
   const entry = logicalPath(file)
   if (!entry?.log) throw new Error('Expected a learner event log')

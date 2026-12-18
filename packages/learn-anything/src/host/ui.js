@@ -4,6 +4,8 @@ import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
 import {
   computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot,
 } from './model.js'
+import { ensureMaterialReader } from './ingest.js'
+import { registerLearnActionCardsHost } from './action-cards.js'
 import { withWorkspaceWrite } from './store.js'
 import { interact } from './practice.js'
 import { createLearningTopics } from './topics.js'
@@ -68,6 +70,12 @@ const actions = {
     fields: [],
     run: (cwd, _args, options) => computeLearnStats(cwd, new Date(), options),
   },
+  'material/prepare-reader': {
+    fields: ['ref'],
+    valid: ({ ref }) => nonempty(ref),
+    writeLock: true,
+    run: (cwd, { ref }) => ensureMaterialReader(cwd, ref),
+  },
   'map/read': { fields: [], run: mapRead },
   'map/save': {
     fields: ['expected', 'patch'],
@@ -115,15 +123,16 @@ async function handle(ctx, action, request) {
   const { sessionId, ...args } = body
   const cwd = authorize(ctx, sessionId)
   if (cwd instanceof Response) return cwd
-  const writing = Boolean(action.latest)
-  if (!only(args, action.fields) || (writing && !nonempty(args.expected)) || (action.valid && !action.valid(args))) {
+  const expectsRevision = Boolean(action.latest)
+  const useWriteLock = Boolean(action.latest || action.writeLock)
+  if (!only(args, action.fields) || (expectsRevision && !nonempty(args.expected)) || (action.valid && !action.valid(args))) {
     return invalid()
   }
   const options = { session: ctx.sessions.get(sessionId), decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
   try {
     const run = async () => {
       request.signal.throwIfAborted()
-      if (writing) {
+      if (useWriteLock) {
         // A queued request may outlive a session, an archive or a preset change.
         const authorized = authorize(ctx, sessionId)
         if (authorized instanceof Response) return authorized
@@ -135,7 +144,7 @@ async function handle(ctx, action, request) {
     }
     // Each read action owns one snapshot. An outer full read would fetch all
     // notebooks and event history before a compact status or map request.
-    const value = await (writing ? withWorkspaceWrite(cwd, run) : run())
+    const value = await (useWriteLock ? withWorkspaceWrite(cwd, run) : run())
     return value instanceof Response ? value : Response.json({ ok: true, value }, { headers })
   } catch (error) {
     if (error.code === 'MIGRATION_REQUIRED') return failure(409, error.code, 'Migrate JSON learner records to SQLite before opening this workspace.')
@@ -145,7 +154,7 @@ async function handle(ctx, action, request) {
       const { code, message, maxBytes, actualBytes } = error
       return failure(413, code, message, { maxBytes, actualBytes })
     }
-    if (error.status === 409 && writing) {
+    if (error.status === 409 && expectsRevision) {
       // A competing process may win the SQLite CAS *after* the model's revision
       // check. Read a fresh snapshot outside the failed transaction. Never replay.
       const latest = error.latest ?? await action.latest(cwd, args, options)
@@ -172,4 +181,5 @@ export function apply(ctx, config = {}) {
     scope.provide('learningTopics', topics)
   })
   ctx.inject(['connection', 'sessions'], registerLearningApi)
+  registerLearnActionCardsHost(ctx)
 }

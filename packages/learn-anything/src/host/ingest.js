@@ -345,7 +345,7 @@ const KIND_BY_EXT = { '.pdf': 'pdf', '.epub': 'epub', '.txt': 'text', '.md': 'te
 
 // Apply the same path checks to imported blocks and their sources. An
 // unchanged material ID does not imply that its files are still ordinary.
-async function rejectMaterialLinks(cwd, file) {
+export async function rejectMaterialLinks(cwd, file) {
   let path = resolve(cwd)
   for (const part of relative(path, file).split(sep)) {
     if (!part) break
@@ -356,18 +356,18 @@ async function rejectMaterialLinks(cwd, file) {
   }
 }
 
-async function readMaterialJson(cwd, file, fallback) {
+export async function readMaterialJson(cwd, file, fallback) {
   await rejectMaterialLinks(cwd, file)
   return store.readJson(file, fallback)
 }
 
-async function loadMaterial(cwd, id) {
+export async function loadMaterial(cwd, id) {
   const meta = await readMaterialJson(cwd, join(store.paths(cwd).material(id), 'meta.json'), null)
   if (!meta) throw new Error(`unknown material ${JSON.stringify(id)}: see material_list`)
   return meta
 }
 
-function parseBlockRef(ref, fallbackId) {
+export function parseBlockRef(ref, fallbackId) {
   const m = /^(?:([A-Za-z0-9._-]+)#)?(\d+)$/.exec(String(ref).trim())
   if (!m) throw new Error(`invalid block ref ${JSON.stringify(ref)}: use "<materialId>#<n>" or a number`)
   const id = m[1] ?? fallbackId
@@ -379,7 +379,7 @@ export const ingestMaterial = {
   name: 'ingest_material',
   description:
     'Import a workspace PDF, EPUB, TXT/Markdown file, code repository directory, or HTTPS Git repository URL into numbered blocks. ' +
-    'Returns its table of contents with block ids; read blocks with material_read and cite them as sources. Unchanged content reuses its id; changed content gets a new id so existing citations stay valid.',
+    'Returns its table of contents with internal block ids for material_read and sources fields; in learner-visible replies, cite the material title and section heading rather than raw ids. Unchanged content reuses its id; changed content gets a new id so existing citations stay valid.',
   parameters: {
     path: { type: 'string', required: true, description: '工作区内的文件或目录路径，或无凭据的 HTTPS Git 仓库 URL' },
     title: { type: 'string', description: '材料标题；省略则从文件中读取' },
@@ -415,6 +415,25 @@ export const ingestMaterial = {
   },
 }
 
+const cleanSingleLine = value => String(value ?? '').replace(/[\r\n]+/g, ' ').trim()
+
+export function renderMaterialReader(meta, blocks) {
+  const title = cleanSingleLine(meta?.title || meta?.id || 'Material')
+  const lines = [`《${title}》`]
+  if (meta?.path) lines.push(`来源：${cleanSingleLine(meta.path)}`)
+  lines.push('')
+  const linesByBlock = new Map()
+  for (const block of blocks ?? []) {
+    const loc = block?.loc ? ` (${cleanSingleLine(block.loc)})` : ''
+    const heading = cleanSingleLine(block?.title) || `第 ${block.n} 节`
+    linesByBlock.set(block.n, lines.length + 1)
+    lines.push(`=== [${block.n}] ${heading}${loc} ===`)
+    const body = String(block?.text ?? '').replace(/\r\n?/g, '\n')
+    lines.push(...body.split('\n'), '')
+  }
+  return { text: lines.join('\n'), linesByBlock }
+}
+
 async function persistMaterial(args, env, parsed, kind, relPath, repository) {
     const blocks = toBlocks(parsed.sections)
     if (!blocks.length) throw new Error('no readable text found in this material')
@@ -429,18 +448,30 @@ async function persistMaterial(args, env, parsed, kind, relPath, repository) {
     }
     const id = existing?.id ?? store.newId('m')
     const dir = store.paths(env.cwd).material(id)
+    const title = args.title || parsed.title || basename(relPath)
+    const reader = renderMaterialReader({ id, title, path: relPath }, blocks)
     const meta = {
-      id, kind, path: relPath, title: args.title || parsed.title || basename(relPath),
+      id, kind, path: relPath, title,
       ...(repository ? { repository } : {}),
       chars: blocks.reduce((n, b) => n + b.text.length, 0),
-      blocks: blocks.map(({ n, title, loc, text }) => ({ n, title, loc, chars: text.length })),
+      blocks: blocks.map(({ n, title: blockTitle, loc, text }) => ({
+        n, title: blockTitle, loc, chars: text.length, readerLine: reader.linesByBlock.get(n),
+      })),
       hash,
       revision: Math.max(0, ...history.map((m) => m.revision ?? 0)) + 1,
       ingestedAt: env.now().toISOString(),
     }
+    const readerFile = join(dir, 'reader.txt')
+    await rejectMaterialLinks(env.cwd, readerFile)
+    const readerStat = await lstat(readerFile).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
+    if (readerStat && !readerStat.isFile()) throw new Error('material reader path must be a regular file')
     if (!existing) await store.writeJson(join(dir, 'blocks.json'), blocks)
+    if (!existing || !readerStat || existing.title !== title) await store.writeText(readerFile, reader.text)
     await store.writeJson(join(dir, 'meta.json'), meta)
-    return `${existing ? '已重新导入' : '已导入'}「${meta.title}」（${kind}，${blocks.length} 块，约 ${meta.chars} 字），id=${id}。\n\n${tocText(meta)}`
+    const hint = (blocks.length >= 8 || meta.chars >= 16000)
+      ? `\n提示：这份材料篇幅较长，可先调用 material_preread(materialId="${id}") 粗读分章并起草第 1 阶段 2–4 个起步节点。`
+      : ''
+    return `${existing ? '已重新导入' : '已导入'}「${meta.title}」（${kind}，${blocks.length} 块，约 ${meta.chars} 字），id=${id}。${hint}\n\n${tocText(meta)}`
 }
 
 function tocText(meta, limit = 200) {
@@ -485,11 +516,153 @@ export const materialList = {
   },
 }
 
+/** Format a human-readable material citation ("《标题》 · 小节") without exposing raw internal IDs. */
+export function formatBlockCitation(meta, block) {
+  const materialTitle = String(meta?.title ?? '').trim()
+  const blockTitle = String(block?.title ?? '').trim()
+  const showLoc = meta?.kind === 'pdf' && block?.loc && !/^第\s*\d+/.test(blockTitle)
+  const loc = showLoc ? `（${block.loc}）` : ''
+  if (!materialTitle) return `${blockTitle}${loc}` || (meta?.id && block?.n ? `${meta.id}#${block.n}` : '')
+  if (!blockTitle || blockTitle === materialTitle) {
+    return `《${materialTitle}》${loc || (block?.n ? ` · 第 ${block.n} 节` : '')}`
+  }
+  if (blockTitle.startsWith(materialTitle + '（')) {
+    return `《${materialTitle}》${blockTitle.slice(materialTitle.length)}${loc}`
+  }
+  return `《${materialTitle}》 · ${blockTitle}${loc}`
+}
+
+/** Resolve internal material block refs (m-xxxx#n) to human-readable titles; pass through URLs and unknown refs. */
+export async function resolveSourceLabels(cwd, sources = []) {
+  const labels = {}
+  const cache = new Map()
+  for (const raw of sources) {
+    const ref = typeof raw === 'string' ? raw.trim() : ''
+    if (!ref || ref in labels || /^https?:\/\//i.test(ref)) continue
+    let parsed
+    try { parsed = parseBlockRef(ref) } catch { continue }
+    try {
+      if (!cache.has(parsed.id)) {
+        cache.set(parsed.id, await loadMaterial(cwd, parsed.id))
+      }
+      const meta = cache.get(parsed.id)
+      const block = Array.isArray(meta?.blocks) ? meta.blocks.find((b) => b.n === parsed.n) : null
+      if (block) labels[ref] = formatBlockCitation(meta, block)
+    } catch {
+      // Missing or unreadable material falls back gracefully to the raw ref.
+    }
+  }
+  return labels
+}
+
+/** Pure read-only source jump descriptor for material block refs. Never writes to disk. */
+export async function resolveSourceTargets(cwd, sources = []) {
+  const targets = {}
+  const cache = new Map()
+  for (const raw of sources) {
+    const ref = typeof raw === 'string' ? raw.trim() : ''
+    if (!ref || ref in targets || /^https?:\/\//i.test(ref)) continue
+    let parsed
+    try { parsed = parseBlockRef(ref) } catch { continue }
+    try {
+      if (!cache.has(parsed.id)) {
+        const meta = await loadMaterial(cwd, parsed.id)
+        const dir = store.paths(cwd).material(parsed.id)
+        const readerFile = join(dir, 'reader.txt')
+        let hasReader = false
+        try {
+          await rejectMaterialLinks(cwd, readerFile)
+          const entry = await lstat(readerFile).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
+          hasReader = Boolean(entry && entry.isFile() && !entry.isSymbolicLink() && entry.nlink <= 1)
+        } catch {
+          hasReader = false
+        }
+        cache.set(parsed.id, { meta, hasReader })
+      }
+      const { meta, hasReader } = cache.get(parsed.id)
+      const block = Array.isArray(meta?.blocks) ? meta.blocks.find((b) => b.n === parsed.n) : null
+      if (!block) continue
+      const line = Number.isInteger(block.readerLine) && block.readerLine >= 1 ? block.readerLine : null
+      targets[ref] = {
+        label: formatBlockCitation(meta, block),
+        materialId: parsed.id,
+        blockN: parsed.n,
+        path: `.learn/materials/${parsed.id}/reader.txt`,
+        line,
+        ready: Boolean(hasReader && line),
+      }
+    } catch {
+      // Missing, symlined, or unreadable material falls back gracefully.
+    }
+  }
+  return targets
+}
+
+/** Lazily generate reader.txt + readerLine metadata for an existing material block ref under write lock. */
+export async function ensureMaterialReader(cwd, rawRef) {
+  const ref = typeof rawRef === 'string' ? rawRef.trim() : ''
+  if (!ref || /^https?:\/\//i.test(ref)) {
+    throw Object.assign(new Error('Invalid material reference.'), { status: 400 })
+  }
+  let parsed
+  try {
+    parsed = parseBlockRef(ref)
+  } catch (err) {
+    throw Object.assign(new Error(err.message), { status: 400 })
+  }
+  const { id, n } = parsed
+  const dir = store.paths(cwd).material(id)
+  const metaFile = join(dir, 'meta.json')
+  const blocksFile = join(dir, 'blocks.json')
+  const readerFile = join(dir, 'reader.txt')
+
+  let meta
+  try {
+    meta = await loadMaterial(cwd, id)
+  } catch (err) {
+    if (/must not contain|outside|invalid/i.test(err.message)) throw Object.assign(new Error(err.message), { status: 400 })
+    throw Object.assign(new Error(err.message), { status: 404 })
+  }
+  const blocks = await readMaterialJson(cwd, blocksFile, [])
+  const block = blocks.find((b) => b.n === n)
+  if (!block) throw Object.assign(new Error(`Material ${id} has no block ${n}.`), { status: 404 })
+
+  await rejectMaterialLinks(cwd, metaFile)
+  await rejectMaterialLinks(cwd, readerFile)
+  const readerEntry = await lstat(readerFile).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
+  if (readerEntry && (readerEntry.isSymbolicLink() || readerEntry.nlink > 1 || !readerEntry.isFile())) {
+    throw Object.assign(new Error('material paths must not contain symbolic or hard links'), { status: 400 })
+  }
+
+  const metaBlock = Array.isArray(meta.blocks) ? meta.blocks.find((b) => b.n === n) : null
+  let line = Number.isInteger(metaBlock?.readerLine) && metaBlock.readerLine >= 1 ? metaBlock.readerLine : null
+  if (!readerEntry || !line) {
+    const reader = renderMaterialReader(meta, blocks)
+    line = reader.linesByBlock.get(n)
+    await store.writeText(readerFile, reader.text)
+    const nextBlocks = (Array.isArray(meta.blocks) ? meta.blocks : blocks).map((b) => ({
+      ...b,
+      readerLine: reader.linesByBlock.get(b.n) ?? b.readerLine,
+    }))
+    await store.writeJson(metaFile, { ...meta, blocks: nextBlocks })
+  }
+
+  return {
+    ref: `${id}#${n}`,
+    label: formatBlockCitation(meta, block),
+    materialId: id,
+    blockN: n,
+    path: `.learn/materials/${id}/reader.txt`,
+    line,
+    ready: true,
+  }
+}
+
 export const materialRead = {
   name: 'material_read',
   description:
-    'Read material blocks by reference ("m-xxxx#3", or bare numbers together with materialId). Read only what the current knowledge point needs; ' +
-    'base explanations and examples on these blocks and cite their ids.',
+    'Read material blocks by internal reference ("m-xxxx#3", or bare numbers together with materialId). Read only what the current knowledge point needs; ' +
+    'base explanations and examples on these blocks, keep raw block ids for tool calls only, and cite the material title and section heading in learner-visible replies.',
   parameters: {
     materialId: { type: 'string', description: '默认材料 id（blocks 里写裸数字时使用）' },
     blocks: { type: 'array', required: true, items: { type: 'string' }, description: '块引用，如 ["m-ab12#3", "m-ab12#4"] 或 ["3","4"]' },
@@ -502,17 +675,19 @@ export const materialRead = {
     for (const ref of args.blocks) {
       const { id, n } = parseBlockRef(ref, args.materialId)
       if (!cache.has(id)) {
-        await loadMaterial(env.cwd, id)
-        cache.set(id, await readMaterialJson(env.cwd, join(store.paths(env.cwd).material(id), 'blocks.json'), []))
+        const meta = await loadMaterial(env.cwd, id)
+        const blocks = await readMaterialJson(env.cwd, join(store.paths(env.cwd).material(id), 'blocks.json'), [])
+        cache.set(id, { meta, blocks })
       }
-      const block = cache.get(id).find((b) => b.n === n)
+      const { meta, blocks } = cache.get(id)
+      const block = blocks.find((b) => b.n === n)
       if (!block) throw new Error(`material ${id} has no block ${n}`)
       if (total + block.text.length > READ_LIMIT && out.length) {
         out.push(`（已达单次读取上限，剩余块请再次调用：${args.blocks.slice(args.blocks.indexOf(ref)).join(', ')}）`)
         break
       }
       total += block.text.length
-      out.push(`### ${id}#${n} ${block.title}${block.loc ? `（${block.loc}）` : ''}\n\n${block.text}`)
+      out.push(`### ${formatBlockCitation(meta, block)} [${id}#${n}]\n\n${block.text}`)
     }
     return out.join('\n\n---\n\n')
   },
@@ -522,7 +697,7 @@ const indexMaterial = createMaterialIndexer()
 
 export const materialSearch = {
   name: 'material_search',
-  description: 'Find material blocks using Chinese/English word segmentation and BM25 length-normalized ranking. Returns block ids and snippets; read the blocks before citing them.',
+  description: 'Find material blocks using Chinese/English word segmentation and BM25 length-normalized ranking. Returns internal block ids, material titles, and snippets; read blocks with material_read before citing their title and section to the learner.',
   parameters: {
     query: { type: 'string', required: true, description: '自然语言或关键词；支持连续中文与中英混合，按 BM25 相关度排序' },
     materialId: { type: 'string', description: '只搜某个材料' },
@@ -544,14 +719,14 @@ export const materialSearch = {
         const blocks = await readMaterialJson(env.cwd, file, [])
         const stats = indexMaterial(file, meta.revision, blocks)
         for (const [i, block] of blocks.entries()) {
-          documents.push({ ref: `${meta.id}#${block.n}`, materialKind: meta.kind, block, ...stats[i] })
+          documents.push({ ref: `${meta.id}#${block.n}`, materialKind: meta.kind, meta, block, ...stats[i] })
         }
       }
       return rankIndexed(documents, terms, Math.max(20, limit))
     })
     if (!hits.length) return `没有匹配「${terms.join(' ')}」的块。`
     const ranked = await rerankMaterialBlocks({ cwd: env.cwd, query: args.query, hits, signal: env.signal })
-    return ranked.slice(0, limit).map((h) => `- ${h.ref} ${h.block.title}：…${h.snippet}…`).join('\n')
+    return ranked.slice(0, limit).map((h) => `- ${h.ref} ${formatBlockCitation(h.meta, h.block)}：…${h.snippet}…`).join('\n')
   },
 }
 

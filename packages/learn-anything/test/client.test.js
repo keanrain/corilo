@@ -28,7 +28,8 @@ jsx.deregister()
 
 function plugin() {
   const bundle = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
-  let module, tab, definition, dict
+  let module, tab, dict
+  const definitions = new Map()
   const slots = new Map()
   const document = { head: { append() {} }, createElement: () => ({ dataset: {} }) }
   const window = new EventTarget()
@@ -42,7 +43,7 @@ function plugin() {
       getSnapshot: () => ({ active: 'zh' }),
     },
     sidebarRightTabs: { register(value) { tab = value } },
-    uiConversation: { events: { register(value) { definition = value } } },
+    uiConversation: { events: { register(value) { definitions.set(value.kind, value) } } },
     slots: {
       inject: (_, run) => run(),
       register({ name, key, locale }, component) {
@@ -51,10 +52,10 @@ function plugin() {
       },
     },
   })
-  return { module, tab, definition, dict, slots }
+  return { module, tab, definition: definitions.get('corilo-learn-visual'), definitions, dict, slots }
 }
 
-const { module, tab, definition, dict, slots } = plugin()
+const { module, tab, definition, definitions, dict, slots } = plugin()
 const translate = (dict, key, args = {}) => dict[key].replace(/\{(\w+)\}/g, (_, k) => args[k])
 const t = (key, args) => translate(dict.zh, key, args)
 const en = (key, args) => translate(dict.en, key, args)
@@ -75,7 +76,7 @@ const map = {
   chapters: [{ id: 'ch', title: 'Counts', kps: [kp] }], resources: [], stats: { current: { id: 'a' } },
 }
 
-test('DSH receives one retained guide tab, a chat-only event definition and eight compact rows', () => {
+test('DSH receives one retained guide tab, chat event definitions and compact tool rows', () => {
   assert.equal(module.name, '@corilo/learn-anything')
   assert.equal(tab.id, 'corilo-learn')
   assert.equal(tab.kind, tab.id)
@@ -83,6 +84,7 @@ test('DSH receives one retained guide tab, a chat-only event definition and eigh
   assert.equal(tab.guide[0].title(), '学习')
   assert.equal(definition.kind, 'corilo-learn-visual')
   assert.equal(definition.target, 'chat')
+  assert.equal(definitions.get('corilo-learn-sources')?.target, 'chat')
   const event = { type: 'tool/result', surfaceOp: 'append', seq: 8, data: { meta: { learnVisual: { kind: 'simulate' } } } }
   assert.equal(definition.match(event).id, '8')
   assert.equal(definition.match({ ...event, surfaceOp: 'replace' }), null)
@@ -91,7 +93,7 @@ test('DSH receives one retained guide tab, a chat-only event definition and eigh
   const node = definition.buildViewNode({ state, id: '8', key: 'k8' })
   assert.equal(node.anchorSeq, 8)
   assert.equal(node.data.visual, event.data.meta.learnVisual)
-  for (const key of ['learn_map', 'learn_note', 'learn_review', 'learn_visual', 'ingest_material', 'material_list', 'material_read', 'material_search']) {
+  for (const key of ['learn_map', 'learn_note', 'learn_review', 'learn_visual', 'ingest_material', 'material_list', 'material_read', 'material_search', 'material_preread', 'learn_terminal_list', 'learn_terminal_read']) {
     const row = slots.get(key)
     assert.match(render(row, { phase: 'call' }), /…/)
     const block = { content: [{ type: 'text', text: 'Recorded\nPrivate assessment' }] }
@@ -162,6 +164,20 @@ test('notes show sources, linked criteria and collapsed historical records, and 
     removeEntryIds: ['3'],
   })
   assert.deepEqual(notePatch(note, { ...note, intuition: '' }), { intuition: '' })
+
+  const resolvedNote = { ...note, sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' } }
+  const resolvedHtml = render(NotesView, { doc: { base: { revision: 'v1' }, view: resolvedNote, pages: new Map() }, course: map })
+  assert.match(resolvedHtml, /class="la-source-chip"[^>]*>《SQL 指南》 · 聚合函数<\/span>/)
+  assert.match(resolvedHtml, /class="la-muted la-source-hint">《SQL 指南》 · 聚合函数<\/small>/)
+
+  const resolvedMap = {
+    ...map,
+    resources: [{ title: '参考材料', url: 'm-ab12#3', note: '' }],
+    sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' },
+  }
+  const mapHtml = render(MapView, { doc: { base: { revision: 'v1' }, view: resolvedMap }, notePages: new Map() })
+  assert.ok(mapHtml.includes('《SQL 指南》 · 聚合函数'), 'MapView resources should render resolved material title')
+  assert.ok(!mapHtml.includes('<p>m-ab12#3</p>'), 'MapView resources should not render raw material block ID')
 })
 
 test('panes share drafts only within one DSH client and session until discard or teardown', () => {

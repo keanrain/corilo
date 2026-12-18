@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
-import { ingestMaterial, materialRead, materialList, materialSearch, listMaterials, validateSources, chunk, htmlToText, decodeEntities, decodeText } from '../src/host/ingest.js'
+import { ingestMaterial, materialRead, materialList, materialSearch, listMaterials, validateSources, formatBlockCitation, resolveSourceLabels, chunk, htmlToText, decodeEntities, decodeText } from '../src/host/ingest.js'
 
 async function workspace() {
   const cwd = await mkdtemp(join(tmpdir(), 'learn-ingest-'))
@@ -240,3 +240,52 @@ test('parseEpub skips non-text media entries and enforces the uncompressed text 
   }, { level: 9 })
   assert.throws(() => parseEpub(huge), /uncompressed limit/)
 })
+
+test('material citations format and resolve to readable titles across tools, snapshots and markdown export', async () => {
+  const { env, cleanup } = await workspace()
+  try {
+    const { saveMapSnapshot, readMapSnapshot, saveNoteSnapshot, readNoteSnapshot, exportNoteMarkdown } = await import('../src/host/model.js')
+    await writeFile(join(env.cwd, 'guide.md'), '# 第一节\n闭包记住词法环境。\n\n# 第二节\n作用域链从内向外查找。\n')
+    const out = await ingestMaterial.execute({ path: 'guide.md', title: 'JavaScript 精要' }, env)
+    const id = /id=(m-[a-z0-9]+)/.exec(out)[1]
+    const ref2 = `${id}#2`
+
+    const readOut = await materialRead.execute({ blocks: [ref2] }, env)
+    assert.match(readOut, new RegExp(`^### 《JavaScript 精要》 · 第二节 \\[${ref2}\\]`))
+
+    const searchOut = await materialSearch.execute({ query: '作用域链' }, env)
+    assert.match(searchOut, new RegExp(`^- ${ref2} 《JavaScript 精要》 · 第二节：`))
+
+    assert.equal(formatBlockCitation({ id, title: '书名', kind: 'epub' }, { n: 1, title: '第一章', loc: 'text/c1.xhtml' }), '《书名》 · 第一章')
+    assert.equal(formatBlockCitation({ id, title: '论文', kind: 'pdf' }, { n: 1, title: '引言', loc: 'p.1–3' }), '《论文》 · 引言（p.1–3）')
+    assert.equal(formatBlockCitation({ id, title: '论文', kind: 'pdf' }, { n: 1, title: '第 1–5 页', loc: 'p.1–5' }), '《论文》 · 第 1–5 页')
+    assert.equal(formatBlockCitation({ id, title: 'notes.md', kind: 'text' }, { n: 1, title: 'notes.md' }), '《notes.md》 · 第 1 节')
+
+    const labels = await resolveSourceLabels(env.cwd, [ref2, 'https://example.test/doc', 'm-missing#1'])
+    assert.deepEqual(labels, { [ref2]: '《JavaScript 精要》 · 第二节' })
+
+    const now = new Date('2026-10-16T00:00:00Z')
+    await saveMapSnapshot(env.cwd, {
+      patch: {
+        goal: '掌握作用域',
+        domain: 'conceptual',
+        chapters: [{ id: 'ch1', title: '基础', kps: [{ id: 'scope', title: '作用域链', sources: [ref2] }] }],
+        resources: [{ title: '参考材料', url: ref2, note: '' }],
+      },
+    }, now)
+    const mapSnap = await readMapSnapshot(env.cwd, now)
+    assert.equal(mapSnap.view.sourceLabels[ref2], '《JavaScript 精要》 · 第二节')
+
+    const noteInitial = await readNoteSnapshot(env.cwd, 'scope')
+    assert.equal(noteInitial.view.sourceLabels[ref2], '《JavaScript 精要》 · 第二节')
+    await saveNoteSnapshot(env.cwd, {
+      kpId: 'scope',
+      expected: noteInitial.revision,
+      upsertEntries: [{ kind: 'aha', text: '查找按定义时词法作用域', source: ref2 }],
+    }, now)
+    const exported = await exportNoteMarkdown(env.cwd, 'scope')
+    assert.match(exported.markdown, /《JavaScript 精要》 · 第二节/)
+    assert.doesNotMatch(exported.markdown, new RegExp(id), 'exported markdown must not leak raw material id')
+  } finally { await cleanup() }
+})
+

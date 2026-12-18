@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  ArrowDown, ArrowRight, ArrowUp, Bookmark, Check, ChevronRight, Circle, FileText, Flag,
+  ArrowDown, ArrowRight, ArrowUp, BookOpen, Bookmark, Check, ChevronRight, Circle, FileText, Flag,
   Map as MapIcon, Pencil, Plus, RotateCcw, Trash2,
 } from 'lucide-react'
 import { PlanStep } from './handoff.jsx'
@@ -66,7 +66,7 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
   )
 }
 
-function Goal({ view, t, prompt }) {
+function Goal({ view, t, prompt, onOpenSource }) {
   const { capstone, resources, goal } = view
   const label = <><Flag size={14} /><span>{t('map.goalLabel')}</span><strong>{goal}</strong></>
   if (!capstone && !resources.length) return <div className="la-goal">{label}</div>
@@ -88,9 +88,20 @@ function Goal({ view, t, prompt }) {
       </div>}
       {resources.length > 0 && <details>
         <summary>{t('map.resources')} · {resources.length}</summary>
-        {resources.map((r, i) => <div key={i}>
-          <strong>{r.title}</strong><p>{r.url}</p>{r.note && <p>{r.note}</p>}
-        </div>)}
+        {resources.map((r, i) => {
+          const sourceLabel = view.sourceLabels?.[r.url] ?? r.url
+          const target = view.sourceTargets?.[r.url]
+          return <div key={i}>
+            <strong>{r.title}</strong>
+            {onOpenSource && target
+              ? <button type="button" className="la-source-chip la-source-btn" data-source-ref={r.url}
+                  title={t('source.open', { title: sourceLabel })} onClick={() => onOpenSource(r.url, target)}>
+                  <BookOpen size={12} aria-hidden="true" />{sourceLabel}
+                </button>
+              : <p>{sourceLabel}</p>}
+            {r.note && <p>{r.note}</p>}
+          </div>
+        })}
       </details>}
     </details>
   )
@@ -109,7 +120,7 @@ function Status({ kp, onChange, t, disabled }) {
   )
 }
 
-export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, notePages, collapsed, toggleChapter }) {
+export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, notePages, collapsed, toggleChapter, onOpenSource }) {
   const { view, edit } = doc
   if (!view) return <div className="la-empty la-map">
     <MapIcon size={30} /><h3>{t('map.emptyTitle')}</h3><p>{t('map.emptyHint')}</p>
@@ -128,7 +139,7 @@ export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, set
         prompt={prompt} clueSeen={clueSeen} setClueSeen={setClueSeen} />}
       {!prompt && (view.resume || view.capstone || view.stats.due > 0 || view.stats.fading > 0) &&
         <small className="la-shortcut-hint">{t('chip.busy')}</small>}
-      <Goal view={view} t={t} prompt={prompt} />
+      <Goal view={view} t={t} prompt={prompt} onOpenSource={onOpenSource} />
       <div className="la-route">
         <div className="la-flex la-map-head">
           <span className="la-eyebrow"><MapIcon size={14} />{t('map.path')}</span>

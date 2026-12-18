@@ -4,7 +4,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import * as store from './store.js'
-import { validateSources } from './ingest.js'
+import { resolveSourceLabels, resolveSourceTargets, validateSources } from './ingest.js'
 
 export const DOMAINS = ['conceptual', 'procedural', 'interpretive', 'craft', 'mixed']
 export const KP_STATUSES = ['unread', 'exploring', 'fluent', 'skipped']
@@ -384,11 +384,38 @@ function visibleResume(resume, kps) {
   return resume && kps.some((kp) => kp.id === resume.kpId && kp.status !== 'skipped') ? resume : null
 }
 
+function computeCurrentStage(course, kps, current, resume) {
+  const chapters = Array.isArray(course?.chapters) ? course.chapters : []
+  if (!chapters.length) return null
+  const byId = new Map(kps.map((kp) => [kp.id, kp]))
+  const targetId = current?.id ?? resume?.kpId
+  let idx = targetId ? chapters.findIndex((ch) => ch.kpIds.includes(targetId)) : -1
+  if (idx === -1) {
+    idx = chapters.findIndex((ch) => ch.kpIds.some((id) => {
+      const kp = byId.get(id)
+      return kp && kp.status !== 'skipped'
+    }))
+  }
+  if (idx === -1) return null
+  const ch = chapters[idx]
+  const activeKps = ch.kpIds.map((id) => byId.get(id)).filter((kp) => kp && kp.status !== 'skipped')
+  if (!activeKps.length) return null
+  return {
+    id: ch.id,
+    title: ch.title,
+    index: idx + 1,
+    totalChapters: chapters.length,
+    mastered: activeKps.filter((kp) => kp.capability.verified).length,
+    total: activeKps.length,
+  }
+}
+
 function summarize({ course, rawKps, reviews }, now, { decisionsActive } = {}) {
   const kps = [...route(course)].filter((key) => rawKps.has(key)).map((key) => routePoint(rawKps.get(key)))
   const active = kps.filter((kp) => kp.status !== 'skipped')
   const freshness = kpFreshnessMap(reviews, course, active, now)
   const current = currentKp(course, kps)
+  const resume = visibleResume(course.resume, kps)
   const total = active.length
   const mastered = active.filter((kp) => kp.capability.verified).length
   const fluent = active.filter((kp) => kp.status === 'fluent')
@@ -400,7 +427,8 @@ function summarize({ course, rawKps, reviews }, now, { decisionsActive } = {}) {
     total, skipped: kps.length - total, mastered, fluent: fluent.length,
     selfMarkedFluent: fluent.filter((kp) => kp.statusSource === 'learner' && !kp.capability.verified).length,
     percent: total ? Math.round(mastered / total * 100) : 0,
-    resume: visibleResume(course.resume, kps), decisionsActive: Boolean(decisionsActive),
+    resume, decisionsActive: Boolean(decisionsActive),
+    stage: computeCurrentStage(course, kps, current, resume),
   }
   return { kps, freshness, stats }
 }
@@ -429,8 +457,43 @@ function mapSnapshot(state, now, options) {
   return { revision: canonicalHash(editableMap(course, kps)), view: { goal, domain, learner, resume: stats.resume, capstone, chapters, resources, stats } }
 }
 
+function collectKpSources(kp) {
+  const refs = [...kp.sources]
+  for (const entry of kp.notebook?.entries ?? kp.entries ?? []) if (entry.source) refs.push(entry.source)
+  for (const model of kp.legacyArchive?.models ?? []) {
+    for (const example of model.examples ?? []) {
+      if (typeof example?.source === 'string' && example.source) refs.push(example.source)
+      for (const s of strings(example?.sources)) refs.push(s)
+    }
+  }
+  return refs
+}
+
+function labelsFromTargets(sourceTargets) {
+  const labels = {}
+  for (const [ref, target] of Object.entries(sourceTargets)) {
+    if (target?.label) labels[ref] = target.label
+  }
+  return labels
+}
+
+async function withMapSourceLabels(cwd, snapshot) {
+  if (!snapshot) return null
+  const refs = []
+  for (const r of snapshot.view.resources) if (r.url) refs.push(r.url)
+  for (const ch of snapshot.view.chapters) for (const kp of ch.kps) refs.push(...kp.sources)
+  const sourceTargets = await resolveSourceTargets(cwd, refs)
+  return { ...snapshot, view: { ...snapshot.view, sourceLabels: labelsFromTargets(sourceTargets), sourceTargets } }
+}
+
+async function withNoteSourceLabels(cwd, snapshot) {
+  const refs = collectKpSources(snapshot.view)
+  const sourceTargets = await resolveSourceTargets(cwd, refs)
+  return { ...snapshot, view: { ...snapshot.view, sourceLabels: labelsFromTargets(sourceTargets), sourceTargets } }
+}
+
 export async function readMapSnapshot(cwd, now = new Date(), options) {
-  return mapSnapshot(await loadProgress(cwd), now, options)
+  return withMapSourceLabels(cwd, mapSnapshot(await loadProgress(cwd), now, options))
 }
 
 function editCapstone(value, previous, nowIso) {
@@ -569,7 +632,7 @@ export function saveMapSnapshot(cwd, args, now = new Date(), options = {}) {
       check(typeof expected === 'string', 'Invalid expected revision')
       const latest = mapSnapshot(state, now, options)
       if (!latest) throw notFound('Course')
-      if (expected !== latest.revision) throw conflict(latest)
+      if (expected !== latest.revision) throw conflict(await withMapSourceLabels(cwd, latest))
     }
 
     const stamp = now.toISOString(), refs = new Set(), changed = new Map()
@@ -622,7 +685,7 @@ export function saveMapSnapshot(cwd, args, now = new Date(), options = {}) {
     const next = mergeCourseForWrite(state.raw, edits, stamp)
     await store.writeJson(paths.course, next)
     state.course = normalizeCourse(next)
-    const snapshot = mapSnapshot(state, now, options)
+    const snapshot = await withMapSourceLabels(cwd, mapSnapshot(state, now, options))
     return { ...snapshot, stats: snapshot.view.stats }
   }, () => readMapSnapshot(cwd, now, options))
 }
@@ -713,7 +776,7 @@ function noteSnapshot(raw) {
 }
 
 export function readNoteSnapshot(cwd, kpId) {
-  return store.withWorkspaceRead(cwd, async () => noteSnapshot(await loadKp(cwd, kpId)))
+  return store.withWorkspaceRead(cwd, async () => withNoteSourceLabels(cwd, noteSnapshot(await loadKp(cwd, kpId))))
 }
 
 function editEntries(previous, args, stamp, refs) {
@@ -750,7 +813,7 @@ export function saveNoteSnapshot(cwd, args, now = new Date()) {
     check(typeof args.expected === 'string', 'Expected revision is required')
     const raw = await loadKp(cwd, args.kpId)
     const latest = noteSnapshot(raw)
-    if (args.expected !== latest.revision) throw conflict(latest)
+    if (args.expected !== latest.revision) throw conflict(await withNoteSourceLabels(cwd, latest))
     const stamp = now.toISOString(), refs = new Set()
     const notebook = {
       intuition: args.intuition === undefined ? latest.view.intuition : text(args.intuition, 'intuition', LIMITS.intuition, true),
@@ -760,7 +823,7 @@ export function saveNoteSnapshot(cwd, args, now = new Date()) {
     await checkReferences(cwd, refs)
     const next = mergeKpForWrite(raw, { notebook }, stamp)
     await store.writeJson(store.paths(cwd).kp(args.kpId), next)
-    return noteSnapshot(next)
+    return withNoteSourceLabels(cwd, noteSnapshot(next))
   }, () => readNoteSnapshot(cwd, args.kpId))
 }
 
@@ -771,16 +834,17 @@ function literalMarkdown(value) {
     .replace(/^([ \t]*\d*)([.=-])/gmu, '$1\\$2').replace(/:\/\//g, '\\://')
 }
 
-function noteLines(kp, heading, notebookOnly = false) {
+function noteLines(kp, heading, notebookOnly = false, sourceLabels = {}) {
   const lit = literalMarkdown
+  const cite = (ref) => lit(sourceLabels[ref] ?? ref)
   const { capability, evidence, notebook, legacyArchive } = kp
   const lines = [heading + ' ' + lit(kp.title)]
-  if (kp.sources.length) lines.push('', '参考资料 · ' + kp.sources.map(lit).join('、'))
+  if (kp.sources.length) lines.push('', '参考资料 · ' + kp.sources.map(cite).join('、'))
   if (notebook.intuition) lines.push('', lit(notebook.intuition))
   if (notebook.entries.length) lines.push('')
   for (const entry of notebook.entries) {
     const label = { aha: '顿悟', pitfall: '踩坑', work: '实作' }[entry.kind]
-    lines.push('- ' + label + ' · ' + lit(entry.text) + (entry.source ? ' · ' + lit(entry.source) : ''))
+    lines.push('- ' + label + ' · ' + lit(entry.text) + (entry.source ? ' · ' + cite(entry.source) : ''))
   }
   if (notebookOnly) return lines
   lines.push('', heading + '# 学习证据', '',
@@ -798,7 +862,8 @@ function noteLines(kp, heading, notebookOnly = false) {
       if (model.annotation) lines.push('', '个人批注 · ' + lit(model.annotation))
       for (const h of model.history) lines.push('- ' + [h?.at, h?.text ?? h].filter(Boolean).map(lit).join(' · '))
       for (const example of model.examples) {
-        const sources = new Set([...strings(example?.sources), string(example?.source)])
+        const sources = [...new Set([...strings(example?.sources), string(example?.source)].filter(Boolean))]
+          .map((ref) => sourceLabels[ref] ?? ref)
         const content = example?.input === undefined && example?.output === undefined
           ? example?.text ?? JSON.stringify(example)
           : [example.input, example.output].map((value) => value ?? '').join(' → ')
@@ -814,18 +879,31 @@ export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false } = {}) {
   return store.withWorkspaceRead(cwd, async () => {
     if (kpId !== undefined) {
       const kp = normalizeKp(await loadKp(cwd, kpId))
-      const markdown = noteLines(kp, '#', notebookOnly).join('\n')
+      const sourceLabels = await resolveSourceLabels(cwd, collectKpSources(kp))
+      const markdown = noteLines(kp, '#', notebookOnly, sourceLabels).join('\n')
       if (notebookOnly) return { scope: 'notebook', title: kp.title, revision: notebookHash(kp.id, kp.title, kp.notebook), markdown }
       return { scope: 'kp', title: kp.title, filename: kp.id + '.md', markdown }
     }
     const { course, rawKps } = await loadMap(cwd)
     if (!course) throw notFound('Course')
+    const normalized = new Map()
+    const allSources = []
+    for (const chapter of course.chapters) {
+      for (const key of chapter.kpIds) {
+        const raw = rawKps.get(key)
+        if (!raw || normalized.has(key)) continue
+        const kp = normalizeKp(raw)
+        normalized.set(key, kp)
+        allSources.push(...collectKpSources(kp))
+      }
+    }
+    const sourceLabels = await resolveSourceLabels(cwd, allSources)
     const lines = ['# ' + literalMarkdown(course.goal)]
     for (const chapter of course.chapters) {
       lines.push('', '## ' + literalMarkdown(chapter.title))
       for (const key of chapter.kpIds) {
-        const kp = rawKps.get(key)
-        if (kp) lines.push('', ...noteLines(normalizeKp(kp), '###'))
+        const kp = normalized.get(key)
+        if (kp) lines.push('', ...noteLines(kp, '###', false, sourceLabels))
       }
     }
     return { scope: 'course', title: course.goal, filename: 'learn-notes.md', markdown: lines.join('\n') }

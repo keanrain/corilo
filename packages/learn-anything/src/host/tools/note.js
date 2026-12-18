@@ -7,12 +7,14 @@ function invalid(message) {
 
 function describeNote(view, saved, revision) {
   const { intuition, entries, sources, legacyArchive } = view
+  const labels = view.sourceLabels ?? {}
+  const cite = (ref) => labels[ref] ? `${labels[ref]} [${ref}]` : ref
   const title = view.title.replace(/[\r\n]+/g, ' ')
   const lines = [saved ? `活笔记 · 已记入「${title}」` : `活笔记 · 「${title}」（${entries.length} 条记录）`]
   lines.push('expected=' + revision)
   if (intuition) lines.push(`核心直觉 ${intuition}`)
-  if (sources.length) lines.push(`材料 ${sources.join('、')}`)
-  for (const entry of entries) lines.push(`- [${entry.id} ${entry.kind}] ${entry.text}${entry.source ? `（${entry.source}）` : ''}`)
+  if (sources.length) lines.push(`材料 ${sources.map(cite).join('、')}`)
+  for (const entry of entries) lines.push(`- [${entry.id} ${entry.kind}] ${entry.text}${entry.source ? `（${cite(entry.source)}）` : ''}`)
   if (legacyArchive) {
     lines.push('历史渐构记录（只读存档）')
     for (const model of legacyArchive.models) {

@@ -335,6 +335,7 @@ test('edits preserve review data, self-marking does not verify, skipped and deta
     goal: task.goal, domain: task.domain, current: { id: 'distinct', title: 'Distinct', status: 'unread' },
     total: 2, mastered: 0, fluent: 1, selfMarkedFluent: 1, percent: 0, due: 1, fading: 1,
     skipped: 0, resume: null, decisionsActive: false,
+    stage: { id: 'ch1', title: 'Counts', index: 1, totalChapters: 1, mastered: 0, total: 2 },
   })
   const saved = await saveNoteSnapshot(cwd, { kpId: 'nulls', expected: note.revision, intuition: 'Any phrasing' }, later)
   assert.equal(saved.view.statusSource, 'learner')

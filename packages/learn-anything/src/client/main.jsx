@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw } from 'lucide-react'
+import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw, Terminal } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
@@ -7,13 +7,17 @@ import visualStyle from './visual.css'
 import questionStyle from './question.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
-import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, useDocument, usePrompt, useTutorSession } from './api.js'
+import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
 import { useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
 import { registerChat } from './chat-rows.jsx'
 import { registerNativeIntegrations } from './native-integrations.jsx'
+import { canOpenSourcePreview, openMaterialSource } from './source-reader.js'
+import { registerLearnActionCards } from './action-cards.jsx'
+import { registerLearningIsland } from './learning-island.jsx'
+import { registerStageGoalDock } from './stage-goal.jsx'
 
 export const name = '@corilo/learn-anything'
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'uiConversation']
@@ -45,16 +49,28 @@ function LearningTab(props) {
   const cwd = props.useSessions(s => s.byId[sessionId]?.cwd)
   if (!sessionId) return <div className="la-learning"><p className="la-empty">{props.t('error.preset')}</p></div>
   const editor = props.registry.forSession(sessionId, cwd)
-  return <Desk {...props} key={editor.key} sessionId={sessionId} editor={editor} />
+  return <Desk {...props} key={editor.key} sessionId={sessionId} cwd={cwd} editor={editor} />
 }
 
 function Desk(props) {
-  const { t, sessionId, useTabInfo, useProjection, editor } = props
+  const { t, sessionId, cwd, useTabInfo, useProjection, editor } = props
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
   const notes = useDestination(props.ctx, 'notes')
   const todos = useDestination(props.ctx, 'todos')
+  const canOpenSource = canOpenSourcePreview(props.ctx, tab)
+  const onOpenSource = canOpenSource ? (ref, target) => {
+    void openMaterialSource({
+      ctx: props.ctx, tab, sessionId, cwd, ref, target, request,
+      onError: () => props.ctx?.get?.('contextMenus')?.notify?.(t('source.openFailed'), false),
+    })
+  } : null
+  const hasTerminalTab = Boolean(props.ctx?.sidebarRightTabs?.get?.('terminal'))
+  const openTerminal = () => {
+    if (typeof tab?.actions?.openTab === 'function') tab.actions.openTab('terminal')
+    else props.ctx?.get?.('sidebarRight')?.openTab?.('terminal')
+  }
   const [view, setView] = useState('map')
   const [target, setTarget] = useState('')
   const scroll = useRef(null)
@@ -138,6 +154,8 @@ function Desk(props) {
         {stats?.total > 0 && <span className="la-progress" role="status" title={t('tab.verifiedHint')}>
           {t('tab.statusSummary', { mastered: stats.mastered, total: stats.total })}
         </span>}
+        {hasTerminalTab && <button className="la-icon" data-action="open-terminal" aria-label={t('terminal.open')} title={t('terminal.open')}
+          onClick={openTerminal}><Terminal size={15} /></button>}
         <button className="la-icon" data-action="refresh" aria-label={t('tab.refresh')} title={t('tab.refresh')}
           disabled={map.busy || note.busy} onClick={refresh}><RefreshCw size={15} /></button>
       </header>
@@ -155,11 +173,11 @@ function Desk(props) {
         {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
-            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt}
+            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
                 openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
             : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                goBack={backToMap} anyDraft={drafts.length > detached.length} />}
+                onOpenSource={onOpenSource} goBack={backToMap} anyDraft={drafts.length > detached.length} />}
       </div>
     </section>
   )
@@ -213,4 +231,7 @@ export function apply(ctx) {
   slot('conversation.hero.options', { id: TAB }, ReviewChip)
   registerChat(ctx, slot)
   registerNativeIntegrations(ctx, slot, TAB)
+  registerLearnActionCards(ctx, NS)
+  registerLearningIsland(ctx, slot, TAB, NS)
+  registerStageGoalDock(ctx, slot, TAB)
 }
