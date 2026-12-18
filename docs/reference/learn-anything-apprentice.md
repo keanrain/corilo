@@ -2,7 +2,7 @@
 
 [English](learn-anything-apprentice.en.md) | **简体中文**
 
-> 状态：M2 已实现，未发布。证据见 [HANDOFF](../HANDOFF.md)。
+> 状态：M2 已随 `0.4.0-alpha.10` 发布。证据见 [HANDOFF](../HANDOFF.md)。
 
 ## 做什么
 

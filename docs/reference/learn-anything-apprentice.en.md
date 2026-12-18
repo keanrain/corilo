@@ -2,7 +2,7 @@
 
 **English** | [简体中文](learn-anything-apprentice.md)
 
-> Status: M2 implemented, not released. Evidence is in [HANDOFF](../HANDOFF.md).
+> Status: M2 released in `0.4.0-alpha.10`. Evidence is in [HANDOFF](../HANDOFF.md).
 
 ## What it does
 
