@@ -8,6 +8,15 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## Learn Anything 原生学习体验 A/B/C 三期（F1–F6）验收
+
+分支 `fix/learn-material-title-citations`（基于 `origin/main` `2e726b0`）实现 [原生学习体验设计](reference/learn-anything-native-learning-design.md) 的 F1 原文对读（`reader.txt` + 来源芯片）、F2 `learn_next` 下一步卡片、F3 会话面板学习岛、F4 只读动手终端、F5 子代理长材料预读与 F6 只读阶段目标栏，并包含材料标题引用与滚动小计划的提示词调整。验收中修复：暗色模式主按钮字色不可读与非标准 `--dsw-alias-*` 变量名、笔记条目来源芯片被撑满整行、草稿保护重复弹顶部 toast 遮挡顶栏/学习岛、学习岛“回访”按钮溢出截断、地图资料芯片贴字、阶段栏与总进度文案区分、聊天非可点芯片无样式、输入框状态不可读时改为按“有草稿”拒发、`prepare-reader` 非法 id 返回 400、来源打开失败时提示、地图/笔记材料元数据重复读盘、`terminal.js` 优先取 `agent.session?.id`、`test:boot` 工具清单过期，并将 `native_abc_browser.py` 并入 `npm run test:browser`。提交哈希待提交后补记。
+
+- Linux、Node.js `24.24.0`、DSH `0.3.0-rc.1` 下，插件函数与仓库级校验：`npm run check:dsh`、`npm run test:tooling`（20/20）、`npm run test:startup`（9/9）、`packages/learn-anything` 构建、`npm test`（274/274，含 `native-abc.test.js`：能力缺失降级、不泄露 `openQuestion`、不显示到期数量、符号链接拒绝、子代理 `dispose`/回退、不写 `ctx.goals`）、`npm run eval:mock`（12/12）与 `npm run eval:outcomes` 均通过；`npm run test:boot` 两种决策模式均通过，真实导师工具清单含 `learn_terminal_list`/`learn_terminal_read`/`material_preread`。
+- Harness + 浏览器：在临时 DSH Web profile 中用 Headless Chromium 运行 `npm run test:browser`（`tutor_flow_browser`、`native_questions`、`practice_browser`、`visual_extra`、`native_abc_browser` 共 5 套）全部通过，其中 `native_abc_browser.py` 逐项验证 F1–F6（真实 spawn 子代理预读、`reader.txt` 右栏预览、卡片草稿保护与发送、暗色模式主按钮对比度、学习岛无数字/无节点名、终端标签、阶段栏收起与普通会话隔离），0 控制台/页面报错，并附亮/暗色 1480px 与 390px 截图复检。
+- 旧应用：安装根依赖后 `python3 app/tests/browser_smoke.py`、`browser_review.py`、`browser_sync.py` 均通过（`app/` 未改动）。
+- 以上均使用合成数据、合成凭据与 loopback 模拟模型；未用真实 DeepSeek 模型，未做实体手机或 NAS/远端部署验证。已知限制：F2“有待答题卡时不出卡片”由提示词约束；F5 子代理沿用导师预设与权限，只读仅靠提示词约束（DSH `0.3.0-rc.1` 无按工具裁剪选项）。
+
 ## Todos `0.13.4` 顶栏待办浮层行尾图标化验证
 
 Todos `0.13.4` 的源码提交 `4aeb9d049f7995b026c0f3ea0dbc4c72984d76af` 将 DSH `session-panel` 待办提醒折叠行尾部的「完成」「明天」文字按钮替换为单个贴合宿主 `24×24` 槽位的 `✓` 图标按钮（`.corilo-todos-activity-icon-btn`），修复宿主 `:where(button)` 样式覆盖导致的文字粘连与标题挤压问题，展开区与列表条数保持不变。

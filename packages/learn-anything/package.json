@@ -28,7 +28,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
-    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py && python3 test/browser/native_questions.py && python3 test/browser/practice_browser.py && python3 test/browser/visual_extra.py",
+    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py && python3 test/browser/native_questions.py && python3 test/browser/practice_browser.py && python3 test/browser/visual_extra.py && python3 test/browser/native_abc_browser.py",
     "test:boot": "node test/boot/run.mjs",
     "eval": "node eval/run.mjs",
     "eval:mock": "node eval/run.mjs --mock",
@@ -63,7 +63,9 @@
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-commands",
         "@deepseek-ai/dsh-client-ui-context-menu",
-        "@deepseek-ai/dsh-message-quotes"
+        "@deepseek-ai/dsh-message-quotes",
+        "@deepseek-ai/dsh-client-ui-action-cards",
+        "@deepseek-ai/dsh-client-ui-session-panel"
       ]
     }
   },

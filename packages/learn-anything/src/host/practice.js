@@ -161,7 +161,7 @@ const output = {
 export function registerPractice(ctx) {
   ctx.tools.register(defineTool({
     name: 'learn_question', output,
-    description: 'Ask ONE learning question and wait for the learner. Use this for all exercises with options instead of printing choices. For reflection omit options. No solution or correct flag. After an answer or explain use learn_feedback with the returned questionId. On skip, move on without grading.',
+    description: 'Ask ONE self-contained learning question and wait for the learner. Do NOT call on every turn or before teaching: first explain the intuition and a minimal example, and only ask about concepts already taught in this conversation or shown directly in the question—never quiz unlearned background knowledge. Step difficulty gradually (simple recognition -> single-variable tweak -> independent application) and avoid back-to-back questions unless the learner explicitly asks for drill practice. Use this for exercises with options instead of printing choices; for reflection omit options. No solution or correct flag. After an answer or explain use learn_feedback with the returned questionId. On skip, move on without grading.',
     parameters: {
       kind: { ...required, enum: ['single_choice', 'multiple_choice', 'reflection'] },
       question: required, topic: text, hint: { ...text, description: 'Optional non-revealing clue.' },

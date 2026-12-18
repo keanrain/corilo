@@ -72,7 +72,7 @@ test('one tutor preset, three opt-in settings, ten native tools and a single cli
   assert.deepEqual(Config({}), { useDecisions: false, decisionsIncludeRepoBlocks: false, decisionTimeoutMs: 1200 })
   const { tools, projections, sections, call } = await workspace(t)
   assert.deepEqual([...tools.keys()].sort(), [
-    'ingest_material', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_read', 'material_search',
+    'ingest_material', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_preread', 'material_read', 'material_search',
   ])
   assert.equal(sections.length, 1)
   assert.equal(sections[0].name, 'learn-anything:pedagogy')
@@ -233,9 +233,9 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only seven authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
+test('only eight authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
-  const names = ['map/read', 'map/save', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
+  const names = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
   assert.deepEqual([...routes.keys()].sort(), names.map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
   sessions.set('child', { header: { ...session.header, origin: 'subagent' } })

@@ -12,7 +12,10 @@ import { emptyReviews, selectInterleaveGroup } from './review.js'
 import { detectBackend, listKps, paths, readJson, withWorkspaceRead } from './store.js'
 import { titleAfterGoal } from './title.js'
 import { checkPracticeEvidence, registerPractice } from './practice.js'
-import { ALL_TOOLS, INGEST_TOOLS, withToolTransaction } from './tools.js'
+import { ALL_TOOLS, INGEST_TOOLS, PREREAD_TOOLS, withToolTransaction } from './tools.js'
+import { resolveSourceTargets } from './ingest.js'
+import { registerTerminalTools } from './terminal.js'
+import { registerLearnNextSkill } from './action-cards.js'
 
 export const name = 'learn-anything'
 export const inject = ['tools', 'systemPrompt', 'sessionProjections']
@@ -32,6 +35,10 @@ const statsSchema = zod.object({
     nextStep: zod.string(), openQuestion: zod.string(), artifacts: zod.array(zod.string()), updatedAt: zod.string(),
   }).nullable(),
   decisionsActive: zod.boolean(),
+  stage: zod.object({
+    id: zod.string(), title: zod.string(), index: zod.number(), totalChapters: zod.number(),
+    mastered: zod.number(), total: zod.number(),
+  }).nullable().optional(),
 }).nullable()
 
 function textOf(content) {
@@ -110,12 +117,13 @@ function protectLearningData(ctx, exec) {
 const output = {
   schema: {
     type: 'object', additionalProperties: false,
-    properties: { text: { type: 'string', required: true }, stats: { type: 'json' }, visual: { type: 'json' } },
+    properties: { text: { type: 'string', required: true }, stats: { type: 'json' }, visual: { type: 'json' }, sources: { type: 'json' } },
   },
   render: (_args, value) => [{ type: 'text', text: value.text }],
   presentationMeta: (_args, value) => ({
     learnStats: value.stats,
     ...(value.visual ? { learnVisual: value.visual } : {}),
+    ...(value.sources?.length ? { learnSources: value.sources } : {}),
   }),
 }
 
@@ -245,8 +253,10 @@ export async function apply(ctx, config = {}) {
   })
 
   registerPractice(ctx)
+  registerTerminalTools(ctx, { logger })
+  registerLearnNextSkill(ctx)
   ctx.tools.guard(exec => protectLearningData(ctx, exec))
-  for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS]) {
+  for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS, ...PREREAD_TOOLS]) {
     ctx.tools.register(defineTool({
       name: tool.name, description: tool.description, parameters: tool.parameters, output,
       isConcurrencySafe: args => tool.isReadOnly?.(args) ?? Boolean(tool.readOnly),
@@ -261,6 +271,7 @@ export async function apply(ctx, config = {}) {
         const decisionsActive = decisions.enabled && typeof service?.decide === 'function'
         const env = {
           cwd, sessionId: session.id, callId, signal, now: () => new Date(), decisionsActive,
+          agent: exec.agent, subagents: ctx.get?.('subagents'),
           recentDialogue: () => decisionsActive ? extractRecentTurnSnippet(session) : null,
           setReminder: reminders ? time => reminders.ensure(cwd, session.id, time, signal) : undefined,
         }
@@ -269,8 +280,17 @@ export async function apply(ctx, config = {}) {
           const result = await tool.execute(args, env)
           const response = typeof result === 'string' ? { text: result } : result
           const stats = response.stats === undefined ? await computeLearnStats(cwd, env.now(), { decisionsActive }) : response.stats
+          let sources = response.sources
+          if (tool.name === 'material_read' && !sources && Array.isArray(args?.blocks)) {
+            const refs = args.blocks.map(block => {
+              const clean = String(block ?? '').trim()
+              return /^\d+$/.test(clean) && args.materialId ? `${args.materialId}#${clean}` : clean
+            })
+            const resolved = await resolveSourceTargets(cwd, refs)
+            sources = Object.entries(resolved).map(([ref, target]) => ({ ref, ...target }))
+          }
           signal?.throwIfAborted()
-          return { ...response, stats }
+          return { ...response, stats, ...(sources?.length ? { sources } : {}) }
         }
         const result = await withDecisionConfig({ ...decisions, service }, () =>
           withToolTransaction(tool, args, cwd, run))
@@ -283,7 +303,12 @@ export async function apply(ctx, config = {}) {
           try { await reminders.ensure(cwd, session.id, undefined, signal) }
           catch (error) { logger.warn(`Review reminder unavailable: ${error.message}`) }
         }
-        return { text: result.text, stats: result.stats, ...(result.visual ? { visual: result.visual } : {}) }
+        return {
+          text: result.text,
+          stats: result.stats,
+          ...(result.visual ? { visual: result.visual } : {}),
+          ...(result.sources?.length ? { sources: result.sources } : {}),
+        }
       },
     }))
   }

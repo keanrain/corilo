@@ -8,7 +8,7 @@ export function currentStats(sessionId, projection, live) {
   return live && live.sessionId === sessionId && live.projection === projection ? live.value : projection
 }
 
-function useLiveStats(sessionId, projection) {
+export function useLiveStats(sessionId, projection) {
   const [live, setLive] = useState(null)
   const latest = useRef(projection)
   useEffect(() => { latest.current = projection }, [projection])
