@@ -10,7 +10,7 @@
 
 ## Learn Anything 教回学徒（M2 `learn_apprentice`）验收
 
-分支 `feat/learn-anything-apprentice`（堆叠于 `feat/learn-anything-native-abc` / PR #52 之上）实现 [教回学徒设计](reference/learn-anything-apprentice.md)：新增只读工具 `learn_apprentice` 与复用的 `subagent-json.js` spawn 子代理封装、按课程领域分流（程序/概念用看讲解的专家审核；解读/手艺并行跑盲专家再分 `must`/`consider` 两档）、宿主侧逐字引用核对、聊天卡片（隐藏仅导师可见的专家答案）与笔记页「教给学徒」按钮、`prompts/pedagogy.md` 教回规则，以及 `npm run eval:apprentice` 合成案例评测。版本号未升级（仍为 `0.4.0-alpha.9`）。
+分支 `feat/learn-anything-apprentice`（堆叠于 `feat/learn-anything-native-abc` / PR #52 之上）实现 [教回学徒设计](reference/learn-anything-apprentice.md)：新增只读工具 `learn_apprentice` 与复用的 `subagent-json.js` spawn 子代理封装、按课程领域分流（程序/概念用看讲解的专家审核；解读/手艺并行跑盲专家再分 `must`/`consider` 两档）、宿主侧逐字引用核对、聊天卡片（隐藏仅导师可见的专家答案）与笔记页「教给学徒」按钮、`prompts/pedagogy.md` 教回规则，以及 `npm run eval:apprentice` 合成案例评测。版本号未升级（仍为 `0.4.0-alpha.9`），实现与验收提交 `d3e9bf2`。
 
 - 插件单测与构建：Linux、Node.js `24.24.0` 下，`packages/learn-anything` 运行 `npm test`（280/280，含新增 `test/apprentice.test.js` 6 项：引用核对、程序/手艺分流、子代理降级/超时/中止、真宿主注册与元信息脱敏、卡片与笔记按钮渲染）及 `npm run build` 均通过；收紧盲审核 `must` 提示词后复跑 `test/apprentice.test.js`（6/6）与构建通过。
 - 真实 Cordis / Harness 启动与浏览器：`npm run test:boot`（`useDecisions=false/true` 均通过，真实导师工具列表含 `learn_apprentice`）；在临时 DSH `0.3.0-rc.1` Web profile 中用 Headless Chromium 运行 `test/browser/native_abc_browser.py` 通过并核对截图：点击笔记页「教给学徒」触发 `learn_apprentice` 与两个真实 `spawn` 子代理，渲染学徒卡片、标出伪造引用步骤与 `must` 缺口，确认专家答案未出现在页面，0 控制台/页面报错（以上为合成数据与 loopback 模拟模型）。
