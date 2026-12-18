@@ -69,9 +69,8 @@ export async function apply(ctx, config = {}) {
     };
   });
 
-  ctx.on('agent/created', ({ agent }) => {
-    runtime.decorateAgent(agent);
-  });
+  // DSH awaits creation listeners before admitting the first message.
+  ctx.on('agent/created', ({ agent }) => runtime.onAgentCreated(agent));
 
   ctx.on('agent/disposed', ({ agent }) => {
     runtime.releaseAgent(agent);

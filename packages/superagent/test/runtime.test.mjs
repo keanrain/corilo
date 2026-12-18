@@ -484,6 +484,113 @@ test('learning is available at step capture and a peer claim blocks the entire t
   assert.equal(opened.length, 1);
 });
 
+test('a managed child with stale coordinator composition selects its role before the first step', async (t) => {
+  const ctx = new Context();
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  const store = new superagent.SuperagentStore(':memory:');
+  const runtime = new superagent.SuperagentRuntime(ctx, store, { researcherPreset: 'custom-reader' });
+  t.after(async () => { runtime.stop(); store.close(); await ctx.fiber.dispose(); });
+  const task = store.createTask({ title: 'Read', brief: 'Inspect', role: 'researcher' });
+  const child = { id: 'child', ctx, session: {
+    id: 'child', header: { origin: 'subagent', parentSession: 'main', agentPreset: 'custom-reader' },
+  } };
+  let mounted = 'superagent-coordinator';
+  ctx.provide('agentPresets', {
+    composedPreset: () => mounted,
+    async select(agent, preset) {
+      assert.equal(agent, child);
+      await Promise.resolve();
+      mounted = preset;
+    },
+  });
+  await runtime.launchNativeWorker(task, child.id, 'main', async () => {
+    await runtime.onAgentCreated(child);
+    assert.equal(mounted, 'custom-reader');
+    assert.ok(ctx.tools.get('superagent_report', child));
+    assert.equal(ctx.tools.get('superagent_dispatch', child), undefined);
+    assert.equal(store.getMasterSessionId(), null);
+    runtime.handleSessionEvent(child.session, { type: 'turn/start' });
+    assert.equal(store.getTask(task.id).workerSessionId, child.id);
+    runtime.handleSessionEvent(child.session, { type: 'turn/end', data: { reason: { kind: 'blocked' } } });
+  });
+  assert.equal(store.getTask(task.id).status, 'failed', 'late acceptance must not overwrite an early failure');
+  assert.match(store.getTask(task.id).error, /blocked/);
+  assert.equal(runtime.pendingWorkerTasks.size, 0);
+  assert.equal(store.dueEffects().some(e => e.kind === 'deliver_worker'), false);
+});
+
+test('an archived parent or a missing report tool fails before admission and releases the slot', async (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const main = { id: 'main' };
+  const archivedSessionIds = [main.id];
+  let launches = 0;
+  const services = {
+    workspaceRegistry: { archivedSessionIds },
+    sessionController: { resolveAgent: async () => ({ agent: main }), prompt: async () => {} },
+    subagents: {
+      getProvider: () => ({ continuable: true }),
+      async startActivation({ childId, agentPreset }) {
+        launches++;
+        const ctx = {
+          tools: { register: () => () => {}, getAll: () => [] },
+          systemPrompt: { section: () => () => {} },
+        };
+        await runtime.onAgentCreated({ id: childId, ctx, session: { id: childId, header: { agentPreset } } });
+        assert.fail('must not submit a prompt without superagent_report');
+      },
+    },
+  };
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setMasterSession(main.id);
+  const task = store.createTask({ title: 'Probe', brief: 'Check dispatch' });
+  await runtime.pumpEffects();
+  assert.equal(launches, 0);
+  assert.equal(store.getTask(task.id).status, 'failed');
+  assert.match(store.getTask(task.id).error, /归档/);
+  archivedSessionIds.pop();
+  store.retryTask(task.id);
+  await t.waitFor(() => assert.ok(!runtime.pumping));
+  await runtime.pumpEffects();
+  assert.equal(launches, 1);
+  assert.equal(store.getTask(task.id).status, 'failed');
+  assert.match(store.getTask(task.id).error, /superagent_report/);
+  assert.equal(store.countRunning(), 0);
+  assert.equal(runtime.pendingWorkerTasks.size, 0);
+});
+
+test('no model reply or a stopped turn never triggers a nudge; real unreported replies still do', (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const runtime = new superagent.SuperagentRuntime({ get: () => null }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  for (const reason of ['blocked', 'aborted', 'interrupted', 'completed', 'answered']) {
+    const task = store.createTask({ title: reason, brief: 'Probe turn accounting' });
+    const session = { id: reason };
+    store.markTaskLaunching(task.id, session.id);
+    const turn = () => {
+      runtime.handleSessionEvent(session, { type: 'turn/start' });
+      if (reason === 'answered') runtime.handleSessionEvent(session, { type: 'assistant/message' });
+      runtime.handleSessionEvent(session, { type: 'turn/end', data: { reason: { kind: reason === 'answered' ? 'completed' : reason } } });
+    };
+    turn();
+    const current = store.getTask(task.id);
+    if (reason === 'answered') {
+      assert.equal(current.idleNudges, 1);
+      turn();
+      assert.equal(store.getTask(task.id).status, 'waiting_human');
+    } else {
+      assert.equal(current.idleNudges, 0);
+      assert.equal(current.status, 'failed');
+      assert.equal(current.turns, 0);
+    }
+  }
+  assert.equal(store.dueEffects().filter(e => e.kind === 'deliver_worker').length, 1);
+});
+
 test('native DSH ctx.subagents: spawns workers as continuable children, routes messages/retries/interrupts, and enriches workerParentSessionId', async (t) => {
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
@@ -543,7 +650,8 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
       };
       liveAgents.set(childId, childAgent);
       liveSessions.set(childId, session);
-      ctx.emit('agent/created', { agent: childAgent });
+      await ctx.serial('agent/created', { agent: childAgent });
+      assert.ok(childCtx.tools.getAll(childAgent).some(tool => tool.name === 'superagent_report'));
       return {
         childId,
         name: 'agent-1',
@@ -569,7 +677,7 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
   store.updateSettings({ defaultProvider: 'deepseek', defaultModel: 'deepseek-reasoner' });
   const runtime = new superagent.SuperagentRuntime(ctx, store, { defaultCwd: '/tmp', pollIntervalMs: 60_000 });
   t.after(() => { runtime.stop(); store.close(); });
-  ctx.on('agent/created', ({ agent }) => runtime.decorateAgent(agent));
+  ctx.on('agent/created', ({ agent }) => runtime.onAgentCreated(agent));
   runtime.start();
 
   const { sessionId: masterId } = await runtime.ensureMasterSession({ cwd: '/tmp' });
@@ -634,6 +742,28 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
 
   const overview = await runtime.getOverview({ status: 'all' });
   assert.equal(overview.tasks[0].workerParentSessionId, masterId);
+
+  // A previously broken session cannot change its locked preset. Never
+  // replay a follow-up automatically. An explicit retry can start a new child.
+  childAgent.session.header.agentPreset = 'superagent-coordinator';
+  ctx.provide('agentPresets', {
+    composedPreset: scope => scope === childAgent.ctx ? 'superagent-coordinator' : 'superagent-researcher',
+    async select() { throw Object.assign(new Error('locked'), { code: 'agent-preset/locked' }); },
+  });
+  await runtime.messageWorker(task.id, '这条消息不应发给总管');
+  await waitPump();
+  assert.equal(store.getTask(task.id).status, 'failed');
+  assert.match(store.getTask(task.id).error, /agent-preset\/locked/);
+  assert.equal(activations.length, 1);
+  assert.equal(sentMessages.length, 2);
+  await runtime.retryTask(task.id, '恢复执行');
+  await waitPump();
+  assert.equal(activations.length, 2);
+  assert.equal(activations[1].agentPreset, 'superagent-researcher');
+  assert.notEqual(activations[1].childId, running.workerSessionId);
+  assert.equal(store.getTask(task.id).workerSessionId, activations[1].childId);
+  assert.equal(store.getWorkerParent(running.workerSessionId), null);
+  assert.equal(sentMessages.length, 2);
 });
 
 test('clearFinishedTasks cleans merged & cancelled worktrees, protects unmerged done worktrees, and cleanupWorktree supports forceDeleteBranch', async (t) => {
