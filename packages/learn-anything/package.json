@@ -33,7 +33,8 @@
     "eval": "node eval/run.mjs",
     "eval:mock": "node eval/run.mjs --mock",
     "eval:outcomes": "node eval/learning-outcomes.js",
-    "store": "node src/host/migrate-cli.js"
+    "store": "node src/host/migrate-cli.js",
+    "eval:apprentice": "node eval/apprentice.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.20.0",

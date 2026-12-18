@@ -186,6 +186,22 @@ def check_abc(page, url, base):
     refresh_cta.click()
     expect(page.get_by_text('开始 30 秒保鲜回访。', exact=True)).to_be_visible(timeout=20000)
 
+    # M2: Notes "教给学徒" sends the teach-back prompt; learn_apprentice runs two real DSH spawn children
+    # and the chat card shows the apprentice attempt + gaps, never the tutor-only expert answer.
+    panel = switch_to_learning(page, meta['tutorSessionId'])
+    panel.locator('[data-kp="where"]').click()
+    teach = panel.locator('[data-action="teach-apprentice"]')
+    expect(teach).to_be_enabled(timeout=15000)
+    teach.click()
+    card = page.locator('.la-apprentice[data-mode="apprentice"]')
+    expect(card).to_be_visible(timeout=30000)
+    expect(card.locator('[data-kind="must"]')).to_contain_text('UNKNOWN')
+    expect(card.locator('[data-kind="questions"]')).to_contain_text('老师没教我')
+    expect(card.locator('li[data-suspect]')).to_have_count(1)
+    expect(page.get_by_text('学徒卡在 <> 与 NULL 上，先看看它的疑问。', exact=True)).to_be_visible(timeout=20000)
+    assert 'EXPERT_SECRET_ANSWER_777' not in page.locator('body').inner_text(), 'expert answer leaked to learner UI'
+    shot(page, 'm2_apprentice_card')
+
     if SHOT_DIR:
         desktop = page.viewport_size
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -216,4 +232,4 @@ def check_abc(page, url, base):
 if __name__ == '__main__':
     with web_profile(host='native-abc-host.mjs') as (page, url, base):
         check_abc(page, url, base)
-    print('Phases A, B, and C (F1-F6) verified in real DSH Web + Chromium.')
+    print('Phases A, B, C (F1-F6) and M2 apprentice verified in real DSH Web + Chromium.')

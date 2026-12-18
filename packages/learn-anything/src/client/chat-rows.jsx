@@ -3,6 +3,7 @@ import { BookOpen, Check, Clock3 } from 'lucide-react'
 import { request } from './api.js'
 import { canOpenSourcePreview, openMaterialSource } from './source-reader.js'
 import { VisualCard } from './visual.jsx'
+import { ApprenticeCard, apprenticeCardDefinition } from './apprentice.jsx'
 
 import { createQuestionDrafts, PracticeHistory, PracticeTool } from './question.jsx'
 
@@ -13,6 +14,7 @@ const tools = {
   learn_terminal_list: 'tool.terminalList', learn_terminal_read: 'tool.terminalRead',
   learn_map: 'tool.learnMap', learn_note: 'tool.learnNote',
   learn_review: 'tool.learnReview', learn_visual: 'tool.learnVisual',
+  learn_apprentice: 'tool.learnApprentice',
 }
 
 const visualCardDefinition = {
@@ -85,6 +87,7 @@ function CompactRow({ tool, t, phase, block }) {
 export function registerChat(ctx, slot) {
   ctx.effect(() => ctx.uiConversation.events.register(visualCardDefinition))
   ctx.effect(() => ctx.uiConversation.events.register(sourceChipsDefinition))
+  ctx.effect(() => ctx.uiConversation.events.register(apprenticeCardDefinition))
   const drafts = createQuestionDrafts()
   for (const key of ['learn_question', 'learn_feedback']) {
     slot('tool.call.toolview', { key }, props => <PracticeTool {...props} drafts={drafts} />)
@@ -94,6 +97,9 @@ export function registerChat(ctx, slot) {
     : <VisualCard key={props.node.key} visual={props.node.data.visual} t={props.t} />)
   slot('conversation.chat.node', { key: sourceChipsDefinition.kind }, props => (
     <ChatSourceChips {...props} key={props.node.key} sources={props.node.data.sources} ctx={ctx} />
+  ))
+  slot('conversation.chat.node', { key: apprenticeCardDefinition.kind }, props => (
+    <ApprenticeCard key={props.node.key} data={props.node.data.apprentice} t={props.t} />
   ))
   for (const tool of Object.keys(tools)) {
     slot('tool.call.toolview', { key: tool }, props => <CompactRow {...props} tool={tool} />)

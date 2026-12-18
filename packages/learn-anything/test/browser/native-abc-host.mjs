@@ -136,6 +136,33 @@ const turns = [
     plan: [],
     answer: '开始 30 秒保鲜回访。',
   },
+  // Turn 5 (browser M2: notes "教给学徒" -> learn_apprentice -> apprentice + audit spawn children)
+  {
+    plan: [
+      { name: 'learn_apprentice', input: { kpId: 'where', task: 'score 列依次是 90、NULL、70。WHERE score <> 80 会返回几行？' } },
+      {
+        name: 'structured_output',
+        input: {
+          steps: [
+            { text: 'WHERE 逐行过滤', basis: 'note', quote: 'WHERE 在聚合前先按行过滤' },
+            { text: 'NULL 比较不返回真，所以 NULL 行被过滤', basis: 'note', quote: 'NULL 比较不返回真' },
+            { text: '<> 对 NULL 也算不等于', basis: 'note', quote: 'NULL 不等于任何值时返回真' },
+          ],
+          answer: '2 行', confidence: 'low', gaps: ['老师没教我：<> 和 = 对 NULL 是否一样？'],
+        },
+      },
+      {
+        name: 'structured_output',
+        input: {
+          expertAnswer: 'EXPERT_SECRET_ANSWER_777',
+          unsupportedSteps: [],
+          noteGaps: [{ text: '讲解没说清 NULL 与任何比较运算（包括 <>）都得到 UNKNOWN', severity: 'must' }],
+          verdict: 'gap_exposed',
+        },
+      },
+    ],
+    answer: '学徒卡在 <> 与 NULL 上，先看看它的疑问。',
+  },
 ]
 
 await runProfile({
