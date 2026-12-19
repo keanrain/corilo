@@ -36,7 +36,7 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.10
 
 试试说「围绕模型部署，给我出一道五选一」。在题卡上点选、改选再提交。选项获得焦点时，也可按 A–H 或 1–8 选择，按回车提交。可以看提示、直接听讲解或跳过。提示收起后仍标记为用过。展开作答记录可查看原题和自己的回答。未提交的题卡草稿只保留在当前网页中，刷新后会清空。
 
-导师有 10 个学习工具。文件、命令、预览和原生问题面板由 DSH 提供。需要确认学习方向或题卡未能打开时，导师使用原生问题面板。
+导师提供 10 个核心学习工具；当宿主提供子代理与终端能力时，还会注册 4 个扩展工具（共 14 个）。文件、命令、预览和原生问题面板由 DSH 提供。需要确认学习方向或题卡未能打开时，导师使用原生问题面板。
 
 | 工具 | 用途 |
 |---|---|
@@ -48,6 +48,9 @@ dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.10
 | `learn_visual` | 翻卡回想、先猜再看概念归类、逐步推演或并排对照 2–4 列。自评只在本地显示 |
 | `ingest_material`、`material_list` | 导入教材或仓库，查看目录 |
 | `material_search`、`material_read` | 按关键词检索，读取原文后引用块号 |
+| `material_preread` | 借 DSH 子代理粗读长材料结构，起草起步小路线（只读，不替代 `material_read`） |
+| `learn_apprentice` | 教回学徒：让只懂学习者讲解的子代理做新题并由专家分档指出缺口（只读，不写进度） |
+| `learn_terminal_list`、`learn_terminal_read` | 查看学习者在右侧栏「终端」中自己运行的命令输出（只读） |
 
 材料支持工作区的 PDF、EPUB、TXT、Markdown、本地仓库目录或无内嵌凭据的 HTTPS Git URL。远程仓库导入会联网浅克隆默认分支，记录提交，不运行仓库代码。重复导入时，内容改变会产生新材料 ID，旧引用保留。检索用 BM25 排序。引用如 `m-ab12#3` 会检查原文块存在，仍需对照原文判断结论是否成立。
 
