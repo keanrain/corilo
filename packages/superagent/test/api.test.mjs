@@ -127,4 +127,45 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   assert.equal(statusRes.value.tasks[0].status, 'queued');
   assert.equal(statusRes.value.tasks[0].role, 'researcher');
   assert.equal('brief' in statusRes.value.tasks[0], false, '/status task entries should stay compact');
+
+  // Verify /status covers the full decision inbox (failed + unmerged worktrees) and omits cancelled / merged done tasks
+  const waitingTask = store.createTask({ title: '等待确认', brief: 'b1' });
+  store.markTaskLaunching(waitingTask.id, 'w-wait');
+  store.recordReport(waitingTask.id, { kind: 'blocked', summary: '暂停等待', humanAction: '请确认下一步' });
+
+  const failedTask = store.createTask({ title: '失败任务', brief: 'b2' });
+  store.markTaskLaunching(failedTask.id, 'w-fail');
+  store.recordReport(failedTask.id, { kind: 'failed', summary: '脚本执行报错  \n退出码 1' });
+
+  const unmergedTask = store.createTask({ title: '待合并分支', brief: 'b3', isolateWorktree: true });
+  store.markTaskLaunching(unmergedTask.id, 'w-wt', { worktreePath: '/tmp/wt-unmerged', worktreeBranch: 'sa/unmerged' });
+  store.recordReport(unmergedTask.id, { kind: 'ready', summary: '改动已就绪' });
+
+  const mergedTask = store.createTask({ title: '已合并分支', brief: 'b4', isolateWorktree: true });
+  store.markTaskLaunching(mergedTask.id, 'w-merged', { worktreePath: '/tmp/wt-merged', worktreeBranch: 'sa/merged' });
+  store.recordReport(mergedTask.id, { kind: 'ready', summary: '已合并完成' });
+  store.markWorktreeMerged(mergedTask.id);
+
+  const cancelledTask = store.createTask({ title: '已取消任务', brief: 'b5' });
+  store.cancelTask(cancelledTask.id, '不再需要');
+
+  const runningTask = store.createTask({ title: '执行中任务', brief: 'b6' });
+  store.markTaskLaunching(runningTask.id, 'w-run');
+
+  const fullStatus = await callRoute('status', {});
+  assert.equal(fullStatus.ok, true);
+  assert.equal(fullStatus.value.inbox, 3);
+  const ids = fullStatus.value.tasks.map((item) => item.id);
+  assert.equal(ids[0], waitingTask.id, 'waiting_human must come first');
+  assert.ok(ids.slice(1, 3).includes(failedTask.id), 'failed task must rank after waiting_human and before running/queued');
+  assert.ok(ids.slice(1, 3).includes(unmergedTask.id), 'unmerged worktree must rank after waiting_human and before running/queued');
+  assert.equal(ids[3], runningTask.id, 'running task must precede queued');
+  assert.equal(ids[4], created.value.id, 'queued task must come last');
+  assert.equal(ids.includes(mergedTask.id), false, 'merged worktree task must be excluded');
+  assert.equal(ids.includes(cancelledTask.id), false, 'cancelled task must be excluded');
+
+  const failedSummary = fullStatus.value.tasks.find((item) => item.id === failedTask.id);
+  assert.equal(failedSummary.summary, '脚本执行报错 退出码 1');
+  const unmergedSummary = fullStatus.value.tasks.find((item) => item.id === unmergedTask.id);
+  assert.equal(unmergedSummary.summary, '改动已就绪');
 });

@@ -1,4 +1,5 @@
-"""Verify in real DSH Web that SuperAgent Workers spawn as native subagents (not ungrouped) and open in the right sidebar."""
+"""Check the first native Worker request and its right sidebar in DSH Web."""
+import json
 from pathlib import Path
 import sys
 import time
@@ -81,6 +82,23 @@ def check(page, url, base):
         f'[Research] {title}',
     )
     assert not outside_matches, f'Unexpected worker entry outside right sidebar: {outside_matches}'
+
+    # A visible sidebar alone does not mean that the child reached its model.
+    # Inspect the first request, before a later nudge could mask missing tools.
+    def first_worker_request():
+        for path in sorted((base / 'requests').glob('req-*.json')):
+            request = json.loads(path.read_text(encoding='utf-8'))
+            system = json.dumps(request.get('system'), ensure_ascii=False)
+            if 'Superagent Worker Assignment' in system and task_id in system:
+                return request
+
+    deadline = time.monotonic() + 10
+    while not (request := first_worker_request()) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert request, 'Researcher did not issue a model request with the assigned task'
+    names = {tool['name'] for tool in request['tools']}
+    assert {'superagent_report', 'read', 'web_search'} <= names, names
+    assert not names.intersection({'superagent_dispatch', 'write', 'edit', 'bash', 'pwsh'}), names
     print(f'SuperAgent subagent worker {worker_id} verified in DSH Web right sidebar without ungrouped sidebar clutter.')
 
 

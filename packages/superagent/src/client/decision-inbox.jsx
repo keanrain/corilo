@@ -98,17 +98,30 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
         const rev = reviewMeta(task.reviewStatus, t);
         const busy = busyId === task.id;
 
+        const kindLabel = isWaiting
+          ? t('inboxKindWaiting')
+          : isWorktreeClosure
+            ? t('inboxKindWorktree')
+            : t('inboxKindFailed');
+        const kindTone = isWaiting ? 'warn' : isWorktreeClosure ? 'accent' : 'danger';
+
         return (
-          <article key={task.id} className="corilo-sa-inbox-card" data-kind={kind}>
+          <article key={task.id} className="corilo-sa-inbox-card" data-kind={kind} data-task-id={task.id} tabIndex={-1}>
             <div className="corilo-sa-inbox-top">
               <div style={{ minWidth: 0 }}>
                 <h3 className="corilo-sa-inbox-title">
-                  <button type="button" className="sa-task-link" aria-haspopup="dialog" onClick={() => onSelectTask(task.id)}>
+                  <button
+                    type="button"
+                    className="sa-task-link"
+                    aria-haspopup="dialog"
+                    title={`${task.title} (${task.id})`}
+                    onClick={() => onSelectTask(task.id)}
+                  >
                     {task.title}
                   </button>
                 </h3>
                 <div className="corilo-sa-meta" style={{ marginTop: 4 }}>
-                  <span>{task.id}</span>
+                  <span className="corilo-sa-pill" data-tone={kindTone}>{kindLabel}</span>
                   {task.worktreeBranch && <span className="corilo-sa-pill">{task.worktreeBranch}</span>}
                   {rev && <span className="corilo-sa-pill" data-tone={rev.tone}>{rev.label}</span>}
                   {(task.worktreePath || task.cwd) && (
@@ -128,8 +141,16 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
 
             {isWaiting && (
               <>
-                {task.humanAction && (
-                  <div className="corilo-sa-question">{task.humanAction}</div>
+                {(task.humanAction || task.lastSummary) && (
+                  <div className="corilo-sa-question">
+                    {task.lastSummary && task.lastSummary !== task.humanAction && (
+                      <p className="corilo-sa-question-context">{task.lastSummary}</p>
+                    )}
+                    <div className="corilo-sa-question-label">{t('needsDecision')}</div>
+                    {task.humanAction && (
+                      <p className="corilo-sa-question-text">{task.humanAction}</p>
+                    )}
+                  </div>
                 )}
                 {task.decisionOptions?.length > 0 && (
                   <div className="corilo-sa-choice-row">
@@ -137,7 +158,7 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
                       <button
                         key={choice}
                         type="button"
-                        className="sa-sm corilo-sa-choice-btn"
+                        className={`sa-sm corilo-sa-choice-btn${choice === '取消任务' ? ' sa-danger' : ''}`}
                         disabled={busy}
                         onClick={() => void decide(task.id, choice)}
                       >

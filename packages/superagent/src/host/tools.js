@@ -38,7 +38,7 @@ export function createMasterTools(runtime) {
           dependsOn: args.depends_on,
           isolateWorktree: args.isolate_worktree,
           autoReview: args.auto_review,
-        });
+        }, exec?.agent);
       },
     }),
     defineTool({
@@ -85,7 +85,7 @@ export function createMasterTools(runtime) {
     }),
     defineTool({
       name: 'superagent_retry',
-      description: 'Retry a failed, waiting_human, cancelled, or completed task in its Worker Session with optional additional instructions.',
+      description: 'Retry a failed, waiting_human, cancelled, or completed task with optional instructions. An archived parent requires a fresh Worker Session.',
       parameters: {
         task_id: { type: 'string', required: true, description: 'Task id.' },
         note: { type: 'string', description: 'Optional note telling the worker what changed or how to proceed.' },
@@ -93,7 +93,7 @@ export function createMasterTools(runtime) {
       output,
       async execute(args, exec) {
         check(exec?.signal);
-        return runtime.retryTask(args.task_id, args.note || '');
+        return runtime.retryTask(args.task_id, args.note || '', exec?.agent);
       },
     }),
     defineTool({

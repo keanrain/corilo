@@ -18,6 +18,14 @@
 - 真实模型 DSH 端到端 `npm --prefix packages/learn-anything run eval`（`deepseek-flash`，10 个非沙箱场景）：修复前（用诊断脚本透传 CA 环境变量）7/10 通过，其中 `conceptual` 触发 2 次 `learn_visual` 参数重试后成功，`direction` 在正文重复选项、`forgot` 误用 `source: "self_report"` 致 `lapses=0`、`craft` 用 Markdown 表格代替 `learn_visual(side_by_side)`；修复后经正式 `npm run eval` 复测，首轮 9/10 通过：`direction`（1 轮 / 1 工具）、`craft`（1/8）、`conceptual`（3/1，首次参数即通过）、`demo`（1/5）、`choice`（1/2）、`answer`（1/0）、`stop`（1/6）、`copied`（1/2）、`interpretive`（1/5）；`forgot` 正式 `npm run eval` 失败 1 次，紧接诊断重跑通过（1/4，`source: "tutor_observation"`，`lapses: 1`），说明仍存在轻微随机波动（修复后 1/2）。
 - 未验证与边界：`learner` 与 `skilled` 两个真模型用例在修复前分别于 303.6s / 154.1s 超时（修复后未重跑），因当前容器环境无 bubblewrap/Landlock 等可用 DSH sandbox backend，宿主拒绝无沙箱执行 `bash` 核对 `playground/check.cjs`。多天真人学习者效果、实体手机浏览器、NAS/远端部署及旧应用 `app/` 均未在本次验证范围内。
 
+## SuperAgent 主会话归档后恢复
+
+分支 `fix/superagent-worker-session` 的 `4865837` 增加了 Worker 启动检查和被拦截轮次的处理。`675bc5f` 在派发前检查主会话归档状态，提供面板切换入口，并在显式重试时替换归档主会话下的 Worker。操作步骤见 [SuperAgent 使用说明](../packages/superagent/README.md#更换或归档主会话)。
+
+- Node.js 24.24.0、DSH 0.3.0-rc.1 下，SuperAgent 构建、50 项测试和 `test:boot` 通过。`check:dsh`、20 项工具测试、9 项启动测试和旧应用的三项浏览器回归也通过。
+- 在临时 DSH Web profile 中通过 Chromium 运行 `overview_browser.py` 和 `subagent_browser.py`。另用合成数据和本地模拟模型验证归档流程。已有一个在线总管时，点击「切换主 Session」复用该总管，旧任务重试和新任务分别在其下创建新子会话并完成汇报。
+- 在 Worker 创建后、首步执行前归档主会话，DSH 返回 `blocked`。报告记录了归档会话 ID，Worker 模型请求和催报次数均为零。显式重试后在新主会话下完成。验证未连接用户实例或真实模型服务。
+
 ## Learn Anything 教回学徒（M2 `learn_apprentice`）验收
 
 分支 `feat/learn-anything-apprentice`（堆叠于 `feat/learn-anything-native-abc` / PR #52 之上）实现 [教回学徒设计](reference/learn-anything-apprentice.md)：新增只读工具 `learn_apprentice` 与复用的 `subagent-json.js` spawn 子代理封装、按课程领域分流（程序/概念用看讲解的专家审核；解读/手艺并行跑盲专家再分 `must`/`consider` 两档）、宿主侧逐字引用核对、聊天卡片（隐藏仅导师可见的专家答案）与笔记页「教给学徒」按钮、`prompts/pedagogy.md` 教回规则，以及 `npm run eval:apprentice` 合成案例评测。实现与验收提交 `d3e9bf2`，合入 `main`（`70fdb05`）后随 F1–F6 一并升版为 Learn Anything `0.4.0-alpha.10`（发布提交 `fcec508316236e5b02ce7fd8a936f177965d5e9d`，导师市场索引固定到该提交，合并时使用 `--merge` 保留此提交）。

@@ -5,6 +5,27 @@ const ACTIVE_POLL_MS = 5000;
 const IDLE_POLL_MS = 15000;
 const LIVE_STATUSES = new Set(['queued', 'running', 'waiting_human']);
 
+// Decision-inbox membership mirrors store.getDecisionInbox(): waiting_human, failed, and
+// finished tasks whose isolated worktree is neither merged nor cleaned.
+export function isInboxTask(task) {
+  if (!task) return false;
+  if (task.status === 'waiting_human' || task.status === 'failed') return true;
+  return task.status === 'done'
+    && Boolean(task.isolateWorktree)
+    && Boolean(task.worktreePath)
+    && !task.worktreeMerged
+    && !task.worktreeCleaned;
+}
+
+function isTrackedTask(task) {
+  return Boolean(task) && (LIVE_STATUSES.has(task.status) || isInboxTask(task));
+}
+
+function compactSummary(task) {
+  const raw = task.summary ?? (task.status === 'failed' ? (task.error || task.lastSummary) : task.lastSummary);
+  return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
 const INITIAL_SNAPSHOT = Object.freeze({
   loaded: false,
   active: 0,
@@ -32,6 +53,7 @@ function sameTasks(left, right) {
       || a.startedAt !== b.startedAt
       || a.updatedAt !== b.updatedAt
       || a.humanAction !== b.humanAction
+      || a.summary !== b.summary
       || a.workerSessionId !== b.workerSessionId
       || a.workerParentSessionId !== b.workerParentSessionId
     ) {
@@ -64,6 +86,7 @@ function normalizeTaskItem(task) {
     startedAt: task.startedAt || null,
     updatedAt: task.updatedAt || '',
     humanAction: task.humanAction || '',
+    summary: compactSummary(task),
     workerSessionId: task.workerSessionId || null,
     workerParentSessionId: task.workerParentSessionId || null,
   });
@@ -89,24 +112,25 @@ function normalizeSnapshot(raw) {
 
 function statusSortRank(status) {
   if (status === 'waiting_human') return 0;
-  if (status === 'running') return 1;
-  return 2;
+  if (status === 'failed' || status === 'done') return 1;
+  if (status === 'running') return 2;
+  return 3;
 }
 
 function extractLiveTasksFromOverview(overview, fallbackTasks) {
   const stats = overview?.stats || {};
   const activeCount = Number(stats.active) || 0;
-  const waitingCount = Number(stats.waiting_human) || 0;
-  if (activeCount === 0 && waitingCount === 0) return [];
+  const inboxCount = Number(stats.inbox ?? stats.waiting_human) || 0;
+  if (activeCount === 0 && inboxCount === 0) return [];
 
   const filter = overview?.status || 'all';
   if (filter === 'all' || filter === 'active') {
     const byId = new Map();
     for (const item of Array.isArray(overview?.tasks) ? overview.tasks : []) {
-      if (item && LIVE_STATUSES.has(item.status)) byId.set(item.id, item);
+      if (isTrackedTask(item)) byId.set(item.id, item);
     }
     for (const item of Array.isArray(overview?.inbox) ? overview.inbox : []) {
-      if (item && LIVE_STATUSES.has(item.status) && !byId.has(item.id)) byId.set(item.id, item);
+      if (isTrackedTask(item) && !byId.has(item.id)) byId.set(item.id, item);
     }
     return [...byId.values()]
       .sort((a, b) => {
@@ -117,10 +141,10 @@ function extractLiveTasksFromOverview(overview, fallbackTasks) {
       .slice(0, 30);
   }
 
-  // For filtered views ('attention' / 'finished'), keep prior live tasks unless we only have waiting_human.
+  // For filtered views ('attention' / 'finished'), keep prior live tasks unless only inbox items remain.
   if (activeCount === 0) {
     return (Array.isArray(overview?.inbox) ? overview.inbox : [])
-      .filter((item) => item && item.status === 'waiting_human')
+      .filter(isInboxTask)
       .slice(0, 30);
   }
   return Array.isArray(fallbackTasks) ? fallbackTasks : [];
