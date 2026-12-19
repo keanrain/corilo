@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.8
+
+- 启动前校验 Worker 预设挂载与 `superagent_report` 工具注册，将 DSH 拦截、中断与空轮次明确记为失败而非重复催促；新增主会话归档检测、「切换主 Session」入口与归档父会话安全重试。
+  Validate Worker preset composition and `superagent_report` registration before the first step, record DSH-blocked/interrupted/empty turns as failures instead of idle nudges, and add archived Main Session detection, Switch Main Session recovery, and safe retry under a live coordinator.
+- 移除聊天输入框下方的「待处理」状态条，将待处理提醒收敛至左侧栏角标与顶栏灵动岛，并补齐失败任务与待合并 worktree 到 `/status`、灵动岛和 `/dispatch` 分组。
+  Remove the composer-dock status chip so ordinary chats stay quiet, keeping attention cues in the sidebar badge and topbar session-panel island while extending `/status`, the island, and `/dispatch` grouping to cover failed tasks and unmerged worktrees.
+- 改写 Worker 未调用 `superagent_report` 暂停时的提示与选项文案为通俗中文，并补充后续汇报提醒（保留「取消任务」决策行为）。
+  Rewrite idle-escalation notices and decision options in plain Chinese with an explicit `superagent_report` follow-up reminder while preserving the `取消任务` cancel choice.
+- 优化 SuperAgent 面板：顶栏补充一句话说明，决策收件箱增加分类标签、问题高亮卡片与次要化取消按钮，任务列表中的待处理项提供「去处理」跳转并移除重复的「重试」与裸任务 ID 噪声，同时将行内按钮改为轻量幽灵样式（保留桌面/触屏最小热区）。
+  Refine the SuperAgent panel: add a one-line subtitle, upgrade Decision Inbox cards with kind pills, structured question callouts and muted cancel actions, link inbox rows via a "Handle" jump action without duplicate Retry or raw task ID noise, and restyle row actions as quiet ghost buttons while keeping desktop/touch hit targets.
+
 ## 0.6.7
 
 - 消除四层客户端轮询风暴（新增轻量 `/status` 接口、单实例自适应状态源、终态卡片停询与面板回灌），修复 `clearFinishedTasks()` 未合并 worktree/分支泄漏（含 SQL 原子护栏与未合并分支强删警示）以及 `getWorktreeDiff()` 的 UTF-8 截断、未跟踪文件与单进程流式 `git cat-file --batch` 边界。

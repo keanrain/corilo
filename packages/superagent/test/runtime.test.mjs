@@ -1363,3 +1363,53 @@ test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog
   assert.ok(pendingWaitDenial?.reason, 'wait_agent must be blocked while pendingWorkerTasks is non-empty');
   runtime.pendingWorkerTasks.delete('pending-sess-1');
 });
+
+test('idle escalation pauses task with plain Chinese copy and decideTask cancels on 取消任务', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'superagent-idle-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const ctx = new Context();
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  t.after(() => ctx.fiber.dispose());
+
+  const store = new superagent.SuperagentStore(join(dir, 'superagent.sqlite'));
+  const runtime = new superagent.SuperagentRuntime(ctx, store, {
+    defaultCwd: dir,
+    pollIntervalMs: 60_000,
+  });
+  t.after(() => { runtime.stop(); store.close(); });
+
+  const task = store.createTask({ title: '提取 EPUB', brief: '提取并整理摘要', cwd: dir });
+  store.markTaskLaunching(task.id, 'worker-idle-1');
+
+  function emitTurnEnd(sessionId, turn) {
+    const data = new ReadonlyArraySessionData({
+      header: { id: sessionId }, inheritedEventCount: 0, events: [],
+    }, ctx.sessionData);
+    const session = { id: sessionId, readonlyView: () => data };
+    const baseSeq = turn * 10;
+    runtime.handleSessionEvent(session, { seq: baseSeq, type: 'turn/start', data: { turn } });
+    runtime.handleSessionEvent(session, { seq: baseSeq + 1, type: 'assistant/message', data: { turn, step: 1 } });
+    runtime.handleSessionEvent(session, { seq: baseSeq + 2, type: 'turn/end', data: { turn, reason: { kind: 'completed' } } });
+  }
+
+  // First clean turn end without superagent_report nudges the worker once
+  emitTurnEnd('worker-idle-1', 1);
+  const afterFirst = store.getTask(task.id);
+  assert.equal(afterFirst.status, 'running');
+  assert.equal(afterFirst.idleNudges, 1);
+
+  // Second clean turn end escalates to waiting_human with plain Chinese options
+  emitTurnEnd('worker-idle-1', 2);
+  const afterSecond = store.getTask(task.id);
+  assert.equal(afterSecond.status, 'waiting_human');
+  assert.equal(afterSecond.lastSummary, 'Worker 停止了回复但没有提交任务结果，已暂停并释放并发名额。');
+  assert.equal(afterSecond.humanAction, '你可以让 Worker 整理目前进展并提交结果、继续执行原任务，或直接取消。');
+  assert.deepEqual(afterSecond.decisionOptions, ['整理当前结果并提交', '继续执行原任务', '取消任务']);
+
+  // Choosing 取消任务 cancels the task directly
+  const cancelled = await runtime.decideTask(task.id, '取消任务');
+  assert.equal(cancelled.status, 'cancelled');
+});

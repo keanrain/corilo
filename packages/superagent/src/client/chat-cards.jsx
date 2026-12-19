@@ -8,7 +8,7 @@ import {
   roleMeta,
   statusMeta,
 } from './api.js';
-import { statusStore, useStatusStore } from './status-store.js';
+import { statusStore } from './status-store.js';
 import { openDiffInRightSidebar } from './diff-review.jsx';
 
 const TERMINAL_STATUSES = new Set(['done', 'failed', 'cancelled']);
@@ -287,30 +287,6 @@ function makeCompactToolRow(labelKey, summarize) {
   };
 }
 
-export function ComposerStatusChip({ t, onOpenPanel }) {
-  const status = useStatusStore();
-  const active = status.active || 0;
-  const inbox = status.inbox || 0;
-  if (!active && !inbox) return null;
-
-  const parts = [];
-  if (active > 0) parts.push(t('chipActive').replace('{n}', String(active)));
-  if (inbox > 0) parts.push(t('chipInbox').replace('{n}', String(inbox)));
-
-  return (
-    <button
-      type="button"
-      className="corilo-sa-dock-chip"
-      data-attention={inbox > 0 ? 'true' : 'false'}
-      onClick={onOpenPanel}
-      title={t('openPanelBtn')}
-    >
-      <span className="corilo-sa-dot" data-tone={inbox > 0 ? 'warn' : 'accent'} />
-      <span>{parts.join(' · ')}</span>
-    </button>
-  );
-}
-
 const learningCardDefinition = {
   kind: 'corilo-learning-entry',
   target: 'chat',
@@ -425,10 +401,6 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
     );
   }
 
-  ctx.slots.inject('conversation.composer.dock', () =>
-    ctx.slots.register(
-      { name: 'conversation.composer.dock', id: 'corilo-superagent', order: -2, locale: NS },
-      (props) => <ComposerStatusChip t={withT(props)} onOpenPanel={openPanel} />,
-    ),
-  );
+  // SuperAgent intentionally adds nothing to the composer dock: ordinary chats stay
+  // quiet, and attention items surface in the sidebar badge and session-panel island.
 }
