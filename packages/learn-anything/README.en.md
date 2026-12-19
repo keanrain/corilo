@@ -36,7 +36,7 @@ The tutor checks revisions before replacing the map, changing status or criteria
 
 Try “Give me one five-option question about deploying models.” Choose an option, change your mind if needed, then submit. With a choice focused, use A–H or 1–8 and press Enter. You can request a hint, ask for an explanation or skip. A clue stays marked even after you close it. Expand the receipt to see your actual answer. Your unsent practice draft stays in this page and is lost on reload.
 
-The tutor has ten learning tools. DSH supplies file access, commands, previews and native questions. The tutor uses native questions for preferences and as a fallback when the exercise card cannot open.
+The tutor provides 10 core learning tools, plus 4 optional tools (14 total) when the host provides subagents and terminal capabilities. DSH supplies file access, commands, previews and native questions. The tutor uses native questions for preferences and as a fallback when the exercise card cannot open.
 
 | Tool | Purpose |
 |---|---|
@@ -48,6 +48,9 @@ The tutor has ten learning tools. DSH supplies file access, commands, previews a
 | `learn_visual` | Flip a recall card, predict a category, step through a simulation or compare two to four columns. Self-ratings stay local |
 | `ingest_material`, `material_list` | Import a source and browse its contents |
 | `material_search`, `material_read` | Find relevant passages and read source blocks before citing them |
+| `material_preread` | Skim a long material's structure with a read-only DSH subagent to draft an initial route (does not replace `material_read`) |
+| `learn_apprentice` | Teach-back apprentice: run a subagent using only the learner's explanation on a new task and report tiered gaps (read-only; writes no progress) |
+| `learn_terminal_list`, `learn_terminal_read` | Inspect output from learner-controlled terminal panes in the right sidebar (read-only) |
 
 Import a workspace PDF, EPUB, TXT, Markdown file, repository directory or credential-free HTTPS Git URL. A remote import downloads a shallow copy of the default branch, records the commit and leaves repository code unexecuted. Reimporting changed content creates a new ID and preserves earlier citations. Local search ranks passages with BM25. The plugin checks that cited blocks such as `m-ab12#3` exist. Compare the claim with the passage to check that it supports the interpretation.
 

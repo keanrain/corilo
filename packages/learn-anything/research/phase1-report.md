@@ -44,7 +44,7 @@
 
 ### 3. 模型与搜索
 - **协议**：`dsh-llm-deepseek` 固定走 `https://api.deepseek.com/anthropic` 的 Messages 接口，源码里写明「protocol is not configurable」。**这和 PROMPT.md 原来写的 Responses API 冲突**，建议接受 dsh 的协议。
-- **模型**：默认 `deepseek-flash`，另有 `deepseek-v4-pro`，上下文 1M。思考模式默认 `reasoningEffort: high`。
+- **模型**：固定使用 `deepseek-flash`，上下文 1M。思考模式默认 `reasoningEffort: high`。
 - **缓存**：DeepSeek 自动缓存前缀，dsh 刻意保持前缀稳定（system prompt 的更新放在会话历史里，而不是改写开头）。
 - **Key 配置**：`DEEPSEEK_API_KEY` 环境变量，或网页的模型设置（写入 `$DSH_HOME/.credentials.yaml`），也支持 `.env` 文件和 DeepSeek 账号登录。BYOK 不需要我们自己做。
 - **搜索**：`dsh-web-search-deepseek` 用 Anthropic 格式的内置 `web_search` server tool，每次搜索是一轮完整的模型调用。返回给模型的是 `Sources:` 列表（标题、URL、摘要、日期），并要求模型以 Markdown 链接引用；界面会显示来源卡片。另有 `web_fetch` 用于读取网页。

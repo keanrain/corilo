@@ -57,6 +57,6 @@ Offline spike (20 synthetic cases):
   - The first run had 3/5 must false alarms: the blind audit marked anything "richer than the expert answer" as must.
   - The prompt was tightened: must now applies only when the missing rule made the apprentice's answer wrong, off, or uncertain.
   - The rerun gave 1/5 must false alarms, with 3/5 must detection, 5/5 must+consider detection, and 0 silent leaks.
-- **Latency:** p50 about 7–11 s and p90 about 14–27 s, including the blind expert. The Pro model (about 65 s) is too slow for interactive use.
+- **Latency:** p50 about 7–11 s and p90 about 14–27 s, including the blind expert.
 
 The samples are small, so these numbers show direction only. Nothing has been validated with real learners.

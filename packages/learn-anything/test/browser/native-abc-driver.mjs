@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as store from '../../src/host/store.js'
 import { emptyReviews, grade } from '../../src/host/review.js'
-import { send } from '../boot/driver/session.mjs'
+import { FLASH_MODEL, send } from '../boot/driver/session.mjs'
 
 export const inject = ['sessionController', 'workspaceRegistry', 'agents', 'agentDefaultModel']
 
@@ -42,6 +42,7 @@ async function prepare(ctx) {
   const { sessionId: tutorId } = await ctx.sessionController.create({
     workspaceId: workspace.id, agentPreset: 'learn-tutor', sessionId: 'tutor-flow',
   })
+  await ctx.sessionController.selectModel({ sessionId: tutorId, ...FLASH_MODEL })
   const { agent: tutor, error: tutorErr } = await ctx.sessionController.resolveAgent(tutorId)
   if (tutorErr) throw tutorErr
   await tutor.whenIdle()

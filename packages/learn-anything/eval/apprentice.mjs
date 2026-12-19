@@ -15,7 +15,7 @@ const { values: opt } = parseArgs({
     concurrency: { type: 'string', default: '6' },
   },
 })
-const MODEL = process.env.LEARN_APPRENTICE_MODEL || 'deepseek-flash'
+const MODEL = 'deepseek-flash'
 const KEY = process.env.DEEPSEEK_API_KEY
 if (!KEY) throw new Error('DEEPSEEK_API_KEY is required (this eval calls the real model and costs money)')
 const DOMAIN = { crisp: 'procedural', concept: 'conceptual', craft: 'craft' }
