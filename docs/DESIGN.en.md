@@ -26,7 +26,7 @@ Compact lists move metadata below the title. Leave a 44px target around the chec
 
 ## SuperAgent
 
-**Create Main Session** changes to **Open Main Session** once bound. The panel shows workspace membership and the available working directory separately. Overview puts pending decisions first. Keep the pause state visible and let the user expand the path. Closing task details returns keyboard focus to the title. Chat cards display progress and results. Open the associated Worker to inspect its work. Playbooks, personal memory and settings have separate tabs.
+**Create Main Session** changes to **Open Main Session** once bound, and **Switch Main Session** if the bound session is archived. The header, tabs and body share a unified rail with only three tabs: **Tasks**, **Schedules**, and **Memory**; configuration lives exclusively in native DSH Settings. Tasks are grouped by priority (**Needs Your Action**, **In progress**, **Completed**) with **Cancelled** collapsed by default and a one-click clear action; failed items can be retried or dismissed directly. Chat cards display progress and results with a shortcut to open the Worker.
 
 ## Learn Anything
 

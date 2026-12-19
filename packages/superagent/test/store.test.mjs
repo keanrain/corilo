@@ -131,7 +131,6 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     maxTaskTokens: 50000,
     maxDailyTokens: 200000,
     maxTaskTurns: 25,
-    autoReview: true,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
     defaultModel: 'deepseek-reasoner',
@@ -152,7 +151,6 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     defaultModel: 'deepseek-reasoner',
     researcherProvider: 'deepseek',
     researcherModel: 'deepseek-chat',
-    autoReview: true,
     maxTaskTokens: 50000,
     maxDailyTokens: 200000,
     maxTaskTurns: 25,
@@ -161,32 +159,24 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     customPrompt: '默认用中文简洁回复。',
   });
 
-  // Auto-review inherits true when isolateWorktree=true
   const t1 = store.createTask({
-    title: '功能实现',
-    brief: '实现并测试',
+    title: '整理读书笔记',
+    brief: '汇总核心观点',
     cwd: 'corilo',
-    isolateWorktree: true,
     dedupeKey: 'daily-brief',
   });
   assert.equal(t1.cwd, '/tmp');
-  assert.equal(t1.reviewEnabled, true);
 
   const dup = store.createTask({ title: '重复', brief: 'dup', dedupeKey: 'daily-brief' });
   assert.equal(dup.deduplicated, true);
   assert.equal(dup.id, t1.id);
 
-  // Downstream depends_on task shows waiting_deps while t1 is running
-  store.markTaskLaunching(t1.id, 'w-1', { worktreePath: '/tmp/wt-1', worktreeBranch: 'superagent/t1' });
-  const t2 = store.createTask({ title: '下游任务', brief: 'wait', dependsOn: [t1.id] });
-  const t3 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
-
+  // Queued task shows concurrency_limit while t1 is running
+  store.markTaskLaunching(t1.id, 'w-1');
+  const t2 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
   const enriched = store.listTasks({ status: 'all' });
   const t2Enriched = enriched.find((x) => x.id === t2.id);
-  const t3Enriched = enriched.find((x) => x.id === t3.id);
-  assert.equal(t2Enriched.queueReason, 'waiting_deps');
-  assert.equal(t2Enriched.waitingDeps.length, 1);
-  assert.equal(t3Enriched.queueReason, 'concurrency_limit');
+  assert.equal(t2Enriched.queueReason, 'concurrency_limit');
 
   // Record usage
   const usageRes = store.recordUsage(t1.id, { inputTokens: 800, outputTokens: 200, turns: 1, steps: 2 });
@@ -194,19 +184,26 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
   assert.equal(usageRes.task.turns, 1);
   assert.equal(usageRes.today.totalTokens, 1000);
 
-  // Done unmerged worktree appears in Decision Inbox
+  // Completed tasks do NOT enter the Decision Inbox
   store.recordReport(t1.id, {
     kind: 'ready',
     summary: 'ok',
     artifacts: [{ label: '周报', path: '/tmp/weekly.md', kind: 'file' }],
   });
-  const inbox = store.getDecisionInbox();
-  assert.ok(inbox.some((item) => item.id === t1.id));
-  assert.equal(store.getStats().unmergedWorktrees, 1);
+  assert.equal(store.getDecisionInbox().length, 0);
 
-  // Marking merged clears it from worktree inbox
-  store.markWorktreeMerged(t1.id);
-  assert.equal(store.getStats().unmergedWorktrees, 0);
+  // Failed task enters the Decision Inbox
+  store.markTaskLaunching(t2.id, 'w-2');
+  store.recordReport(t2.id, { kind: 'failed', summary: '超时退出' });
+  const inbox = store.getDecisionInbox();
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].id, t2.id);
+  assert.equal(store.getStats().inbox, 1);
+
+  // clearFinishedTasks removes done and cancelled tasks
+  const cleared = store.clearFinishedTasks();
+  assert.equal(cleared.deleted, 1);
+  assert.equal(store.getTask(t1.id), null);
 });
 
 test('startup rejects older schemas unchanged and offline migration publishes a separate copy', (t) => {

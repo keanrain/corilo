@@ -66,13 +66,13 @@ export function apply(ctx) {
     await ctx.get('loader')?.await();
     const presets = ctx.get('agentPresets');
 
-    // 1. Verify all 4 Superagent presets resolve cleanly and inspect tool permissions
-    for (const id of ['superagent-coordinator', 'superagent-worker', 'superagent-researcher', 'superagent-reviewer']) {
+    // 1. Verify all 3 Superagent presets resolve cleanly and inspect tool permissions
+    for (const id of ['superagent-coordinator', 'superagent-worker', 'superagent-researcher']) {
       const resolved = await presets.resolve(id);
       assert.equal(resolved.id, id, `preset ${id} must resolve`);
       assert.equal(resolved.broken, undefined, `preset ${id} must not be broken: ${resolved.broken}`);
     }
-    console.error('[sa-driver] all 4 superagent presets resolved');
+    console.error('[sa-driver] all 3 superagent presets resolved');
 
     // Probe researcher preset to confirm read-only toolset
     const probeResearcher = await ctx.get('sessionController').create({ agentPreset: 'superagent-researcher', cwd: process.cwd() });

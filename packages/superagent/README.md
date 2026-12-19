@@ -10,11 +10,11 @@
 dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.8.tgz
 ```
 
-包内 `cordis.patch.yml` 注册总管、执行、只读调研和审查预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
+包内 `cordis.patch.yml` 注册总管、执行和只读调研三个预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
 
-1. 在左侧 **Superagent** 面板查看绑定状态。首次点「创建主 Session」，已有绑定时点「打开主 Session」。工作区名称取自 DSH 的会话关联记录。即使工作目录相同，会话也可能显示「未关联工作区」。
-2. 试着说「派一个只读调研任务，概括当前工作区的 README，列出启动命令」。在概览查看状态，也可直接打开 Worker 会话。
-3. Worker 通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，打开决策收件箱答复。开启自动复核后，执行结果可交给独立的审查会话。
+1. 在左侧 **Superagent** 面板首次点「创建主 Session」，已有绑定时点「打开主 Session」。面板仅保留「任务 / 定时 / 记忆」三个标签页，设置统一放在 DSH 原生设置中。
+2. 试着说「派一个只读调研任务，梳理我最近关注的主题并整理摘要」。任务按「需要你处理 → 进行中 → 已完成」分组，已取消记录默认折叠，也可直接打开 Worker 会话。
+3. Worker 通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，直接在收件箱一键答复；失败项可重试或忽略。
 
 会话可用的文件、网络、Notes 和 Todos 工具受 DSH 预设与权限约束。分派的工作不会自动写成个人待办。
 
@@ -32,8 +32,8 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.8.tgz
 
 ## 调度与数据
 
-- **概览**展示依赖关系、汇报和产物。主会话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
-- **定时剧本**复用 DSH 调度，提供每日简报、每周回顾、仓库巡检和主题跟踪。可设置工作区别名、自动审查和预算。`maxConcurrent` 默认 3，范围 1–20。
+- **任务**展示需要你处理、进行中和已完成的后台任务，已取消记录默认折叠。主会话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
+- **定时**复用 DSH 调度，提供每日晨间简报、每周五周报与复盘和专题追踪雷达。并发上限、限额、工作目录、模型和暂停调度统一在 DSH 原生设置的 **SuperAgent** 分区管理。`maxConcurrent` 默认 3，范围 1–20。
 - 新版 Corilo 启动器设置 `CORILO_INSTANCE_ROOT` 时，数据库位于实例的 `data/superagent/superagent.sqlite`，默认记忆位于 `assistant/memory.md`。显式 `root` 优先。旧实例按[启动器指南](https://github.com/keanrain/corilo/blob/main/launcher/README.md)离线迁移，主会话工作区关联规则保持原样。
 - 独立安装默认在 `~/.dsh/corilo-superagent/`，`superagent.db` 保存队列、报告和设置。`memory.md` 可用 `superagent_memory_read` 与 `superagent_memory_update` 维护。备份时还要包含自定义记忆路径、工作资料和 DSH 会话与调度数据。
 
@@ -54,9 +54,9 @@ node src/host/migrate.js /absolute/old/superagent.db --apply /absolute/new/super
 
 Startup refuses older database schemas. Stop the service and back up the entire data directory before using the two commands above from the package directory. Preview the counts first. The second command writes a new database in a separate, existing directory and refuses to overwrite a file. Verify the copy before selecting the new directory. Keep memory files, sessions and schedules separately.
 
-Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
+Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets.
 
-Choose **Create Main Session** on first use and **Open Main Session** once bound. The Superagent panel shows workspace membership reported by DSH separately from the working directory. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
+Choose **Create Main Session** on first use and **Open Main Session** once bound. The panel keeps three tabs (**Tasks**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Tasks are grouped by priority (**Needs Your Action**, **In progress**, **Completed**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
 
 Let running workers finish before archiving their Main Session. If the panel shows **Main Session archived**, choose **Switch Main Session**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 

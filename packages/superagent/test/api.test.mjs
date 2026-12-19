@@ -89,21 +89,23 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
     brief: '从面板派发',
     role: 'researcher',
     cwd: repoDir,
-    autoReview: false,
   });
   assert.equal(created.ok, true);
   assert.equal(created.value.role, 'researcher');
 
-  // Worktree diff/merge/cleanup routes exist and reject non-worktree tasks cleanly
-  const noDiff = await callRoute('worktree/diff', { id: created.value.id });
-  assert.equal(noDiff.ok, false);
+  // Removed coding/CI routes must no longer be registered
+  assert.equal(fakeCtx.connection.fetch.routes.has('/api/corilo-superagent/worktree/diff'), false);
+  assert.equal(fakeCtx.connection.fetch.routes.has('/api/corilo-superagent/worktree/merge'), false);
+  assert.equal(fakeCtx.connection.fetch.routes.has('/api/corilo-superagent/worktree/cleanup'), false);
+  assert.equal(fakeCtx.connection.fetch.routes.has('/api/corilo-superagent/team/status'), false);
+  assert.equal(fakeCtx.connection.fetch.routes.has('/api/corilo-superagent/team/toggle'), false);
 
   // capabilities endpoint works safely even without sessionController
   const caps = await callRoute('capabilities', {});
   assert.equal(caps.ok, true);
   assert.deepEqual(caps.value.models, []);
 
-  // Lightweight /status endpoint returns counts + compact active/waiting task list without reading memory or schedules
+  // Lightweight /status endpoint returns counts + compact active/waiting/failed task list without reading memory or schedules
   let readMemoryCalled = false;
   let listSchedulesCalled = false;
   const origReadMemory = runtime.readMemory.bind(runtime);
@@ -128,7 +130,7 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   assert.equal(statusRes.value.tasks[0].role, 'researcher');
   assert.equal('brief' in statusRes.value.tasks[0], false, '/status task entries should stay compact');
 
-  // Verify /status covers the full decision inbox (failed + unmerged worktrees) and omits cancelled / merged done tasks
+  // Verify /status orders waiting_human -> failed -> running -> queued and excludes done/cancelled
   const waitingTask = store.createTask({ title: '等待确认', brief: 'b1' });
   store.markTaskLaunching(waitingTask.id, 'w-wait');
   store.recordReport(waitingTask.id, { kind: 'blocked', summary: '暂停等待', humanAction: '请确认下一步' });
@@ -137,14 +139,9 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   store.markTaskLaunching(failedTask.id, 'w-fail');
   store.recordReport(failedTask.id, { kind: 'failed', summary: '脚本执行报错  \n退出码 1' });
 
-  const unmergedTask = store.createTask({ title: '待合并分支', brief: 'b3', isolateWorktree: true });
-  store.markTaskLaunching(unmergedTask.id, 'w-wt', { worktreePath: '/tmp/wt-unmerged', worktreeBranch: 'sa/unmerged' });
-  store.recordReport(unmergedTask.id, { kind: 'ready', summary: '改动已就绪' });
-
-  const mergedTask = store.createTask({ title: '已合并分支', brief: 'b4', isolateWorktree: true });
-  store.markTaskLaunching(mergedTask.id, 'w-merged', { worktreePath: '/tmp/wt-merged', worktreeBranch: 'sa/merged' });
-  store.recordReport(mergedTask.id, { kind: 'ready', summary: '已合并完成' });
-  store.markWorktreeMerged(mergedTask.id);
+  const doneTask = store.createTask({ title: '已完成任务', brief: 'b3' });
+  store.markTaskLaunching(doneTask.id, 'w-done');
+  store.recordReport(doneTask.id, { kind: 'ready', summary: '已完成' });
 
   const cancelledTask = store.createTask({ title: '已取消任务', brief: 'b5' });
   store.cancelTask(cancelledTask.id, '不再需要');
@@ -154,18 +151,12 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
 
   const fullStatus = await callRoute('status', {});
   assert.equal(fullStatus.ok, true);
-  assert.equal(fullStatus.value.inbox, 3);
+  assert.equal(fullStatus.value.inbox, 2);
   const ids = fullStatus.value.tasks.map((item) => item.id);
-  assert.equal(ids[0], waitingTask.id, 'waiting_human must come first');
-  assert.ok(ids.slice(1, 3).includes(failedTask.id), 'failed task must rank after waiting_human and before running/queued');
-  assert.ok(ids.slice(1, 3).includes(unmergedTask.id), 'unmerged worktree must rank after waiting_human and before running/queued');
-  assert.equal(ids[3], runningTask.id, 'running task must precede queued');
-  assert.equal(ids[4], created.value.id, 'queued task must come last');
-  assert.equal(ids.includes(mergedTask.id), false, 'merged worktree task must be excluded');
-  assert.equal(ids.includes(cancelledTask.id), false, 'cancelled task must be excluded');
+  assert.deepEqual(ids, [waitingTask.id, failedTask.id, runningTask.id, created.value.id]);
+  assert.equal(ids.includes(doneTask.id), false);
+  assert.equal(ids.includes(cancelledTask.id), false);
 
   const failedSummary = fullStatus.value.tasks.find((item) => item.id === failedTask.id);
   assert.equal(failedSummary.summary, '脚本执行报错 退出码 1');
-  const unmergedSummary = fullStatus.value.tasks.find((item) => item.id === unmergedTask.id);
-  assert.equal(unmergedSummary.summary, '改动已就绪');
 });

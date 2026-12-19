@@ -5,10 +5,9 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const TASK_STATUSES = ['queued', 'running', 'waiting_human', 'done', 'failed', 'cancelled'];
-export const TASK_ROLES = ['worker', 'researcher', 'reviewer'];
+export const TASK_ROLES = ['worker', 'researcher'];
 export const REPORT_KINDS = ['progress', 'ready', 'blocked', 'failed', 'dropped', 'system'];
 export const EFFECT_KINDS = ['launch_worker', 'deliver_worker', 'relay_main'];
-export const REVIEW_STATUSES = ['', 'pending', 'approved', 'changes_requested'];
 
 export class SuperagentError extends Error {
   constructor(message, status = 400, code = 'superagent/error') {
@@ -315,10 +314,6 @@ export class SuperagentStore {
     return Number.isInteger(n) && n >= 0 ? n : 60;
   }
 
-  isAutoReviewEnabled() {
-    return this.getMeta('auto_review', '0') === '1';
-  }
-
   getMaxTaskTokens() {
     const n = Number(this.getMeta('max_task_tokens', '0'));
     return Number.isInteger(n) && n >= 0 ? n : 0;
@@ -356,7 +351,6 @@ export class SuperagentStore {
       defaultModel: this.getMeta('default_model', ''),
       researcherProvider: this.getMeta('researcher_provider', ''),
       researcherModel: this.getMeta('researcher_model', ''),
-      autoReview: this.isAutoReviewEnabled(),
       maxTaskTokens: this.getMaxTaskTokens(),
       maxDailyTokens: this.getMaxDailyTokens(),
       maxTaskTurns: this.getMaxTaskTurns(),
@@ -396,10 +390,6 @@ export class SuperagentStore {
         if (!Number.isInteger(n) || n < 0 || n > 500) throw fail('单任务最大轮次必须在 0 到 500 之间（0 表示不限）');
         this.setMeta('max_task_turns', String(n));
       }
-      if (patch.autoReview !== undefined) {
-        if (typeof patch.autoReview !== 'boolean') throw fail('autoReview 必须是布尔值');
-        this.setMeta('auto_review', patch.autoReview ? '1' : '0');
-      }
       if (patch.paused !== undefined) {
         if (typeof patch.paused !== 'boolean') throw fail('paused 必须是布尔值');
         this.setMeta('paused', patch.paused ? '1' : '0');
@@ -430,7 +420,7 @@ export class SuperagentStore {
           ? cleanText(patch.researcherModel, { max: 120, label: '调研模型名称' })
           : this.getMeta('researcher_model', '');
         if ((nextProvider && !nextModel) || (!nextProvider && nextModel)) {
-          throw fail('调研/审查模型需同时填写 provider 和 model（或同时留空）');
+          throw fail('调研模型需同时填写 provider 和 model（或同时留空）');
         }
         this.setMeta('researcher_provider', nextProvider);
         this.setMeta('researcher_model', nextModel);
@@ -451,42 +441,19 @@ export class SuperagentStore {
     });
   }
 
-  listFinishedWorktreeTasks() {
-    return this.db
-      .prepare("SELECT * FROM tasks WHERE status IN ('done', 'cancelled') AND worktree_path IS NOT NULL AND worktree_cleaned = 0")
-      .all()
-      .map(hydrateTask);
-  }
-
-  clearFinishedTasks(excludeIds = []) {
-    const excluded = Array.isArray(excludeIds)
-      ? [...new Set(excludeIds.filter((id) => typeof id === 'string' && id.trim()))]
-      : [];
-    const uncleanedGuard = 'AND NOT (worktree_path IS NOT NULL AND worktree_cleaned = 0)';
+  clearFinishedTasks() {
     return this.transaction(() => {
-      let finished;
-      let res;
-      if (excluded.length === 0) {
-        finished = this.db
-          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND worker_session_id IS NOT NULL`)
-          .all();
-        res = this.db
-          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard}`)
-          .run();
-      } else {
-        const placeholders = excluded.map(() => '?').join(', ');
-        finished = this.db
-          .prepare(`SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND id NOT IN (${placeholders}) AND worker_session_id IS NOT NULL`)
-          .all(...excluded);
-        res = this.db
-          .prepare(`DELETE FROM tasks WHERE status IN ('done', 'cancelled') ${uncleanedGuard} AND id NOT IN (${placeholders})`)
-          .run(...excluded);
-      }
+      const finished = this.db
+        .prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL")
+        .all();
+      const res = this.db
+        .prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')")
+        .run();
       const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const row of finished) {
         if (row.worker_session_id) delMeta.run(`worker_parent:${row.worker_session_id}`);
       }
-      return { count: res.changes };
+      return { count: res.changes, deleted: res.changes };
     });
   }
 
@@ -509,12 +476,7 @@ export class SuperagentStore {
     provider,
     model,
     dedupeKey,
-    dependsOn,
-    isolateWorktree,
     role = 'worker',
-    parentTaskId = null,
-    reviewEnabled,
-    autoReview,
   } = {}) {
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
@@ -528,17 +490,6 @@ export class SuperagentStore {
       throw fail('指定模型时需同时提供 provider 和 model');
     }
     const cleanDedupe = cleanText(dedupeKey, { max: 120, required: false, label: '去重键' }) || null;
-    const deps = dependsOn === undefined || dependsOn === null ? [] : dependsOn;
-    if (!Array.isArray(deps) || deps.length > 20 || !deps.every((d) => typeof d === 'string' && d.trim())) {
-      throw fail('dependsOn 必须是非空任务 ID 字符串数组（最多 20 项）');
-    }
-    const uniqueDeps = [...new Set(deps.map((d) => d.trim()))];
-    const useWorktree = cleanRole === 'worker' ? Boolean(isolateWorktree) : false;
-    const explicitReview = reviewEnabled !== undefined ? reviewEnabled : autoReview;
-    const enableReview = cleanRole === 'worker'
-      ? (explicitReview !== undefined ? Boolean(explicitReview) : Boolean(useWorktree && this.isAutoReviewEnabled()))
-      : false;
-    const cleanParentId = cleanText(parentTaskId, { max: 64, required: false, label: '父任务 ID' }) || null;
 
     const now = new Date().toISOString();
     const id = `sa-${randomUUID().slice(0, 8)}`;
@@ -549,34 +500,23 @@ export class SuperagentStore {
         if (existing) return { ...existing, deduplicated: true };
       }
 
-      if (cleanParentId && !this.getTask(cleanParentId)) {
-        throw fail(`关联父任务不存在：${cleanParentId}`, 404);
-      }
-
-      for (const depId of uniqueDeps) {
-        if (!this.getTask(depId)) throw fail(`依赖任务不存在：${depId}`, 404);
-      }
-
+      // Legacy worktree/review/dependency columns remain in SQLite for schema compatibility.
       this.db.prepare(`
         INSERT INTO tasks (
           id, title, brief, cwd, status, role, parent_task_id, review_enabled,
           provider, model, dedupe_key, depends_on_json, isolate_worktree,
           created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, 'queued', ?, NULL, 0, ?, ?, ?, '[]', 0, ?, ?)
       `).run(
         id,
         cleanTitle,
         cleanBrief,
         resolvedCwd,
         cleanRole,
-        cleanParentId,
-        enableReview ? 1 : 0,
         cleanProvider,
         cleanModel,
         cleanDedupe,
-        JSON.stringify(uniqueDeps),
-        useWorktree ? 1 : 0,
         now,
         now,
       );
@@ -596,13 +536,6 @@ export class SuperagentStore {
     return hydrateTask(this.db.prepare('SELECT * FROM tasks WHERE worker_session_id = ?').get(sessionId));
   }
 
-  getChildReviews(taskId) {
-    return this.db
-      .prepare("SELECT * FROM tasks WHERE parent_task_id = ? AND role = 'reviewer' ORDER BY created_at DESC")
-      .all(taskId)
-      .map(hydrateTask);
-  }
-
   getTaskWithReports(id) {
     const task = this.getTask(id);
     if (!task) throw fail('任务不存在', 404);
@@ -611,44 +544,23 @@ export class SuperagentStore {
       .all(id)
       .map(hydrateReport);
     const [enriched] = this.enrichTaskQueueState([task]);
-    const childReviews = this.getChildReviews(id);
-    return { ...enriched, reports, childReviews };
+    return { ...enriched, reports };
   }
 
   enrichTaskQueueState(tasks) {
     if (!tasks.length) return [];
-    const byId = new Map();
-    const needed = new Set();
-    for (const t of tasks) {
-      byId.set(t.id, t);
-      for (const depId of t.dependsOn || []) {
-        if (!byId.has(depId)) needed.add(depId);
-      }
-    }
-    for (const depId of needed) {
-      const dep = this.getTask(depId);
-      if (dep) byId.set(dep.id, dep);
-    }
-
     const paused = this.isPaused();
     const runningCount = this.countRunning();
     const maxConcurrent = this.getMaxConcurrent();
 
     return tasks.map((t) => {
-      const waitingDeps = (t.dependsOn || [])
-        .map((depId) => byId.get(depId) || { id: depId, title: depId, status: 'missing' })
-        .filter((dep) => dep.status !== 'done')
-        .map((dep) => ({ id: dep.id, title: dep.title, status: dep.status }));
-
       let queueReason = null;
       if (t.status === 'queued') {
         if (paused) queueReason = 'paused';
-        else if (waitingDeps.length > 0) queueReason = 'waiting_deps';
         else if (runningCount >= maxConcurrent) queueReason = 'concurrency_limit';
         else queueReason = 'ready';
       }
-
-      return { ...t, waitingDeps, queueReason };
+      return { ...t, queueReason };
     });
   }
 
@@ -658,12 +570,7 @@ export class SuperagentStore {
     if (status === 'all' || !status) {
       rows = this.db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC LIMIT ?').all(cap);
     } else if (status === 'attention') {
-      rows = this.db.prepare(`
-        SELECT * FROM tasks
-        WHERE status IN ('waiting_human', 'failed')
-           OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
-        ORDER BY updated_at DESC LIMIT ?
-      `).all(cap);
+      rows = this.db.prepare("SELECT * FROM tasks WHERE status IN ('waiting_human', 'failed') ORDER BY updated_at DESC LIMIT ?").all(cap);
     } else if (status === 'active') {
       rows = this.db.prepare("SELECT * FROM tasks WHERE status IN ('running', 'queued') ORDER BY updated_at DESC LIMIT ?").all(cap);
     } else if (status === 'finished') {
@@ -679,14 +586,11 @@ export class SuperagentStore {
   getDecisionInbox() {
     const rows = this.db.prepare(`
       SELECT * FROM tasks
-      WHERE status = 'waiting_human'
-         OR status = 'failed'
-         OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
+      WHERE status IN ('waiting_human', 'failed')
       ORDER BY
         CASE status
           WHEN 'waiting_human' THEN 0
-          WHEN 'done' THEN 1
-          ELSE 2
+          ELSE 1
         END ASC,
         updated_at DESC
       LIMIT 30
@@ -700,16 +604,12 @@ export class SuperagentStore {
     for (const r of rows) {
       if (Object.hasOwn(counts, r.status)) counts[r.status] = r.n;
     }
-    const unmergedWorktrees = this.db.prepare(`
-      SELECT count(*) AS n FROM tasks
-      WHERE status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL
-    `).get().n;
+    const attention = counts.waiting_human + counts.failed;
     return {
       ...counts,
       total: Object.values(counts).reduce((a, b) => a + b, 0),
-      attention: counts.waiting_human + counts.failed,
-      unmergedWorktrees,
-      inbox: counts.waiting_human + counts.failed + unmergedWorktrees,
+      attention,
+      inbox: attention,
       active: counts.running + counts.queued,
     };
   }
@@ -718,20 +618,15 @@ export class SuperagentStore {
     const stats = this.getStats();
     const paused = this.isPaused();
     const masterSessionId = this.getMasterSessionId();
-    // Live work plus every decision-inbox item (failed tasks and finished tasks whose
-    // isolated worktree still awaits merge/cleanup), so the session-panel island can
-    // surface them once the composer chip is gone.
     const rows = this.db.prepare(`
       SELECT id, title, status, role, created_at, started_at, updated_at, human_action, worker_session_id,
              CASE WHEN status = 'failed' THEN COALESCE(NULLIF(error, ''), last_summary) ELSE last_summary END AS summary
       FROM tasks
       WHERE status IN ('queued', 'running', 'waiting_human', 'failed')
-         OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
       ORDER BY
         CASE status
           WHEN 'waiting_human' THEN 0
           WHEN 'failed' THEN 1
-          WHEN 'done' THEN 1
           WHEN 'running' THEN 2
           ELSE 3
         END ASC,
@@ -761,23 +656,7 @@ export class SuperagentStore {
     };
   }
 
-  saveTaskWorktree(taskId, { worktreePath = null, worktreeBranch = null } = {}) {
-    const now = new Date().toISOString();
-    return this.transaction(() => {
-      const task = this.getTask(taskId);
-      if (!task) throw fail('任务不存在', 404);
-      this.db.prepare(`
-        UPDATE tasks
-        SET worktree_path = COALESCE(worktree_path, ?),
-            worktree_branch = COALESCE(worktree_branch, ?),
-            updated_at = ?
-        WHERE id = ?
-      `).run(worktreePath, worktreeBranch, now, taskId);
-      return this.getTask(taskId);
-    });
-  }
-
-  markTaskLaunching(taskId, workerSessionId, { worktreePath = null, worktreeBranch = null, parentSessionId = null } = {}) {
+  markTaskLaunching(taskId, workerSessionId, { parentSessionId = null } = {}) {
     const now = new Date().toISOString();
     return this.transaction(() => {
       const task = this.getTask(taskId);
@@ -786,8 +665,6 @@ export class SuperagentStore {
         UPDATE tasks
         SET status = 'running',
             worker_session_id = COALESCE(?, worker_session_id),
-            worktree_path = COALESCE(worktree_path, ?),
-            worktree_branch = COALESCE(worktree_branch, ?),
             idle_nudges = 0,
             error = '',
             human_action = '',
@@ -796,7 +673,7 @@ export class SuperagentStore {
             finished_at = NULL,
             updated_at = ?
         WHERE id = ?
-      `).run(workerSessionId, worktreePath, worktreeBranch, now, now, taskId);
+      `).run(workerSessionId, now, now, taskId);
       const effectiveSessionId = workerSessionId || task.workerSessionId;
       if (task.workerSessionId && effectiveSessionId && task.workerSessionId !== effectiveSessionId) {
         this.db.prepare('DELETE FROM meta WHERE key = ?').run(`worker_parent:${task.workerSessionId}`);
@@ -820,41 +697,6 @@ export class SuperagentStore {
     const now = new Date().toISOString();
     return this.transaction(() => {
       this.db.prepare('UPDATE tasks SET transient_retries = transient_retries + 1, updated_at = ? WHERE id = ?').run(now, taskId);
-      return this.getTask(taskId);
-    });
-  }
-
-  setReviewStatus(taskId, reviewStatus) {
-    if (!REVIEW_STATUSES.includes(reviewStatus)) throw fail(`无效的审查状态：${reviewStatus}`);
-    const now = new Date().toISOString();
-    return this.transaction(() => {
-      const task = this.getTask(taskId);
-      if (!task) throw fail('任务不存在', 404);
-      this.db.prepare('UPDATE tasks SET review_status = ?, updated_at = ? WHERE id = ?').run(reviewStatus, now, taskId);
-      return this.getTask(taskId);
-    });
-  }
-
-  markWorktreeMerged(taskId) {
-    const now = new Date().toISOString();
-    return this.transaction(() => {
-      const task = this.getTask(taskId);
-      if (!task) throw fail('任务不存在', 404);
-      this.db.prepare('UPDATE tasks SET worktree_merged = 1, updated_at = ? WHERE id = ?').run(now, taskId);
-      this.db.prepare(`
-        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
-        VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
-      `).run(`rep-${randomUUID().slice(0, 8)}`, taskId, `已将分支 ${task.worktreeBranch || ''} 合并回主分支。`, now);
-      return this.getTask(taskId);
-    });
-  }
-
-  markWorktreeCleaned(taskId) {
-    const now = new Date().toISOString();
-    return this.transaction(() => {
-      const task = this.getTask(taskId);
-      if (!task) throw fail('任务不存在', 404);
-      this.db.prepare('UPDATE tasks SET worktree_cleaned = 1, updated_at = ? WHERE id = ?').run(now, taskId);
       return this.getTask(taskId);
     });
   }
@@ -1008,8 +850,6 @@ export class SuperagentStore {
           taskId,
           title: updated.title,
           role: updated.role,
-          parentTaskId: updated.parentTaskId,
-          reviewStatus: updated.reviewStatus,
           status: updated.status,
           kind,
           summary: cleanSummary,
@@ -1017,7 +857,6 @@ export class SuperagentStore {
           options: taskOptions,
           artifacts: cleanedArtifacts,
           workerSessionId: updated.workerSessionId,
-          worktreeBranch: updated.worktreeBranch,
           totalTokens: updated.totalTokens,
           turns: updated.turns,
         });

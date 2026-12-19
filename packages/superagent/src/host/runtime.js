@@ -1,9 +1,6 @@
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { detectAgentTeams, detectVoiceInput, detectWorktrees } from './capabilities.js';
-import { createGitWorktree, getWorktreeDiff, mergeWorktree, removeWorktree } from './git-ops.js';
+import { dirname } from 'node:path';
 import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
 import {
   buildPlaybookScheduleRequest,
@@ -14,7 +11,6 @@ import {
 } from './playbooks.js';
 import {
   buildMasterPrompt,
-  buildReviewerBrief,
   buildWorkerPrompt,
   formatMasterRelayMessage,
   formatWorkerFollowupMessage,
@@ -23,7 +19,6 @@ import {
 import { fail } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
-export { createGitWorktree } from './git-ops.js';
 export { formatTiming } from './playbooks.js';
 
 const TRANSIENT_ERROR_RE = /\b(408|429|500|502|503|504)\b|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|rate.?limit|overloaded|temporarily unavailable|fetch failed|socket hang up|timed?\s*out/i;
@@ -65,11 +60,8 @@ export class SuperagentRuntime {
     this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
     this.dataRoot = options.dataRoot
       || (store.dbPath && store.dbPath !== ':memory:' ? dirname(store.dbPath) : ':memory:');
-    this.worktreeBaseDir = options.worktreeBaseDir
-      || (store.dbPath && store.dbPath !== ':memory:' ? join(dirname(store.dbPath), 'worktrees') : join(tmpdir(), 'corilo-superagent-worktrees'));
     this.workerPreset = options.workerPreset || 'superagent-worker';
     this.researcherPreset = options.researcherPreset || 'superagent-researcher';
-    this.reviewerPreset = options.reviewerPreset || 'superagent-reviewer';
     this.masterPreset = options.masterPreset || 'superagent-coordinator';
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
@@ -154,11 +146,7 @@ export class SuperagentRuntime {
   enrichTask(task) {
     if (!task || typeof task !== 'object') return task;
     const workerParentSessionId = task.workerSessionId ? this.resolveWorkerParentId(task.workerSessionId) : null;
-    const enriched = { ...task, workerParentSessionId };
-    if (Array.isArray(task.childReviews)) {
-      enriched.childReviews = task.childReviews.map((item) => this.enrichTask(item));
-    }
-    return enriched;
+    return { ...task, workerParentSessionId };
   }
 
   getTask(id) {
@@ -191,10 +179,6 @@ export class SuperagentRuntime {
 
   get workspaceRegistry() {
     return (typeof this.ctx.get === 'function' ? this.ctx.get('workspaceRegistry') : this.ctx.workspaceRegistry) ?? null;
-  }
-
-  get agentTeamsService() {
-    return (typeof this.ctx.get === 'function' ? this.ctx.get('agentTeams') : this.ctx.agentTeams) ?? null;
   }
 
   getLiveMasterAgent() {
@@ -363,10 +347,6 @@ export class SuperagentRuntime {
       || this.pendingWorkerTasks.size > 0
       || (this.store.getStats()?.queued ?? 0) > 0;
     if (toolName === 'wait_agent' && hasActiveSuperagentWork) {
-      let teamEnabled = false;
-      try {
-        teamEnabled = Boolean(this.agentTeamsService?.isEnabled?.(agent));
-      } catch {}
       const liveAgents = this.ctx.get?.('agents')?.list?.() ?? [];
       const hasNonSuperagentChild = liveAgents.some((live) => {
         if (!live?.id || live.id === agent?.id) return false;
@@ -374,8 +354,8 @@ export class SuperagentRuntime {
         if (parentId !== agent?.id) return false;
         return !this.store.getTaskBySessionId(live.id) && !this.pendingWorkerTasks.has(live.id);
       });
-      if (!teamEnabled && !hasNonSuperagentChild) {
-        return 'Blocked: do not call wait_agent for SuperAgent-managed workers. End your turn and wait for automatic [Superagent Report] messages; wait_agent is only for subagent_fork or Agent Team teammates.';
+      if (!hasNonSuperagentChild) {
+        return 'Blocked: do not call wait_agent for SuperAgent-managed workers. End your turn and wait for automatic [Superagent Report] messages; wait_agent is only for subagent_fork.';
       }
     }
 
@@ -544,7 +524,6 @@ export class SuperagentRuntime {
             workspaces: settings.workspaces,
             customPrompt: settings.customPrompt,
             memoryExcerpt,
-            autoReview: settings.autoReview,
           });
         },
       }));
@@ -853,33 +832,8 @@ export class SuperagentRuntime {
   async handleWorkerReport(taskId, report) {
     this.reportedInTurn.add(taskId);
     const result = this.store.recordReport(taskId, report);
-    let reviewTaskId = null;
-
-    // Maker-Checker: when a worker task with reviewEnabled finishes cleanly for the first time, dispatch a read-only Reviewer.
-    if (result.task.role === 'worker' && report.kind === 'ready' && result.task.reviewEnabled && !result.task.reviewStatus) {
-      this.store.setReviewStatus(result.task.id, 'pending');
-      const reviewTask = this.store.createTask({
-        title: `审查: ${result.task.title}`.slice(0, 160),
-        brief: buildReviewerBrief(result.task, report),
-        cwd: result.task.worktreePath || result.task.cwd || this.store.getDefaultCwd() || this.defaultCwd,
-        role: 'reviewer',
-        parentTaskId: result.task.id,
-        isolateWorktree: false,
-        reviewEnabled: false,
-      });
-      reviewTaskId = reviewTask.id;
-      result.task = this.store.getTask(result.task.id);
-    } else if (result.task.role === 'reviewer' && result.task.parentTaskId) {
-      if (report.kind === 'ready') {
-        this.store.setReviewStatus(result.task.parentTaskId, 'approved');
-      } else if (report.kind === 'blocked' || report.kind === 'failed') {
-        this.store.setReviewStatus(result.task.parentTaskId, 'changes_requested');
-      }
-    }
-
     void this.pumpEffects();
-    const enrichedResult = { ...result, task: this.enrichTask(result.task) };
-    return reviewTaskId ? { ...enrichedResult, reviewTaskId } : enrichedResult;
+    return { ...result, task: this.enrichTask(result.task) };
   }
 
   async messageWorker(taskId, message) {
@@ -942,34 +896,7 @@ export class SuperagentRuntime {
   }
 
   async clearFinishedTasks() {
-    const worktreeTasks = this.store.listFinishedWorktreeTasks();
-    const excludeIds = [];
-    let skippedUnmerged = 0;
-    let cleanedWorktrees = 0;
-
-    for (const task of worktreeTasks) {
-      if (task.status === 'done' && !task.worktreeMerged) {
-        excludeIds.push(task.id);
-        skippedUnmerged += 1;
-        continue;
-      }
-      if (task.worktreeMerged || task.status === 'cancelled') {
-        try {
-          await removeWorktree(task, {
-            deleteBranch: true,
-            forceDeleteBranch: task.status === 'cancelled',
-          });
-          this.store.markWorktreeCleaned(task.id);
-          cleanedWorktrees += 1;
-        } catch (err) {
-          this.logger.warn?.(`Failed to clean worktree for finished task ${task.id}: ${err instanceof Error ? err.message : String(err)}`);
-          excludeIds.push(task.id);
-        }
-      }
-    }
-
-    const { count: deleted } = this.store.clearFinishedTasks(excludeIds);
-    return { deleted, skippedUnmerged, cleanedWorktrees };
+    return this.store.clearFinishedTasks();
   }
 
   getStatusSummary() {
@@ -982,131 +909,6 @@ export class SuperagentRuntime {
         workerParentSessionId: item.workerSessionId ? this.resolveWorkerParentId(item.workerSessionId) : null,
       })),
     };
-  }
-
-  async getWorktreeDiff(taskId) {
-    const task = this.store.getTask(taskId);
-    if (!task) throw fail('任务不存在', 404);
-    return getWorktreeDiff(task);
-  }
-
-  async mergeWorktree(taskId) {
-    const task = this.store.getTask(taskId);
-    if (!task) throw fail('任务不存在', 404);
-    if (task.status === 'running') {
-      throw fail('任务仍在运行中，请等待任务结束或先取消后再合并 Worktree', 409);
-    }
-    const res = await mergeWorktree(task);
-    const updated = this.store.markWorktreeMerged(taskId);
-    return { ...res, task: updated };
-  }
-
-  async cleanupWorktree(taskId, { deleteBranch = false, forceDeleteBranch = false } = {}) {
-    const task = this.store.getTask(taskId);
-    if (!task) throw fail('任务不存在', 404);
-    if (task.status === 'running') {
-      throw fail('任务仍在运行中，请等待任务结束或先取消后再清理 Worktree', 409);
-    }
-    const res = await removeWorktree(task, { deleteBranch, forceDeleteBranch });
-    const updated = this.store.markWorktreeCleaned(taskId);
-    return { ...res, task: updated };
-  }
-
-  getWorktreeBackendInfo() {
-    return detectWorktrees(this.ctx);
-  }
-
-  getTeamStatus(explicitMasterAgent = null) {
-    const svc = this.agentTeamsService;
-    if (!svc || typeof svc.isEnabled !== 'function' || typeof svc.listTasks !== 'function') {
-      return {
-        available: false,
-        enabled: false,
-        tasks: [],
-        writeScopeWarnings: [],
-      };
-    }
-    const masterAgent = explicitMasterAgent ?? this.getLiveMasterAgent();
-    if (!masterAgent) {
-      return {
-        available: true,
-        enabled: false,
-        tasks: [],
-        writeScopeWarnings: [],
-      };
-    }
-    try {
-      const enabled = Boolean(svc.isEnabled(masterAgent));
-      const rawTasks = enabled ? svc.listTasks(masterAgent) : [];
-      const tasks = Array.isArray(rawTasks) ? rawTasks : [];
-      const writeScopeWarnings = tasks.flatMap((task) =>
-        (Array.isArray(task?.writeScopeWarnings) ? task.writeScopeWarnings : [])
-          .filter((w) => typeof w === 'string' && w.trim())
-          .map((warning) => ({
-            taskId: task.id,
-            subject: task.subject || task.id,
-            warning,
-          })),
-      );
-      return {
-        available: true,
-        enabled,
-        tasks,
-        writeScopeWarnings,
-      };
-    } catch {
-      return {
-        available: true,
-        enabled: false,
-        tasks: [],
-        writeScopeWarnings: [],
-      };
-    }
-  }
-
-  async toggleTeam(enabled, signal) {
-    if (typeof enabled !== 'boolean') {
-      throw fail('enabled 必须是布尔值', 400);
-    }
-    const svc = this.agentTeamsService;
-    if (!svc || typeof svc.setEnabled !== 'function') {
-      throw fail('当前 DSH 环境未启用 agentTeams 服务', 501);
-    }
-    let masterAgent = this.getLiveMasterAgent();
-    if (!enabled) {
-      if (!masterAgent) {
-        const masterId = this.store.getMasterSessionId();
-        if (!masterId || this.archivedAncestor(masterId)) {
-          return {
-            available: true,
-            enabled: false,
-            tasks: [],
-            writeScopeWarnings: [],
-          };
-        }
-        const resolved = await this.sessionController?.resolveAgent?.(masterId);
-        if (!resolved || resolved.error || !resolved.agent) {
-          return {
-            available: true,
-            enabled: false,
-            tasks: [],
-            writeScopeWarnings: [],
-          };
-        }
-        masterAgent = resolved.agent;
-      }
-    } else if (!masterAgent) {
-      masterAgent = await this.ensureMasterAgent();
-    }
-    try {
-      await svc.setEnabled(masterAgent, enabled, signal);
-    } catch (err) {
-      if (err?.code === 'TEAM_LEAD_REQUIRED') {
-        throw fail(err.message || '仅根主会话可切换 Agent Team 模式', 409);
-      }
-      throw err;
-    }
-    return this.getTeamStatus(masterAgent);
   }
 
   async getCapabilities() {
@@ -1139,7 +941,6 @@ export class SuperagentRuntime {
     }
 
     const scheduleAvailable = Boolean(this.scheduleService);
-    const liveMasterAgent = this.getLiveMasterAgent();
 
     return {
       models,
@@ -1150,9 +951,6 @@ export class SuperagentRuntime {
       schedule: scheduleAvailable,
       actionCards: Boolean(this.ctx.get?.('actionCards')),
       learningTopics: Boolean(this.learningTopics),
-      worktrees: this.getWorktreeBackendInfo(),
-      agentTeams: detectAgentTeams(this.ctx, liveMasterAgent),
-      voiceInput: detectVoiceInput(this.ctx),
     };
   }
 
@@ -1545,7 +1343,6 @@ export class SuperagentRuntime {
       masterPreset: this.masterPreset,
       workerPreset: this.workerPreset,
       researcherPreset: this.researcherPreset,
-      reviewerPreset: this.reviewerPreset,
       paused: settings.paused,
       maxConcurrent: settings.maxConcurrent,
       settings,
@@ -1620,7 +1417,7 @@ export class SuperagentRuntime {
     if (task.provider && task.model) {
       return { provider: task.provider, model: task.model };
     }
-    if ((task.role === 'researcher' || task.role === 'reviewer') && settings.researcherProvider && settings.researcherModel) {
+    if (task.role !== 'worker' && settings.researcherProvider && settings.researcherModel) {
       return { provider: settings.researcherProvider, model: settings.researcherModel };
     }
     if (settings.defaultProvider && settings.defaultModel) {
@@ -1630,8 +1427,7 @@ export class SuperagentRuntime {
   }
 
   resolvePresetForTask(task) {
-    if (task.role === 'researcher') return this.researcherPreset;
-    if (task.role === 'reviewer') return this.reviewerPreset;
+    if (task.role === 'researcher' || task.role === 'reviewer') return this.researcherPreset;
     return this.workerPreset;
   }
 
@@ -1676,35 +1472,12 @@ export class SuperagentRuntime {
       const task = this.store.getTask(effect.payload.taskId);
       if (!task || task.status !== 'queued') return true;
 
-      // Dependency gate: wait until all upstream tasks are done; fail cleanly if any upstream failed/cancelled.
-      const upstreamTasks = [];
-      for (const depId of task.dependsOn || []) {
-        const dep = this.store.getTask(depId);
-        if (!dep) {
-          this.store.recordReport(task.id, { kind: 'failed', summary: `依赖任务 ${depId} 已不存在，无法继续执行。` });
-          return true;
-        }
-        if (dep.status === 'failed' || dep.status === 'cancelled') {
-          this.store.recordReport(task.id, {
-            kind: 'failed',
-            summary: `上游依赖任务「${dep.title}」（${dep.id}）状态为 ${dep.status}，已自动中止当前任务。`,
-          });
-          return true;
-        }
-        if (dep.status !== 'done') {
-          return false; // Still waiting for upstream completion
-        }
-        upstreamTasks.push(dep);
-      }
-
       if (this.store.countRunning() >= this.store.getMaxConcurrent()) return false;
 
       let sessionId = task.workerSessionId;
-      let worktreePath = task.worktreePath;
-      let worktreeBranch = task.worktreeBranch;
       const settings = this.store.getSettings();
       const { provider, model } = this.resolveModelForTask(task, settings);
-      const roleTag = task.role === 'researcher' ? '[Research]' : task.role === 'reviewer' ? '[Review]' : '[Task]';
+      const roleTag = task.role === 'researcher' || task.role === 'reviewer' ? '[Research]' : '[Task]';
 
       // DSH child lineage is immutable. Only an explicit retry can replay the
       // assignment in a new child when the original parent was archived.
@@ -1729,7 +1502,6 @@ export class SuperagentRuntime {
             const text = formatWorkerInitialMessage(task, {
               retry: Boolean(effect.payload.retry),
               note: effect.payload.note || '',
-              upstreamTasks,
             });
             try {
               const live = this.ctx.get('agents')?.get(sessionId);
@@ -1760,25 +1532,8 @@ export class SuperagentRuntime {
       }
 
       if (!sessionId) {
-        let targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
+        const targetCwd = task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
         const preset = this.resolvePresetForTask(task);
-        const ensureWorktree = async () => {
-          if (!task.isolateWorktree || worktreePath || !targetCwd) return true;
-          try {
-            const wt = await createGitWorktree(targetCwd, task.id, this.worktreeBaseDir);
-            worktreePath = wt.worktreePath;
-            worktreeBranch = wt.worktreeBranch;
-            targetCwd = worktreePath;
-            this.store.saveTaskWorktree(task.id, { worktreePath, worktreeBranch });
-            return true;
-          } catch (err) {
-            this.store.recordReport(task.id, {
-              kind: 'failed',
-              summary: `创建隔离 git worktree 失败：${err instanceof Error ? err.message : String(err)}`,
-            });
-            return false;
-          }
-        };
 
         if (this.supportsNativeSubagents()) {
           const { masterId, masterAgent } = await this.resolveMasterAgent({ cwd: targetCwd });
@@ -1790,17 +1545,10 @@ export class SuperagentRuntime {
               if (cap && cap.limit > 0 && cap.running >= cap.limit) return false;
             } catch {}
           }
-          if (!await ensureWorktree()) return true;
 
-          const taskForPrompt = {
-            ...task,
-            worktreePath: worktreePath ?? task.worktreePath,
-            worktreeBranch: worktreeBranch ?? task.worktreeBranch,
-          };
-          const text = formatWorkerInitialMessage(taskForPrompt, {
+          const text = formatWorkerInitialMessage(task, {
             retry: Boolean(effect.payload.retry),
             note: effect.payload.note || '',
-            upstreamTasks,
           });
           const childId = randomUUID();
           try {
@@ -1823,7 +1571,6 @@ export class SuperagentRuntime {
           }
         }
 
-        if (!await ensureWorktree()) return true;
         const created = await sc.create({
           ...(targetCwd ? { cwd: targetCwd } : {}),
           ...(preset ? { agentPreset: preset } : {}),
@@ -1834,7 +1581,7 @@ export class SuperagentRuntime {
       this.reportedInTurn.delete(task.id);
       const resolved = await sc.resolveAgent(sessionId);
       await this.prepareWorkerAgent(resolved?.agent, task);
-      this.store.markTaskLaunching(task.id, sessionId, { worktreePath, worktreeBranch });
+      this.store.markTaskLaunching(task.id, sessionId);
 
       if (provider && model && typeof sc.selectModel === 'function') {
         try {
@@ -1849,7 +1596,6 @@ export class SuperagentRuntime {
       const text = formatWorkerInitialMessage(this.store.getTask(task.id), {
         retry: Boolean(effect.payload.retry),
         note: effect.payload.note || '',
-        upstreamTasks,
       });
       await sc.prompt(
         {

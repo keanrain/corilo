@@ -19,7 +19,6 @@ function SettingsSectionIcon({ size = 16 }) {
 function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, notifyToast }) {
   const [data, setData] = useState(null);
   const [caps, setCaps] = useState(null);
-  const [teamStatus, setTeamStatus] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -34,15 +33,13 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
     const seq = ++seqRef.current;
     setLoading(true);
     try {
-      const [overviewRes, capsRes, teamRes] = await Promise.all([
+      const [overviewRes, capsRes] = await Promise.all([
         apiCall('overview', { status: 'all', limit: 20 }, controller.signal),
         apiCall('capabilities', {}, controller.signal).catch(() => null),
-        apiCall('team/status', {}, controller.signal).catch(() => null),
       ]);
       if (controller.signal.aborted || seqRef.current !== seq) return;
       setData(overviewRes);
       if (capsRes) setCaps(capsRes);
-      if (teamRes) setTeamStatus(teamRes);
       setLoaded(true);
       setError('');
     } catch (err) {
@@ -134,10 +131,8 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
         <SettingsTab
           data={data}
           initialCaps={caps}
-          initialTeamStatus={teamStatus}
           initialLoaded={loaded}
           headingLevel={3}
-          isNativeSettings
           t={t}
           onOpenMaster={() => void handleOpenMaster()}
           onNotify={handleNotify}
@@ -273,7 +268,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
           const tasks = Array.isArray(snap?.tasks) ? snap.tasks : [];
           const options = tasks.map((task) => {
             const sMeta = statusMeta(task.status, t);
-            const isAttention = task.status === 'waiting_human' || task.status === 'failed' || task.status === 'done';
+            const isAttention = task.status === 'waiting_human' || task.status === 'failed';
             return {
               id: `task:${task.id}`,
               label: task.title || task.id,
@@ -304,7 +299,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
           const taskId = option.id.startsWith('task:') ? option.id.slice(5) : option.id;
           const snap = statusStore.getSnapshot();
           const task = snap?.tasks?.find((item) => item.id === taskId);
-          if (task?.status !== 'done' && task?.workerSessionId) {
+          if (task?.workerSessionId) {
             openSession(task.workerSessionId, task.workerParentSessionId);
           } else {
             openPanel();
@@ -329,14 +324,13 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
         const stopCache = new Map();
 
         const getAction = (task) => {
-          const isDone = task.status === 'done';
-          const cacheKey = `${task.id}:${isDone ? 'panel' : (task.workerSessionId || '')}:${task.workerParentSessionId || ''}`;
+          const cacheKey = `${task.id}:${task.workerSessionId || ''}:${task.workerParentSessionId || ''}`;
           let action = actionCache.get(cacheKey);
           if (!action) {
             action = {
               kind: 'goto',
               onClick: () => {
-                if (!isDone && task.workerSessionId) {
+                if (task.workerSessionId) {
                   openSession(task.workerSessionId, task.workerParentSessionId);
                 } else {
                   openPanel();
@@ -377,7 +371,6 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
                   && task.status !== 'waiting_human'
                   && task.status !== 'queued'
                   && task.status !== 'failed'
-                  && task.status !== 'done'
                 ) {
                   continue;
                 }
@@ -385,7 +378,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
                 liveKeys.add(cacheKey);
                 const isRunning = task.status === 'running';
                 const isQueued = task.status === 'queued';
-                const isAttention = task.status === 'waiting_human' || task.status === 'failed' || task.status === 'done';
+                const isAttention = task.status === 'waiting_human' || task.status === 'failed';
                 const itemStatus = isAttention
                   ? 'attention'
                   : (isQueued ? 'waiting' : 'running');
@@ -396,9 +389,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
                     : (task.updatedAt || task.startedAt || task.createdAt));
                 const ts = Date.parse(timeSource);
                 if (isRunning || isQueued) liveStopIds.add(task.id);
-                const detailText = task.humanAction
-                  || task.summary
-                  || (task.status === 'done' ? t('islandWorktreePending') : '');
+                const detailText = task.humanAction || task.summary || '';
                 next.push({
                   id: task.id,
                   status: itemStatus,

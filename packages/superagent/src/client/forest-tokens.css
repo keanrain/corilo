@@ -6,8 +6,7 @@
   .corilo-sa-chat-row,
   .corilo-sa-native-settings,
   .corilo-sa-action-card,
-  .corilo-sa-nav-badge,
-  .corilo-sa-sidebar-diff
+  .corilo-sa-nav-badge
 ) {
   --forest-border-strong: var(--ui-border-strong, color-mix(in srgb, var(--forest-border) 80%, var(--forest-muted)));
   --forest-added-bg: var(--ui-green-soft, color-mix(in srgb, var(--forest-added) 12%, var(--forest-card)));
@@ -21,8 +20,7 @@ body[data-ds-dark-theme] :where(
   .corilo-sa-chat-row,
   .corilo-sa-native-settings,
   .corilo-sa-action-card,
-  .corilo-sa-nav-badge,
-  .corilo-sa-sidebar-diff
+  .corilo-sa-nav-badge
 ) {
   --forest-border-strong: var(--ui-border-strong, rgba(255, 255, 255, 0.18));
   --forest-added-bg: var(--ui-green-soft, rgba(74, 222, 128, 0.13));
@@ -36,8 +34,7 @@ body[data-ds-dark-theme] :where(
     .corilo-sa-chat-row,
     .corilo-sa-native-settings,
     .corilo-sa-action-card,
-    .corilo-sa-nav-badge,
-    .corilo-sa-sidebar-diff
+    .corilo-sa-nav-badge
   ) {
     --sa-control: var(--forest-hit);
   }
