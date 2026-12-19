@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.8
 
+- 启动前校验 Worker 预设挂载与 `superagent_report` 工具注册，将 DSH 拦截、中断与空轮次明确记为失败而非重复催促；新增主会话归档检测、「切换主 Session」入口与归档父会话安全重试。
+  Validate Worker preset composition and `superagent_report` registration before the first step, record DSH-blocked/interrupted/empty turns as failures instead of idle nudges, and add archived Main Session detection, Switch Main Session recovery, and safe retry under a live coordinator.
 - 移除聊天输入框下方的「待处理」状态条，将待处理提醒收敛至左侧栏角标与顶栏灵动岛，并补齐失败任务与待合并 worktree 到 `/status`、灵动岛和 `/dispatch` 分组。
   Remove the composer-dock status chip so ordinary chats stay quiet, keeping attention cues in the sidebar badge and topbar session-panel island while extending `/status`, the island, and `/dispatch` grouping to cover failed tasks and unmerged worktrees.
 - 改写 Worker 未调用 `superagent_report` 暂停时的提示与选项文案为通俗中文，并补充后续汇报提醒（保留「取消任务」决策行为）。
