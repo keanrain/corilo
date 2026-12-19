@@ -315,5 +315,11 @@
   "capSchedule": "定时调度",
   "capActionCards": "决策卡片",
   "capStatusActive": "已启用",
-  "capStatusInactive": "未启用"
+  "capStatusInactive": "未启用",
+  "panelSubtitle": "主会话把耗时任务交给后台 Worker 独立执行；需要你拍板的事会出现在上方「需要你处理」。",
+  "goToInbox": "去处理",
+  "inboxKindWaiting": "需要你决定",
+  "inboxKindWorktree": "待合并分支",
+  "inboxKindFailed": "执行失败",
+  "islandWorktreePending": "隔离分支已完成，待查看 Diff 或合并"
 }

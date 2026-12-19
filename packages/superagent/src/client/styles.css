@@ -20,8 +20,7 @@
 .corilo-sa-sidebar-diff *,
 .corilo-sa-backdrop *,
 .corilo-sa-chat-card *,
-.corilo-sa-chat-row *,
-.corilo-sa-dock-chip * {
+.corilo-sa-chat-row * {
   box-sizing: border-box;
 }
 
@@ -31,8 +30,7 @@
 .corilo-sa-sidebar-diff :focus-visible,
 .corilo-sa-backdrop :focus-visible,
 .corilo-sa-chat-card :focus-visible,
-.corilo-sa-chat-row :focus-visible,
-.corilo-sa-dock-chip:focus-visible {
+.corilo-sa-chat-row :focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
@@ -119,6 +117,14 @@ details.corilo-sa-binding:not([open]) span {
   user-select: text;
   max-height: 5em;
   overflow-y: auto;
+}
+
+.corilo-sa-subtitle {
+  margin: 2px 0 0 34px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ui-fg-subtle);
+  overflow-wrap: anywhere;
 }
 
 .corilo-sa-telemetry {
@@ -456,10 +462,16 @@ details.corilo-sa-binding:not([open]) span {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-r-lg);
   background: var(--ui-bg);
+  transition: box-shadow var(--forest-motion);
+}
+
+.corilo-sa-inbox-card:focus {
+  outline: none;
 }
 
 .corilo-sa-inbox-card[data-kind="waiting_human"] {
   border-color: color-mix(in srgb, var(--ui-amber) 34%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-amber-soft) 28%, var(--ui-bg));
 }
 
 .corilo-sa-inbox-card[data-kind="worktree"] {
@@ -468,6 +480,18 @@ details.corilo-sa-binding:not([open]) span {
 
 .corilo-sa-inbox-card[data-kind="failed"] {
   border-color: color-mix(in srgb, var(--ui-red) 34%, var(--ui-border));
+}
+
+.corilo-sa-inbox-card[data-highlight="true"] {
+  box-shadow: 0 0 0 2px var(--ui-amber);
+}
+
+.corilo-sa-inbox-card[data-kind="worktree"][data-highlight="true"] {
+  box-shadow: 0 0 0 2px var(--ui-accent);
+}
+
+.corilo-sa-inbox-card[data-kind="failed"][data-highlight="true"] {
+  box-shadow: 0 0 0 2px var(--ui-red);
 }
 
 .corilo-sa-inbox-top {
@@ -484,9 +508,37 @@ details.corilo-sa-binding:not([open]) span {
 }
 
 .corilo-sa-question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--ui-r-md);
+  background: var(--ui-amber-soft);
+  border: 1px solid color-mix(in srgb, var(--ui-amber) 24%, transparent);
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--ui-fg);
+}
+
+.corilo-sa-question-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-amber);
+}
+
+.corilo-sa-question-text {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--ui-fg);
+}
+
+.corilo-sa-question-context {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ui-fg-muted);
 }
 
 .corilo-sa-choice-row {
@@ -508,6 +560,19 @@ details.corilo-sa-binding:not([open]) span {
   background: var(--ui-bg-subtle);
   border-color: var(--ui-border-strong);
   color: var(--ui-fg);
+}
+
+:is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-danger.sa-sm {
+  color: var(--ui-fg-muted);
+  border-color: var(--ui-border);
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.corilo-sa, .corilo-sa-chat-card) button.corilo-sa-choice-btn.sa-danger:hover:not(:disabled) {
+  color: var(--ui-red);
+  border-color: color-mix(in srgb, var(--ui-red) 35%, transparent);
+  background: var(--ui-red-soft);
 }
 
 .corilo-sa-inline-reply {
@@ -574,20 +639,39 @@ details.corilo-sa-binding:not([open]) span {
   font-weight: 550;
 }
 
-/* Row action buttons: crisp shadcn outline sm */
+/* Row & inbox-header action buttons: quiet ghost buttons keeping --sa-control hit targets */
 .corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm {
-  border: 1px solid var(--ui-border);
-  background: var(--ui-bg);
-  box-shadow: var(--ui-shadow-xs);
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 0 8px;
 }
-.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger) {
+.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger):not(.sa-handle) {
+  color: var(--ui-fg-muted);
+}
+.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger):not(.sa-handle):hover:not(:disabled) {
+  background: var(--ui-bg-muted);
+  border-color: var(--ui-border);
   color: var(--ui-fg);
 }
-.corilo-sa :is(.corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:hover:not(:disabled) {
-  background: var(--ui-bg-subtle);
-  border-color: var(--ui-border-strong);
+.corilo-sa .corilo-sa-row-footer button.sa-sm.sa-handle {
+  background: var(--ui-amber-soft);
+  border-color: color-mix(in srgb, var(--ui-amber) 30%, transparent);
+  color: var(--ui-amber);
+  font-weight: 550;
+  padding: 0 10px;
 }
-.corilo-sa .corilo-sa-row-footer button.sa-danger:hover:not(:disabled) {
+.corilo-sa .corilo-sa-row-footer button.sa-sm.sa-handle:hover:not(:disabled) {
+  background: var(--ui-amber-soft);
+  border-color: color-mix(in srgb, var(--ui-amber) 55%, transparent);
+  color: var(--ui-amber);
+}
+.corilo-sa .corilo-sa-row-footer button.sa-sm.sa-danger {
+  color: var(--ui-fg-subtle);
+}
+.corilo-sa .corilo-sa-row-footer button.sa-sm.sa-danger:hover:not(:disabled) {
+  color: var(--ui-red);
+  border-color: color-mix(in srgb, var(--ui-red) 28%, transparent);
   background: var(--ui-red-soft);
 }
 
@@ -1381,35 +1465,6 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   color: var(--ui-fg-muted);
 }
 
-.corilo-sa-dock-chip {
-  display: inline-flex;
-  min-height: var(--sa-control);
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: var(--ui-r-md);
-  border: 1px solid var(--ui-border);
-  background: var(--ui-bg);
-  color: var(--ui-fg);
-  font-family: var(--forest-font);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background-color var(--forest-motion), border-color var(--forest-motion);
-}
-
-.corilo-sa-dock-chip[data-attention="true"] {
-  background: var(--ui-amber-soft);
-  border-color: color-mix(in srgb, var(--ui-amber) 35%, transparent);
-  color: var(--ui-amber);
-}
-
-.corilo-sa-dock-chip:hover {
-  border-color: var(--ui-border-strong);
-  background: var(--ui-bg-subtle);
-}
-
 /* Native sidebar trailing badge (non-interactive inline span) */
 .corilo-sa-nav-badge {
   position: relative;
@@ -1825,6 +1880,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   .corilo-sa-title-line .sa-pause { margin-left: auto; }
   .corilo-sa-header .corilo-sa-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .corilo-sa-binding { margin-left: 0; }
+  .corilo-sa-subtitle { margin-left: 0; }
   .corilo-sa-body { padding: 14px 12px max(24px, env(safe-area-inset-bottom)); }
   .corilo-sa-wrap { gap: 14px; }
   .corilo-sa-row-top { flex-direction: column; align-items: stretch; gap: 4px; }
@@ -1879,6 +1935,6 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 }
 
 @media (pointer: coarse), (max-width: 640px) {
-  .corilo-sa-dock-chip, .corilo-sa-chat-card, .corilo-sa-chat-row { --sa-control: var(--forest-hit); }
+  .corilo-sa-chat-card, .corilo-sa-chat-row { --sa-control: var(--forest-hit); }
   :is(.corilo-sa, .corilo-sa-backdrop) :is(input:not([type="checkbox"]), textarea, select) { font-size: 16px; }
 }

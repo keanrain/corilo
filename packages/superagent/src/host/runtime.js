@@ -606,7 +606,7 @@ export class SuperagentRuntime {
         try {
           this.store.queueMessageToWorker(
             latest.id,
-            '你结束了当前轮次但尚未调用 `superagent_report`。请立即调用 `superagent_report` 汇报结果（`ready`）、进度（`progress`）或需要确认的问题（`blocked`）。',
+            '你刚才结束了本轮回复，但还没有调用 `superagent_report`。纯文本回复不会被视为任务汇报，请立即调用 `superagent_report` 提交结果（`ready`）、阶段进展（`progress`）或需要确认的问题（`blocked`）。',
           );
           void this.pumpEffects();
         } catch {}
@@ -614,9 +614,9 @@ export class SuperagentRuntime {
         try {
           this.store.recordReport(latest.id, {
             kind: 'blocked',
-            summary: 'Worker 连续结束轮次但未调用 superagent_report，已暂停以释放并发槽位。',
-            humanAction: '请决定下一步操作：要求 Worker 立即收尾汇报，或中止该任务。',
-            options: ['请立即总结当前结果并调用 superagent_report', '继续执行原任务', '取消任务'],
+            summary: 'Worker 停止了回复但没有提交任务结果，已暂停并释放并发名额。',
+            humanAction: '你可以让 Worker 整理目前进展并提交结果、继续执行原任务，或直接取消。',
+            options: ['整理当前结果并提交', '继续执行原任务', '取消任务'],
           });
           void this.pumpEffects();
         } catch {}
@@ -785,7 +785,7 @@ export class SuperagentRuntime {
     if (cleanNote) {
       lines.push(`补充说明：${cleanNote}`);
     }
-    lines.push('请按此决定继续执行并汇报结果。');
+    lines.push('请按此决定继续执行，完成后务必调用 superagent_report 汇报结果。');
     return this.messageWorker(taskId, lines.join('\n'));
   }
 

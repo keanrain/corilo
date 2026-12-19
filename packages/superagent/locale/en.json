@@ -315,5 +315,11 @@
   "capSchedule": "Schedule",
   "capActionCards": "Action Cards",
   "capStatusActive": "Active",
-  "capStatusInactive": "Unavailable"
+  "capStatusInactive": "Unavailable",
+  "panelSubtitle": "Main Session delegates long tasks to background Workers; items needing your input appear in Needs Your Action.",
+  "goToInbox": "Handle",
+  "inboxKindWaiting": "Needs decision",
+  "inboxKindWorktree": "Branch ready",
+  "inboxKindFailed": "Failed",
+  "islandWorktreePending": "Isolated branch finished; review diff or merge"
 }

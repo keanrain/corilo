@@ -44,7 +44,7 @@ import { DiffModal, DispatchDialog, TaskDetailDialog } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
 import { registerDiffReviewTab } from './diff-review.jsx';
-import { statusStore } from './status-store.js';
+import { isInboxTask, statusStore } from './status-store.js';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
@@ -69,7 +69,7 @@ function queueLabel(task, t) {
   }
 }
 
-function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onOpenDiff, onRetry, onCancel, onShowAll, onDispatch }) {
+function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onFocusInbox, onOpenDiff, onRetry, onCancel, onShowAll, onDispatch }) {
   if (!tasks.length) {
     const emptyTitle = { all: 'emptyTasks', attention: 'emptyAttention', active: 'emptyActive', finished: 'emptyFinished' };
     return (
@@ -96,7 +96,8 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
         const rMeta = roleMeta(task.role, t);
         const rev = reviewMeta(task.reviewStatus, t);
         const q = queueLabel(task, t);
-        const canRetry = ['failed', 'waiting_human', 'cancelled', 'done'].includes(task.status);
+        const inInbox = isInboxTask(task);
+        const canRetry = ['failed', 'cancelled', 'done'].includes(task.status);
         const canCancel = ['queued', 'running', 'waiting_human'].includes(task.status);
 
         return (
@@ -105,7 +106,13 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
               <div className="corilo-sa-row-main">
                 <span className="corilo-sa-dot" data-tone={sMeta.tone} title={sMeta.label} />
                 <h3 className="corilo-sa-row-title">
-                  <button type="button" className="sa-task-link" aria-haspopup="dialog" onClick={() => onSelectTask(task.id)}>
+                  <button
+                    type="button"
+                    className="sa-task-link"
+                    aria-haspopup="dialog"
+                    title={`${task.title} (${task.id})`}
+                    onClick={() => onSelectTask(task.id)}
+                  >
                     {task.title}
                   </button>
                 </h3>
@@ -138,7 +145,6 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
 
             <div className="corilo-sa-row-footer">
               <div className="corilo-sa-meta">
-                <span>{task.id}</span>
                 {task.worktreeBranch && (
                   <span className="corilo-sa-pill" data-tone={task.worktreeMerged ? 'accent' : 'neutral'}>
                     {task.worktreeBranch}{task.worktreeMerged ? ` · ${t('mergedBadge')}` : ''}
@@ -150,6 +156,11 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
               </div>
 
               <div className="corilo-sa-actions">
+                {inInbox && (
+                  <button type="button" className="sa-sm sa-handle" onClick={() => onFocusInbox?.(task.id)}>
+                    {t('goToInbox')}
+                  </button>
+                )}
                 {task.worktreePath && !task.worktreeCleaned && (
                   <button type="button" className="sa-sm" onClick={() => onOpenDiff(task)}>
                     <GitBranch size={11} />{t('inspectDiff')}
@@ -222,10 +233,48 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   const [diffTask, setDiffTask] = useState(null);
 
   const panelId = useId();
+  const panelRef = useRef(null);
+  const highlightTimerRef = useRef(null);
   const allFilter = useRef(null);
   const overviewSeq = useRef(0);
   const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
   const [changingPause, setChangingPause] = useState(false);
+
+  useEffect(() => () => {
+    if (highlightTimerRef.current !== null) {
+      clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
+  }, []);
+
+  const focusInboxTask = useCallback((taskId) => {
+    const root = panelRef.current;
+    if (!root || !taskId) return;
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(taskId)
+      : String(taskId).replace(/"/g, '\\"');
+    const card = root.querySelector(`.corilo-sa-inbox-card[data-task-id="${escaped}"]`);
+    if (!card) return;
+    for (const prev of root.querySelectorAll('.corilo-sa-inbox-card[data-highlight="true"]')) {
+      prev.removeAttribute('data-highlight');
+    }
+    const reduced = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+    card.setAttribute('data-highlight', 'true');
+    if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      card.removeAttribute('data-highlight');
+      highlightTimerRef.current = null;
+    }, 1400);
+    const firstBtn = card.querySelector('.corilo-sa-choice-row button:not(:disabled), .corilo-sa-actions button:not(:disabled)');
+    if (firstBtn && typeof firstBtn.focus === 'function') {
+      firstBtn.focus();
+    } else if (typeof card.focus === 'function') {
+      card.focus();
+    }
+  }, []);
   const status = viewMode === 'dag' ? 'all' : filter;
   const activeLocale = useSyncExternalStore(
     useCallback((listener) => (typeof ctx?.locale?.subscribe === 'function' ? ctx.locale.subscribe(listener) : () => {}), [ctx]),
@@ -403,7 +452,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   }
 
   return (
-    <section className="corilo-sa corilo-shell-grain" aria-label={t('panel')}>
+    <section ref={panelRef} className="corilo-sa corilo-shell-grain" aria-label={t('panel')}>
       <header className="corilo-sa-header">
         <div className="corilo-sa-brand">
           <div className="corilo-sa-title-line">
@@ -424,6 +473,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
             </button>
           </div>
           {data && <MasterBinding data={data} t={t} />}
+          <p className="corilo-sa-subtitle">{t('panelSubtitle')}</p>
         </div>
 
         <div className="corilo-sa-actions">
@@ -522,6 +572,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                   t={t}
                   openSession={openSession}
                   onSelectTask={setSelectedTaskId}
+                  onFocusInbox={focusInboxTask}
                   onOpenDiff={setDiffTask}
                   onRetry={(id) => void retryTask(id)}
                   onCancel={(id) => void cancelTask(id)}

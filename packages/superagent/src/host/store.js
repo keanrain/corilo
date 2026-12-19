@@ -718,15 +718,22 @@ export class SuperagentStore {
     const stats = this.getStats();
     const paused = this.isPaused();
     const masterSessionId = this.getMasterSessionId();
+    // Live work plus every decision-inbox item (failed tasks and finished tasks whose
+    // isolated worktree still awaits merge/cleanup), so the session-panel island can
+    // surface them once the composer chip is gone.
     const rows = this.db.prepare(`
-      SELECT id, title, status, role, created_at, started_at, updated_at, human_action, worker_session_id
+      SELECT id, title, status, role, created_at, started_at, updated_at, human_action, worker_session_id,
+             CASE WHEN status = 'failed' THEN COALESCE(NULLIF(error, ''), last_summary) ELSE last_summary END AS summary
       FROM tasks
-      WHERE status IN ('queued', 'running', 'waiting_human')
+      WHERE status IN ('queued', 'running', 'waiting_human', 'failed')
+         OR (status = 'done' AND isolate_worktree = 1 AND worktree_merged = 0 AND worktree_cleaned = 0 AND worktree_path IS NOT NULL)
       ORDER BY
         CASE status
           WHEN 'waiting_human' THEN 0
-          WHEN 'running' THEN 1
-          ELSE 2
+          WHEN 'failed' THEN 1
+          WHEN 'done' THEN 1
+          WHEN 'running' THEN 2
+          ELSE 3
         END ASC,
         updated_at DESC
       LIMIT 30
@@ -748,6 +755,7 @@ export class SuperagentStore {
         startedAt: row.started_at || null,
         updatedAt: row.updated_at,
         humanAction: row.human_action || '',
+        summary: String(row.summary || '').replace(/\s+/g, ' ').trim().slice(0, 200),
         workerSessionId: row.worker_session_id || null,
       })),
     };
