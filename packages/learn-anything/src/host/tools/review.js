@@ -300,7 +300,7 @@ export const learnReview = {
     limit: { type: 'integer', description: '1–20 items, default 5.' },
     kpId: { type: 'string' },
     kind: { type: 'string', enum: EVIDENCE_KINDS, description: 'Use transfer for independent work in a genuinely new situation.' },
-    source: { type: 'string', enum: EVIDENCE_SOURCES, description: 'Observed artifact or action, tutor observation (default), or learner self-report.' },
+    source: { type: 'string', enum: EVIDENCE_SOURCES, description: 'Observed artifact or action (learner_action), tutor-observed performance or recall/forgot event (tutor_observation, default — required to update review schedule), or unverified self-claim only (self_report, never updates capability or review schedule).' },
     assistance: { type: 'string', enum: ASSISTANCE_LEVELS, description: 'Use demo for a full worked solution and partial for a partial demonstration.' },
     recall: { type: 'string', enum: RECALL_GRADES, description: 'Use none for normal exploration. A recall event requires an actual retrieval rating.' },
     summary: { type: 'string', description: 'Who did what and what was observed, 1–400 characters.' },

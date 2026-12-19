@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ingestMaterial, materialSearch } from '../src/host/ingest.js'
+import { formatBlockCitation, ingestMaterial, materialSearch } from '../src/host/ingest.js'
 import { rankBlocks } from '../src/host/material-search.js'
 
 const queries = ['闭包 scope', '边际成本', 'react hooks', '查询优化', 'SQL 索引', '沉没成本',
@@ -27,8 +27,9 @@ try {
   const start = performance.now()
   const first = await search(queries[0])
   const firstMs = performance.now() - start
+  const meta = { id, title: 'demo.md', kind: 'markdown' }
   const expected = queries.map((query) => rankBlocks(documents, query).slice(0, 10)
-    .map((h) => '- ' + h.ref + ' ' + h.block.title + '：…' + h.snippet + '…').join('\n'))
+    .map((h) => '- ' + h.ref + ' ' + formatBlockCitation(meta, h.block) + '：…' + h.snippet + '…').join('\n'))
   assert.equal(first, expected[0])
   const times = []
   for (let run = 0; run < 3; run++) {

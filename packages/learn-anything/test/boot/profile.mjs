@@ -86,6 +86,11 @@ export async function runProfile({
 
   const provider = mock == null ? null : await startMock(mock, requests)
   const hostEnv = { ...isolated, ...env }
+  if (mock == null) {
+    for (const key of ['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']) {
+      if (process.env[key] && !hostEnv[key]) hostEnv[key] = process.env[key]
+    }
+  }
   if (provider) Object.assign(hostEnv, { DEEPSEEK_API_KEY: 'sk-synthetic', DEEPSEEK_BASE_URL: provider.url })
   const host = spawn(process.execPath, [dsh, ...profile, '--patch', patch, '--no-open', '--port', '0'], {
     cwd, env: hostEnv, stdio: ['ignore', 'pipe', 'pipe'],
