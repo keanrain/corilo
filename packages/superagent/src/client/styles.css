@@ -567,24 +567,24 @@
 }
 
 /* Quiet ghost action buttons keeping --sa-control hit targets */
-.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-inbox-top) button.sa-sm {
+.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm {
   border: 1px solid transparent;
   background: transparent;
   box-shadow: none;
   padding: 0 8px;
 }
-.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger) {
+.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger) {
   color: var(--ui-fg-muted);
 }
-.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger):hover:not(:disabled) {
+.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-row-footer, .corilo-sa-inbox-top) button.sa-sm:not(.sa-danger):hover:not(:disabled) {
   background: var(--ui-bg-subtle);
   border-color: var(--ui-border);
   color: var(--ui-fg);
 }
-.corilo-sa .corilo-sa-row-actions button.sa-sm.sa-danger {
+.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-row-footer) button.sa-sm.sa-danger {
   color: var(--ui-fg-subtle);
 }
-.corilo-sa .corilo-sa-row-actions button.sa-sm.sa-danger:hover:not(:disabled) {
+.corilo-sa :is(.corilo-sa-row-actions, .corilo-sa-row-footer) button.sa-sm.sa-danger:hover:not(:disabled) {
   color: var(--ui-red);
   border-color: color-mix(in srgb, var(--ui-red) 28%, transparent);
   background: var(--ui-red-soft);
@@ -734,6 +734,16 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+}
+
+.corilo-sa-row-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 17px;
+  margin-top: 2px;
 }
 
 /* Collapsed Cancelled History */
@@ -888,8 +898,27 @@
 /* Playbooks & Schedules */
 .corilo-sa-playbooks {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.corilo-sa-inline-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-bg-subtle);
+  font-size: 12.5px;
+}
+
+.corilo-sa-inline-confirm[data-danger="true"] {
+  border-color: color-mix(in srgb, var(--ui-red) 34%, var(--ui-border));
+  background: var(--ui-red-soft);
+  color: var(--ui-red);
 }
 
 .corilo-sa-playbook-card {
@@ -1546,6 +1575,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
   .corilo-sa-row-top { flex-direction: column; align-items: stretch; gap: 4px; }
   .corilo-sa-row-end { justify-content: space-between; padding-left: 17px; flex-wrap: wrap; }
   .corilo-sa-row-actions { opacity: 1; }
+  .corilo-sa-playbooks { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container (max-width: 640px) {

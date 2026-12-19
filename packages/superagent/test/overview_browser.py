@@ -14,7 +14,7 @@ def blocked_overview(route):
     response = route.fetch()
     payload = response.json()
     data = payload['value']
-    data['masterArchived'] = True
+    data.update(paused=False, masterArchived=True)
     task = dict(data['tasks'][0], id='test-decision', status='waiting_human',
                 workerSessionId='test-worker', title='确定调研方向',
                 humanAction='优先调研哪条路线？', decisionOptions=['路线 A', '路线 B'])
@@ -26,6 +26,7 @@ def blocked_overview(route):
 
 def check(page, url, base):
     sign_in(page, url)
+    origin = url.split('/?')[0]
     page.get_by_role('button', name='Superagent', exact=True).click()
     panel = page.locator('.corilo-sa')
 
@@ -42,6 +43,15 @@ def check(page, url, base):
     expect(title).to_be_focused()
     page.keyboard.press('Escape')
     expect(first).to_be_focused()
+
+    # Pause before dispatch so the real task stays deterministically queued without starting a Worker.
+    pause_res = page.request.post(
+        origin + '/api/corilo-superagent/pause',
+        headers={'content-type': 'application/json'},
+        data={'paused': True},
+    )
+    assert pause_res.status == 200 and pause_res.json()['ok'], pause_res.text()
+
     first.press('Space')
     task = '整合调研记录 ' + 'CoriloResearch' * 8
     title.fill(task)
@@ -49,6 +59,8 @@ def check(page, url, base):
     dispatch.get_by_role('button', name='派发任务').click()
     row = panel.locator('.corilo-sa-row-title').get_by_role('button', name=task)
     expect(row).to_be_visible()
+    expect(panel.locator('.corilo-sa-header')).to_contain_text('已暂停')
+    expect(button('恢复调度')).to_be_visible()
     for key in ('Enter', 'Space'):
         row.press(key)
         expect(page.get_by_role('dialog', name=task)).to_be_visible()
@@ -87,7 +99,7 @@ def check(page, url, base):
 def unbound_overview(route):
     response = route.fetch()
     payload = response.json()
-    payload['value'].update(masterSessionId=None, masterLocation=None)
+    payload['value'].update(paused=False, masterSessionId=None, masterLocation=None)
     route.fulfill(response=response, json=payload)
 
 

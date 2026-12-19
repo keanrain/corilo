@@ -74,8 +74,8 @@ export function superagentMethods(runtime) {
       (args) => runtime.cancelTask(args.id, args.reason || ''),
     ],
     'tasks/clear-finished': [
-      [],
-      () => runtime.clearFinishedTasks(),
+      ['status'],
+      (args) => runtime.clearFinishedTasks(args),
     ],
     'schedules/playbook': [
       ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic', 'locale'],

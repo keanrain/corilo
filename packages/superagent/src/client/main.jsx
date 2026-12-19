@@ -278,14 +278,14 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     }
   }
 
-  async function clearFinished() {
+  async function clearCancelled() {
     setClearing(true);
     try {
-      const res = await apiCall('tasks/clear-finished', {});
+      const res = await apiCall('tasks/clear-finished', { status: 'cancelled' });
       setConfirmClearOpen(false);
       emitMutated({ kind: 'clear_finished' });
       const deleted = res.deleted ?? res.count ?? 0;
-      notify(t('clearedFinished').replace('{count}', String(deleted)));
+      notify(t('clearedCancelled').replace('{count}', String(deleted)));
     } catch (err) {
       setError(err.message);
       setConfirmClearOpen(false);
@@ -304,7 +304,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   const doneTasks = tasks.filter((item) => item.status === 'done');
   const cancelledTasks = tasks.filter((item) => item.status === 'cancelled');
   const hasAnyContent = inbox.length > 0 || activeTasks.length > 0 || doneTasks.length > 0 || cancelledTasks.length > 0;
-  const finishedCount = (stats.done || 0) + (stats.cancelled || 0);
+  const cancelledCount = stats.cancelled || cancelledTasks.length;
 
   const overviewBadge = stats.inbox + stats.active;
   const tabs = [
@@ -348,7 +348,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                   </button>
                 </>
               )}
-              {data && !data.paused && data.masterArchived && (
+              {data?.masterArchived && (
                 <span className="corilo-sa-pill" data-tone="warn" role="status">
                   <span className="corilo-sa-dot" data-tone="warn" />
                   {t('masterArchived')}
@@ -436,7 +436,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
                   <TaskGroup
                     title={t('sectionActive')}
-                    count={activeTasks.length}
+                    count={stats.active || activeTasks.length}
                     tasks={activeTasks}
                     state="active"
                     t={t}
@@ -447,7 +447,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
                   <TaskGroup
                     title={t('sectionDone')}
-                    count={doneTasks.length}
+                    count={stats.done || doneTasks.length}
                     tasks={doneTasks}
                     state="done"
                     t={t}
@@ -459,13 +459,13 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                   {cancelledTasks.length > 0 && (
                     <details className="corilo-sa-archived">
                       <summary>
-                        <span>{t('sectionCancelled')} ({cancelledTasks.length})</span>
+                        <span>{t('sectionCancelled')} ({cancelledCount})</span>
                         <ChevronDown size={14} aria-hidden="true" />
                       </summary>
                       <div className="corilo-sa-archived-body">
                         <TaskGroup
                           title={t('sectionCancelled')}
-                          count={cancelledTasks.length}
+                          count={cancelledCount}
                           tasks={cancelledTasks}
                           state="cancelled"
                           t={t}
@@ -473,7 +473,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                           onSelectTask={setSelectedTaskId}
                           onCancel={(id) => void cancelTask(id)}
                         />
-                        {finishedCount > 0 && (
+                        {cancelledCount > 0 && (
                           <div className="corilo-sa-archived-foot">
                             <button
                               type="button"
@@ -481,7 +481,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                               disabled={clearing}
                               onClick={() => setConfirmClearOpen(true)}
                             >
-                              <Trash2 size={12} />{t('clearCancelled')} ({finishedCount})
+                              <Trash2 size={12} />{t('clearCancelled')} ({cancelledCount})
                             </button>
                           </div>
                         )}
@@ -534,13 +534,13 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
       <ConfirmDialog
         open={confirmClearOpen}
-        title={t('confirmClearTitle')}
-        message={t('confirmClearDesc').replace('{count}', String(finishedCount))}
+        title={t('confirmClearCancelledTitle')}
+        message={t('confirmClearCancelledDesc').replace('{count}', String(cancelledCount))}
         confirmLabel={t('clearCancelled')}
         danger
         busy={clearing}
         t={t}
-        onConfirm={() => void clearFinished()}
+        onConfirm={() => void clearCancelled()}
         onCancel={() => setConfirmClearOpen(false)}
       />
     </section>

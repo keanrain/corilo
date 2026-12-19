@@ -200,9 +200,23 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
   assert.equal(inbox[0].id, t2.id);
   assert.equal(store.getStats().inbox, 1);
 
-  // clearFinishedTasks removes done and cancelled tasks
-  const cleared = store.clearFinishedTasks();
-  assert.equal(cleared.deleted, 1);
+  // Queued task stays visible ahead of finished history even under tight limit
+  const tQueued = store.createTask({ title: '排队整理', brief: 'keep visible' });
+  const tCancelled = store.createTask({ title: '取消项', brief: 'noise' });
+  store.cancelTask(tCancelled.id, '不再需要');
+
+  const topTwo = store.listTasks({ status: 'all', limit: 2 }).map((x) => x.id);
+  assert.deepEqual(new Set(topTwo), new Set([t2.id, tQueued.id]));
+
+  // Clearing only cancelled tasks keeps completed deliverables intact
+  const clearedCancelled = store.clearFinishedTasks({ status: 'cancelled' });
+  assert.equal(clearedCancelled.deleted, 1);
+  assert.equal(store.getTask(tCancelled.id), null);
+  assert.ok(store.getTask(t1.id), 'completed task must survive cancelled-only clear');
+
+  // Default clearFinishedTasks removes remaining done tasks
+  const clearedAll = store.clearFinishedTasks();
+  assert.equal(clearedAll.deleted, 1);
   assert.equal(store.getTask(t1.id), null);
 });
 

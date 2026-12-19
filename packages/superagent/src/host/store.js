@@ -441,13 +441,19 @@ export class SuperagentStore {
     });
   }
 
-  clearFinishedTasks() {
+  clearFinishedTasks({ status = 'all' } = {}) {
+    if (status !== 'all' && status !== 'cancelled') {
+      throw fail('无效的清理状态范围');
+    }
+    const whereClause = status === 'cancelled'
+      ? "status = 'cancelled'"
+      : "status IN ('done', 'cancelled')";
     return this.transaction(() => {
       const finished = this.db
-        .prepare("SELECT worker_session_id FROM tasks WHERE status IN ('done', 'cancelled') AND worker_session_id IS NOT NULL")
+        .prepare(`SELECT worker_session_id FROM tasks WHERE ${whereClause} AND worker_session_id IS NOT NULL`)
         .all();
       const res = this.db
-        .prepare("DELETE FROM tasks WHERE status IN ('done', 'cancelled')")
+        .prepare(`DELETE FROM tasks WHERE ${whereClause}`)
         .run();
       const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const row of finished) {
@@ -568,7 +574,13 @@ export class SuperagentStore {
     const cap = Math.max(1, Math.min(200, Number(limit) || 50));
     let rows;
     if (status === 'all' || !status) {
-      rows = this.db.prepare('SELECT * FROM tasks ORDER BY updated_at DESC LIMIT ?').all(cap);
+      rows = this.db.prepare(`
+        SELECT * FROM tasks
+        ORDER BY
+          CASE WHEN status IN ('waiting_human', 'failed', 'running', 'queued') THEN 0 ELSE 1 END ASC,
+          updated_at DESC
+        LIMIT ?
+      `).all(cap);
     } else if (status === 'attention') {
       rows = this.db.prepare("SELECT * FROM tasks WHERE status IN ('waiting_human', 'failed') ORDER BY updated_at DESC LIMIT ?").all(cap);
     } else if (status === 'active') {

@@ -895,8 +895,8 @@ export class SuperagentRuntime {
     return settings;
   }
 
-  async clearFinishedTasks() {
-    return this.store.clearFinishedTasks();
+  async clearFinishedTasks(opts) {
+    return this.store.clearFinishedTasks(opts);
   }
 
   getStatusSummary() {

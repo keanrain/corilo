@@ -369,14 +369,14 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                     </div>
                   ) : (
                     <div className="corilo-sa-playbook-form">
-                      <div className="corilo-sa-grid-2">
-                        <label style={{ fontSize: 11.5, color: 'var(--forest-muted)' }}>
-                          {t('playbookTime')} ({tz})
+                      <div className={pb.needsCwd ? 'corilo-sa-grid-2' : undefined}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+                          <span>{t('playbookTime')} ({tz})</span>
                           <input type="time" value={time} disabled={busy} onChange={(e) => setTime(e.target.value)} />
                         </label>
                         {pb.needsCwd && (
-                          <label style={{ fontSize: 11.5, color: 'var(--forest-muted)' }}>
-                            {t('playbookWorkspace')}
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+                            <span>{t('playbookWorkspace')}</span>
                             <select value={cwd} disabled={busy} onChange={(e) => setCwd(e.target.value)}>
                               <option value="">{t('cwdDefaultOption')}</option>
                               {Object.entries(workspaces).map(([alias, dir]) => (
@@ -459,7 +459,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         </div>
 
         {confirmCleanInactive && endedCount > 0 && (
-          <div className="corilo-sa-diff-confirm" data-danger="true">
+          <div className="corilo-sa-inline-confirm" data-danger="true">
             <span>{t('confirmCleanInactiveDesc').replace('{count}', String(endedCount))}</span>
             <div className="corilo-sa-actions">
               <button
