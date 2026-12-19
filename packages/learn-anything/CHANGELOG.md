@@ -4,6 +4,13 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.11
+
+- 基于 DeepSeek V4.1 Flash（`deepseek-flash`）真模型实测修复导师提示词与工具参数说明：`learn_visual` 逐字段区分 `simulate`/`compare`/`recall` 约束（禁止在 `simulate` 传 `takeaway`、要求传 `scope`），`learn_review` 明确 `tutor_observation` 与 `self_report` 的复习调度边界（不改 `self_report` 语义），`pedagogy.md` 规范 `ask_user_question` 不在正文复述选项、原稿/改稿对比优先走 `learn_visual(side_by_side)` 以及续学/回访遗忘使用 `source: "tutor_observation"`。
+  Fix tutor prompts and tool schema guidance from live DeepSeek V4.1 Flash (`deepseek-flash`) evaluation: clarify per-kind fields in `learn_visual` (require `scope` and reject `takeaway` for `simulate`), clarify `tutor_observation` vs `self_report` scheduling behavior in `learn_review` (leaving `self_report` semantics unchanged), and update `pedagogy.md` to avoid repeating `ask_user_question` options in chat, prefer `learn_visual(side_by_side)` for draft comparisons, and record recall lapses with `source: "tutor_observation"`.
+- 评测与文档同步：移除文档与评测中的 Pro 模型引用并固定评测使用 Flash 4.1，`test/boot/profile.mjs` 仅在真模型模式透传 CA 环境变量，同步 `eval/material-search.mjs` 材料标题引用格式与 14 个工具清单说明，并修复 `practice_browser.py` 的 CSS 过渡竞态断言。
+  Pin evals and tests to Flash 4.1 and remove Pro model references from docs/evals, forward CA cert env vars in `test/boot/profile.mjs` only for live runs, sync `eval/material-search.mjs` citation formatting and the 14-tool documentation table, and wait for the CSS highlight transition in `practice_browser.py`.
+
 ## 0.4.0-alpha.10
 
 - 原生学习体验 A/B/C 三期（F1–F6）：新增 `reader.txt` 原文对读与可点击来源芯片、聊天 `learn_next` 下一步操作卡片（含草稿保护）、会话面板无剧透「学习岛」续学与保鲜回访入口、只读动手终端观察工具（`learn_terminal_list`/`learn_terminal_read`）、基于 DSH `spawn` 子代理的长材料预读（`material_preread`）以及公开 `input.dock` 阶段的只读阶段目标栏。
