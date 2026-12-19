@@ -15,6 +15,7 @@ def blocked_overview(route):
     response = route.fetch()
     payload = response.json()
     data = payload['value']
+    data['masterArchived'] = True
     task = dict(data['tasks'][0], id='test-decision', status='waiting_human',
                 workerSessionId='test-worker', title='确定调研方向',
                 humanAction='优先调研哪条路线？', decisionOptions=['路线 A', '路线 B'])
@@ -77,6 +78,8 @@ def check(page, url, base):
 
     page.route('**/api/corilo-superagent/overview', blocked_overview)
     button('刷新').click()
+    expect(binding).to_contain_text('主会话已归档')
+    expect(button('切换主 Session')).to_be_visible()
     inbox = panel.locator('.corilo-sa-inbox')
     expect(inbox).to_contain_text('优先调研哪条路线？')
     expect(inbox.get_by_role('button', name='路线 A')).to_be_visible()

@@ -515,12 +515,162 @@ test('a managed child with stale coordinator composition selects its role before
     assert.equal(store.getMasterSessionId(), null);
     runtime.handleSessionEvent(child.session, { type: 'turn/start' });
     assert.equal(store.getTask(task.id).workerSessionId, child.id);
-    runtime.handleSessionEvent(child.session, { type: 'turn/end', data: { reason: { kind: 'blocked' } } });
+    runtime.handleSessionEvent(child.session, {
+      type: 'turn/end', data: { reason: { kind: 'blocked', message: 'Admission denied' } },
+      error: { message: '503' }, // A secondary error must not trigger transient retries.
+    });
   });
   assert.equal(store.getTask(task.id).status, 'failed', 'late acceptance must not overwrite an early failure');
-  assert.match(store.getTask(task.id).error, /blocked/);
+  assert.match(store.getTask(task.id).error, /blocked.*Admission denied/);
   assert.equal(runtime.pendingWorkerTasks.size, 0);
   assert.equal(store.dueEffects().some(e => e.kind === 'deliver_worker'), false);
+});
+
+test('DSH blocks an archived parent mid-turn, then explicit retry replaces the child under the live coordinator', async (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const coordinator = id => ({ id, session: { id, header: { agentPreset: 'superagent-coordinator' } } });
+  const old = coordinator('old');
+  const active = coordinator('active');
+  const child = coordinator('child');
+  child.session.header.parentSession = old.id;
+  child.session.header.origin = 'subagent';
+  const live = [old, active, child, { id: 'ordinary' }];
+  const archivedSessionIds = [];
+  const resolved = [], relays = [], launches = [], messages = [];
+  const services = {
+    workspaceRegistry: { archivedSessionIds },
+    agents: { list: () => live, get: id => live.find(a => a.id === id) },
+    sessionController: {
+      async resolveAgent(id) {
+        resolved.push(id);
+        return { agent: services.agents.get(id) };
+      },
+      async prompt(req) { relays.push(req.sessionId); },
+    },
+    subagents: {
+      getProvider: () => ({ continuable: true }),
+      async startActivation(spec) { launches.push(spec); return { childId: spec.childId }; },
+      async sendMessage(_, id) { messages.push(id); },
+    },
+  };
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setMasterSession(old.id);
+  const task = store.createTask({ title: 'Archive race', brief: 'Probe DSH admission' });
+  store.markTaskLaunching(task.id, child.id, { parentSessionId: old.id });
+  runtime.handleSessionEvent(child.session, { type: 'turn/start' });
+  archivedSessionIds.push(old.id);
+  assert.equal(runtime.getLiveMasterAgent(), null);
+  assert.equal((await runtime.getOverview()).masterArchived, true);
+  assert.equal(store.getMasterSessionId(), old.id, 'listing must not change the binding');
+  runtime.handleSessionEvent(child.session, { type: 'turn/end', data: { reason: { kind: 'blocked' } } });
+  await t.waitFor(() => assert.ok(!runtime.pumping));
+  const failed = runtime.getTaskWithReports(task.id);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.reports[0].summary, /blocked.*主 Session 已归档.*old/);
+  assert.equal(failed.idleNudges + failed.steps + failed.turns + failed.totalTokens, 0);
+  assert.equal(store.getMasterSessionId(), active.id);
+  assert.equal(runtime.getStatusSummary().masterArchived, false);
+  assert.deepEqual(relays, [active.id]);
+  assert.deepEqual(launches, []);
+  await assert.rejects(runtime.bindMasterSession(old.id), { status: 409 });
+  await runtime.retryTask(task.id);
+  await t.waitFor(() => assert.ok(!runtime.pumping));
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0].parent, active);
+  const retried = runtime.getTask(task.id);
+  assert.notEqual(retried.workerSessionId, child.id);
+  assert.equal(retried.workerParentSessionId, active.id);
+  assert.equal(retried.status, 'running');
+  assert.deepEqual(messages, []);
+  assert.ok(!resolved.includes(old.id));
+  assert.deepEqual(archivedSessionIds, [old.id]);
+});
+
+test('a legacy waiting_human task stays paused until retry and never resumes under an archived ancestor', async (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const active = { id: 'active', meta: { agentPreset: 'superagent-coordinator' } };
+  const headers = {
+    nested: { origin: 'subagent', parentSession: 'old' },
+    fork: { origin: 'fork', parentSession: 'old' },
+  };
+  const launches = [];
+  const services = {
+    workspaceRegistry: { archivedSessionIds: ['old'] },
+    sessions: { get: id => ({ header: headers[id] }) },
+    agents: { list: () => [active] },
+    sessionController: {
+      async resolveAgent(id) { assert.equal(id, active.id); return { agent: active }; },
+      async prompt() {},
+    },
+    subagents: {
+      getProvider: () => ({ continuable: true }),
+      async startActivation(spec) { launches.push(spec); return { childId: spec.childId }; },
+      async sendMessage() { assert.fail('must not wake the old worker'); },
+    },
+  };
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setMasterSession('old');
+  const task = store.createTask({ title: 'Prior task', brief: 'Check progress first' });
+  store.markTaskLaunching(task.id, 'old-child', { parentSessionId: 'nested' });
+  store.recordReport(task.id, { kind: 'blocked', summary: 'Missing report', humanAction: 'Continue?' });
+  assert.equal(runtime.archivedAncestor('fork'), null);
+  assert.deepEqual(await runtime.ensureMasterSession(), { sessionId: active.id, created: false });
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(task.id).status, 'waiting_human');
+  assert.equal(launches.length, 0);
+  await runtime.retryTask(task.id, 'Resume after checking progress');
+  await t.waitFor(() => assert.ok(!runtime.pumping));
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0].parent, active);
+  assert.match(launches[0].prompt[0].text, /Resume after checking progress/);
+  assert.equal(runtime.getTask(task.id).workerParentSessionId, active.id);
+});
+
+test('recovery prefers the dispatching coordinator, never chooses by list order or replaces a healthy binding', async (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const [one, two] = ['one', 'two'].map(id => ({ id, meta: { agentPreset: 'superagent-coordinator' } }));
+  const services = {
+    agents: { list: () => [one, two] },
+    workspaceRegistry: { archivedSessionIds: ['old'] },
+    sessionController: { resolveAgent: async id => ({ agent: id === one.id ? one : two }) },
+  };
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setMasterSession('old');
+  await assert.rejects(runtime.ensureMasterSession(), /多个.*master\/bind/);
+  assert.equal(store.getMasterSessionId(), 'old');
+  store.setPaused(true);
+  const dispatch = superagent.createMasterTools(runtime).find(tool => tool.name === 'superagent_dispatch');
+  await dispatch.execute({ title: 'Choose', brief: 'Select active coordinator' }, { agent: two });
+  assert.equal(store.getMasterSessionId(), two.id);
+  await dispatch.execute({ title: 'Keep', brief: 'Keep the binding' }, { agent: one });
+  assert.deepEqual(await runtime.ensureMasterSession(), { sessionId: two.id, created: false });
+});
+
+test('concurrent recovery creates a single new coordinator when no eligible root is live', async (t) => {
+  const store = new superagent.SuperagentStore(':memory:');
+  const spawned = [];
+  const coordinator = { id: 'new', meta: { agentPreset: 'superagent-coordinator' } };
+  const child = { ...coordinator, id: 'child', session: { header: { delegationDepth: 1 } } };
+  const services = {
+    agents: { list: () => [child, { id: 'worker', meta: { agentPreset: 'superagent-worker' } }] },
+    workspaceRegistry: { archivedSessionIds: ['old'] },
+    sessionController: {
+      async create(req) { spawned.push(req); return { sessionId: coordinator.id }; },
+      async resolveAgent(id) { assert.equal(id, coordinator.id); return { agent: coordinator }; },
+    },
+  };
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setMasterSession('old');
+  const [opened, resolved] = await Promise.all([runtime.ensureMasterSession(), runtime.ensureMasterAgent()]);
+  assert.equal(spawned.length, 1);
+  assert.equal(spawned[0].agentPreset, 'superagent-coordinator');
+  assert.deepEqual(opened, { sessionId: coordinator.id, created: true });
+  assert.equal(resolved, coordinator);
+  assert.equal(store.getMasterSessionId(), coordinator.id);
 });
 
 test('an archived parent or a missing report tool fails before admission and releases the slot', async (t) => {

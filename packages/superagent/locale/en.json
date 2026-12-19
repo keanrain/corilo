@@ -6,6 +6,8 @@
   "running": "Active",
   "paused": "Paused",
   "masterBound": "Main Session bound",
+  "masterArchived": "Main Session archived",
+  "switchMaster": "Switch Main Session",
   "masterUnbound": "No Main Session bound",
   "masterWorkspaces": "Workspace · {names}",
   "masterUnavailable": "Workspace information unavailable",

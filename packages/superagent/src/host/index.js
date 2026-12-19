@@ -121,7 +121,7 @@ export async function apply(ctx, config = {}) {
             brief: raw,
             role: 'worker',
             ...(cwd ? { cwd } : {}),
-          });
+          }, invocation.agent);
           return {
             kind: 'success',
             text: `Dispatched [${task.id}] ${task.title}`,
