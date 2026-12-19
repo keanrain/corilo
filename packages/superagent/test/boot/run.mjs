@@ -91,6 +91,11 @@ try {
   const workerReqs = requests.filter((r) => String(JSON.stringify(r.system || '')).includes('Superagent Worker Assignment'));
   assert.ok(workerReqs.length >= 1, 'real LLM request captured from Superagent Worker Session');
 
+  const firstTools = workerReqs[0].tools.map(tool => tool.name);
+  assert.ok(firstTools.includes('superagent_report'), 'first Worker request must expose the reporting tool');
+  assert.ok(firstTools.includes('write') && firstTools.includes('read'), 'Worker execution preset must be active');
+  assert.ok(!firstTools.includes('superagent_dispatch'), 'a Worker must not inherit coordinator tools');
+
   console.log(`superagent boot check passed (${requests.length} LLM requests captured, ${tasks[0].total_tokens} tokens persisted)`);
 } finally {
   rmSync(work, { recursive: true, force: true });

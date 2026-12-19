@@ -6,6 +6,8 @@
   "running": "运行中",
   "paused": "已暂停",
   "masterBound": "主会话已绑定",
+  "masterArchived": "主会话已归档",
+  "switchMaster": "切换主 Session",
   "masterUnbound": "尚未绑定主会话",
   "masterWorkspaces": "工作区 · {names}",
   "masterUnavailable": "暂时无法读取工作区关联",

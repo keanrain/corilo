@@ -53,7 +53,7 @@ export function buildMasterPrompt({
     '- `superagent_list`: View current tasks (active, attention-needed, finished), queue states, token usage, and scheduled jobs.',
     '- `superagent_read`: Read a task\'s full brief, artifacts, token usage, and report history.',
     '- `superagent_message`: Send follow-up instructions or a user\'s decision to an existing Worker Session.',
-    '- `superagent_retry`: Retry a failed, blocked, or cancelled task in its Worker Session.',
+    '- `superagent_retry`: Retry a failed, blocked, or cancelled task. If its parent was archived, a fresh Worker receives the assignment. Include prior progress in the retry note.',
     '- `superagent_cancel`: Cancel a queued, running, or waiting task.',
     '- `superagent_pause`: Pause or resume automatic dispatching.',
     '- `superagent_memory_read` / `superagent_memory_update`: Read or append/update the user\'s Markdown memory.',

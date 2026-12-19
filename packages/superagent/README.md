@@ -18,6 +18,14 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.6.7.tgz
 
 会话可用的文件、网络、Notes 和 Todos 工具受 DSH 预设与权限约束。分派的工作不会自动写成个人待办。
 
+### 更换或归档主会话
+
+先等运行中的 Worker 结束，再归档主会话。DSH 会拦截归档会话及其子代理的模型请求。新开总管会话不会替换仍可用的绑定。
+
+如果面板显示「主会话已归档」，点击「切换主 Session」。插件会绑定唯一在线且未归档的顶层总管，没有符合条件的总管时会新建一个。若有多个候选，请从目标总管发起派发或重试。也可以在已登录的 DSH 中向 `/api/corilo-superagent/master/bind` 发送 JSON 格式的 POST 请求，`sessionId` 填目标总管的完整会话 ID。通过 `POST /api/corilo-superagent/status`（请求体 `{}`）核对 `value.masterSessionId`。
+
+改绑不会迁移旧 Worker，也不会自动重跑任务。确认进度后，对父会话已归档的任务点「重试」，插件会在新主会话下创建 Worker。若任务已有部分产出，可让总管用 `superagent_retry` 的 `note` 注明已完成的步骤。DSH 拦截执行时任务记为失败，报告会显示 `blocked` 和可查到的原因。Worker 主动请求决定时仍进入决策收件箱。
+
 ## 接续学习
 
 在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.9` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
@@ -49,6 +57,8 @@ Startup refuses older database schemas. Stop the service and back up the entire 
 Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker, researcher and reviewer presets.
 
 Choose **Create Main Session** on first use and **Open Main Session** once bound. The Superagent panel shows workspace membership reported by DSH separately from the working directory. Try asking a read-only researcher to summarize the workspace README. Each assignment runs in its own session and reports back asynchronously. Check the Decision Inbox for questions, use Playbooks for DSH schedules and enable optional review in Settings.
+
+Let running workers finish before archiving their Main Session. If the panel shows **Main Session archived**, choose **Switch Main Session**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 
 Install Learn Anything `0.4.0-alpha.9` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
 
