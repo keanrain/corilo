@@ -142,6 +142,7 @@ export function apply(ctx) {
     const [workerSubagent] = [...seenWorkerSubagents.values()];
     assert.equal(workerSubagent.header?.origin, 'subagent', 'worker session header.origin must be subagent');
     assert.equal(workerSubagent.header?.parentSession, masterId, 'worker session header.parentSession must point to masterId');
+    assert.equal(workerSubagent.header?.agentPreset, 'superagent-worker');
     const masterCatalog = Array.from({ length: masterAgent.session.seq }, (_, s) => masterAgent.session.eventAt(s))
       .filter((e) => e?.type === 'subagent/catalog');
     assert.ok(masterCatalog.length >= 1, 'master session must record subagent/catalog entry for worker');

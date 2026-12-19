@@ -180,8 +180,9 @@ function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onO
 }
 
 function MasterBinding({ data, t }) {
-  const { masterSessionId, masterLocation } = data;
-  const label = <span title={masterSessionId || undefined}>{t(masterSessionId ? 'masterBound' : 'masterUnbound')}</span>;
+  const { masterSessionId, masterLocation, masterArchived } = data;
+  const binding = masterArchived ? 'masterArchived' : masterSessionId ? 'masterBound' : 'masterUnbound';
+  const label = <span title={masterSessionId || undefined}>{t(binding)}</span>;
   const names = masterLocation?.workspaces;
   const summary = <>
     {label}
@@ -429,7 +430,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
         <div className="corilo-sa-actions">
           <button type="button" className="sa-primary" disabled={!data} onClick={() => void openMaster()}>
             {data?.masterSessionId ? <ExternalLink size={15} /> : <Plus size={15} />}
-            {t(data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
+            {t(data?.masterArchived ? 'switchMaster' : data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
           </button>
           <button type="button" onClick={() => setDispatchOpen(true)} aria-haspopup="dialog" disabled={!data}>
             <Plus size={15} />{t('newTask')}

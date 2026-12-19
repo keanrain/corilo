@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## SuperAgent 主会话归档后恢复
+
+分支 `fix/superagent-worker-session` 的 `4865837` 增加了 Worker 启动检查和被拦截轮次的处理。`675bc5f` 在派发前检查主会话归档状态，提供面板切换入口，并在显式重试时替换归档主会话下的 Worker。操作步骤见 [SuperAgent 使用说明](../packages/superagent/README.md#更换或归档主会话)。
+
+- Node.js 24.24.0、DSH 0.3.0-rc.1 下，SuperAgent 构建、50 项测试和 `test:boot` 通过。`check:dsh`、20 项工具测试、9 项启动测试和旧应用的三项浏览器回归也通过。
+- 在临时 DSH Web profile 中通过 Chromium 运行 `overview_browser.py` 和 `subagent_browser.py`。另用合成数据和本地模拟模型验证归档流程。已有一个在线总管时，点击「切换主 Session」复用该总管，旧任务重试和新任务分别在其下创建新子会话并完成汇报。
+- 在 Worker 创建后、首步执行前归档主会话，DSH 返回 `blocked`。报告记录了归档会话 ID，Worker 模型请求和催报次数均为零。显式重试后在新主会话下完成。验证未连接用户实例或真实模型服务。
+
 ## Learn Anything 教回学徒（M2 `learn_apprentice`）验收
 
 分支 `feat/learn-anything-apprentice`（堆叠于 `feat/learn-anything-native-abc` / PR #52 之上）实现 [教回学徒设计](reference/learn-anything-apprentice.md)：新增只读工具 `learn_apprentice` 与复用的 `subagent-json.js` spawn 子代理封装、按课程领域分流（程序/概念用看讲解的专家审核；解读/手艺并行跑盲专家再分 `must`/`consider` 两档）、宿主侧逐字引用核对、聊天卡片（隐藏仅导师可见的专家答案）与笔记页「教给学徒」按钮、`prompts/pedagogy.md` 教回规则，以及 `npm run eval:apprentice` 合成案例评测。实现与验收提交 `d3e9bf2`，合入 `main`（`70fdb05`）后随 F1–F6 一并升版为 Learn Anything `0.4.0-alpha.10`（发布提交 `fcec508316236e5b02ce7fd8a936f177965d5e9d`，导师市场索引固定到该提交，合并时使用 `--merge` 保留此提交）。
