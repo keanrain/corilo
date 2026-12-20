@@ -24,9 +24,9 @@ test('native plugin metadata and both flat UI dictionaries agree on keys and pla
 
 test('all static client copy exists, including generated relation, domain and resource keys', () => {
   const keys = []
-  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx', 'question.jsx', 'handoff.jsx', 'native-integrations.jsx', 'action-cards.jsx', 'learning-island.jsx', 'stage-goal.jsx', 'source-reader.js']) {
+  for (const file of ['api.js', 'main.jsx', 'map.jsx', 'notes.jsx', 'chip.jsx', 'chat-rows.jsx', 'visual.jsx', 'question.jsx', 'handoff.jsx', 'native-integrations.jsx', 'action-cards.jsx', 'learning-island.jsx', 'stage-goal.jsx', 'source-reader.js', 'topics-panel.jsx']) {
     const source = readFileSync(new URL('../src/client/' + file, import.meta.url), 'utf8')
-    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|practice|handoff|chip|tool|prompt|error|send|selection|document|nextCard|island|stage|source|terminal)\.[\w.]*\w)'/g)) {
+    for (const match of source.matchAll(/'((?:meta|tab|resume|map|notes|visual|practice|handoff|chip|tool|prompt|error|send|selection|document|nextCard|island|stage|source|terminal|topics)\.[\w.]*\w)'/g)) {
       if (match[1] !== 'tool.call.toolview') keys.push(match[1])
     }
   }
