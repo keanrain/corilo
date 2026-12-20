@@ -5,6 +5,7 @@ import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
 import visualStyle from './visual.css'
 import questionStyle from './question.css'
+import topicsPanelStyle from './topics-panel.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
 import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
@@ -18,6 +19,7 @@ import { canOpenSourcePreview, openMaterialSource } from './source-reader.js'
 import { registerLearnActionCards } from './action-cards.jsx'
 import { registerLearningIsland } from './learning-island.jsx'
 import { registerStageGoalDock } from './stage-goal.jsx'
+import { registerTopicsPanel } from './topics-panel.jsx'
 
 export const name = '@corilo/learn-anything'
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'uiConversation']
@@ -209,7 +211,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const sheet = document.createElement('style')
     sheet.dataset.plugin = name
-    sheet.textContent = [forest, shadcnDsh, styles, visualStyle, questionStyle].join('\n')
+    sheet.textContent = [forest, shadcnDsh, styles, visualStyle, questionStyle, topicsPanelStyle].join('\n')
     document.head.append(sheet)
     return () => sheet.remove()
   })
@@ -234,4 +236,5 @@ export function apply(ctx) {
   registerLearnActionCards(ctx, NS)
   registerLearningIsland(ctx, slot, TAB, NS)
   registerStageGoalDock(ctx, slot, TAB)
+  registerTopicsPanel(ctx, { slot, t, rightTabId: TAB })
 }

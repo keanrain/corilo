@@ -1,4 +1,5 @@
 /** Authenticated tutor routes. Workspace paths come exclusively from live host sessions. */
+import { randomUUID } from 'node:crypto'
 import z from '@deepseek-ai/schemastery'
 import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
 import {
@@ -165,11 +166,135 @@ async function handle(ctx, action, request) {
   }
 }
 
+function topicRank(topic) {
+  if (topic.error) return 4
+  if (topic.due > 0) return 0
+  if (topic.next?.kind === 'continue') return 1
+  if (topic.next?.kind === 'plan') return 2
+  if (topic.next?.kind === 'complete') return 3
+  return 3
+}
+
+const topicActions = {
+  'topics/list': {
+    fields: [],
+    async run(topics) {
+      const listed = topics.list()
+      const entries = []
+      for (let index = 0; index < listed.length; index++) {
+        const { topicId, name } = listed[index]
+        try {
+          const summary = await topics.summary(topicId)
+          const { courseName, mastered, total, due, next } = summary
+          entries.push({
+            index,
+            item: {
+              topicId, name, courseName, mastered, total, due, next,
+              ...(summary.resume ? { resume: summary.resume } : {}),
+            },
+          })
+        } catch (err) {
+          entries.push({
+            index,
+            item: {
+              topicId, name, courseName: null, mastered: 0, total: 0, due: 0,
+              next: { kind: 'plan' },
+              error: err?.code === 'MIGRATION_REQUIRED' ? 'MIGRATION_REQUIRED' : 'STORE_UNAVAILABLE',
+            },
+          })
+        }
+      }
+      entries.sort((a, b) => {
+        const rank = topicRank(a.item) - topicRank(b.item)
+        if (rank !== 0) return rank
+        if (!a.item.error && a.item.due > 0) {
+          const due = b.item.due - a.item.due
+          if (due !== 0) return due
+        }
+        return a.index - b.index
+      })
+      const items = entries.map(entry => entry.item)
+      const dueTopics = items.filter(t => !t.error && t.due > 0).length
+      const dueTotal = items.reduce((sum, t) => sum + (t.error ? 0 : (t.due || 0)), 0)
+      return { dueTopics, dueTotal, topics: items }
+    },
+  },
+  'topics/create': {
+    fields: ['name', 'open', 'requestId'],
+    async run(topics, { name, open, requestId }, request) {
+      if (typeof name !== 'string' || (open !== undefined && typeof open !== 'boolean') ||
+          (requestId !== undefined && !nonempty(requestId))) {
+        return invalid()
+      }
+      if (!name.trim()) return failure(400, 'EMPTY_TITLE', 'Topic name is required.')
+      const reqId = requestId ?? randomUUID()
+      const created = topics.create(name, reqId)
+      if (open === false) return { ...created, sessionId: null, created: false }
+      return await topics.open({
+        topicId: created.topicId, mode: 'resume', requestId: `${reqId}:open`, signal: request.signal,
+      })
+    },
+  },
+  'topics/rename': {
+    fields: ['topicId', 'name'],
+    run(topics, { topicId, name }) {
+      if (!nonempty(topicId) || typeof name !== 'string') return invalid()
+      if (!name.trim()) return failure(400, 'EMPTY_TITLE', 'Topic name is required.')
+      return topics.rename(topicId, name)
+    },
+  },
+  'topics/open': {
+    fields: ['topicId', 'mode', 'requestId'],
+    async run(topics, { topicId, mode = 'resume', requestId }, request) {
+      if (!nonempty(topicId) || !['resume', 'fresh'].includes(mode) ||
+          (requestId !== undefined && !nonempty(requestId))) {
+        return invalid()
+      }
+      return await topics.open({ topicId, mode, requestId: requestId ?? randomUUID(), signal: request.signal })
+    },
+  },
+}
+
+function mapTopicError(error) {
+  if (error?.code === 'MIGRATION_REQUIRED') {
+    return failure(409, 'MIGRATION_REQUIRED', 'Migrate JSON learner records to SQLite before opening this workspace.')
+  }
+  const message = typeof error?.message === 'string' ? error.message : ''
+  if (/not found/i.test(message)) return failure(404, 'NOT_FOUND', message)
+  if (/Topic name|already exists|already uses another workspace|Invalid learning topic ID|Choose resume or fresh|stable request ID|different parameters/i.test(message)) {
+    return failure(400, 'INVALID_REQUEST', message)
+  }
+  return unavailable()
+}
+
+async function handleTopic(ctx, action, request) {
+  const body = await readRequest(request)
+  if (body instanceof Response) return body
+  if (!only(body, action.fields)) return invalid()
+  const topics = ctx.get?.('learningTopics')
+  if (!topics) return failure(503, 'TOPICS_UNAVAILABLE', 'Learning topics service unavailable.')
+  try {
+    request.signal.throwIfAborted()
+    const value = await action.run(topics, body, request)
+    if (value instanceof Response) return value
+    request.signal.throwIfAborted()
+    return Response.json({ ok: true, value }, { headers })
+  } catch (error) {
+    return mapTopicError(error)
+  }
+}
+
 export function registerLearningApi(ctx) {
   for (const [path, action] of Object.entries(actions)) {
     ctx.effect(() => ctx.connection.fetch.register({
       path: `/api/learn-anything/${path}`, methods: ['POST'], requestBody: 'streaming',
       fetch: request => handle(ctx, action, request).catch(unavailable),
+    }), `learn-anything.${path}`)
+  }
+  for (const [path, action] of Object.entries(topicActions)) {
+    ctx.effect(() => ctx.connection.fetch.register({
+      path: `/api/learn-anything/${path}`, methods: ['POST'], requestBody: 'streaming',
+      fetch: request => handleTopic(ctx, action, request).catch(unavailable),
     }), `learn-anything.${path}`)
   }
 }
