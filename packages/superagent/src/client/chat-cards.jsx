@@ -372,6 +372,10 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
       'toolLabelMemoryUpdate',
       (data) => data?.path || '',
     ],
+    superagent_goals: [
+      'toolLabelGoals',
+      (data) => data?.title || (Array.isArray(data?.goals) ? String(data.goals.length) : ''),
+    ],
   };
 
   for (const [toolName, [labelKey, summarize]] of Object.entries(compactRows)) {

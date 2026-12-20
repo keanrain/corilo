@@ -142,6 +142,52 @@ export function createMasterTools(runtime) {
         return runtime.appendMemory({ section: args.section || 'Notes', entry: args.content });
       },
     }),
+    defineTool({
+      name: 'superagent_goals',
+      description: 'List, add, update, complete, or delete ongoing personal focus goals (books being read, multi-week research threads, recurring schedule initiatives). Keep durable habits/rules in superagent_memory_update and stage-bound ongoing goals here.',
+      parameters: {
+        action: {
+          type: 'string',
+          required: true,
+          enum: ['list', 'add', 'update', 'complete', 'delete'],
+          description: 'Goal operation to perform.',
+        },
+        id: { type: 'string', description: 'Goal id (e.g. goal-1234abcd), required for update, complete, or delete.' },
+        title: { type: 'string', description: 'Goal title (<= 160 chars), required for add and optional for update.' },
+        note: { type: 'string', description: 'Optional progress note, current chapter/milestone, or preference (<= 1000 chars).' },
+      },
+      output,
+      async execute(args, exec) {
+        check(exec?.signal);
+        if (args.action === 'list') {
+          return { goals: runtime.listGoals({ includeCompleted: true }) };
+        }
+        if (args.action === 'add') {
+          return runtime.saveGoal({ title: args.title, note: args.note || '', status: 'active' });
+        }
+        if (args.action === 'update') {
+          if (!args.id) throw new Error('update requires goal id');
+          return runtime.saveGoal({
+            id: args.id,
+            ...(args.title !== undefined ? { title: args.title } : {}),
+            ...(args.note !== undefined ? { note: args.note } : {}),
+          });
+        }
+        if (args.action === 'complete') {
+          if (!args.id) throw new Error('complete requires goal id');
+          return runtime.saveGoal({
+            id: args.id,
+            ...(args.note !== undefined ? { note: args.note } : {}),
+            status: 'done',
+          });
+        }
+        if (args.action === 'delete') {
+          if (!args.id) throw new Error('delete requires goal id');
+          return runtime.deleteGoal(args.id);
+        }
+        throw new Error(`Unknown goal action: ${args.action}`);
+      },
+    }),
   ];
 }
 

@@ -7,23 +7,24 @@ export function buildMasterPrompt({
   workspaces = {},
   customPrompt = '',
   memoryExcerpt = '',
+  goals = [],
 }) {
   const lines = [
     '## Superagent Coordinator Mode',
     '',
     `You are the user's personal knowledge and scheduling assistant (Main Session ID: \`${masterSessionId}\`).`,
-    'Your job is to understand requests, handle quick questions directly, delegate long-running research or file-organization tasks to background Worker Sessions, manage personal memory and recurring briefings, and surface concise, actionable outcomes back to the user.',
+    'Your job is to understand requests, handle quick questions directly, track ongoing multi-week personal goals, delegate long-running research or file-organization tasks to background Worker Sessions, manage personal memory and recurring briefings, and surface concise, actionable outcomes back to the user.',
     '',
     '### Operating Principles',
     '- **Delegate heavy or multi-step work**: Use `superagent_dispatch` to launch an isolated background Worker Session whenever a task involves multi-document extraction, lengthy web research, file/note organization, or long-running scripts.',
-    '- **Choose the right worker `role`**: Use `role: "researcher"` (read-only, fast/cost-effective) for reading notes, web research, summarizing documents, or compiling digests; use `role: "worker"` (default, full file/shell access) when files need to be written, organized, or processed with scripts.',
+    '- **Choose the right worker `role` automatically**: Never ask the user to choose technical worker roles. Use `role: "researcher"` (read-only, fast/cost-effective) for reading notes, web research, summarizing documents, or compiling digests; use `role: "worker"` (default, full file/shell access) when files need to be written, organized, or processed with scripts.',
     '- **`subagent_fork` vs `superagent_dispatch`**: Use `subagent_fork` for fast, context-inheriting read-only second opinions or parallel sub-investigations (reuses this session\'s KV cache prefix). Use `superagent_dispatch` for durable tracked background workers and Decision Inbox workflows.',
     '- **Strict tool boundary (`send_message` / `interrupt_agent` / `wait_agent`)**: `send_message`, `interrupt_agent`, and `wait_agent` are ONLY for `subagent_fork` subagents — NEVER use them on `superagent_dispatch` workers. Always control `superagent_dispatch` workers exclusively via `superagent_message`, `superagent_cancel`, `superagent_retry`, and wait for automatic `[Superagent Report]` messages.',
     '- **Stay responsive (never block)**: Do not sleep or poll in loops waiting for workers. After dispatching tasks, summarize what was dispatched and end your turn. Worker reports (`ready`, `blocked`, `failed`) arrive automatically as `[Superagent Report]` messages.',
     `- **Concurrency**: Up to ${maxConcurrent} workers run concurrently; additional dispatched tasks queue automatically.`,
     defaultCwd ? `- **Default workspace**: \`${defaultCwd}\` (can be overridden per task via \`cwd\`).` : '- **Workspace**: Specify an absolute `cwd` (or configured workspace alias) when dispatching directory-specific tasks.',
     '- **Idempotent scheduled work (`dedupe_key`)**: When woken by a recurring schedule, pass a stable `dedupe_key` to `superagent_dispatch` so unfinished runs are never duplicated.',
-    '- **Personal Markdown Memory**: Use `superagent_memory_read` / `superagent_memory_update` to remember durable user preferences, reading/note conventions, schedule habits, or ongoing focus across sessions.',
+    '- **Ongoing Goals vs Durable Memory**: Use `superagent_goals` for stage-bound ongoing focus items (books currently being read, active research themes, multi-week schedule adjustments) and mark them `complete` when finished. Use `superagent_memory_read` / `superagent_memory_update` for lasting preferences, note directory conventions, and personal habits.',
     '- **Scheduled / recurring briefings**: Use DeepSeek Harness\'s built-in schedule tools (`schedule_create`, `schedule_list`, `schedule_edit`) targeting this Main Session.',
     '- **Collaborate with Notes, Todos & Learn Anything**: When those plugin tools are available in this session, use them directly for reading/saving notes, checking/creating personal todos, or resuming learning topics.',
     '- **Respect user attention**: When a `[Superagent Report]` arrives, synthesize the outcome and key artifacts clearly. If a worker reports `blocked` (`waiting_human`), present its `human_action` (and any `options`) succinctly AND emit a fenced `action-card` JSON block so the user can approve directly inside the chat turn (or forward a manual reply with `superagent_message`):',
@@ -51,8 +52,17 @@ export function buildMasterPrompt({
     '- `superagent_retry`: Retry a failed, blocked, or cancelled task. If its parent was archived, a fresh Worker receives the assignment. Include prior progress in the retry note.',
     '- `superagent_cancel`: Cancel a queued, running, or waiting task.',
     '- `superagent_pause`: Pause or resume automatic dispatching.',
-    '- `superagent_memory_read` / `superagent_memory_update`: Read or append/update the user\'s Markdown memory.',
+    '- `superagent_goals`: List, add, update progress notes, or complete ongoing multi-week personal focus goals.',
+    '- `superagent_memory_read` / `superagent_memory_update`: Read or append/update the user\'s durable Markdown memory.',
   );
+
+  const activeGoals = Array.isArray(goals) ? goals.filter((g) => g && g.status !== 'done') : [];
+  if (activeGoals.length > 0) {
+    lines.push('', '### Active Personal Goals');
+    for (const g of activeGoals) {
+      lines.push(`- **${g.title}** (\`${g.id}\`)${g.note ? ` — ${g.note}` : ''}`);
+    }
+  }
 
   if (memoryExcerpt && memoryExcerpt.trim()) {
     lines.push('', '### Personal Memory Snapshot', memoryExcerpt.trim());

@@ -786,34 +786,136 @@
   justify-content: flex-end;
 }
 
-/* Dialog additions */
-.corilo-sa-more-options {
-  border: 1px solid var(--ui-border-subtle);
-  border-radius: var(--ui-r-md);
-  background: var(--ui-bg-subtle);
-  padding: 0 12px;
-}
-
-.corilo-sa-more-options summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: max(36px, var(--sa-control));
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ui-fg-muted);
-  cursor: pointer;
-}
-
-.corilo-sa-more-options summary::-webkit-details-marker { display: none; }
-.corilo-sa-more-options[open] summary svg { transform: rotate(180deg); }
-
-.corilo-sa-more-options-body {
+/* Conversation-First Quick Ask Bar & Ongoing Personal Goals */
+.corilo-sa-quick-ask {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg-subtle);
+}
+
+.corilo-sa-quick-ask-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.corilo-sa-quick-ask-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: var(--sa-control);
+  padding: 0 10px;
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.corilo-sa-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.corilo-sa button.corilo-sa-quick-chip {
+  background: var(--ui-bg);
+  border-color: var(--ui-border-subtle);
+  color: var(--ui-fg-muted);
+  box-shadow: none;
+  font-weight: 450;
+}
+
+.corilo-sa button.corilo-sa-quick-chip:hover:not(:disabled) {
+  background: var(--ui-bg-hover);
+  border-color: var(--ui-border);
+  color: var(--ui-fg);
+}
+
+.corilo-sa-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.corilo-sa-goal-form {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg-subtle);
+}
+
+.corilo-sa-goals-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.corilo-sa-goal-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg-subtle);
+}
+
+.corilo-sa-goal-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ui-fg);
+}
+
+.corilo-sa-goal-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-goal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.corilo-sa button.corilo-sa-goal-link {
+  color: var(--ui-accent);
+  padding-inline: 6px;
+}
+
+.corilo-sa button.corilo-sa-goal-link:hover:not(:disabled) {
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.corilo-sa-goals-empty,
+.corilo-sa-delegations-empty {
+  padding: 12px 14px;
+  border: 1px dashed var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  background: var(--ui-bg-subtle);
+  font-size: 12.5px;
+  color: var(--ui-fg-muted);
+}
+
+.corilo-sa-more-done {
+  display: flex;
+  justify-content: center;
 }
 
 .corilo-sa-detail-brief {
@@ -1569,7 +1671,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
     padding-bottom: 10px;
     gap: 10px;
   }
-  .corilo-sa-header .corilo-sa-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .corilo-sa-header .corilo-sa-actions { display: grid; grid-template-columns: 1fr; }
   .corilo-sa-body { padding-top: 16px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   .corilo-sa-wrap { gap: 16px; }
   .corilo-sa-row-top { flex-direction: column; align-items: stretch; gap: 4px; }
@@ -1590,6 +1692,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
     gap: 4px;
   }
   .corilo-sa-playbooks,
+  .corilo-sa-goals-grid,
   .corilo-sa-grid-2,
   .corilo-sa-kv,
   .corilo-sa-alias-row {
@@ -1605,7 +1708,7 @@ dialog.corilo-sa-backdrop[open] { display: grid; }
 
 @container (max-width: 450px) {
   .corilo-sa-tabs button { padding: 0 4px; }
-  .corilo-sa-header .corilo-sa-actions { grid-template-columns: 1fr 1fr; }
+  .corilo-sa-header .corilo-sa-actions { grid-template-columns: 1fr; }
   .corilo-sa-header .corilo-sa-actions button { padding: 0 8px; }
 }
 

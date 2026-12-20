@@ -290,3 +290,26 @@ test('startup rejects older schemas unchanged and offline migration publishes a 
   assert.equal(old.totalTokens, 0);
   assert.deepEqual(old.decisionOptions, []);
 });
+
+test('store persists and manages ongoing goals (save, list, complete, delete)', (t) => {
+  const { store } = withTempStore(t);
+  assert.deepEqual(store.listGoals(), []);
+
+  const goal1 = store.saveGoal({ title: '精读《无穷的开始》', note: '读到第 3 章' });
+  assert.equal(goal1.title, '精读《无穷的开始》');
+  assert.equal(goal1.status, 'active');
+  assert.equal(store.listGoals().length, 1);
+
+  const goal2 = store.saveGoal({ title: '整理 Obsidian 笔记体系' });
+  assert.equal(store.listGoals().length, 2);
+
+  // Complete goal1
+  const completed = store.saveGoal({ id: goal1.id, status: 'done', note: '已读完并完成摘录' });
+  assert.equal(completed.status, 'done');
+  assert.equal(store.listGoals().length, 1);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 2);
+
+  // Delete goal2
+  store.deleteGoal(goal2.id);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 1);
+});

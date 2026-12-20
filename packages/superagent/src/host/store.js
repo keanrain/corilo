@@ -232,6 +232,7 @@ export class SuperagentStore {
     initMeta.run('memory_path', '');
     initMeta.run('workspaces_json', '{}');
     initMeta.run('custom_prompt', '');
+    initMeta.run('goals_json', '[]');
     initMeta.run('identity', randomUUID());
   }
 
@@ -258,6 +259,91 @@ export class SuperagentStore {
 
   setMeta(key, value) {
     this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, String(value));
+  }
+
+  listGoals({ includeCompleted = false } = {}) {
+    const raw = parseJson(this.getMeta('goals_json', '[]'), []);
+    const list = Array.isArray(raw) ? raw.filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && typeof item.title === 'string') : [];
+    const normalized = list.map((item) => ({
+      id: item.id,
+      title: item.title,
+      note: typeof item.note === 'string' ? item.note : '',
+      status: item.status === 'done' ? 'done' : 'active',
+      createdAt: item.createdAt || null,
+      updatedAt: item.updatedAt || item.createdAt || null,
+    }));
+    const filtered = includeCompleted ? normalized : normalized.filter((g) => g.status === 'active');
+    return filtered.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+      return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    });
+  }
+
+  saveGoal(input = {}) {
+    if (!input || typeof input !== 'object') throw fail('目标参数无效');
+    const id = input.id !== undefined && input.id !== null ? String(input.id).trim() : '';
+    const status = input.status === undefined ? undefined : String(input.status).trim();
+    if (status !== undefined && status !== 'active' && status !== 'done') {
+      throw fail('无效的目标状态（可选：active, done）');
+    }
+
+    return this.transaction(() => {
+      const all = this.listGoals({ includeCompleted: true });
+      const now = new Date().toISOString();
+
+      if (id) {
+        const idx = all.findIndex((g) => g.id === id);
+        if (idx === -1) throw fail('关注目标不存在', 404);
+        const current = all[idx];
+        const nextTitle = input.title !== undefined
+          ? cleanText(input.title, { max: 160, required: true, label: '目标名称' })
+          : current.title;
+        const nextNote = input.note !== undefined
+          ? cleanText(input.note, { max: 1000, required: false, label: '目标备注' })
+          : current.note;
+        const updated = {
+          ...current,
+          title: nextTitle,
+          note: nextNote,
+          status: status || current.status,
+          updatedAt: now,
+        };
+        all[idx] = updated;
+        this.setMeta('goals_json', JSON.stringify(all));
+        return updated;
+      }
+
+      const cleanTitle = cleanText(input.title, { max: 160, required: true, label: '目标名称' });
+      const cleanNote = cleanText(input.note, { max: 1000, required: false, label: '目标备注' });
+      const activeCount = all.filter((g) => g.status === 'active').length;
+      if ((status || 'active') === 'active' && activeCount >= 30) {
+        throw fail('进行中的关注目标最多保留 30 项，请先完成或移除旧目标');
+      }
+      const created = {
+        id: `goal-${randomUUID().slice(0, 8)}`,
+        title: cleanTitle,
+        note: cleanNote,
+        status: status || 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      const activeItems = [created, ...all.filter((g) => g.status === 'active')];
+      const doneItems = all.filter((g) => g.status === 'done').slice(0, 30);
+      this.setMeta('goals_json', JSON.stringify([...activeItems, ...doneItems]));
+      return created;
+    });
+  }
+
+  deleteGoal(id) {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) throw fail('目标 ID 不能为空');
+    return this.transaction(() => {
+      const all = this.listGoals({ includeCompleted: true });
+      const next = all.filter((g) => g.id !== cleanId);
+      if (next.length === all.length) throw fail('关注目标不存在', 404);
+      this.setMeta('goals_json', JSON.stringify(next));
+      return { id: cleanId, deleted: true };
+    });
   }
 
   get identity() {

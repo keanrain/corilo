@@ -524,6 +524,7 @@ export class SuperagentRuntime {
             workspaces: settings.workspaces,
             customPrompt: settings.customPrompt,
             memoryExcerpt,
+            goals: this.store.listGoals(),
           });
         },
       }));
@@ -738,6 +739,39 @@ export class SuperagentRuntime {
   async ensureMasterSession({ cwd } = {}) {
     const { masterId, created } = await this.resolveMasterAgent({ cwd });
     return { sessionId: masterId, created };
+  }
+
+  async promptMasterSession({ prompt, cwd } = {}, signal) {
+    const text = typeof prompt === 'string' ? prompt.trim() : '';
+    if (!text) throw fail('交代内容不能为空');
+    if (text.length > 16000) throw fail('交代内容超出最大长度（16000）');
+    const sc = this.sessionController;
+    if (!sc || typeof sc.prompt !== 'function') {
+      throw fail('DSH sessionController 不可用', 503);
+    }
+    const { masterId, created } = await this.resolveMasterAgent({ cwd });
+    await sc.prompt(
+      {
+        requestId: `sa-ask-${randomUUID().slice(0, 8)}`,
+        sessionId: masterId,
+        mode: 'steer',
+        content: [{ type: 'text', text }],
+      },
+      signal || this.abort.signal,
+    );
+    return { sessionId: masterId, created };
+  }
+
+  listGoals(opts) {
+    return this.store.listGoals(opts);
+  }
+
+  saveGoal(input) {
+    return this.store.saveGoal(input);
+  }
+
+  deleteGoal(id) {
+    return this.store.deleteGoal(id);
   }
 
   async resolveMasterAgent({ cwd } = {}) {
@@ -1348,6 +1382,7 @@ export class SuperagentRuntime {
       settings,
       stats: this.store.getStats(),
       usage: this.store.getUsageSummary(),
+      goals: this.store.listGoals(),
       inbox: this.store.getDecisionInbox().map((item) => this.enrichTask(item)),
       tasks: this.store.listTasks({ status, limit }).map((item) => this.enrichTask(item)),
       schedules,

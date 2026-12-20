@@ -160,3 +160,59 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   const failedSummary = fullStatus.value.tasks.find((item) => item.id === failedTask.id);
   assert.equal(failedSummary.summary, '脚本执行报错 退出码 1');
 });
+
+test('HTTP API supports goals CRUD and validates master/prompt failures', async (t) => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-api-goals-'));
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+
+  const store = new SuperagentStore(join(tempDir, 'sa.db'));
+  const fakeCtx = {
+    get: () => null,
+    effect: (fn) => fn(),
+    connection: {
+      fetch: {
+        routes: new Map(),
+        register(def) {
+          this.routes.set(def.path, def);
+          return () => this.routes.delete(def.path);
+        },
+      },
+    },
+  };
+  const runtime = new SuperagentRuntime(fakeCtx, store, { dataRoot: tempDir, pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+  });
+
+  registerSuperagentApi(fakeCtx, runtime);
+  const callRoute = async (name, body = {}) => {
+    const route = fakeCtx.connection.fetch.routes.get(`/api/corilo-superagent/${name}`);
+    const res = await route.fetch(new Request(`http://localhost/api/corilo-superagent/${name}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+    return res.json();
+  };
+
+  const savedGoal = await callRoute('goals/save', { title: '测试目标', note: '备注内容' });
+  assert.equal(savedGoal.ok, true);
+  assert.equal(savedGoal.value.title, '测试目标');
+  assert.equal(savedGoal.value.status, 'active');
+
+  const overview = await callRoute('overview', {});
+  assert.equal(overview.ok, true);
+  assert.equal(overview.value.goals.length, 1);
+  assert.equal(overview.value.goals[0].id, savedGoal.value.id);
+
+  const deleted = await callRoute('goals/delete', { id: savedGoal.value.id });
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.value.deleted, true);
+
+  const emptyPrompt = await callRoute('master/prompt', { prompt: '' });
+  assert.equal(emptyPrompt.ok, false);
+
+  const noCtrlPrompt = await callRoute('master/prompt', { prompt: 'hello' });
+  assert.equal(noCtrlPrompt.ok, false);
+});

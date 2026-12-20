@@ -208,6 +208,25 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   const memReadRes = await callApi('memory/read');
   assert.match(memReadRes.value.content, /Always verify builds cleanly/);
 
+  // Master tools include goals tool
+  const goalsTool = masterTools.find((tool) => tool.name === 'superagent_goals');
+  assert.ok(goalsTool);
+  const addedGoal = await goalsTool.execute(
+    { action: 'add', title: '精读物理学史', note: '第一阶段' },
+    { signal: new AbortController().signal },
+  );
+  assert.equal(addedGoal.title, '精读物理学史');
+  const ovAfterAdd = await callApi('overview');
+  assert.equal(ovAfterAdd.value.goals.length, 1);
+  assert.equal(ovAfterAdd.value.goals[0].id, addedGoal.id);
+
+  await goalsTool.execute(
+    { action: 'complete', id: addedGoal.id, note: '已完成' },
+    { signal: new AbortController().signal },
+  );
+  const ovAfterComplete = await callApi('overview');
+  assert.equal(ovAfterComplete.value.goals.length, 0);
+
   // 2. Dispatch a task -> worker reports blocked with 1-click options -> user decides via tasks/decide
   const dispatchTool = masterTools.find((tool) => tool.name === 'superagent_dispatch');
   const dispatched = await dispatchTool.execute(

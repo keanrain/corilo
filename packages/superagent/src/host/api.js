@@ -45,9 +45,21 @@ export function superagentMethods(runtime) {
       ['cwd'],
       (args) => runtime.ensureMasterSession(args),
     ],
+    'master/prompt': [
+      ['prompt', 'cwd'],
+      (args, signal) => runtime.promptMasterSession(args, signal),
+    ],
     'master/bind': [
       ['sessionId'],
       (args) => runtime.bindMasterSession(args.sessionId),
+    ],
+    'goals/save': [
+      ['id', 'title', 'note', 'status'],
+      (args) => runtime.saveGoal(args),
+    ],
+    'goals/delete': [
+      ['id'],
+      (args) => runtime.deleteGoal(args.id),
     ],
     'tasks/dispatch': [
       ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey'],

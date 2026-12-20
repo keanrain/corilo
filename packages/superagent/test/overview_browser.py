@@ -33,16 +33,18 @@ def check(page, url, base):
     def button(name):
         return panel.get_by_role('button', name=name, exact=True)
 
-    first = button('派发第一项任务')
-    expect(first).to_be_visible()
     expect(panel.get_by_role('tab')).to_have_count(3)
+    quick_input = panel.locator('.corilo-sa-quick-ask input')
+    expect(quick_input).to_be_visible()
 
-    first.press('Enter')
-    dispatch = page.get_by_role('dialog', name='派发任务')
-    title = dispatch.locator('input[data-initial-focus]')
-    expect(title).to_be_focused()
-    page.keyboard.press('Escape')
-    expect(first).to_be_focused()
+    # Add a goal
+    button('添加关注').click()
+    goal_form = panel.locator('.corilo-sa-goal-form')
+    expect(goal_form).to_be_visible()
+    goal_form.locator('input').fill('精读《无穷的开始》')
+    button('保存目标').click()
+    goal_card = panel.locator('.corilo-sa-goal-card')
+    expect(goal_card).to_contain_text('精读《无穷的开始》')
 
     # Pause before dispatch so the real task stays deterministically queued without starting a Worker.
     pause_res = page.request.post(
@@ -52,18 +54,25 @@ def check(page, url, base):
     )
     assert pause_res.status == 200 and pause_res.json()['ok'], pause_res.text()
 
-    first.press('Space')
-    task = '整合调研记录 ' + 'CoriloResearch' * 8
-    title.fill(task)
-    dispatch.locator('textarea').fill('验证长标题可读且能够通过键盘打开详情。')
-    dispatch.get_by_role('button', name='派发任务').click()
-    row = panel.locator('.corilo-sa-row-title').get_by_role('button', name=task)
-    expect(row).to_be_visible()
+    task_title = '整合调研记录 ' + 'CoriloResearch' * 8
+    dispatch_res = page.request.post(
+        origin + '/api/corilo-superagent/tasks/dispatch',
+        headers={'content-type': 'application/json'},
+        data={'title': task_title, 'brief': '验证长标题可读且能够通过键盘打开详情。', 'role': 'researcher'},
+    )
+    assert dispatch_res.status == 200 and dispatch_res.json()['ok'], dispatch_res.text()
+
+    page.reload()
+    page.get_by_role('button', name='Superagent', exact=True).click()
+    panel = page.locator('.corilo-sa')
     expect(panel.locator('.corilo-sa-header')).to_contain_text('已暂停')
     expect(button('恢复调度')).to_be_visible()
+
+    row = panel.locator('.corilo-sa-row-title').get_by_role('button', name=task_title)
+    expect(row).to_be_visible()
     for key in ('Enter', 'Space'):
         row.press(key)
-        expect(page.get_by_role('dialog', name=task)).to_be_visible()
+        expect(page.get_by_role('dialog', name=task_title)).to_be_visible()
         page.keyboard.press('Escape')
         expect(row).to_be_focused()
 
@@ -120,14 +129,10 @@ def check_touch(page, url):
         panel = touch.locator('.corilo-sa')
         expect(panel.get_by_role('button', name='Create Main Session')).to_be_visible()
         check_layout(touch, panel, touch=True)
-        panel.get_by_role('button', name='New Task', exact=True).tap()
-        dialog = touch.get_by_role('dialog', name='New Task')
-        expect(dialog).to_be_visible()
-        expect(dialog).to_have_css('animation-name', 'none')
-        expect(dialog.locator('input[data-initial-focus]')).to_have_css('font-size', '16px')
-        assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
-        touch.keyboard.press('Escape')
-        expect(dialog).to_have_count(0)
+        quick_input = panel.locator('.corilo-sa-quick-ask input')
+        expect(quick_input).to_be_visible()
+        expect(quick_input).to_have_css('font-size', '16px')
+        assert quick_input.evaluate('el => el.scrollWidth <= el.clientWidth')
         assert not errors, errors
     finally:
         context.close()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 引入会话优先概览（Conversation-First Overview）：顶部集成 Quick Ask Bar（通过 `master/prompt` 快速交代并跳转主会话），支持「当前关注目标」（`goals_json` 与 `superagent_goals` 工具）及近期完成任务（上限 5 条安静平铺）；移除旧版手动派发工单弹窗。
+  Introduce Conversation-First Overview: top Quick Ask Bar (`master/prompt` for direct assistant instruction and Main Session jump), Ongoing Personal Goals (`goals_json` and `superagent_goals` tool), top-5 capped recent deliverables, and removal of the legacy manual ticket dispatch dialog.
 - 聚焦个人知识管理与日程安排，前后端整体瘦身：移除 Git Worktree 隔离、Diff 审阅、Maker-Checker 交叉审查、`depends_on` 依赖图（DAG）、代码仓库巡检剧本、Agent Team/语音探测及重复的面板内「配置」Tab（统一收归 DSH 原生设置，SQLite 表结构保持不变以兼容旧库）。
   Refocus on personal knowledge management and scheduling across host and client: remove Git worktree isolation, diff review, Maker-Checker auto-review, `depends_on`/DAG view, repo-health playbook, Agent Team/voice capability probes, and the duplicate in-panel Settings tab (settings now live solely in native DSH Settings; SQLite schema remains unchanged for backward compatibility).
 - 重构 SuperAgent 面板视觉与交互：顶栏/导航/内容统一 840px 对齐轴线，仅保留「任务 / 定时 / 记忆」3 个 Tab，移除 4 列伪仪表盘和常驻「运行中/暂停/刷新」按钮；任务按「需要你处理 → 进行中 → 已完成」分组并以两行安静卡片呈现，「已取消的记录」默认折叠并支持一键清空，失败项支持在收件箱直接「忽略」；派发弹窗收起可选目录，记忆模板切换至知识与日程场景。
