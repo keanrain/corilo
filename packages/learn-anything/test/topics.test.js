@@ -354,13 +354,14 @@ test('standaloneTopicsRoot safely falls back for managed v3 instances and unread
   const lockedLegacy = join(base, 'locked-legacy')
   const lockedLearning = join(lockedLegacy, 'learning')
   await mkdir(lockedLearning, { recursive: true })
-  t.after(async () => {
-    await chmod(lockedLearning, 0o700).catch(() => {})
-    await chmod(lockedLegacy, 0o700).catch(() => {})
-  })
   await chmod(lockedLearning, 0o000)
   await chmod(lockedLegacy, 0o000)
-  if (typeof process.getuid === 'function' && process.getuid() !== 0) {
-    assert.equal(standaloneTopicsRoot({}, lockedLegacy), fallback)
+  try {
+    if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+      assert.equal(standaloneTopicsRoot({}, lockedLegacy), fallback)
+    }
+  } finally {
+    await chmod(lockedLegacy, 0o700).catch(() => {})
+    await chmod(lockedLearning, 0o700).catch(() => {})
   }
 })

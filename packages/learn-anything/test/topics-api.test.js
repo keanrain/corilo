@@ -456,19 +456,23 @@ test('topics/open mode resume reuses the live session while fresh creates a new 
 })
 
 test('topics/create rejects >155 char requestId before creating when open is true and mapTopicError ignores unrelated not-found text', async t => {
-  const { request, ctx } = await createHarness(t)
+  const { request, services } = await createHarness(t)
   const longReqId = 'r'.repeat(156)
   await request('topics/create', { name: 'Too Long Req', open: true, requestId: longReqId }, {
     status: 400, code: 'INVALID_REQUEST',
   })
   assert.deepEqual((await request('topics/list', {})).topics, [])
 
-  const realTopics = ctx.get('learningTopics')
-  ctx.set('learningTopics', {
+  const realTopics = services.learningTopics
+  services.learningTopics = {
     ...realTopics,
     open() { throw new Error('temporary file not found on disk') },
-  })
-  await request('topics/open', { topicId: '11111111-1111-1111-1111-111111111111', mode: 'resume' }, {
-    status: 503, code: 'STORE_UNAVAILABLE',
-  })
+  }
+  try {
+    await request('topics/open', { topicId: '11111111-1111-1111-1111-111111111111', mode: 'resume' }, {
+      status: 503, code: 'STORE_UNAVAILABLE',
+    })
+  } finally {
+    services.learningTopics = realTopics
+  }
 })

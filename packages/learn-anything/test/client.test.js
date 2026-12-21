@@ -470,6 +470,7 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
       subscribe: () => () => { mountedUnsubbed += 1 },
     },
   }
+  let faceStats = { due: 0, mastered: 0, total: 1 }
   const rawSessions = {
     list: {
       getSnapshot: () => ({ projectionsBySession: {} }),
@@ -479,7 +480,7 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
       session: {
         projections: {
           faceOf: key => key === 'learn-anything/stats' ? {
-            getSnapshot: () => ({ due: 0, mastered: 0, total: 1 }),
+            getSnapshot: () => faceStats,
             subscribe: fn => { statsListeners.add(fn); return () => statsListeners.delete(fn) },
           } : null,
         },
@@ -526,11 +527,13 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   assert.equal(store.getSnapshot().loading, true)
   assert.equal(store.getSnapshot().loaded, false)
   // Trigger a stats update while the very first topics/list fetch is still in flight
+  faceStats = { due: 1, mastered: 0, total: 1 }
   rawSessions.list.getSnapshot = () => ({ projectionsBySession: { 'tutor-proxy': { values: { 'learn-anything/stats': { due: 1, mastered: 0, total: 1 } } } } })
   for (const notify of statsListeners) notify()
-  await new Promise(resolve => setTimeout(resolve, 100))
+  await new Promise(resolve => setTimeout(resolve, 150))
   resolveFirst()
   await initialLoad
+  await new Promise(resolve => setTimeout(resolve, 10))
   assert.ok(fetchCalls >= 2, `expected follow-up refresh during initial load, got ${fetchCalls}`)
   assert.equal(store.getSnapshot().dueTopics, 1)
 
