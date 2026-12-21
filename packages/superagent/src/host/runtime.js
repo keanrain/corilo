@@ -754,7 +754,7 @@ export class SuperagentRuntime {
       {
         requestId: `sa-ask-${randomUUID().slice(0, 8)}`,
         sessionId: masterId,
-        mode: 'steer',
+        mode: 'queue',
         content: [{ type: 'text', text }],
       },
       signal || this.abort.signal,
@@ -1507,6 +1507,23 @@ export class SuperagentRuntime {
       const task = this.store.getTask(effect.payload.taskId);
       if (!task || task.status !== 'queued') return true;
 
+      // Legacy 0.6.8 compatibility: respect existing depends_on_json entries without migrating schemas.
+      for (const depId of Array.isArray(task.dependsOn) ? task.dependsOn : []) {
+        const dep = this.store.getTask(depId);
+        if (!dep) {
+          this.store.recordReport(task.id, { kind: 'failed', summary: `依赖任务 ${depId} 已不存在，无法继续执行。` });
+          return true;
+        }
+        if (dep.status === 'failed' || dep.status === 'cancelled') {
+          this.store.recordReport(task.id, {
+            kind: 'failed',
+            summary: `上游依赖任务「${dep.title}」（${dep.id}）状态为 ${dep.status}，已自动中止当前任务。`,
+          });
+          return true;
+        }
+        if (dep.status !== 'done') return false;
+      }
+
       if (this.store.countRunning() >= this.store.getMaxConcurrent()) return false;
 
       let sessionId = task.workerSessionId;
@@ -1567,7 +1584,7 @@ export class SuperagentRuntime {
       }
 
       if (!sessionId) {
-        const targetCwd = task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
+        const targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
         const preset = this.resolvePresetForTask(task);
 
         if (this.supportsNativeSubagents()) {

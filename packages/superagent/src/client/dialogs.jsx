@@ -153,7 +153,7 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
 
   const badge = task ? statusMeta(task.status, t) : null;
   const rMeta = task ? roleMeta(task.role, t) : null;
-  const canRetry = task && ['failed', 'cancelled', 'done'].includes(task.status);
+  const canRetry = task && ['failed', 'waiting_human', 'cancelled', 'done'].includes(task.status);
   const canCancel = task && ['queued', 'running', 'waiting_human'].includes(task.status);
 
   return (

@@ -87,7 +87,8 @@ export function SettingsTab({
     };
   }, [initialCaps, initialLoaded]);
 
-  const settingsJson = JSON.stringify(data?.settings || {});
+  const { paused: _ignoredPaused, ...editableSettings } = data?.settings || {};
+  const settingsJson = JSON.stringify(editableSettings);
   useEffect(() => {
     const s = data?.settings;
     if (!s) return;

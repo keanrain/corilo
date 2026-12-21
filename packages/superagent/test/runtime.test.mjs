@@ -212,10 +212,36 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   const goalsTool = masterTools.find((tool) => tool.name === 'superagent_goals');
   assert.ok(goalsTool);
   const addedGoal = await goalsTool.execute(
-    { action: 'add', title: '精读物理学史', note: '第一阶段' },
+    { action: 'add', title: '精读物理学史', note: '第一阶段\n## 注入标题' },
     { signal: new AbortController().signal },
   );
   assert.equal(addedGoal.title, '精读物理学史');
+  const listedGoals = await goalsTool.execute({ action: 'list' }, { signal: new AbortController().signal });
+  assert.equal(listedGoals.goals.length, 1);
+  await goalsTool.execute(
+    { action: 'update', id: ` ${addedGoal.id} `, note: '第二阶段\n继续推进' },
+    { signal: new AbortController().signal },
+  );
+  await assert.rejects(
+    () => goalsTool.execute({ action: 'update', id: '   ', title: 'should fail' }, { signal: new AbortController().signal }),
+    /update requires goal id/,
+  );
+  await assert.rejects(
+    () => goalsTool.execute({ action: 'complete', id: '   ' }, { signal: new AbortController().signal }),
+    /complete requires goal id/,
+  );
+  const { buildMasterPrompt, buildWorkerPrompt } = await import('../src/host/prompts.js');
+  const promptText = buildMasterPrompt({
+    masterSessionId: masterId,
+    maxConcurrent: 3,
+    goals: (await callApi('overview')).value.goals,
+  });
+  assert.match(promptText, /- \*\*精读物理学史\*\* \(`goal-[a-f0-9]+`\) — 第二阶段 继续推进/);
+  assert.ok(!promptText.includes('\n继续推进'));
+  const reviewerPrompt = buildWorkerPrompt({ id: 'sa-rev', title: 'Legacy review', role: 'reviewer', cwd: '/tmp' });
+  assert.match(reviewerPrompt, /Read-only Researcher Worker/);
+  assert.match(reviewerPrompt, /read-only mode/);
+
   const ovAfterAdd = await callApi('overview');
   assert.equal(ovAfterAdd.value.goals.length, 1);
   assert.equal(ovAfterAdd.value.goals[0].id, addedGoal.id);
@@ -226,6 +252,10 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   );
   const ovAfterComplete = await callApi('overview');
   assert.equal(ovAfterComplete.value.goals.length, 0);
+
+  await goalsTool.execute({ action: 'delete', id: addedGoal.id }, { signal: new AbortController().signal });
+  const listedAfterDelete = await goalsTool.execute({ action: 'list' }, { signal: new AbortController().signal });
+  assert.equal(listedAfterDelete.goals.length, 0);
 
   // 2. Dispatch a task -> worker reports blocked with 1-click options -> user decides via tasks/decide
   const dispatchTool = masterTools.find((tool) => tool.name === 'superagent_dispatch');
@@ -1285,4 +1315,52 @@ test('idle escalation pauses task with plain Chinese copy and decideTask cancels
   // Choosing 取消任务 cancels the task directly
   const cancelled = await runtime.decideTask(task.id, '取消任务');
   assert.equal(cancelled.status, 'cancelled');
+});
+
+test('legacy 0.6.8 queued tasks with depends_on_json wait for upstream and fail if upstream failed', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+  const dir = mkdtempSync(join(tmpdir(), 'corilo-sa-legacy-deps-'));
+  const store = new SuperagentStore(join(dir, 'sa.db'));
+  const ctx = new Context();
+  ctx.provide('sessionController');
+  let createdCount = 0;
+  ctx.set('sessionController', {
+    async create() {
+      createdCount += 1;
+      return { sessionId: `w-${createdCount}` };
+    },
+    async resolveAgent(id) {
+      return { agent: { id, ctx: { tools: { register: () => () => {} }, systemPrompt: { section: () => () => {} } }, session: { header: {} } } };
+    },
+    async rename() {},
+    async prompt() { return { accepted: true }; },
+  });
+  const runtime = new SuperagentRuntime(ctx, store, { dataRoot: dir, pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const upstream = store.createTask({ title: 'Upstream task', brief: 'first' });
+  const downstream = store.createTask({ title: 'Downstream task', brief: 'second' });
+  const missingDepTask = store.createTask({ title: 'Missing dep task', brief: 'third' });
+  store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify([upstream.id]), downstream.id);
+  store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify(['sa-missing']), missingDepTask.id);
+  store.db.prepare("DELETE FROM effects WHERE task_id = ?").run(upstream.id);
+
+  // Downstream stays queued while upstream is still queued; missing dep fails cleanly.
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(downstream.id).status, 'queued');
+  assert.equal(store.getTask(missingDepTask.id).status, 'failed');
+  assert.equal(createdCount, 0);
+
+  // Once upstream fails, downstream aborts instead of launching out-of-order.
+  store.markTaskLaunching(upstream.id, 'w-up');
+  store.recordReport(upstream.id, { kind: 'failed', summary: 'boom' });
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(downstream.id).status, 'failed');
+  assert.match(store.getTask(downstream.id).lastSummary, /Upstream task/);
+  assert.equal(createdCount, 0);
 });

@@ -166,24 +166,27 @@ export function createMasterTools(runtime) {
           return runtime.saveGoal({ title: args.title, note: args.note || '', status: 'active' });
         }
         if (args.action === 'update') {
-          if (!args.id) throw new Error('update requires goal id');
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('update requires goal id');
           return runtime.saveGoal({
-            id: args.id,
+            id,
             ...(args.title !== undefined ? { title: args.title } : {}),
             ...(args.note !== undefined ? { note: args.note } : {}),
           });
         }
         if (args.action === 'complete') {
-          if (!args.id) throw new Error('complete requires goal id');
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('complete requires goal id');
           return runtime.saveGoal({
-            id: args.id,
+            id,
             ...(args.note !== undefined ? { note: args.note } : {}),
             status: 'done',
           });
         }
         if (args.action === 'delete') {
-          if (!args.id) throw new Error('delete requires goal id');
-          return runtime.deleteGoal(args.id);
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('delete requires goal id');
+          return runtime.deleteGoal(id);
         }
         throw new Error(`Unknown goal action: ${args.action}`);
       },

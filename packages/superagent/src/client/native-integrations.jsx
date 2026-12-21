@@ -176,9 +176,10 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
 
   ctx.inject(['contextMenus'], (scope) => {
     scope.effect(() => {
-      contextMenusRef = scope.contextMenus;
+      const svc = scope.contextMenus;
+      contextMenusRef = svc;
       return () => {
-        if (contextMenusRef === scope.contextMenus) contextMenusRef = null;
+        if (contextMenusRef === svc) contextMenusRef = null;
       };
     });
   });

@@ -60,7 +60,9 @@ export function buildMasterPrompt({
   if (activeGoals.length > 0) {
     lines.push('', '### Active Personal Goals');
     for (const g of activeGoals) {
-      lines.push(`- **${g.title}** (\`${g.id}\`)${g.note ? ` — ${g.note}` : ''}`);
+      const title = String(g.title || '').replace(/\s+/g, ' ').trim();
+      const note = typeof g.note === 'string' ? g.note.replace(/\s+/g, ' ').trim() : '';
+      lines.push(`- **${title}** (\`${g.id}\`)${note ? ` — ${note}` : ''}`);
     }
   }
 
@@ -77,7 +79,8 @@ export function buildMasterPrompt({
 
 export function buildWorkerPrompt(task) {
   const effectiveCwd = task.cwd;
-  const roleLabel = task.role === 'researcher'
+  const isReadOnly = task.role === 'researcher' || task.role === 'reviewer';
+  const roleLabel = isReadOnly
     ? 'Read-only Researcher Worker'
     : 'Autonomous Personal Assistant Worker';
 
@@ -90,7 +93,7 @@ export function buildWorkerPrompt(task) {
     effectiveCwd ? `- **Workspace**: \`${effectiveCwd}\`` : '- **Workspace**: Default host workspace',
   ];
 
-  if (task.role === 'researcher') {
+  if (isReadOnly) {
     lines.push(
       '',
       '### Researcher Guidelines',

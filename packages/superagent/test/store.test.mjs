@@ -312,4 +312,45 @@ test('store persists and manages ongoing goals (save, list, complete, delete)', 
   // Delete goal2
   store.deleteGoal(goal2.id);
   assert.equal(store.listGoals({ includeCompleted: true }).length, 1);
+
+  // Whitespace-only id must be rejected rather than creating a new goal
+  assert.throws(() => store.saveGoal({ id: '   ', title: 'Should not create' }), /目标 ID 不能为空/);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 1);
+
+  // Completing goals prunes done history to 30 entries and reactivating respects the 30-active cap
+  for (let i = 0; i < 31; i += 1) {
+    const g = store.saveGoal({ title: `Batch done ${i}` });
+    store.saveGoal({ id: g.id, status: 'done' });
+  }
+  const doneAfterPrune = store.listGoals({ includeCompleted: true }).filter((g) => g.status === 'done');
+  assert.equal(doneAfterPrune.length, 30);
+
+  for (let i = 0; i < 30; i += 1) {
+    store.saveGoal({ title: `Active ${i}` });
+  }
+  assert.throws(() => store.saveGoal({ id: doneAfterPrune[0].id, status: 'active' }), /最多保留 30 项/);
+});
+
+test('clearFinishedTasks also deletes associated effects rows', (t) => {
+  const { store } = withTempStore(t);
+  const active = store.createTask({ title: 'Active task', brief: 'keep' });
+  const done = store.createTask({ title: 'Done task', brief: 'remove' });
+  const cancelled = store.createTask({ title: 'Cancelled task', brief: 'remove' });
+  store.markTaskLaunching(done.id, 'w-done');
+  store.recordReport(done.id, { kind: 'ready', summary: 'finished' });
+  store.cancelTask(cancelled.id, 'dropped');
+
+  const countEffects = (taskId) => store.db.prepare('SELECT count(*) AS n FROM effects WHERE task_id = ?').get(taskId).n;
+  assert.ok(countEffects(cancelled.id) > 0);
+  assert.ok(countEffects(done.id) > 0);
+  assert.ok(countEffects(active.id) > 0);
+
+  store.clearFinishedTasks({ status: 'cancelled' });
+  assert.equal(countEffects(cancelled.id), 0);
+  assert.ok(countEffects(done.id) > 0);
+  assert.ok(countEffects(active.id) > 0);
+
+  store.clearFinishedTasks();
+  assert.equal(countEffects(done.id), 0);
+  assert.ok(countEffects(active.id) > 0);
 });

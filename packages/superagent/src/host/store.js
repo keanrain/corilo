@@ -281,7 +281,11 @@ export class SuperagentStore {
 
   saveGoal(input = {}) {
     if (!input || typeof input !== 'object') throw fail('目标参数无效');
-    const id = input.id !== undefined && input.id !== null ? String(input.id).trim() : '';
+    let id = '';
+    if (input.id !== undefined && input.id !== null) {
+      if (typeof input.id !== 'string' || !input.id.trim()) throw fail('目标 ID 不能为空');
+      id = input.id.trim();
+    }
     const status = input.status === undefined ? undefined : String(input.status).trim();
     if (status !== undefined && status !== 'active' && status !== 'done') {
       throw fail('无效的目标状态（可选：active, done）');
@@ -295,6 +299,13 @@ export class SuperagentStore {
         const idx = all.findIndex((g) => g.id === id);
         if (idx === -1) throw fail('关注目标不存在', 404);
         const current = all[idx];
+        const nextStatus = status || current.status;
+        if (current.status === 'done' && nextStatus === 'active') {
+          const activeCount = all.filter((g) => g.status === 'active').length;
+          if (activeCount >= 30) {
+            throw fail('进行中的关注目标最多保留 30 项，请先完成或移除旧目标');
+          }
+        }
         const nextTitle = input.title !== undefined
           ? cleanText(input.title, { max: 160, required: true, label: '目标名称' })
           : current.title;
@@ -305,11 +316,16 @@ export class SuperagentStore {
           ...current,
           title: nextTitle,
           note: nextNote,
-          status: status || current.status,
+          status: nextStatus,
           updatedAt: now,
         };
         all[idx] = updated;
-        this.setMeta('goals_json', JSON.stringify(all));
+        const activeItems = all.filter((g) => g.status === 'active');
+        const doneItems = all
+          .filter((g) => g.status === 'done')
+          .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+          .slice(0, 30);
+        this.setMeta('goals_json', JSON.stringify([...activeItems, ...doneItems]));
         return updated;
       }
 
@@ -328,7 +344,10 @@ export class SuperagentStore {
         updatedAt: now,
       };
       const activeItems = [created, ...all.filter((g) => g.status === 'active')];
-      const doneItems = all.filter((g) => g.status === 'done').slice(0, 30);
+      const doneItems = all
+        .filter((g) => g.status === 'done')
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        .slice(0, 30);
       this.setMeta('goals_json', JSON.stringify([...activeItems, ...doneItems]));
       return created;
     });
@@ -538,6 +557,9 @@ export class SuperagentStore {
       const finished = this.db
         .prepare(`SELECT worker_session_id FROM tasks WHERE ${whereClause} AND worker_session_id IS NOT NULL`)
         .all();
+      this.db
+        .prepare(`DELETE FROM effects WHERE task_id IN (SELECT id FROM tasks WHERE ${whereClause})`)
+        .run();
       const res = this.db
         .prepare(`DELETE FROM tasks WHERE ${whereClause}`)
         .run();

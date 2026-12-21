@@ -195,7 +195,7 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
   );
 }
 
-function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, onCancel, extraFooter }) {
+function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, onCancel, cancellingIds, extraFooter }) {
   if (!tasks.length) return null;
   return (
     <section className="corilo-sa-group" data-state={state} aria-label={title}>
@@ -212,6 +212,7 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
           const q = queueLabel(task, t);
           const summary = task.lastSummary || task.brief;
           const canCancel = state === 'active';
+          const cancelling = Boolean(cancellingIds?.has(task.id));
 
           return (
             <li key={task.id} className="corilo-sa-row" data-state={state}>
@@ -252,6 +253,7 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
                         <button
                           type="button"
                           className="sa-sm sa-danger"
+                          disabled={cancelling}
                           onClick={() => onCancel(task.id)}
                         >
                           <XCircle size={12} />{t('cancel')}
@@ -286,6 +288,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [changingPause, setChangingPause] = useState(false);
+  const [cancellingIds, setCancellingIds] = useState(() => new Set());
 
   const panelId = useId();
   const askInputRef = useRef(null);
@@ -418,6 +421,8 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       openSession(res.sessionId);
     } catch (err) {
       setError(err.message);
+      // master/prompt may have created or rebound the Main Session before failing prompt admission.
+      emitMutated({ kind: 'master_prompt' });
     } finally {
       setAsking(false);
     }
@@ -454,11 +459,23 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   }
 
   async function cancelTask(id) {
+    if (cancellingIds.has(id)) return;
+    setCancellingIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await apiCall('tasks/cancel', { id });
       emitMutated({ kind: 'cancel', id });
     } catch (err) {
       setError(err.message);
+    } finally {
+      setCancellingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -660,6 +677,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                     openSession={openSession}
                     onSelectTask={setSelectedTaskId}
                     onCancel={(id) => void cancelTask(id)}
+                    cancellingIds={cancellingIds}
                   />
 
                   <TaskGroup
@@ -854,9 +872,10 @@ export function apply(ctx) {
   });
   ctx.inject(['sidebarRight'], (scope) => {
     scope.effect(() => {
-      sidebarRightRef = scope.sidebarRight;
+      const svc = scope.sidebarRight;
+      sidebarRightRef = svc;
       return () => {
-        if (sidebarRightRef === scope.sidebarRight) sidebarRightRef = null;
+        if (sidebarRightRef === svc) sidebarRightRef = null;
       };
     });
   });
@@ -887,9 +906,10 @@ export function apply(ctx) {
   let layoutRef = null;
   ctx.inject(['layout'], (scope) => {
     scope.effect(() => {
-      layoutRef = scope.layout;
+      const svc = scope.layout;
+      layoutRef = svc;
       return () => {
-        if (layoutRef === scope.layout) layoutRef = null;
+        if (layoutRef === svc) layoutRef = null;
       };
     });
   });

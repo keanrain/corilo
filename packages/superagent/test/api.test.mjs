@@ -215,4 +215,21 @@ test('HTTP API supports goals CRUD and validates master/prompt failures', async 
 
   const noCtrlPrompt = await callRoute('master/prompt', { prompt: 'hello' });
   assert.equal(noCtrlPrompt.ok, false);
+
+  const capturedPrompts = [];
+  const fakeAgent = { id: 'sess-main', ctx: { tools: { register: () => () => {} }, systemPrompt: { section: () => () => {} } }, session: { header: {} } };
+  const mockCtrl = {
+    async create() { return { sessionId: 'sess-main' }; },
+    async resolveAgent(id) { return id === 'sess-main' ? { agent: fakeAgent } : { error: { code: 'session/not-found' } }; },
+    async rename() {},
+    async prompt(req) { capturedPrompts.push(req); return { accepted: true }; },
+  };
+  fakeCtx.get = (name) => (name === 'sessionController' ? mockCtrl : null);
+  const okPrompt = await callRoute('master/prompt', { prompt: '  整理今日笔记  ' });
+  assert.equal(okPrompt.ok, true);
+  assert.equal(okPrompt.value.sessionId, 'sess-main');
+  assert.equal(okPrompt.value.created, true);
+  assert.equal(capturedPrompts.length, 1);
+  assert.equal(capturedPrompts[0].mode, 'queue');
+  assert.deepEqual(capturedPrompts[0].content, [{ type: 'text', text: '整理今日笔记' }]);
 });

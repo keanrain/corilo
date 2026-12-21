@@ -4,12 +4,22 @@ import { apiCall, emitMutated, formatRelativeTime } from './api.js';
 
 export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNotify, onError }) {
   const [replyDrafts, setReplyDrafts] = useState({});
-  const [busyId, setBusyId] = useState('');
+  const [busyIds, setBusyIds] = useState(() => new Set());
 
   if (!inbox.length) return null;
 
+  const setTaskBusy = (taskId, busy) => {
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  };
+
   async function decide(taskId, choice) {
-    setBusyId(taskId);
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       const note = (replyDrafts[taskId] || '').trim();
       await apiCall('tasks/decide', { id: taskId, choice, note });
@@ -19,15 +29,15 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
   async function sendReply(e, taskId) {
     e.preventDefault();
     const msg = (replyDrafts[taskId] || '').trim();
-    if (!msg) return;
-    setBusyId(taskId);
+    if (!msg || busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       await apiCall('tasks/message', { id: taskId, message: msg });
       setReplyDrafts((prev) => ({ ...prev, [taskId]: '' }));
@@ -36,31 +46,33 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
   async function doRetry(taskId) {
-    setBusyId(taskId);
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       await apiCall('tasks/retry', { id: taskId });
       emitMutated({ kind: 'retry', id: taskId });
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
   async function doDismiss(taskId) {
-    setBusyId(taskId);
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       await apiCall('tasks/cancel', { id: taskId, reason: t('dismissedReason') });
       emitMutated({ kind: 'cancel', id: taskId });
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
@@ -80,7 +92,7 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
         const kind = isWaiting ? 'waiting_human' : 'failed';
         const kindLabel = isWaiting ? t('inboxKindWaiting') : t('inboxKindFailed');
         const kindTone = isWaiting ? 'warn' : 'danger';
-        const busy = busyId === task.id;
+        const busy = busyIds.has(task.id);
 
         return (
           <article key={task.id} className="corilo-sa-inbox-card" data-kind={kind} data-task-id={task.id} tabIndex={-1}>
