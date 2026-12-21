@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
+import { accessSync, constants as fsConstants, lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { bindTopic, instanceLayout, recordRoot } from './instance.js'
@@ -12,6 +13,20 @@ const INSTANCE = '/var/lib/deepseek-harness/corilo/instance'
 const LEARNING_ROOT = join(INSTANCE, 'learning')
 const HISTORICAL_NOTES = join(INSTANCE, 'notes')
 const queues = new Map()
+
+export function standaloneTopicsRoot(env = process.env) {
+  if (lstatSync(LEARNING_ROOT, { throwIfNoEntry: false })) return LEARNING_ROOT
+  const legacyInstance = lstatSync(INSTANCE, { throwIfNoEntry: false })
+  if (legacyInstance?.isDirectory()) {
+    try {
+      accessSync(INSTANCE, fsConstants.W_OK)
+      return LEARNING_ROOT
+    } catch {}
+  }
+  const dshHome = env.DSH_HOME?.trim()
+  if (dshHome && isAbsolute(dshHome)) return join(resolve(dshHome), 'corilo-learn-anything', 'topics')
+  return join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
+}
 
 function inOrder(key, operation) {
   const previous = queues.get(key) ?? Promise.resolve()
@@ -93,7 +108,7 @@ function nextAction(view) {
 export function createLearningTopics(ctx, config = {}) {
   if (config.topicsRoot && !isAbsolute(config.topicsRoot)) throw new Error('Learning root must be absolute')
   const instance = instanceLayout()
-  const root = resolve(config.topicsRoot || instance?.workspaces || LEARNING_ROOT)
+  const root = resolve(config.topicsRoot || instance?.workspaces || standaloneTopicsRoot())
   const managed = instance?.workspaces === root ? instance : null
   let db
 

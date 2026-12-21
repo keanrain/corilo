@@ -187,7 +187,7 @@ test('topics/create supports open true vs false, idempotent requestId retries, r
   })
 
   await request('topics/rename', { topicId: opened.topicId, name: 'topology' }, {
-    status: 400, code: 'INVALID_REQUEST',
+    status: 409, code: 'DUPLICATE_TOPIC',
   })
   const renamed = await request('topics/rename', { topicId: opened.topicId, name: 'Probability & Stats' })
   assert.deepEqual(renamed, { topicId: opened.topicId, name: 'Probability & Stats' })

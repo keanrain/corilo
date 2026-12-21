@@ -310,5 +310,6 @@
   "topics.renameBtn": "改名",
   "topics.renameLabel": "修改主题名称",
   "topics.duplicateName": "已有同名主题，请换一个名称。",
+  "topics.invalidName": "主题名称需为 1–120 个有效字符。",
   "topics.notFound": "未找到该学习主题，请刷新列表。"
 }

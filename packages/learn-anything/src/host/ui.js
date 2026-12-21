@@ -13,7 +13,7 @@ import { createLearningTopics } from './topics.js'
 
 export const name = 'learn-anything-ui'
 export const Config = z.object({
-  topicsRoot: z.string().description('Managed learning root override for test instances'),
+  topicsRoot: z.string().description('Optional absolute directory for standalone learning topics. Defaults to the Corilo instance, /var/lib/deepseek-harness/corilo/instance/learning when present, or ~/.dsh/corilo-learn-anything/topics.'),
   existingTopics: z.array(z.object({
     name: z.string().required(),
     cwd: z.string().required(),
@@ -261,7 +261,10 @@ function mapTopicError(error) {
   }
   const message = typeof error?.message === 'string' ? error.message : ''
   if (/not found/i.test(message)) return failure(404, 'NOT_FOUND', message)
-  if (/Topic name|already exists|already uses another workspace|Invalid learning topic ID|Choose resume or fresh|stable request ID|different parameters/i.test(message)) {
+  if (/already exists|already uses another workspace/i.test(message)) {
+    return failure(409, 'DUPLICATE_TOPIC', message)
+  }
+  if (/Topic name|Invalid learning topic ID|Choose resume or fresh|stable request ID|different parameters/i.test(message)) {
     return failure(400, 'INVALID_REQUEST', message)
   }
   return unavailable()

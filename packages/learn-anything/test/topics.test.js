@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { test } from 'node:test'
-import { createLearningTopics } from '../src/host/topics.js'
+import { createLearningTopics, standaloneTopicsRoot } from '../src/host/topics.js'
 import { exportStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 
@@ -296,4 +297,31 @@ test('instance topics keep independent databases across restart and refuse misma
   topics.close()
   await rename(join(base, 'data/learning/topics.sqlite'), join(base, 'saved'))
   assert.throws(() => topics.list(), /without a registry/)
+})
+
+test('standalone installations fall back to DSH_HOME or ~/.dsh without requiring /var/lib/deepseek-harness', async t => {
+  const { base, ctx } = await fixture(t)
+  const prevInstance = process.env.CORILO_INSTANCE_ROOT
+  const prevDshHome = process.env.DSH_HOME
+  t.after(() => {
+    if (prevInstance == null) delete process.env.CORILO_INSTANCE_ROOT
+    else process.env.CORILO_INSTANCE_ROOT = prevInstance
+    if (prevDshHome == null) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = prevDshHome
+  })
+  delete process.env.CORILO_INSTANCE_ROOT
+  const dshHome = join(base, 'dsh-home')
+  process.env.DSH_HOME = dshHome
+
+  assert.equal(standaloneTopicsRoot({ DSH_HOME: dshHome }), join(dshHome, 'corilo-learn-anything', 'topics'))
+  assert.equal(standaloneTopicsRoot({}), join(homedir(), '.dsh', 'corilo-learn-anything', 'topics'))
+
+  const topics = createLearningTopics(ctx)
+  t.after(() => topics.close())
+  assert.deepEqual(topics.list(), [])
+  const created = topics.create('Standalone Rust', 'standalone-req')
+  const reopened = await topics.open({ topicId: created.topicId, mode: 'resume', requestId: 'standalone-open' })
+  assert.equal(reopened.created, true)
+  assert.equal(topics.list().length, 1)
+  assert.equal((await topics.summary(created.topicId)).name, 'Standalone Rust')
 })

@@ -16,6 +16,11 @@ def check_panels(page, url, base):
     errors = []
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     sign_in(page, url)
+    learn_nav = page.locator('button:has([data-testid="learn-topics-nav-icon"])').first
+    expect(learn_nav).to_be_visible()
+    expect(page.locator('[data-testid="learn-topics-badge"]').first).to_contain_text('1')
+    learn_nav.click()
+    expect(page.locator('.la-topics-panel [data-topic-status="review"]').filter(has_text='SQL')).to_contain_text('今日保鲜 1 项')
     click('待办')
     field = page.get_by_role('textbox', name='快速添加任务')
     field.fill('DSH smoke task')

@@ -11,7 +11,7 @@ This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn
 | [Notes](../plugins/notes/index.mjs) | Files.md iframe → `workspace-api.mjs` → `WorkspaceStore` and `NotesStore` | Markdown, media and settings under the notes root |
 | [Todos](../plugins/todos/index.mjs) | Planner UI or Agent tools → `ScheduleService` → Node SQLite | `todos.sqlite` in a dedicated directory |
 | [SuperAgent](../packages/superagent/src/host/index.js) | Coordinator preset → `SuperagentRuntime` → Worker sessions → asynchronous reports | `~/.dsh/corilo-superagent/superagent.db` by default in standalone mode and a configurable `memory.md` |
-| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | One `learn-tutor` preset → four learning tools and four material tools → course workspace | Per-topic databases, `.learn/materials/` and a `topics.sqlite` registry |
+| [Learn Anything](../packages/learn-anything/cordis.patch.yml) | Left-sidebar Topics overview (`/api/learn-anything/topics/*`) or one `learn-tutor` preset (10 core + 4 optional tools) → course workspace | Per-topic databases, `.learn/materials/` and a `topics.sqlite` registry (`~/.dsh/corilo-learn-anything/topics` by default in standalone mode, preserving existing instance roots) |
 
 For [new launcher instances](../launcher/README.en.md), `CORILO_INSTANCE_ROOT` selects `data/todos/`, `data/superagent/` and `data/learning/`. Each plugin owns its SQLite schema. The host determines record paths from the instance and topic ID. Matching markers bind the workspace to its records. Notes, learning materials, memory and DSH state stay separate.
 
@@ -27,7 +27,7 @@ Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, r
 
 SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, dispatches separate sessions and handles execution, review and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
 
-Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js). SuperAgent grants topic tools only to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
+Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js), backing both the left-sidebar **Learn** overview routes (`/api/learn-anything/topics/*`) and—on the Agent side—SuperAgent’s topic tools, which are granted exclusively to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 
 In standalone mode the first learning write in an empty workspace creates `.learn/learner.sqlite`. The route and each notebook have separate revisions. Saving a resume anchor leaves those revisions unchanged. A write transaction checks duplicate requests again and commits evidence, capability and FSRS updates together. DSH can schedule a daily reminder after the first card commits. Scheduling failures leave learning records intact. JSON/JSONL learner records require explicit offline migration before use. A database identity mismatch stops access. See [tutor storage and recovery](../packages/learn-anything/README.en.md#learner-storage-and-migration).
 

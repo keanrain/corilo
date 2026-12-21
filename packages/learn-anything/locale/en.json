@@ -310,5 +310,6 @@
   "topics.renameBtn": "Rename",
   "topics.renameLabel": "Rename topic",
   "topics.duplicateName": "A topic with this name already exists. Choose another name.",
+  "topics.invalidName": "Topic name must be 1–120 valid characters.",
   "topics.notFound": "Learning topic not found. Refresh the list."
 }

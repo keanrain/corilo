@@ -24,6 +24,9 @@ const { MapView } = await import('../src/client/map.jsx')
 const { currentStats } = await import('../src/client/chip.jsx')
 const { NotesView } = await import('../src/client/notes.jsx')
 const { VisualCard } = await import('../src/client/visual.jsx')
+const {
+  TOPICS_PANEL_ID, TopicsPanel, TopicsTrailingBadge, createTopicsStore, formatTopicError, registerTopicsPanel,
+} = await import('../src/client/topics-panel.jsx')
 jsx.deregister()
 
 function plugin() {
@@ -343,4 +346,111 @@ test('the review chip appears only for due learner sessions and respects the liv
   }
   input.draft = 'mine'
   assert.match(render(Chip, props), /disabled/)
+})
+
+test('topics badge, overview panel, localized error mapping and live stats refresh work end to end', async () => {
+  assert.equal(slots.has(TOPICS_PANEL_ID), true)
+  assert.equal(slots.has('sidebar.panellist'), true)
+  assert.equal(slots.has('sidebar.panellist.trailing'), true)
+
+  const makeStaticStore = data => ({
+    getSnapshot: () => ({ data, dueTopics: data?.dueTopics ?? 0, dueTotal: data?.dueTotal ?? 0, topics: data?.topics ?? [], loading: false, loaded: true, error: null }),
+    subscribe: () => () => {},
+    ensureLoaded: () => Promise.resolve(data),
+    refresh: () => Promise.resolve(data),
+  })
+
+  assert.equal(render(TopicsTrailingBadge, { wide: true, store: makeStaticStore({ dueTopics: 0, topics: [] }) }), '')
+  const compactBadge = render(TopicsTrailingBadge, { wide: false, store: makeStaticStore({ dueTopics: 12, topics: [] }) })
+  assert.match(compactBadge, /data-compact="true"/)
+  assert.match(compactBadge, />9\+</)
+  assert.match(compactBadge, /12 个主题待复习/)
+  const wideBadge = render(TopicsTrailingBadge, { wide: true, store: makeStaticStore({ dueTopics: 120, topics: [] }) })
+  assert.doesNotMatch(wideBadge, /data-compact/)
+  assert.match(wideBadge, />99\+</)
+
+  const sample = {
+    dueTopics: 1,
+    dueTotal: 2,
+    topics: [
+      {
+        topicId: '11111111-1111-1111-1111-111111111111',
+        name: 'SQL',
+        courseName: 'SQL Analytics',
+        mastered: 1,
+        total: 3,
+        due: 2,
+        next: { kind: 'review' },
+        resume: { id: 'joins', title: 'Outer Joins' },
+      },
+      {
+        topicId: '22222222-2222-2222-2222-222222222222',
+        name: 'Legacy Topic',
+        courseName: null,
+        mastered: 0,
+        total: 0,
+        due: 0,
+        next: { kind: 'plan' },
+        error: 'MIGRATION_REQUIRED',
+      },
+    ],
+  }
+  const panelHtml = render(TopicsPanel, { store: makeStaticStore(sample) })
+  assert.match(panelHtml, /class="la-topics-panel la-overview"/)
+  assert.match(panelHtml, /role="tablist"/)
+  assert.match(panelHtml, /role="tabpanel"/)
+  assert.match(panelHtml, /30 秒回访/)
+  assert.match(panelHtml, /上次停在：Outer Joins/)
+  assert.match(panelHtml, /需要迁移/)
+  assert.match(panelHtml, /data-topic-id="22222222-2222-2222-2222-222222222222"[\s\S]*?data-action="open-topic" disabled=""/)
+
+  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'DUPLICATE_TOPIC' }), t), '已有同名主题，请换一个名称。')
+  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'INVALID_REQUEST' }), t), '已有同名主题，请换一个名称。')
+  assert.equal(formatTopicError(Object.assign(new Error('Topic name must be 1–120 characters'), { code: 'INVALID_REQUEST' }), t), '主题名称需为 1–120 个有效字符。')
+  assert.equal(formatTopicError(Object.assign(new Error('Topic name is required.'), { code: 'EMPTY_TITLE' }), en), 'Please enter a title.')
+  assert.equal(formatTopicError(Object.assign(new Error('Internal failure detail'), { code: 'STORE_UNAVAILABLE' }), t), '暂时无法访问学习记录，请刷新后重试。')
+
+  let listCalls = 0
+  let currentDue = 1
+  const store = createTopicsStore(async action => {
+    assert.equal(action, 'topics/list')
+    listCalls += 1
+    return { dueTopics: currentDue, dueTotal: currentDue, topics: [] }
+  })
+  await store.ensureLoaded()
+  assert.equal(store.getSnapshot().dueTopics, 1)
+  assert.equal(listCalls, 1)
+
+  let statsSnap = { due: 1, mastered: 0, total: 2 }
+  const statsListeners = new Set()
+  const cleanups = []
+  registerTopicsPanel({
+    effect(fn) {
+      const cleanup = fn()
+      if (typeof cleanup === 'function') cleanups.push(cleanup)
+    },
+    sidebarRight: {
+      mounted: { getSnapshot: () => 'tutor-1', subscribe: () => () => {} },
+    },
+    sessions: {
+      binding: id => id === 'tutor-1' ? {
+        session: {
+          projections: {
+            faceOf: key => key === 'learn-anything/stats' ? {
+              getSnapshot: () => statsSnap,
+              subscribe: fn => { statsListeners.add(fn); return () => statsListeners.delete(fn) },
+            } : null,
+          },
+        },
+      } : null,
+    },
+  }, { slot: () => {}, t, store })
+
+  currentDue = 0
+  statsSnap = { due: 0, mastered: 1, total: 2 }
+  for (const notify of statsListeners) notify()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(store.getSnapshot().dueTopics, 0)
+  assert.equal(listCalls, 2)
+  for (const cleanup of cleanups) cleanup()
 })
