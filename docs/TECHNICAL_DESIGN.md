@@ -25,7 +25,7 @@ Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提�
 
 ## 协调与学习
 
-SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，分派独立会话并处理执行、复核与汇报。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。
+SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，维护当前关注目标，分派独立会话并处理执行与汇报。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务。SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 

@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  ArrowUpRight,
   BookOpen,
   Bot,
   CalendarClock,
+  Check,
   ChevronDown,
   ExternalLink,
-  GitBranch,
-  GitFork,
-  LayoutList,
-  Pause,
-  Play,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  Settings,
+  Send,
+  Target,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -27,29 +24,24 @@ import {
   apiCall,
   emitMutated,
   formatRelativeTime,
-  formatTokens,
   onMutated,
-  reviewMeta,
   roleMeta,
   setClientLocale,
-  shortenPath,
   statusMeta,
 } from './api.js';
 import { DecisionInbox } from './decision-inbox.jsx';
-import { TaskDagView } from './dag-view.jsx';
 import { SchedulesTab } from './schedules-tab.jsx';
 import { MemoryTab } from './memory-tab.jsx';
-import { SettingsTab } from './settings-tab.jsx';
-import { DiffModal, DispatchDialog, TaskDetailDialog } from './dialogs.jsx';
+import { ConfirmDialog, TaskDetailDialog } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
-import { registerDiffReviewTab } from './diff-review.jsx';
-import { isInboxTask, statusStore } from './status-store.js';
+import { statusStore } from './status-store.js';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
 const ACTIVE_PANEL_POLL_MS = 5000;
 const IDLE_PANEL_POLL_MS = 15000;
+const INITIAL_DONE_LIMIT = 5;
 
 function SuperagentIcon({ size = 18 }) {
   return <Bot size={size} strokeWidth={1.8} aria-hidden="true" />;
@@ -57,226 +49,251 @@ function SuperagentIcon({ size = 18 }) {
 
 function queueLabel(task, t) {
   if (task.status !== 'queued') return null;
-  switch (task.queueReason) {
-    case 'waiting_deps':
-      return { text: t('queueWaitingDeps').replace('{n}', String(task.waitingDeps?.length || 1)), tone: 'warn' };
-    case 'paused':
-      return { text: t('paused'), tone: 'warn' };
-    case 'concurrency_limit':
-      return { text: t('queueConcurrencyLimit'), tone: 'neutral' };
-    default:
-      return null;
-  }
+  if (task.queueReason === 'paused') return { text: t('paused'), tone: 'warn' };
+  if (task.queueReason === 'concurrency_limit') return { text: t('queueConcurrencyLimit'), tone: 'neutral' };
+  return { text: t('statusQueued'), tone: 'neutral' };
 }
 
-function TaskRows({ tasks, filter, workspaces, t, openSession, onSelectTask, onFocusInbox, onOpenDiff, onRetry, onCancel, onShowAll, onDispatch }) {
-  if (!tasks.length) {
-    const emptyTitle = { all: 'emptyTasks', attention: 'emptyAttention', active: 'emptyActive', finished: 'emptyFinished' };
-    return (
-      <div className="corilo-sa-empty">
-        <Bot size={26} aria-hidden="true" />
-        <h2>{t(emptyTitle[filter])}</h2>
-        {filter === 'all' ? (
-          <>
-            <p>{t('emptyTasksHint')}</p>
-            <button type="button" aria-haspopup="dialog" onClick={onDispatch}><Plus size={15} />{t('firstTask')}</button>
-          </>
-        ) : <button type="button" onClick={onShowAll}>{t('showAllTasks')}</button>}
-      </div>
-    );
+function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) {
+  const [formOpen, setFormOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const titleInputRef = useRef(null);
+
+  useEffect(() => {
+    if (formOpen) titleInputRef.current?.focus();
+  }, [formOpen]);
+
+  async function handleAdd(e) {
+    e.preventDefault();
+    const cleanTitle = title.trim();
+    if (!cleanTitle || busyId) return;
+    setBusyId('__add__');
+    try {
+      await apiCall('goals/save', { title: cleanTitle, note: note.trim(), status: 'active' });
+      setTitle('');
+      setNote('');
+      setFormOpen(false);
+      emitMutated({ kind: 'goal_save' });
+      onNotify?.(t('goalAddedToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setBusyId('');
+    }
   }
 
-  // Keep the API's recent-first ordering within each group.
-  const active = task => task.status === 'running' || task.status === 'queued';
-  const rows = filter === 'all' ? [...tasks].sort((a, b) => Number(active(b)) - Number(active(a))) : tasks;
-  return (
-    <ul className="corilo-sa-rows">
-      {rows.map((task) => {
-        const sMeta = statusMeta(task.status, t);
-        const rMeta = roleMeta(task.role, t);
-        const rev = reviewMeta(task.reviewStatus, t);
-        const q = queueLabel(task, t);
-        const inInbox = isInboxTask(task);
-        const canRetry = ['failed', 'cancelled', 'done'].includes(task.status);
-        const canCancel = ['queued', 'running', 'waiting_human'].includes(task.status);
+  async function handleComplete(goal) {
+    if (busyId) return;
+    setBusyId(goal.id);
+    try {
+      await apiCall('goals/save', { id: goal.id, status: 'done' });
+      emitMutated({ kind: 'goal_complete', id: goal.id });
+      onNotify?.(t('goalCompletedToast').replace('{title}', goal.title));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setBusyId('');
+    }
+  }
 
-        return (
-          <li key={task.id} className="corilo-sa-row">
-            <div className="corilo-sa-row-top">
-              <div className="corilo-sa-row-main">
-                <span className="corilo-sa-dot" data-tone={sMeta.tone} title={sMeta.label} />
-                <h3 className="corilo-sa-row-title">
+  return (
+    <section className="corilo-sa-goals" aria-label={t('goalsTitle')}>
+      <div className="corilo-sa-section-head">
+        <h2>
+          <Target size={13} aria-hidden="true" />
+          <span>{t('goalsTitle')}</span>
+          {goals.length > 0 && <span className="corilo-sa-tab-count">{goals.length}</span>}
+        </h2>
+        <button
+          type="button"
+          className="sa-sm sa-ghost"
+          aria-expanded={formOpen}
+          onClick={() => setFormOpen((v) => !v)}
+        >
+          {formOpen ? <X size={12} /> : <Plus size={12} />}
+          {formOpen ? t('cancelAction') : t('addGoalBtn')}
+        </button>
+      </div>
+
+      {formOpen && (
+        <form className="corilo-sa-goal-form corilo-sa-form" onSubmit={(e) => void handleAdd(e)}>
+          <input
+            ref={titleInputRef}
+            type="text"
+            required
+            maxLength={160}
+            aria-label={t('goalTitleLabel')}
+            placeholder={t('goalTitlePlaceholder')}
+            value={title}
+            disabled={busyId === '__add__'}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <input
+            type="text"
+            maxLength={1000}
+            aria-label={t('goalNoteLabel')}
+            placeholder={t('goalNotePlaceholder')}
+            value={note}
+            disabled={busyId === '__add__'}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="corilo-sa-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="sa-sm" disabled={busyId === '__add__'} onClick={() => setFormOpen(false)}>
+              {t('cancelAction')}
+            </button>
+            <button type="submit" className="sa-sm sa-primary" disabled={busyId === '__add__' || !title.trim()}>
+              {t('saveGoalBtn')}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {goals.length === 0 ? (
+        !formOpen && (
+          <div className="corilo-sa-goals-empty">
+            <span>{t('emptyGoalsHint')}</span>
+          </div>
+        )
+      ) : (
+        <div className="corilo-sa-goals-grid">
+          {goals.map((goal) => {
+            const busy = busyId === goal.id;
+            return (
+              <article key={goal.id} className="corilo-sa-goal-card">
+                <div>
+                  <h3 className="corilo-sa-goal-title">{goal.title}</h3>
+                  {goal.note && <p className="corilo-sa-goal-note">{goal.note}</p>}
+                </div>
+                <div className="corilo-sa-goal-foot">
                   <button
                     type="button"
-                    className="sa-task-link"
-                    aria-haspopup="dialog"
-                    title={`${task.title} (${task.id})`}
-                    onClick={() => onSelectTask(task.id)}
+                    className="sa-sm sa-ghost corilo-sa-goal-link"
+                    disabled={busy}
+                    onClick={() => onContinueInMaster(goal)}
                   >
-                    {task.title}
+                    <span>{t('continueGoalBtn')}</span>
+                    <ArrowUpRight size={12} aria-hidden="true" />
                   </button>
-                </h3>
-              </div>
-
-              <div className="corilo-sa-row-stats">
-                {task.role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
-                {rev && <span className="corilo-sa-pill" data-tone={rev.tone}>{rev.label}</span>}
-                {q && <span className="corilo-sa-pill" data-tone={q.tone}>{q.text}</span>}
-                {task.totalTokens > 0 && <span>{formatTokens(task.totalTokens)} tok</span>}
-                <span>{formatRelativeTime(task.updatedAt, t)}</span>
-                <span className="corilo-sa-pill" data-tone={sMeta.tone}>{sMeta.label}</span>
-              </div>
-            </div>
-
-            {(task.lastSummary || task.brief) && (
-              <p className="corilo-sa-row-summary">{task.lastSummary || task.brief}</p>
-            )}
-
-            {task.artifacts?.length > 0 && (
-              <div className="corilo-sa-artifacts">
-                {task.artifacts.slice(0, 3).map((art, i) => (
-                  <span key={`${art.label}-${i}`} className="corilo-sa-artifact">
-                    <strong>{art.label}</strong>
-                    <code>{art.path}</code>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="corilo-sa-row-footer">
-              <div className="corilo-sa-meta">
-                {task.worktreeBranch && (
-                  <span className="corilo-sa-pill" data-tone={task.worktreeMerged ? 'accent' : 'neutral'}>
-                    {task.worktreeBranch}{task.worktreeMerged ? ` · ${t('mergedBadge')}` : ''}
-                  </span>
-                )}
-                {(task.worktreePath || task.cwd) && (
-                  <code title={task.worktreePath || task.cwd}>{shortenPath(task.worktreePath || task.cwd, workspaces)}</code>
-                )}
-              </div>
-
-              <div className="corilo-sa-actions">
-                {inInbox && (
-                  <button type="button" className="sa-sm sa-handle" onClick={() => onFocusInbox?.(task.id)}>
-                    {t('goToInbox')}
+                  <button
+                    type="button"
+                    className="sa-sm sa-ghost"
+                    disabled={busy}
+                    onClick={() => void handleComplete(goal)}
+                  >
+                    <Check size={12} aria-hidden="true" />
+                    <span>{t('completeGoalBtn')}</span>
                   </button>
-                )}
-                {task.worktreePath && !task.worktreeCleaned && (
-                  <button type="button" className="sa-sm" onClick={() => onOpenDiff(task)}>
-                    <GitBranch size={11} />{t('inspectDiff')}
-                  </button>
-                )}
-                {task.workerSessionId && (
-                  <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
-                    <ExternalLink size={11} />{t('openWorker')}
-                  </button>
-                )}
-                {canRetry && (
-                  <button type="button" className="sa-sm" onClick={() => onRetry(task.id)}>
-                    <RotateCcw size={11} />{t('retry')}
-                  </button>
-                )}
-                {canCancel && (
-                  <button type="button" className="sa-sm sa-danger" onClick={() => onCancel(task.id)}>
-                    <XCircle size={11} />{t('cancel')}
-                  </button>
-                )}
-              </div>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
-function MasterBinding({ data, t }) {
-  const { masterSessionId, masterLocation, masterArchived } = data;
-  const binding = masterArchived ? 'masterArchived' : masterSessionId ? 'masterBound' : 'masterUnbound';
-  const label = <span title={masterSessionId || undefined}>{t(binding)}</span>;
-  const names = masterLocation?.workspaces;
-  const summary = <>
-    {label}
-    {masterLocation && <span>{!names ? t('masterUnavailable')
-      : names.length ? t('masterWorkspaces', { names: names.join(' · ') }) : t('masterDetached')}</span>}
-  </>;
-  if (!masterLocation?.cwd) return <div className="corilo-sa-binding">{summary}</div>;
+function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, onCancel, cancellingIds, extraFooter }) {
+  if (!tasks.length) return null;
   return (
-    <details className="corilo-sa-binding">
-      <summary>{summary}<ChevronDown size={14} aria-hidden="true" /></summary>
-      <div>{t('taskCwd')}<code dir="auto">{masterLocation.cwd}</code></div>
-    </details>
-  );
-}
+    <section className="corilo-sa-group" data-state={state} aria-label={title}>
+      <div className="corilo-sa-section-head">
+        <h2>
+          <span>{title}</span>
+          <span className="corilo-sa-tab-count">{count}</span>
+        </h2>
+      </div>
+      <ul className="corilo-sa-rows">
+        {tasks.map((task) => {
+          const sMeta = statusMeta(task.status, t);
+          const rMeta = roleMeta(task.role, t);
+          const q = queueLabel(task, t);
+          const summary = task.lastSummary || task.brief;
+          const canCancel = state === 'active';
+          const cancelling = Boolean(cancellingIds?.has(task.id));
 
-function OverviewStats({ data, t }) {
-  const { stats } = data;
-  return (
-    <dl className="corilo-sa-telemetry">
-      <div><dt>{t('telemetryActive')}</dt><dd>{stats.running}/{data.maxConcurrent}</dd></div>
-      <div><dt>{t('telemetryInbox')}</dt><dd data-warn={stats.inbox > 0}>{stats.inbox ?? stats.attention}</dd></div>
-      <div><dt>{t('telemetryDone')}</dt><dd>{stats.done}</dd></div>
-      <div><dt>{t('telemetryTodayTokens')}</dt><dd>{formatTokens(data.usage?.today?.totalTokens)}</dd></div>
-    </dl>
+          return (
+            <li key={task.id} className="corilo-sa-row" data-state={state}>
+              <div className="corilo-sa-row-top">
+                <div className="corilo-sa-row-main">
+                  <span className="corilo-sa-dot" data-tone={state === 'done' ? 'muted-accent' : state === 'cancelled' ? 'muted' : sMeta.tone} title={sMeta.label} />
+                  <h3 className="corilo-sa-row-title">
+                    <button
+                      type="button"
+                      className="sa-task-link"
+                      aria-haspopup="dialog"
+                      title={`${task.title} (${task.id})`}
+                      onClick={() => onSelectTask(task.id)}
+                    >
+                      {task.title}
+                    </button>
+                  </h3>
+                </div>
+
+                <div className="corilo-sa-row-end">
+                  <div className="corilo-sa-row-meta">
+                    {task.role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
+                    {q && <span className="corilo-sa-pill" data-tone={q.tone}>{q.text}</span>}
+                    <span>{formatRelativeTime(task.updatedAt, t)}</span>
+                  </div>
+                  {(task.workerSessionId || canCancel) && (
+                    <div className="corilo-sa-row-actions">
+                      {task.workerSessionId && (
+                        <button
+                          type="button"
+                          className="sa-sm"
+                          onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}
+                        >
+                          <ExternalLink size={12} />{t('openWorker')}
+                        </button>
+                      )}
+                      {canCancel && (
+                        <button
+                          type="button"
+                          className="sa-sm sa-danger"
+                          disabled={cancelling}
+                          onClick={() => onCancel(task.id)}
+                        >
+                          <XCircle size={12} />{t('cancel')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {summary && (
+                <p className="corilo-sa-row-summary">{summary}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {extraFooter}
+    </section>
   );
 }
 
 function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToast }) {
   const [tab, setTab] = useState('overview');
-  const [filter, setFilter] = useState('all');
-  const [viewMode, setViewMode] = useState('list'); // 'list' | 'dag'
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [askText, setAskText] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [showAllDone, setShowAllDone] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState('');
-  const [diffTask, setDiffTask] = useState(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [changingPause, setChangingPause] = useState(false);
+  const [cancellingIds, setCancellingIds] = useState(() => new Set());
 
   const panelId = useId();
-  const panelRef = useRef(null);
-  const highlightTimerRef = useRef(null);
-  const allFilter = useRef(null);
+  const askInputRef = useRef(null);
   const overviewSeq = useRef(0);
   const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
-  const [changingPause, setChangingPause] = useState(false);
-
-  useEffect(() => () => {
-    if (highlightTimerRef.current !== null) {
-      clearTimeout(highlightTimerRef.current);
-      highlightTimerRef.current = null;
-    }
-  }, []);
-
-  const focusInboxTask = useCallback((taskId) => {
-    const root = panelRef.current;
-    if (!root || !taskId) return;
-    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-      ? CSS.escape(taskId)
-      : String(taskId).replace(/"/g, '\\"');
-    const card = root.querySelector(`.corilo-sa-inbox-card[data-task-id="${escaped}"]`);
-    if (!card) return;
-    for (const prev of root.querySelectorAll('.corilo-sa-inbox-card[data-highlight="true"]')) {
-      prev.removeAttribute('data-highlight');
-    }
-    const reduced = typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
-    card.setAttribute('data-highlight', 'true');
-    if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
-    highlightTimerRef.current = setTimeout(() => {
-      card.removeAttribute('data-highlight');
-      highlightTimerRef.current = null;
-    }, 1400);
-    const firstBtn = card.querySelector('.corilo-sa-choice-row button:not(:disabled), .corilo-sa-actions button:not(:disabled)');
-    if (firstBtn && typeof firstBtn.focus === 'function') {
-      firstBtn.focus();
-    } else if (typeof card.focus === 'function') {
-      card.focus();
-    }
-  }, []);
-  const status = viewMode === 'dag' ? 'all' : filter;
   const activeLocale = useSyncExternalStore(
     useCallback((listener) => (typeof ctx?.locale?.subscribe === 'function' ? ctx.locale.subscribe(listener) : () => {}), [ctx]),
     useCallback(() => ctx?.locale?.getSnapshot?.()?.active || '', [ctx]),
@@ -286,23 +303,20 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
   const refresh = useCallback(async () => {
     const seq = ++overviewSeq.current;
-    setLoading(true);
     try {
-      const next = await apiCall('overview', { status, limit: 100 });
+      const next = await apiCall('overview', { status: 'all', limit: 100 });
       if (overviewSeq.current !== seq) return;
       const activeCount = next?.stats?.active || 0;
       const inboxCount = next?.stats?.inbox || 0;
       pollMsRef.current = (activeCount > 0 || inboxCount > 0) ? ACTIVE_PANEL_POLL_MS : IDLE_PANEL_POLL_MS;
-      const enriched = { ...next, status };
+      const enriched = { ...next, status: 'all' };
       setData(enriched);
       statusStore.hydrateFromOverview(enriched);
       setError('');
     } catch (err) {
       if (overviewSeq.current === seq) setError(err.message);
-    } finally {
-      if (overviewSeq.current === seq) setLoading(false);
     }
-  }, [status]);
+  }, []);
 
   useEffect(() => {
     statusStore.setPanelActive(true);
@@ -329,48 +343,41 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
       if (!alive || !isVisible()) return;
       timer = setTimeout(() => {
         timer = null;
-        void runCycle();
+        if (alive && isVisible()) {
+          void refresh().finally(scheduleNext);
+        }
       }, pollMsRef.current);
     };
 
-    const runCycle = async () => {
-      clearTimer();
-      if (!alive || !isVisible()) return;
-      await refresh();
-      scheduleNext();
-    };
-
-    void runCycle();
-    // Keep one overview request per mutation, including changes from the conversation.
-    const unsub = onMutated(() => {
-      if (isVisible()) void runCycle();
-    });
-    const onVisibility = () => {
+    const onVisibilityChange = () => {
       if (isVisible()) {
-        void runCycle();
+        void refresh().finally(scheduleNext);
       } else {
         clearTimer();
       }
     };
+
+    if (isVisible()) {
+      void refresh().finally(scheduleNext);
+    }
+    const unsub = onMutated(() => {
+      if (isVisible()) {
+        void refresh().finally(scheduleNext);
+      }
+    });
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('visibilitychange', onVisibility);
+      document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
     return () => {
       alive = false;
-      overviewSeq.current++;
-      unsub();
       clearTimer();
+      unsub();
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-        document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
       }
     };
   }, [refresh]);
-
-  const notify = useCallback((msg) => {
-    setNotice(msg);
-    notifyToast?.(msg, { onOpen: openPanel });
-  }, [notifyToast, openPanel]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -378,14 +385,19 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const openSession = useCallback((sessionId, parentSessionId) => {
-    if (!sessionId) return;
+  const notify = useCallback((msg) => {
+    setNotice(msg);
+    notifyToast?.(msg, { onOpen: openPanel });
+  }, [notifyToast, openPanel]);
+
+  const openSession = (sessionId, parentSessionId) => {
     try {
       openTarget(sessionId, parentSessionId);
+      setError('');
     } catch (err) {
-      setError(err.message || String(err));
+      setError(err.message);
     }
-  }, [openTarget]);
+  };
 
   async function openMaster() {
     try {
@@ -397,12 +409,47 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     }
   }
 
-  async function togglePause() {
+  async function sendToMaster(promptText) {
+    const clean = String(promptText || '').trim();
+    if (!clean || asking) return;
+    setAsking(true);
+    setError('');
+    try {
+      const res = await apiCall('master/prompt', { prompt: clean });
+      setAskText('');
+      emitMutated({ kind: 'master_prompt' });
+      openSession(res.sessionId);
+    } catch (err) {
+      setError(err.message);
+      // master/prompt may have created or rebound the Main Session before failing prompt admission.
+      emitMutated({ kind: 'master_prompt' });
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  function submitQuickAsk(e) {
+    e.preventDefault();
+    void sendToMaster(askText);
+  }
+
+  function fillQuickChip(promptText) {
+    setAskText(promptText);
+    askInputRef.current?.focus();
+  }
+
+  function continueGoalInMaster(goal) {
+    const prompt = isZh
+      ? `围绕我的当前关注目标「${goal.title}」${goal.note ? `（当前备注：${goal.note}）` : ''}，帮我梳理下一步推进建议。`
+      : `Let's continue working on my active goal "${goal.title}"${goal.note ? ` (current note: ${goal.note})` : ''} and outline the next step.`;
+    void sendToMaster(prompt);
+  }
+
+  async function resumeScheduling() {
     if (!data || changingPause) return;
     setChangingPause(true);
     try {
-      const { paused } = await apiCall('pause', { paused: !data.paused });
-      setData(current => ({ ...current, paused }));
+      await apiCall('pause', { paused: false });
       emitMutated({ kind: 'pause' });
     } catch (err) {
       setError(err.message);
@@ -411,37 +458,63 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     }
   }
 
-  async function retryTask(id) {
-    try {
-      await apiCall('tasks/retry', { id });
-      emitMutated({ kind: 'retry', id });
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   async function cancelTask(id) {
+    if (cancellingIds.has(id)) return;
+    setCancellingIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await apiCall('tasks/cancel', { id });
       emitMutated({ kind: 'cancel', id });
     } catch (err) {
       setError(err.message);
+    } finally {
+      setCancellingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
-  const stats = data?.stats || { total: 0, running: 0, queued: 0, inbox: 0, attention: 0, active: 0, done: 0, cancelled: 0 };
-  const schedules = data?.schedules || [];
+  async function clearCancelled() {
+    setClearing(true);
+    try {
+      const res = await apiCall('tasks/clear-finished', { status: 'cancelled' });
+      setConfirmClearOpen(false);
+      emitMutated({ kind: 'clear_finished' });
+      const deleted = res.deleted ?? res.count ?? 0;
+      notify(t('clearedCancelled').replace('{count}', String(deleted)));
+    } catch (err) {
+      setError(err.message);
+      setConfirmClearOpen(false);
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  const stats = data?.stats || { queued: 0, running: 0, waiting_human: 0, done: 0, failed: 0, cancelled: 0, total: 0, attention: 0, inbox: 0, active: 0 };
   const workspaces = data?.settings?.workspaces || {};
+  const goals = data?.goals || [];
   const inbox = data?.inbox || [];
   const tasks = data?.tasks || [];
+  const schedules = data?.schedules || [];
 
+  const activeTasks = tasks.filter((item) => item.status === 'running' || item.status === 'queued');
+  const doneTasks = tasks.filter((item) => item.status === 'done');
+  const visibleDoneTasks = showAllDone ? doneTasks : doneTasks.slice(0, INITIAL_DONE_LIMIT);
+  const cancelledTasks = tasks.filter((item) => item.status === 'cancelled');
+  const hasAnyTaskActivity = inbox.length > 0 || activeTasks.length > 0 || doneTasks.length > 0 || cancelledTasks.length > 0;
+  const cancelledCount = stats.cancelled || cancelledTasks.length;
+
+  const overviewBadge = stats.inbox + stats.active;
   const tabs = [
-    ['overview', 'tabOverview', null, stats.total],
-    ['schedules', 'tabSchedules', CalendarClock, schedules.length],
-    ['memory', 'tabMemory', BookOpen],
-    ['settings', 'tabSettings', Settings],
+    ['overview', 'tabOverview', null, overviewBadge > 0 ? overviewBadge : undefined, stats.inbox > 0],
+    ['schedules', 'tabSchedules', CalendarClock, schedules.length > 0 ? schedules.length : undefined, false],
+    ['memory', 'tabMemory', BookOpen, undefined, false],
   ];
-  const pauseLabel = data?.paused ? t('resume') : t('pause');
 
   function navigateTabs(event, index) {
     const byKey = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
@@ -452,58 +525,80 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     document.getElementById(`${panelId}-${key}`)?.focus();
   }
 
+  const masterLabel = t(data?.masterArchived ? 'switchMaster' : data && !data.masterSessionId ? 'createMaster' : 'openMaster');
+  const quickChips = [
+    [t('quickChipBriefingLabel'), t('quickChipBriefingPrompt')],
+    [t('quickChipNotesLabel'), t('quickChipNotesPrompt')],
+    [t('quickChipGoalLabel'), t('quickChipGoalPrompt')],
+  ];
+
   return (
-    <section ref={panelRef} className="corilo-sa corilo-shell-grain" aria-label={t('panel')}>
+    <section className="corilo-sa corilo-shell-grain" aria-label={t('panel')}>
       <header className="corilo-sa-header">
-        <div className="corilo-sa-brand">
-          <div className="corilo-sa-title-line">
-            <span className="corilo-sa-emblem"><Bot size={18} /></span>
-            <h1>{t('panel')}</h1>
-            {data && <span className="corilo-sa-pill" data-tone={data.paused ? 'warn' : 'accent'} role="status">
-              <span className="corilo-sa-dot" data-tone={data.paused ? 'warn' : 'accent'} />
-              {data.paused ? t('paused') : t('running')}
-            </span>}
-            <button type="button" className="sa-ghost sa-pause" aria-label={pauseLabel} title={pauseLabel}
-              onClick={() => void togglePause()} disabled={!data || changingPause}>
-              {data?.paused ? <Play size={15} /> : <Pause size={15} />}
-              <span>{pauseLabel}</span>
-            </button>
-            <button type="button" className="sa-icon-btn sa-ghost" onClick={() => { if (!loading) void refresh(); }}
-              aria-disabled={loading} aria-label={t('refresh')} title={t('refresh')}>
-              <RefreshCw size={15} />
+        <div className="corilo-sa-rail corilo-sa-header-inner">
+          <div className="corilo-sa-brand">
+            <div className="corilo-sa-title-line">
+              <span className="corilo-sa-emblem"><Bot size={16} /></span>
+              <h1>{t('panel')}</h1>
+              {data?.paused && (
+                <>
+                  <span className="corilo-sa-pill" data-tone="warn" role="status">
+                    <span className="corilo-sa-dot" data-tone="warn" />
+                    {t('paused')}
+                  </span>
+                  <button
+                    type="button"
+                    className="sa-ghost sa-sm"
+                    disabled={changingPause}
+                    onClick={() => void resumeScheduling()}
+                  >
+                    {t('resume')}
+                  </button>
+                </>
+              )}
+              {data?.masterArchived && (
+                <span className="corilo-sa-pill" data-tone="warn" role="status">
+                  <span className="corilo-sa-dot" data-tone="warn" />
+                  {t('masterArchived')}
+                </span>
+              )}
+              {data && !data.paused && !data.masterArchived && stats.running > 0 && (
+                <span className="corilo-sa-pill" data-tone="accent" role="status">
+                  <span className="corilo-sa-dot" data-tone="accent" />
+                  {t('statusRunningCount').replace('{n}', String(stats.running))}
+                </span>
+              )}
+            </div>
+            <p className="corilo-sa-subtitle">{t('panelSubtitle')}</p>
+          </div>
+
+          <div className="corilo-sa-actions">
+            <button type="button" className="sa-primary" disabled={!data} onClick={() => void openMaster()}>
+              {data?.masterSessionId ? <ExternalLink size={14} /> : <Plus size={14} />}
+              {masterLabel}
             </button>
           </div>
-          {data && <MasterBinding data={data} t={t} />}
-          <p className="corilo-sa-subtitle">{t('panelSubtitle')}</p>
-        </div>
-
-        <div className="corilo-sa-actions">
-          <button type="button" className="sa-primary" disabled={!data} onClick={() => void openMaster()}>
-            {data?.masterSessionId ? <ExternalLink size={15} /> : <Plus size={15} />}
-            {t(data?.masterArchived ? 'switchMaster' : data && !data.masterSessionId ? 'createMaster' : 'openMaster')}
-          </button>
-          <button type="button" onClick={() => setDispatchOpen(true)} aria-haspopup="dialog" disabled={!data}>
-            <Plus size={15} />{t('newTask')}
-          </button>
         </div>
       </header>
 
       <nav className="corilo-sa-tabs" role="tablist" aria-label={t('panel')}>
-        {tabs.map(([key, label, Icon, count], index) => (
-          <button key={key} type="button" role="tab" id={`${panelId}-${key}`} aria-controls={panelId}
-            aria-selected={tab === key} tabIndex={tab === key ? 0 : -1}
-            onKeyDown={event => navigateTabs(event, index)} onClick={() => setTab(key)}>
-            {Icon && <Icon size={14} aria-hidden="true" />}
-            <span>{t(label)}</span>
-            {count !== undefined && data && (
-              <span className="corilo-sa-tab-count" data-warn={key === 'overview' && stats.inbox > 0}>{count}</span>
-            )}
-          </button>
-        ))}
+        <div className="corilo-sa-rail corilo-sa-tabs-inner">
+          {tabs.map(([key, label, Icon, count, warn], index) => (
+            <button key={key} type="button" role="tab" id={`${panelId}-${key}`} aria-controls={panelId}
+              aria-selected={tab === key} tabIndex={tab === key ? 0 : -1}
+              onKeyDown={event => navigateTabs(event, index)} onClick={() => setTab(key)}>
+              {Icon && <Icon size={14} aria-hidden="true" />}
+              <span>{t(label)}</span>
+              {count !== undefined && data && (
+                <span className="corilo-sa-tab-count" data-warn={warn ? 'true' : undefined}>{count}</span>
+              )}
+            </button>
+          ))}
+        </div>
       </nav>
 
       <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} key={tab}>
-        <div className="corilo-sa-wrap">
+        <div className="corilo-sa-rail corilo-sa-wrap">
           {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
           {notice && (
             <p className="corilo-sa-notice" role="status">
@@ -514,72 +609,130 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
             </p>
           )}
 
-          {!data && !error && <div role="status">{t('loadingOverview')}</div>}
+          {!data && !error && <div className="corilo-sa-loading" role="status">{t('loadingOverview')}</div>}
+
           {data && tab === 'overview' && (
             <>
+              <form className="corilo-sa-quick-ask" onSubmit={submitQuickAsk}>
+                <div className="corilo-sa-quick-ask-row">
+                  <input
+                    ref={askInputRef}
+                    type="text"
+                    maxLength={16000}
+                    aria-label={t('quickAskPlaceholder')}
+                    placeholder={t('quickAskPlaceholder')}
+                    value={askText}
+                    disabled={asking}
+                    onChange={(e) => setAskText(e.target.value)}
+                  />
+                  <button type="submit" className="sa-sm sa-primary" disabled={asking || !askText.trim()}>
+                    <Send size={12} aria-hidden="true" />
+                    <span>{asking ? t('quickAskSending') : t('quickAskSubmit')}</span>
+                  </button>
+                </div>
+                <div className="corilo-sa-quick-chips">
+                  {quickChips.map(([label, promptText]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className="sa-sm corilo-sa-quick-chip"
+                      disabled={asking}
+                      onClick={() => fillQuickChip(promptText)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </form>
+
               <DecisionInbox
                 inbox={inbox}
-                workspaces={workspaces}
                 t={t}
                 openSession={openSession}
                 onSelectTask={setSelectedTaskId}
-                onOpenDiff={setDiffTask}
                 onNotify={notify}
                 onError={setError}
               />
 
-              <OverviewStats data={data} t={t} />
+              <GoalsSection
+                goals={goals}
+                t={t}
+                onContinueInMaster={continueGoalInMaster}
+                onNotify={notify}
+                onError={setError}
+              />
 
-              <div className="corilo-sa-toolbar">
-                <div className="corilo-sa-segmented" role="group" aria-label={t('filterGroupLabel')}>
-                  {[
-                    ['all', t('filterAll'), stats.total],
-                    ['attention', t('filterAttention'), stats.inbox ?? stats.attention],
-                    ['active', t('filterActive'), stats.active],
-                    ['finished', t('filterFinished'), stats.done + stats.cancelled],
-                  ].map(([key, label, count]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      ref={key === 'all' ? allFilter : undefined}
-                      aria-pressed={status === key}
-                      disabled={viewMode === 'dag'}
-                      onClick={() => setFilter(key)}
-                    >
-                      {label} <span>({count})</span>
-                    </button>
-                  ))}
+              {!hasAnyTaskActivity ? (
+                <div className="corilo-sa-delegations-empty">
+                  <span>{t('emptyDelegationsHint')}</span>
                 </div>
-
-                <div className="corilo-sa-segmented" role="group" aria-label={t('viewModeLabel')}>
-                  <button type="button" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
-                    <LayoutList size={12} />{t('viewList')}
-                  </button>
-                  <button type="button" aria-pressed={viewMode === 'dag'} onClick={() => setViewMode('dag')}>
-                    <GitFork size={12} />{t('viewDag')}
-                  </button>
-                </div>
-              </div>
-
-              {data.status !== status ? (
-                !error && <div role="status">{t('loadingOverview')}</div>
-              ) : viewMode === 'list' ? (
-                <TaskRows
-                  tasks={tasks}
-                  filter={filter}
-                  onShowAll={() => { setFilter('all'); allFilter.current?.focus(); }}
-                  onDispatch={() => setDispatchOpen(true)}
-                  workspaces={workspaces}
-                  t={t}
-                  openSession={openSession}
-                  onSelectTask={setSelectedTaskId}
-                  onFocusInbox={focusInboxTask}
-                  onOpenDiff={setDiffTask}
-                  onRetry={(id) => void retryTask(id)}
-                  onCancel={(id) => void cancelTask(id)}
-                />
               ) : (
-                <TaskDagView tasks={tasks} t={t} onSelectTask={setSelectedTaskId} />
+                <>
+                  <TaskGroup
+                    title={t('sectionActive')}
+                    count={stats.active || activeTasks.length}
+                    tasks={activeTasks}
+                    state="active"
+                    t={t}
+                    openSession={openSession}
+                    onSelectTask={setSelectedTaskId}
+                    onCancel={(id) => void cancelTask(id)}
+                    cancellingIds={cancellingIds}
+                  />
+
+                  <TaskGroup
+                    title={t('sectionDone')}
+                    count={stats.done || doneTasks.length}
+                    tasks={visibleDoneTasks}
+                    state="done"
+                    t={t}
+                    openSession={openSession}
+                    onSelectTask={setSelectedTaskId}
+                    onCancel={(id) => void cancelTask(id)}
+                    extraFooter={doneTasks.length > INITIAL_DONE_LIMIT && (
+                      <div className="corilo-sa-more-done">
+                        <button type="button" className="sa-sm sa-ghost" onClick={() => setShowAllDone((v) => !v)}>
+                          {showAllDone
+                            ? t('collapseDoneBtn')
+                            : t('showAllDoneBtn').replace('{count}', String(doneTasks.length))}
+                        </button>
+                      </div>
+                    )}
+                  />
+
+                  {cancelledTasks.length > 0 && (
+                    <details className="corilo-sa-archived">
+                      <summary>
+                        <span>{t('sectionCancelled')} ({cancelledCount})</span>
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </summary>
+                      <div className="corilo-sa-archived-body">
+                        <TaskGroup
+                          title={t('sectionCancelled')}
+                          count={cancelledCount}
+                          tasks={cancelledTasks}
+                          state="cancelled"
+                          t={t}
+                          openSession={openSession}
+                          onSelectTask={setSelectedTaskId}
+                          onCancel={(id) => void cancelTask(id)}
+                        />
+                        {cancelledCount > 0 && (
+                          <div className="corilo-sa-archived-foot">
+                            <button
+                              type="button"
+                              className="sa-sm sa-danger"
+                              disabled={clearing}
+                              onClick={() => setConfirmClearOpen(true)}
+                            >
+                              <Trash2 size={12} />{t('clearCancelled')} ({cancelledCount})
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  )}
+                </>
               )}
             </>
           )}
@@ -602,28 +755,8 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
               onError={setError}
             />
           )}
-
-          {data && tab === 'settings' && (
-            <SettingsTab
-              data={data}
-              t={t}
-              onOpenMaster={() => void openMaster()}
-              onNotify={notify}
-              onError={setError}
-            />
-          )}
         </div>
       </div>
-
-      <DispatchDialog
-        open={dispatchOpen}
-        workspaces={workspaces}
-        existingTasks={tasks}
-        defaultAutoReview={Boolean(data?.settings?.autoReview)}
-        t={t}
-        onClose={() => setDispatchOpen(false)}
-        onNotify={notify}
-      />
 
       <TaskDetailDialog
         key={selectedTaskId}
@@ -631,18 +764,20 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
         workspaces={workspaces}
         t={t}
         openSession={openSession}
-        onOpenDiff={setDiffTask}
         onClose={() => setSelectedTaskId('')}
         onNotify={notify}
       />
 
-      <DiffModal
-        ctx={ctx}
-        task={diffTask}
-        masterSessionId={data?.masterSessionId}
+      <ConfirmDialog
+        open={confirmClearOpen}
+        title={t('confirmClearCancelledTitle')}
+        message={t('confirmClearCancelledDesc').replace('{count}', String(cancelledCount))}
+        confirmLabel={t('clearCancelled')}
+        danger
+        busy={clearing}
         t={t}
-        onClose={() => setDiffTask(null)}
-        onNotify={notify}
+        onConfirm={() => void clearCancelled()}
+        onCancel={() => setConfirmClearOpen(false)}
       />
     </section>
   );
@@ -737,9 +872,10 @@ export function apply(ctx) {
   });
   ctx.inject(['sidebarRight'], (scope) => {
     scope.effect(() => {
-      sidebarRightRef = scope.sidebarRight;
+      const svc = scope.sidebarRight;
+      sidebarRightRef = svc;
       return () => {
-        if (sidebarRightRef === scope.sidebarRight) sidebarRightRef = null;
+        if (sidebarRightRef === svc) sidebarRightRef = null;
       };
     });
   });
@@ -770,9 +906,10 @@ export function apply(ctx) {
   let layoutRef = null;
   ctx.inject(['layout'], (scope) => {
     scope.effect(() => {
-      layoutRef = scope.layout;
+      const svc = scope.layout;
+      layoutRef = svc;
       return () => {
-        if (layoutRef === scope.layout) layoutRef = null;
+        if (layoutRef === svc) layoutRef = null;
       };
     });
   });
@@ -812,5 +949,4 @@ export function apply(ctx) {
   );
 
   registerChatSlots(ctx, { NS, fallbackT: t, openSession, openPanel, notifyToast });
-  registerDiffReviewTab(ctx, { NS, t, notifyToast });
 }

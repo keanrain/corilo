@@ -76,24 +76,6 @@ export function formatDateTime(iso, locale) {
   }
 }
 
-export function formatCleanupConfirmMessage(task, diffData, t) {
-  const path = diffData?.worktreePath || task?.worktreePath || '';
-  if (task?.worktreeMerged) {
-    return t('confirmCleanupDesc').replace('{path}', path);
-  }
-  const branch = diffData?.worktreeBranch || task?.worktreeBranch || 'HEAD';
-  const aheadCount = typeof diffData?.aheadCount === 'number' && diffData.aheadCount > 0
-    ? diffData.aheadCount
-    : 0;
-  const ahead = aheadCount > 0
-    ? t('confirmCleanupAheadSuffix').replace('{n}', String(aheadCount))
-    : '';
-  return t('confirmCleanupUnmergedDesc')
-    .replace('{branch}', branch)
-    .replace('{ahead}', ahead)
-    .replace('{path}', path);
-}
-
 export function formatRelativeTime(iso, t, locale) {
   if (!iso) return '';
   const ts = Date.parse(iso);
@@ -134,18 +116,11 @@ export function statusMeta(status, t) {
 
 export function roleMeta(role, t) {
   switch (role) {
-    case 'researcher': return { label: t('roleResearcher'), short: t('roleResearcherShort'), tone: 'neutral' };
-    case 'reviewer': return { label: t('roleReviewer'), short: t('roleReviewerShort'), tone: 'neutral' };
-    default: return { label: t('roleWorker'), short: t('roleWorkerShort'), tone: 'neutral' };
-  }
-}
-
-export function reviewMeta(reviewStatus, t) {
-  switch (reviewStatus) {
-    case 'pending': return { label: t('reviewPending'), tone: 'warn' };
-    case 'approved': return { label: t('reviewApproved'), tone: 'accent' };
-    case 'changes_requested': return { label: t('reviewChangesRequested'), tone: 'danger' };
-    default: return null;
+    case 'researcher':
+    case 'reviewer':
+      return { label: t('roleResearcher'), short: t('roleResearcherShort'), tone: 'neutral' };
+    default:
+      return { label: t('roleWorker'), short: t('roleWorkerShort'), tone: 'neutral' };
   }
 }
 

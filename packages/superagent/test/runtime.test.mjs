@@ -11,7 +11,6 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import * as superagent from '../src/host/index.js';
-import { createGitWorktree } from '../src/host/git-ops.js';
 
 function createMockSessionController(rootCtx) {
   let seq = 0;
@@ -209,6 +208,55 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   const memReadRes = await callApi('memory/read');
   assert.match(memReadRes.value.content, /Always verify builds cleanly/);
 
+  // Master tools include goals tool
+  const goalsTool = masterTools.find((tool) => tool.name === 'superagent_goals');
+  assert.ok(goalsTool);
+  const addedGoal = await goalsTool.execute(
+    { action: 'add', title: '精读物理学史', note: '第一阶段\n## 注入标题' },
+    { signal: new AbortController().signal },
+  );
+  assert.equal(addedGoal.title, '精读物理学史');
+  const listedGoals = await goalsTool.execute({ action: 'list' }, { signal: new AbortController().signal });
+  assert.equal(listedGoals.goals.length, 1);
+  await goalsTool.execute(
+    { action: 'update', id: ` ${addedGoal.id} `, note: '第二阶段\n继续推进' },
+    { signal: new AbortController().signal },
+  );
+  await assert.rejects(
+    () => goalsTool.execute({ action: 'update', id: '   ', title: 'should fail' }, { signal: new AbortController().signal }),
+    /update requires goal id/,
+  );
+  await assert.rejects(
+    () => goalsTool.execute({ action: 'complete', id: '   ' }, { signal: new AbortController().signal }),
+    /complete requires goal id/,
+  );
+  const { buildMasterPrompt, buildWorkerPrompt } = await import('../src/host/prompts.js');
+  const promptText = buildMasterPrompt({
+    masterSessionId: masterId,
+    maxConcurrent: 3,
+    goals: (await callApi('overview')).value.goals,
+  });
+  assert.match(promptText, /- \*\*精读物理学史\*\* \(`goal-[a-f0-9]+`\) — 第二阶段 继续推进/);
+  assert.ok(!promptText.includes('\n继续推进'));
+  const reviewerPrompt = buildWorkerPrompt({ id: 'sa-rev', title: 'Legacy review', role: 'reviewer', cwd: '/tmp' });
+  assert.match(reviewerPrompt, /Read-only Researcher Worker/);
+  assert.match(reviewerPrompt, /read-only mode/);
+
+  const ovAfterAdd = await callApi('overview');
+  assert.equal(ovAfterAdd.value.goals.length, 1);
+  assert.equal(ovAfterAdd.value.goals[0].id, addedGoal.id);
+
+  await goalsTool.execute(
+    { action: 'complete', id: addedGoal.id, note: '已完成' },
+    { signal: new AbortController().signal },
+  );
+  const ovAfterComplete = await callApi('overview');
+  assert.equal(ovAfterComplete.value.goals.length, 0);
+
+  await goalsTool.execute({ action: 'delete', id: addedGoal.id }, { signal: new AbortController().signal });
+  const listedAfterDelete = await goalsTool.execute({ action: 'list' }, { signal: new AbortController().signal });
+  assert.equal(listedAfterDelete.goals.length, 0);
+
   // 2. Dispatch a task -> worker reports blocked with 1-click options -> user decides via tasks/decide
   const dispatchTool = masterTools.find((tool) => tool.name === 'superagent_dispatch');
   const dispatched = await dispatchTool.execute(
@@ -288,13 +336,11 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
     defaultModel: 'deepseek-reasoner',
     researcherProvider: 'deepseek',
     researcherModel: 'deepseek-chat',
-    autoReview: true,
     maxTaskTokens: 5000,
   });
 
   const runtime = new superagent.SuperagentRuntime(ctx, store, {
     defaultCwd: repoDir,
-    worktreeBaseDir: wtDir,
     pollIntervalMs: 60_000,
     transientRetryDelayBaseMs: 5,
   });
@@ -335,41 +381,27 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
   assert.match(afterBreaker.lastSummary, /预算|熔断|Token/);
   assert.ok(sessionController.cancelled.includes(resRunning.workerSessionId));
 
-  // 2. Worker with isolateWorktree + autoReview triggers Maker-Checker Reviewer child task
-  const codingTask = await runtime.dispatchTask({
-    title: '实现特性',
-    brief: '编写并提交改动',
+  // 2. Worker role routes to superagent-worker preset and auto-retries transient turn/end errors
+  const workerTask = await runtime.dispatchTask({
+    title: '整理研究笔记',
+    brief: '汇总并输出 Markdown',
     cwd: repoDir,
-    isolateWorktree: true,
   });
-  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(codingTask.id).workerSessionId)));
-  const codingRunning = store.getTask(codingTask.id);
-  assert.equal(sessionController.get(codingRunning.workerSessionId).agentPreset, 'superagent-worker');
-  assert.ok(existsSync(codingRunning.worktreePath));
+  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(workerTask.id).workerSessionId)));
+  const workerRunning = store.getTask(workerTask.id);
+  assert.equal(sessionController.get(workerRunning.workerSessionId).agentPreset, 'superagent-worker');
 
   // Real DSH transient turn/end error shape (event.data.reason.kind === 'error') triggers auto-retry
-  emitFirstEvent(codingRunning.workerSessionId, {
+  emitFirstEvent(workerRunning.workerSessionId, {
     type: 'turn/end',
     data: { turn: 1, reason: { kind: 'error', error: { message: 'HTTP 503 temporarily unavailable' } } },
   });
   await new Promise((r) => setTimeout(r, 40));
   await runtime.pumpEffects();
-  assert.equal(store.getTask(codingTask.id).transientRetries, 1);
+  assert.equal(store.getTask(workerTask.id).transientRetries, 1);
 
-  // Worker completes -> automatically creates Reviewer child task
-  const reportRes = await runtime.handleWorkerReport(codingTask.id, { kind: 'ready', summary: '功能已完成' });
-  assert.ok(reportRes.reviewTaskId);
-  await t.waitFor(() => assert.ok(sessionController.get(store.getTask(reportRes.reviewTaskId).workerSessionId)));
-  const reviewTask = store.getTask(reportRes.reviewTaskId);
-  assert.equal(reviewTask.role, 'reviewer');
-  assert.equal(reviewTask.parentTaskId, codingTask.id);
-  assert.equal(reviewTask.status, 'running');
-  assert.equal(sessionController.get(reviewTask.workerSessionId).agentPreset, 'superagent-reviewer');
-  assert.equal(store.getTask(codingTask.id).reviewStatus, 'pending');
-
-  // Reviewer approves -> parent reviewStatus becomes 'approved'
-  await runtime.handleWorkerReport(reviewTask.id, { kind: 'ready', summary: 'diff 与测试均无问题' });
-  assert.equal(store.getTask(codingTask.id).reviewStatus, 'approved');
+  const reportRes = await runtime.handleWorkerReport(workerTask.id, { kind: 'ready', summary: '整理已完成' });
+  assert.equal(reportRes.task.status, 'done');
 });
 
 test('DSH registry exposes learning tools only to the authorized bound agent', async (t) => {
@@ -916,91 +948,6 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
   assert.equal(sentMessages.length, 2);
 });
 
-test('clearFinishedTasks cleans merged & cancelled worktrees, protects unmerged done worktrees, and cleanupWorktree supports forceDeleteBranch', async (t) => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-wt-clear-'));
-  const repoDir = join(tempDir, 'repo');
-  const wtBaseDir = join(tempDir, 'worktrees');
-  t.after(() => rmSync(tempDir, { recursive: true, force: true }));
-
-  execFileSync('git', ['init', '-b', 'main', repoDir], { stdio: 'ignore' });
-  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com']);
-  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test']);
-  writeFileSync(join(repoDir, 'base.txt'), 'init\n');
-  execFileSync('git', ['-C', repoDir, 'add', '.']);
-  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { stdio: 'ignore' });
-
-  const store = new superagent.SuperagentStore(join(tempDir, 'sa.db'));
-  const fakeCtx = { get: () => null };
-  const runtime = new superagent.SuperagentRuntime(fakeCtx, store, {
-    dataRoot: tempDir,
-    worktreeBaseDir: wtBaseDir,
-    pollIntervalMs: 60_000,
-  });
-  t.after(() => {
-    runtime.stop();
-    store.close();
-  });
-
-  // 1. Merged done task -> worktree + branch should be cleaned and task deleted
-  const mergedTask = store.createTask({ title: 'Merged WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
-  const wtMerged = await createGitWorktree(repoDir, mergedTask.id, wtBaseDir);
-  store.markTaskLaunching(mergedTask.id, 'sess-m', { worktreePath: wtMerged.worktreePath, worktreeBranch: wtMerged.worktreeBranch });
-  writeFileSync(join(wtMerged.worktreePath, 'merged.txt'), 'ok\n');
-  execFileSync('git', ['-C', wtMerged.worktreePath, 'add', '.']);
-  execFileSync('git', ['-C', wtMerged.worktreePath, 'commit', '-m', 'merged change'], { stdio: 'ignore' });
-  store.recordReport(mergedTask.id, { kind: 'ready', summary: 'done' });
-  await runtime.mergeWorktree(mergedTask.id);
-
-  // 2. Cancelled unmerged task -> worktree + branch should be force-deleted and task deleted
-  const cancelledTask = store.createTask({ title: 'Cancelled WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
-  const wtCancelled = await createGitWorktree(repoDir, cancelledTask.id, wtBaseDir);
-  store.markTaskLaunching(cancelledTask.id, 'sess-c', { worktreePath: wtCancelled.worktreePath, worktreeBranch: wtCancelled.worktreeBranch });
-  writeFileSync(join(wtCancelled.worktreePath, 'cancelled.txt'), 'discard\n');
-  execFileSync('git', ['-C', wtCancelled.worktreePath, 'add', '.']);
-  execFileSync('git', ['-C', wtCancelled.worktreePath, 'commit', '-m', 'discarded commit'], { stdio: 'ignore' });
-  store.cancelTask(cancelledTask.id, '不再需要');
-
-  // 3. Unmerged done task -> MUST be preserved (row, worktree dir, and branch all intact!)
-  const unmergedTask = store.createTask({ title: 'Unmerged Done WT', brief: 'b', cwd: repoDir, isolateWorktree: true });
-  const wtUnmerged = await createGitWorktree(repoDir, unmergedTask.id, wtBaseDir);
-  store.markTaskLaunching(unmergedTask.id, 'sess-u', { worktreePath: wtUnmerged.worktreePath, worktreeBranch: wtUnmerged.worktreeBranch });
-  writeFileSync(join(wtUnmerged.worktreePath, 'unmerged.txt'), 'keep me\n');
-  execFileSync('git', ['-C', wtUnmerged.worktreePath, 'add', '.']);
-  execFileSync('git', ['-C', wtUnmerged.worktreePath, 'commit', '-m', 'unmerged commit'], { stdio: 'ignore' });
-  store.recordReport(unmergedTask.id, { kind: 'ready', summary: 'ready for review' });
-
-  // 4. Plain done task without worktree -> deleted normally
-  const plainTask = store.createTask({ title: 'Plain Done', brief: 'b', cwd: repoDir });
-  store.recordReport(plainTask.id, { kind: 'ready', summary: 'done' });
-
-  const result = await runtime.clearFinishedTasks();
-  assert.deepEqual(result, { deleted: 3, skippedUnmerged: 1, cleanedWorktrees: 2 });
-
-  // Merged & cancelled worktrees and branches are gone; rows deleted
-  assert.equal(store.getTask(mergedTask.id), null);
-  assert.equal(store.getTask(cancelledTask.id), null);
-  assert.equal(store.getTask(plainTask.id), null);
-  assert.equal(existsSync(wtMerged.worktreePath), false);
-  assert.equal(existsSync(wtCancelled.worktreePath), false);
-
-  const branches = execFileSync('git', ['-C', repoDir, 'branch', '--list'], { encoding: 'utf8' });
-  assert.doesNotMatch(branches, new RegExp(mergedTask.id));
-  assert.doesNotMatch(branches, new RegExp(cancelledTask.id));
-
-  // Unmerged done task is completely protected
-  assert.ok(store.getTask(unmergedTask.id), 'unmerged done task row must remain');
-  assert.equal(existsSync(wtUnmerged.worktreePath), true, 'unmerged worktree directory must remain');
-  assert.match(branches, new RegExp(unmergedTask.id), 'unmerged branch must remain');
-
-  // Discarding the unmerged worktree via cleanupWorktree(..., { deleteBranch: true, forceDeleteBranch: true }) cleans both dir and branch
-  const cleaned = await runtime.cleanupWorktree(unmergedTask.id, { deleteBranch: true, forceDeleteBranch: true });
-  assert.equal(cleaned.cleaned, true);
-  assert.equal(cleaned.branchDeleted, true);
-  assert.equal(existsSync(wtUnmerged.worktreePath), false);
-  const branchesAfter = execFileSync('git', ['-C', repoDir, 'branch', '--list'], { encoding: 'utf8' });
-  assert.doesNotMatch(branchesAfter, new RegExp(unmergedTask.id));
-});
-
 test('host /dispatch command registers via ctx.inject(commands) and dispatches 0-token worker tasks', async (t) => {
   const dataDir = mkdtempSync(join(tmpdir(), 'corilo-sa-cmd-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
@@ -1205,50 +1152,6 @@ test('Master Session scope.tools.guard blocks send_message/interrupt_agent/wait_
   );
 });
 
-test('clearFinishedTasks SQL atomically protects uncleaned worktrees and merge/cleanup reject running tasks with 409', async (t) => {
-  const { SuperagentStore } = await import('../src/host/store.js');
-  const { SuperagentRuntime } = await import('../src/host/runtime.js');
-
-  const store = new SuperagentStore(':memory:');
-  const runtime = new SuperagentRuntime({ get: () => null }, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
-  t.after(() => {
-    runtime.stop();
-    store.close();
-  });
-
-  // 1. Running worktree task -> mergeWorktree & cleanupWorktree reject with 409
-  const runningTask = store.createTask({ title: 'Running WT', brief: 'Active work', cwd: '/tmp', isolateWorktree: true });
-  store.markTaskLaunching(runningTask.id, 'sess-run-wt', {
-    worktreePath: '/tmp/fake-wt-running',
-    worktreeBranch: `superagent/${runningTask.id}`,
-  });
-  await assert.rejects(() => runtime.mergeWorktree(runningTask.id), { status: 409 });
-  await assert.rejects(() => runtime.cleanupWorktree(runningTask.id), { status: 409 });
-
-  // 2. Finished task with uncleaned worktree MUST NOT be deleted by store.clearFinishedTasks() even with empty excludeIds
-  const uncleanedTask = store.createTask({ title: 'Uncleaned Done WT', brief: 'Keep me', cwd: '/tmp', isolateWorktree: true });
-  store.markTaskLaunching(uncleanedTask.id, 'sess-uncleaned-wt', {
-    worktreePath: '/tmp/fake-wt-uncleaned',
-    worktreeBranch: `superagent/${uncleanedTask.id}`,
-  });
-  store.recordReport(uncleanedTask.id, { kind: 'ready', summary: 'Done' });
-
-  const plainDoneTask = store.createTask({ title: 'Plain Done', brief: 'Deletable' });
-  store.markTaskLaunching(plainDoneTask.id, 'sess-plain-done');
-  store.recordReport(plainDoneTask.id, { kind: 'ready', summary: 'Done' });
-
-  const res = store.clearFinishedTasks([]);
-  assert.equal(res.count, 1, 'only plain finished task should be deleted');
-  assert.equal(store.getTask(plainDoneTask.id), null);
-  assert.ok(store.getTask(uncleanedTask.id), 'finished task with uncleaned worktree must survive clearFinishedTasks');
-
-  // Once marked cleaned, clearFinishedTasks removes it cleanly
-  store.markWorktreeCleaned(uncleanedTask.id);
-  const res2 = store.clearFinishedTasks([]);
-  assert.equal(res2.count, 1);
-  assert.equal(store.getTask(uncleanedTask.id), null);
-});
-
 test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog and blocks wait_agent during queued/pending work', async (t) => {
   const { SuperagentStore } = await import('../src/host/store.js');
   const { SuperagentRuntime } = await import('../src/host/runtime.js');
@@ -1412,4 +1315,52 @@ test('idle escalation pauses task with plain Chinese copy and decideTask cancels
   // Choosing 取消任务 cancels the task directly
   const cancelled = await runtime.decideTask(task.id, '取消任务');
   assert.equal(cancelled.status, 'cancelled');
+});
+
+test('legacy 0.6.8 queued tasks with depends_on_json wait for upstream and fail if upstream failed', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+  const dir = mkdtempSync(join(tmpdir(), 'corilo-sa-legacy-deps-'));
+  const store = new SuperagentStore(join(dir, 'sa.db'));
+  const ctx = new Context();
+  ctx.provide('sessionController');
+  let createdCount = 0;
+  ctx.set('sessionController', {
+    async create() {
+      createdCount += 1;
+      return { sessionId: `w-${createdCount}` };
+    },
+    async resolveAgent(id) {
+      return { agent: { id, ctx: { tools: { register: () => () => {} }, systemPrompt: { section: () => () => {} } }, session: { header: {} } } };
+    },
+    async rename() {},
+    async prompt() { return { accepted: true }; },
+  });
+  const runtime = new SuperagentRuntime(ctx, store, { dataRoot: dir, pollIntervalMs: 60_000 });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const upstream = store.createTask({ title: 'Upstream task', brief: 'first' });
+  const downstream = store.createTask({ title: 'Downstream task', brief: 'second' });
+  const missingDepTask = store.createTask({ title: 'Missing dep task', brief: 'third' });
+  store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify([upstream.id]), downstream.id);
+  store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify(['sa-missing']), missingDepTask.id);
+  store.db.prepare("DELETE FROM effects WHERE task_id = ?").run(upstream.id);
+
+  // Downstream stays queued while upstream is still queued; missing dep fails cleanly.
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(downstream.id).status, 'queued');
+  assert.equal(store.getTask(missingDepTask.id).status, 'failed');
+  assert.equal(createdCount, 0);
+
+  // Once upstream fails, downstream aborts instead of launching out-of-order.
+  store.markTaskLaunching(upstream.id, 'w-up');
+  store.recordReport(upstream.id, { kind: 'failed', summary: 'boom' });
+  await runtime.pumpEffects();
+  assert.equal(store.getTask(downstream.id).status, 'failed');
+  assert.match(store.getTask(downstream.id).lastSummary, /Upstream task/);
+  assert.equal(createdCount, 0);
 });

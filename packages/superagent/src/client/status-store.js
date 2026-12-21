@@ -5,16 +5,9 @@ const ACTIVE_POLL_MS = 5000;
 const IDLE_POLL_MS = 15000;
 const LIVE_STATUSES = new Set(['queued', 'running', 'waiting_human']);
 
-// Decision-inbox membership mirrors store.getDecisionInbox(): waiting_human, failed, and
-// finished tasks whose isolated worktree is neither merged nor cleaned.
+// Decision-inbox membership mirrors store.getDecisionInbox(): waiting_human and failed.
 export function isInboxTask(task) {
-  if (!task) return false;
-  if (task.status === 'waiting_human' || task.status === 'failed') return true;
-  return task.status === 'done'
-    && Boolean(task.isolateWorktree)
-    && Boolean(task.worktreePath)
-    && !task.worktreeMerged
-    && !task.worktreeCleaned;
+  return Boolean(task) && (task.status === 'waiting_human' || task.status === 'failed');
 }
 
 function isTrackedTask(task) {

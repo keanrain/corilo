@@ -25,7 +25,7 @@ test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with 
   assert.equal(radarReq.timing.weekly.time, '20:00:00');
   assert.match(radarReq.prompt, /\[Playbook:topic-radar\]/);
 
-  // daily-briefing must include Todos AND Learn Anything guidance both without cwd and with cwd
+  // daily-briefing must include Todos AND Learn Anything guidance regardless of cwd
   for (const cwd of ['', '/tmp/my-repo']) {
     const briefReq = buildPlaybookScheduleRequest('daily-briefing', {
       cwd,
@@ -36,9 +36,6 @@ test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with 
     assert.match(briefReq.prompt, /learning_topics_list/);
     assert.match(briefReq.prompt, /learning_summary/);
     assert.match(briefReq.prompt, /主会话/);
-    if (cwd) {
-      assert.match(briefReq.prompt, /\/tmp\/my-repo/);
-    }
   }
 });
 
@@ -349,10 +346,10 @@ test('parameterized playbooks dedupe by exact (playbookId, title) + target sessi
   assert.equal(rust2.time, '19:30:00');
   assert.equal(items.size, 2);
 
-  // Two distinct repo cwds create two distinct repo-health-check schedules
-  const repoA = await runtime.createPlaybookSchedule({ playbookId: 'repo-health-check', cwd: '/tmp/work/repo-a', time: '09:30' });
-  const repoB = await runtime.createPlaybookSchedule({ playbookId: 'repo-health-check', cwd: '/tmp/work/repo-b', time: '10:00' });
-  assert.notEqual(repoA.id, repoB.id);
+  // Distinct topics create distinct topic-radar schedules
+  const wasm1 = await runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'WASM', time: '09:30' });
+  const ai1 = await runtime.createPlaybookSchedule({ playbookId: 'topic-radar', topic: 'AI Memory', time: '10:00' });
+  assert.notEqual(wasm1.id, ai1.id);
   assert.equal(items.size, 4);
 
   // Catalog failure propagates instead of falling through to duplicate create()
@@ -378,7 +375,6 @@ test('locale: "en" playbook creation uses titleEn and English prompts via buildP
   // 1. Direct buildPlaybookScheduleRequest check across all playbooks
   const briefEn = buildPlaybookScheduleRequest('daily-briefing', {
     locale: 'en',
-    cwd: '/tmp/my-repo',
     masterSessionId: 'sess-master',
   });
   assert.equal(briefEn.title, 'Daily Morning Briefing');
@@ -397,15 +393,6 @@ test('locale: "en" playbook creation uses titleEn and English prompts via buildP
   assert.match(radarEn.prompt, /\[Playbook:topic-radar\]/);
   assert.match(radarEn.prompt, /WebAssembly GC/);
   assert.doesNotMatch(radarEn.prompt, /[\u4e00-\u9fff]/, 'English topic-radar prompt must not contain Chinese characters');
-
-  const repoEn = buildPlaybookScheduleRequest('repo-health-check', {
-    locale: 'en',
-    cwd: '/tmp/work/corilo',
-    masterSessionId: 'sess-master',
-  });
-  assert.equal(repoEn.title, 'Repo Health Check · work/corilo');
-  assert.match(repoEn.prompt, /cwd: "\/tmp\/work\/corilo"/);
-  assert.doesNotMatch(repoEn.prompt, /[\u4e00-\u9fff]/);
 
   const weeklyEn = buildPlaybookScheduleRequest('weekly-review', {
     locale: 'en',

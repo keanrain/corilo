@@ -17,47 +17,35 @@ export const PLAYBOOKS = [
     needsTopic: false,
     needsCwd: false,
     dedupeKey: 'playbook:daily-briefing',
-    buildPrompt: ({ cwd, locale = 'zh' } = {}) => {
+    buildPrompt: ({ locale = 'zh' } = {}) => {
       if (normalizePlaybookLocale(locale) === 'en') {
-        const steps = [
+        return [
           '[Playbook:daily-briefing]',
-          'As my personal SuperAgent coordinator, compile today\'s morning briefing:',
-          '1. Call `superagent_list` to review running, waiting-for-decision (`waiting_human`), failed, and recently completed tasks.',
-          '2. Call `superagent_memory_read` to review active priorities and preferences from personal memory.',
+          'As my personal SuperAgent assistant, compile today\'s morning briefing:',
+          '1. Call `superagent_list` and `superagent_goals(action="list")` to review active tasks, decisions waiting for me (`waiting_human`), failed tasks, and ongoing personal focus goals.',
+          '2. Call `superagent_memory_read` to review lasting preferences from personal memory.',
           '3. If personal todo tools are available in this session, call `corilo_todos_list` to check overdue and due-today tasks.',
           '4. Only inside the authorized, bound SuperAgent Main Session (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
-        ];
-        if (cwd) {
-          steps.push(`5. If recent repository activity is relevant, dispatch a read-only researcher worker (\`role: "researcher"\`, \`dedupe_key: "playbook:daily-briefing"\`) to inspect recent commits and key changes in workspace \`${cwd}\`.`);
-          steps.push('6. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities, due todos/reviews, and any decisions waiting for me.');
-        } else {
-          steps.push('5. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities, due todos/reviews, and any decisions waiting for me.');
-        }
-        return steps.join('\n');
+          '5. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities aligned with my active goals, due todos/reviews, and any decisions waiting for me.',
+        ].join('\n');
       }
-      const steps = [
+      return [
         '[Playbook:daily-briefing]',
-        '请作为个人总管完成今日晨间简报：',
-        '1. 调用 `superagent_list` 检查当前正在运行、待决策（`waiting_human`）或失败的任务，以及近期已完成交付。',
-        '2. 调用 `superagent_memory_read` 读取个人记忆里的近期关注点与偏好。',
+        '请作为个人助理完成今日晨间简报：',
+        '1. 调用 `superagent_list` 与 `superagent_goals(action="list")` 检查当前运行中、待拍板（`waiting_human`）或失败的任务，以及正在推进的「当前关注目标」。',
+        '2. 调用 `superagent_memory_read` 读取个人记忆里的长期习惯与偏好。',
         '3. 若当前会话已启用待办工具，调用 `corilo_todos_list` 检查已逾期（overdue）与今日到期（today）的个人待办事项。',
         '4. 仅在已授权且绑定的 SuperAgent 主会话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
-      ];
-      if (cwd) {
-        steps.push(`5. 如需结合项目动态，可派发一个 \`role: "researcher"\`、\`dedupe_key: "playbook:daily-briefing"\` 的只读调研 Worker 检查工作区 \`${cwd}\` 的最近提交与关键变更。`);
-        steps.push('6. 最后给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。');
-      } else {
-        steps.push('5. 最后给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。');
-      }
-      return steps.join('\n');
+        '5. 最后结合我的「当前关注目标」，给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。',
+      ].join('\n');
     },
   },
   {
     id: 'weekly-review',
     title: '每周五周报与复盘',
     titleEn: 'Weekly Review & Digest',
-    description: '每周五自动归纳本周已完成任务、关键产物与待收尾分支，并将有效经验沉淀至记忆。',
-    descriptionEn: 'Summarize completed tasks, deliverables, open branches, and distill lasting takeaways into memory.',
+    description: '每周五自动归纳本周已完成事项、关注目标进展与下周重点，并将长期偏好沉淀至记忆。',
+    descriptionEn: 'Summarize completed work, active goal progress, and next-week priorities, distilling lasting notes into memory.',
     defaultKind: 'weekly',
     defaultTime: '17:30',
     defaultWeekdays: [5],
@@ -69,46 +57,17 @@ export const PLAYBOOKS = [
         return [
           '[Playbook:weekly-review]',
           'Run the weekly review and digest:',
-          '1. Call `superagent_list(limit=100)` to gather completed, waiting-for-decision, and failed tasks along with their deliverables and open branches.',
-          '2. If any lasting project conclusions or preference changes emerged, call `superagent_memory_update` to append a concise takeaway to personal memory.',
-          '3. Present a structured weekly digest covering this week\'s deliverables, open risks, and recommended priorities for next week.',
+          '1. Call `superagent_list(limit=100)` and `superagent_goals(action="list")` to gather this week\'s deliverables, open items, and ongoing focus goals.',
+          '2. Update progress notes on active goals via `superagent_goals(action="update", ...)` when appropriate; if lasting preference changes emerged, call `superagent_memory_update` to append a concise takeaway to personal memory.',
+          '3. Present a structured weekly digest covering this week\'s deliverables, active goal progress, and recommended priorities for next week.',
         ].join('\n');
       }
       return [
         '[Playbook:weekly-review]',
         '请执行每周复盘任务：',
-        '1. 调用 `superagent_list(limit=100)` 整理本周已完成、待决策及失败的任务和交付产物。',
-        '2. 若发现重要项目结论或长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
-        '3. 输出结构化周报（本周交付、遗留风险与下周建议优先项）。',
-      ].join('\n');
-    },
-  },
-  {
-    id: 'repo-health-check',
-    title: '代码仓库巡检',
-    titleEn: 'Repo Health Check',
-    description: '定期以只读 Researcher 身份检查指定仓库的 git 状态、测试健康度与新增 TODO/风险。',
-    descriptionEn: 'Periodically run a read-only researcher worker to inspect git status, test health, and TODOs.',
-    defaultKind: 'weekly',
-    defaultTime: '09:30',
-    defaultWeekdays: [1],
-    needsTopic: false,
-    needsCwd: true,
-    dedupeKey: 'playbook:repo-health',
-    buildPrompt: ({ cwd, locale = 'zh' } = {}) => {
-      if (normalizePlaybookLocale(locale) === 'en') {
-        return [
-          '[Playbook:repo-health-check]',
-          `Use \`superagent_dispatch\` to launch a read-only researcher worker (\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}):`,
-          '- Inspect the repository\'s git branch and working-tree cleanliness, a summary of commits from the past 7 days, core test health, and any newly introduced high-risk TODOs.',
-          '- End your turn after dispatching and summarize the health check findings once the worker reports back.',
-        ].join('\n');
-      }
-      return [
-        '[Playbook:repo-health-check]',
-        `请通过 \`superagent_dispatch\` 派发一个只读调研任务（\`role: "researcher"\`, \`dedupe_key: "playbook:repo-health"\`${cwd ? `, \`cwd: "${cwd}"\`` : ''}）：`,
-        '- 检查当前仓库的 git 分支与工作区整洁度、最近 7 天提交概要、核心测试通过情况以及新引入的高风险 TODO。',
-        '- 总结完后先结束当前轮次，待 Worker 汇报后再给我巡检结论。',
+        '1. 调用 `superagent_list(limit=100)` 与 `superagent_goals(action="list")` 整理本周已完成、待决策任务与「当前关注目标」的推进情况。',
+        '2. 如有必要用 `superagent_goals(action="update", ...)` 更新关注目标进展备注；若发现长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
+        '3. 输出结构化周报（本周交付、关注目标进展与下周建议优先项）。',
       ].join('\n');
     },
   },

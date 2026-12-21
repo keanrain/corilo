@@ -27,17 +27,6 @@ export function superagentMethods(runtime) {
       [],
       () => runtime.getCapabilities(),
     ],
-    'team/status': [
-      [],
-      () => runtime.getTeamStatus(),
-    ],
-    'team/toggle': [
-      ['enabled'],
-      (args, signal) => {
-        if (typeof args.enabled !== 'boolean') throw fail('enabled 必须是布尔值');
-        return runtime.toggleTeam(args.enabled, signal);
-      },
-    ],
     'learning/resume': [
       ['topicId', 'requestId', 'coordinatorSessionId'],
       async ({ topicId, requestId, coordinatorSessionId }, signal) => {
@@ -56,12 +45,24 @@ export function superagentMethods(runtime) {
       ['cwd'],
       (args) => runtime.ensureMasterSession(args),
     ],
+    'master/prompt': [
+      ['prompt', 'cwd'],
+      (args, signal) => runtime.promptMasterSession(args, signal),
+    ],
     'master/bind': [
       ['sessionId'],
       (args) => runtime.bindMasterSession(args.sessionId),
     ],
+    'goals/save': [
+      ['id', 'title', 'note', 'status'],
+      (args) => runtime.saveGoal(args),
+    ],
+    'goals/delete': [
+      ['id'],
+      (args) => runtime.deleteGoal(args.id),
+    ],
     'tasks/dispatch': [
-      ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey', 'dependsOn', 'isolateWorktree', 'autoReview'],
+      ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey'],
       (args) => runtime.dispatchTask(args),
     ],
     'tasks/read': [
@@ -85,23 +86,8 @@ export function superagentMethods(runtime) {
       (args) => runtime.cancelTask(args.id, args.reason || ''),
     ],
     'tasks/clear-finished': [
-      [],
-      () => runtime.clearFinishedTasks(),
-    ],
-    'worktree/diff': [
-      ['id'],
-      (args) => runtime.getWorktreeDiff(args.id),
-    ],
-    'worktree/merge': [
-      ['id'],
-      (args) => runtime.mergeWorktree(args.id),
-    ],
-    'worktree/cleanup': [
-      ['id', 'deleteBranch', 'forceDeleteBranch'],
-      (args) => runtime.cleanupWorktree(args.id, {
-        deleteBranch: Boolean(args.deleteBranch),
-        forceDeleteBranch: Boolean(args.forceDeleteBranch),
-      }),
+      ['status'],
+      (args) => runtime.clearFinishedTasks(args),
     ],
     'schedules/playbook': [
       ['playbookId', 'timeZone', 'time', 'weekdays', 'cwd', 'topic', 'locale'],
@@ -158,7 +144,6 @@ export function superagentMethods(runtime) {
         'maxTaskTokens',
         'maxDailyTokens',
         'maxTaskTurns',
-        'autoReview',
         'defaultCwd',
         'defaultProvider',
         'defaultModel',

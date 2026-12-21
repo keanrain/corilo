@@ -1,17 +1,25 @@
 import React, { useState } from 'react';
-import { BellRing, ExternalLink, GitBranch, GitMerge, RotateCcw, Send, Trash2 } from 'lucide-react';
-import { apiCall, emitMutated, formatCleanupConfirmMessage, formatRelativeTime, reviewMeta, shortenPath } from './api.js';
-import { ConfirmDialog } from './dialogs.jsx';
+import { BellRing, ExternalLink, RotateCcw, Send, X } from 'lucide-react';
+import { apiCall, emitMutated, formatRelativeTime } from './api.js';
 
-export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onSelectTask, onOpenDiff, onNotify, onError }) {
+export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNotify, onError }) {
   const [replyDrafts, setReplyDrafts] = useState({});
-  const [busyId, setBusyId] = useState('');
-  const [confirmState, setConfirmState] = useState(null); // { kind: 'merge' | 'cleanup', task }
+  const [busyIds, setBusyIds] = useState(() => new Set());
 
   if (!inbox.length) return null;
 
+  const setTaskBusy = (taskId, busy) => {
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  };
+
   async function decide(taskId, choice) {
-    setBusyId(taskId);
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       const note = (replyDrafts[taskId] || '').trim();
       await apiCall('tasks/decide', { id: taskId, choice, note });
@@ -21,15 +29,15 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
   async function sendReply(e, taskId) {
     e.preventDefault();
     const msg = (replyDrafts[taskId] || '').trim();
-    if (!msg) return;
-    setBusyId(taskId);
+    if (!msg || busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       await apiCall('tasks/message', { id: taskId, message: msg });
       setReplyDrafts((prev) => ({ ...prev, [taskId]: '' }));
@@ -38,45 +46,33 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
   async function doRetry(taskId) {
-    setBusyId(taskId);
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
       await apiCall('tasks/retry', { id: taskId });
       emitMutated({ kind: 'retry', id: taskId });
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
-  async function runConfirmed() {
-    if (!confirmState) return;
-    const { kind, task } = confirmState;
-    setBusyId(task.id);
+  async function doDismiss(taskId) {
+    if (busyIds.has(taskId)) return;
+    setTaskBusy(taskId, true);
     try {
-      if (kind === 'merge') {
-        await apiCall('worktree/merge', { id: task.id });
-        onNotify?.(t('worktreeMergedOk'));
-      } else {
-        await apiCall('worktree/cleanup', {
-          id: task.id,
-          deleteBranch: true,
-          forceDeleteBranch: !task.worktreeMerged,
-        });
-        onNotify?.(t('worktreeCleanedOk'));
-      }
-      setConfirmState(null);
-      emitMutated({ kind, id: task.id });
+      await apiCall('tasks/cancel', { id: taskId, reason: t('dismissedReason') });
+      emitMutated({ kind: 'cancel', id: taskId });
     } catch (err) {
       onError?.(err.message);
-      setConfirmState(null);
     } finally {
-      setBusyId('');
+      setTaskBusy(taskId, false);
     }
   }
 
@@ -84,7 +80,7 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
     <section className="corilo-sa-inbox" aria-label={t('inboxTitle')}>
       <div className="corilo-sa-section-head">
         <h2>
-          <BellRing size={13} />
+          <BellRing size={13} aria-hidden="true" />
           <span>{t('inboxTitle')}</span>
           <span className="corilo-sa-tab-count" data-warn="true">{inbox.length}</span>
         </h2>
@@ -93,22 +89,15 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
       {inbox.map((task) => {
         const isWaiting = task.status === 'waiting_human';
         const isFailed = task.status === 'failed';
-        const isWorktreeClosure = task.status === 'done' && task.isolateWorktree && !task.worktreeMerged && !task.worktreeCleaned;
-        const kind = isWaiting ? 'waiting_human' : isWorktreeClosure ? 'worktree' : 'failed';
-        const rev = reviewMeta(task.reviewStatus, t);
-        const busy = busyId === task.id;
-
-        const kindLabel = isWaiting
-          ? t('inboxKindWaiting')
-          : isWorktreeClosure
-            ? t('inboxKindWorktree')
-            : t('inboxKindFailed');
-        const kindTone = isWaiting ? 'warn' : isWorktreeClosure ? 'accent' : 'danger';
+        const kind = isWaiting ? 'waiting_human' : 'failed';
+        const kindLabel = isWaiting ? t('inboxKindWaiting') : t('inboxKindFailed');
+        const kindTone = isWaiting ? 'warn' : 'danger';
+        const busy = busyIds.has(task.id);
 
         return (
           <article key={task.id} className="corilo-sa-inbox-card" data-kind={kind} data-task-id={task.id} tabIndex={-1}>
             <div className="corilo-sa-inbox-top">
-              <div style={{ minWidth: 0 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <h3 className="corilo-sa-inbox-title">
                   <button
                     type="button"
@@ -120,13 +109,8 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
                     {task.title}
                   </button>
                 </h3>
-                <div className="corilo-sa-meta" style={{ marginTop: 4 }}>
+                <div className="corilo-sa-meta" style={{ marginTop: 2 }}>
                   <span className="corilo-sa-pill" data-tone={kindTone}>{kindLabel}</span>
-                  {task.worktreeBranch && <span className="corilo-sa-pill">{task.worktreeBranch}</span>}
-                  {rev && <span className="corilo-sa-pill" data-tone={rev.tone}>{rev.label}</span>}
-                  {(task.worktreePath || task.cwd) && (
-                    <code title={task.worktreePath || task.cwd}>{shortenPath(task.worktreePath || task.cwd, workspaces)}</code>
-                  )}
                   <span>{formatRelativeTime(task.updatedAt, t)}</span>
                 </div>
               </div>
@@ -182,36 +166,20 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
               </>
             )}
 
-            {isWorktreeClosure && (
-              <>
-                {task.lastSummary && (
-                  <p style={{ margin: 0, fontSize: 12.5, color: 'var(--forest-muted)' }}>{task.lastSummary}</p>
-                )}
-                <div className="corilo-sa-actions">
-                  <button type="button" className="sa-sm" disabled={busy} onClick={() => onOpenDiff(task)}>
-                    <GitBranch size={12} />{t('inspectDiff')}
-                  </button>
-                  <button type="button" className="sa-sm sa-primary" disabled={busy} onClick={() => setConfirmState({ kind: 'merge', task })}>
-                    <GitMerge size={12} />{t('mergeWorktree')}
-                  </button>
-                  <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => setConfirmState({ kind: 'cleanup', task })}>
-                    <Trash2 size={12} />{t('cleanupWorktree')}
-                  </button>
-                </div>
-              </>
-            )}
-
             {isFailed && (
               <>
                 {(task.error || task.lastSummary) && (
-                  <p style={{ margin: 0, fontSize: 12.5, color: 'var(--forest-danger)' }}>{task.error || task.lastSummary}</p>
+                  <p className="corilo-sa-inbox-error">{task.error || task.lastSummary}</p>
                 )}
                 <div className="corilo-sa-actions">
-                  <button type="button" className="sa-sm" disabled={busy} onClick={() => void doRetry(task.id)}>
+                  <button type="button" className="sa-sm sa-primary" disabled={busy} onClick={() => void doRetry(task.id)}>
                     <RotateCcw size={12} />{t('retry')}
                   </button>
                   <button type="button" className="sa-sm" onClick={() => onSelectTask(task.id)}>
                     {t('viewDetails')}
+                  </button>
+                  <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => void doDismiss(task.id)}>
+                    <X size={12} />{t('dismissFailed')}
                   </button>
                 </div>
               </>
@@ -219,22 +187,6 @@ export function DecisionInbox({ inbox = [], workspaces = {}, t, openSession, onS
           </article>
         );
       })}
-
-      <ConfirmDialog
-        open={Boolean(confirmState)}
-        title={confirmState?.kind === 'merge' ? t('confirmMergeTitle') : t('confirmCleanupTitle')}
-        message={
-          confirmState?.kind === 'merge'
-            ? t('confirmMergeDesc').replace('{branch}', confirmState?.task?.worktreeBranch || '')
-            : formatCleanupConfirmMessage(confirmState?.task, null, t)
-        }
-        confirmLabel={confirmState?.kind === 'merge' ? t('mergeWorktree') : t('cleanupWorktree')}
-        danger={confirmState?.kind === 'cleanup'}
-        busy={Boolean(busyId)}
-        t={t}
-        onConfirm={() => void runConfirmed()}
-        onCancel={() => setConfirmState(null)}
-      />
     </section>
   );
 }

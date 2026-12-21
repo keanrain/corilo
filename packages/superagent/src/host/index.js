@@ -16,7 +16,7 @@ export const Config = z.object({
   maxConcurrent: z.natural().min(1).max(20).default(3).description('Maximum concurrent running Worker Sessions.'),
   workerPreset: z.string().default('superagent-worker').description('DSH agent preset id for Worker Sessions.'),
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
-  reviewerPreset: z.string().default('superagent-reviewer').description('DSH agent preset id for Maker-Checker Reviewer Sessions.'),
+  reviewerPreset: z.string().description('Deprecated no-op kept for backward config compatibility.'),
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
 });
 
@@ -53,11 +53,9 @@ export async function apply(ctx, config = {}) {
 
   const runtime = new SuperagentRuntime(ctx, store, {
     dataRoot,
-    worktreeBaseDir: dataRoot === ':memory:' ? undefined : join(dataRoot, 'worktrees'),
     defaultCwd: config.defaultCwd || '',
     workerPreset: config.workerPreset || 'superagent-worker',
     researcherPreset: config.researcherPreset || 'superagent-researcher',
-    reviewerPreset: config.reviewerPreset || 'superagent-reviewer',
     masterPreset: config.masterPreset || 'superagent-coordinator',
   });
 
@@ -150,4 +148,3 @@ export {
   createSuperagentDecisionKind,
   registerSuperagentActionCards,
 } from './action-cards.js';
-export { detectWorktrees, detectAgentTeams, detectVoiceInput } from './capabilities.js';

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Bot, ExternalLink, GitBranch } from 'lucide-react';
+import { ArrowUpRight, Bot, ExternalLink } from 'lucide-react';
 import {
   apiCall,
   emitMutated,
@@ -9,7 +9,6 @@ import {
   statusMeta,
 } from './api.js';
 import { statusStore } from './status-store.js';
-import { openDiffInRightSidebar } from './diff-review.jsx';
 
 const TERMINAL_STATUSES = new Set(['done', 'failed', 'cancelled']);
 
@@ -180,16 +179,14 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
   const sMeta = statusMeta(status, t);
   const role = task?.role || args?.role || 'worker';
   const rMeta = roleMeta(role, t);
-  const canReviewDiff = Boolean((task?.worktreePath || task?.worktreeBranch) && !task?.worktreeCleaned && taskId);
 
   return (
     <div className="corilo-sa-chat-card" aria-label={title}>
       <div className="corilo-sa-chat-card-top">
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
           <span className="corilo-sa-dot" data-tone={sMeta.tone} />
-          <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
+          <strong title={taskId ? `${title} (${taskId})` : title} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
           {role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
-          {task?.worktreeBranch && <span className="corilo-sa-pill">{task.worktreeBranch}</span>}
         </div>
         <span className="corilo-sa-pill" data-tone={sMeta.tone}>{sMeta.label}</span>
       </div>
@@ -225,23 +222,9 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <div className="corilo-sa-meta">
-          {taskId && <span>{taskId}</span>}
           {task?.totalTokens > 0 && <span>{formatTokens(task.totalTokens)} tok</span>}
         </div>
         <div className="corilo-sa-actions">
-          {canReviewDiff && (
-            <button
-              type="button"
-              className="sa-sm"
-              onClick={() => openDiffInRightSidebar(ctx, taskId, {
-                parentSessionId: task?.workerParentSessionId,
-                masterSessionId: statusStore.getSnapshot()?.masterSessionId,
-                title: task?.title || title,
-              })}
-            >
-              <GitBranch size={11} />{t('reviewDiffBtn')}
-            </button>
-          )}
           {task?.workerSessionId && (
             <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
               <ExternalLink size={11} />{t('openWorker')}
@@ -388,6 +371,10 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
     superagent_memory_update: [
       'toolLabelMemoryUpdate',
       (data) => data?.path || '',
+    ],
+    superagent_goals: [
+      'toolLabelGoals',
+      (data) => data?.title || (Array.isArray(data?.goals) ? String(data.goals.length) : ''),
     ],
   };
 

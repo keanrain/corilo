@@ -69,7 +69,7 @@ try {
     .sort()
     .map((f) => JSON.parse(readFileSync(join(env.MOCK_OUT, f), 'utf8')));
 
-  assert.match(log, /all 4 superagent presets resolved/);
+  assert.match(log, /all 3 superagent presets resolved/);
   assert.match(log, /researcher read-only tool isolation verified/);
   assert.match(log, /coordinator <-> worker E2E loop passed/);
   assert.match(log, /native schedule create\/pause\/resume\/delete passed/);

@@ -57,7 +57,7 @@ def check(page, url, base):
     # 4. Clicking "打开 Worker" from the Superagent panel switches to Main Session and opens the worker in the right sidebar.
     page.get_by_role('button', name='Superagent', exact=True).click()
     panel = page.locator('.corilo-sa')
-    row = panel.locator('.corilo-sa-row').filter(has_text=title)
+    row = panel.locator('.corilo-sa-row, .corilo-sa-inbox-card').filter(has_text=title)
     expect(row).to_be_visible()
     row.get_by_role('button', name='打开 Worker', exact=True).click()
 

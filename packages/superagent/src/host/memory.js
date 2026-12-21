@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { truncateUtf8Bytes } from './git-ops.js';
 import { fail } from './store.js';
 
 export const MAX_MEMORY_BYTES = 131_072; // 128 KB
+
+function truncateUtf8Bytes(input, maxBytes) {
+  const buf = Buffer.from(String(input ?? ''), 'utf8');
+  if (buf.length <= maxBytes) return buf.toString('utf8');
+  let end = maxBytes;
+  // Walk back past UTF-8 continuation bytes (0b10xxxxxx) so we never split a code point.
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end -= 1;
+  return buf.subarray(0, end).toString('utf8');
+}
 
 function assertSafeTargetPath(filePath) {
   if (!filePath || typeof filePath !== 'string') throw fail('记忆文件路径无效');

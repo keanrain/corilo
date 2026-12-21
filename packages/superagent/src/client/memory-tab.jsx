@@ -5,21 +5,21 @@ import { apiCall, emitMutated, formatBytes, formatDateTime } from './api.js';
 const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
 
 ## 长期偏好
-- 代码改动完成后默认附上实际运行的测试结果。
-- 重要重构或涉及外部副作用时先停下来让我拍板。
+- 回复尽量简洁，先给结论再列依据或参考来源。
+- 涉及修改或删除已有笔记、待办前，先停下来让我确认。
 
-## 关注项目与上下文
-- 在这里记录常用仓库约定、近期主攻方向或给定时剧本参考的背景信息。
+## 关注主题与日程习惯
+- 在这里记录当前在读的书、研究专题、常用笔记目录或每日简报偏好。
 `;
 
 const STARTER_TEMPLATE_EN = `# Superagent Personal Memory
 
 ## Preferences
-- Include actual test output for coding changes.
-- Pause and ask for confirmation before risky refactors or external side effects.
+- Keep replies concise: lead with the takeaway, then cite key sources.
+- Ask for confirmation before modifying or deleting existing notes or todos.
 
-## Active Focus & Conventions
-- Record repository conventions, preferred approaches, and topics for scheduled playbooks.
+## Focus Topics & Schedule Habits
+- Record current books, research topics, note locations, and daily briefing preferences.
 `;
 
 function renderInlineCode(text) {
@@ -118,7 +118,7 @@ export function MemoryTab({ isZh = true, t, onNotify, onError }) {
   }
 
   return (
-    <div style={{ maxWidth: 820 }}>
+    <div>
       <div className="corilo-sa-memory-card">
         <div className="corilo-sa-section-head" style={{ flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
