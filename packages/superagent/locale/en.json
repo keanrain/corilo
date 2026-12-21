@@ -239,5 +239,8 @@
   "emptyDelegationsHint": "No background delegations yet. Ask the Main Session above to run research or organize notes asynchronously.",
   "showAllDoneBtn": "Show all completed ({count})",
   "collapseDoneBtn": "Show fewer",
-  "toolLabelGoals": "Update Ongoing Goals"
+  "toolLabelGoals": "Update Ongoing Goals",
+  "cwdDefaultOption": "Use default working directory",
+  "taskCwdPlaceholder": "/path/to/Notes",
+  "taskDispatchedToast": "Dispatched task: {title}"
 }

@@ -239,5 +239,8 @@
   "emptyDelegationsHint": "当前没有后台委派任务。在上方直接向主对话交代耗时整理或调研，后台进展与待拍板事项会出现在这里。",
   "showAllDoneBtn": "查看全部已完成 ({count})",
   "collapseDoneBtn": "收起较早记录",
-  "toolLabelGoals": "管理关注目标"
+  "toolLabelGoals": "管理关注目标",
+  "cwdDefaultOption": "使用默认工作目录",
+  "taskCwdPlaceholder": "/path/to/Notes",
+  "taskDispatchedToast": "已派发任务：{title}"
 }
