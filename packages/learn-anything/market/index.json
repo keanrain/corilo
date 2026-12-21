@@ -43,11 +43,11 @@
       "versions": [
         {
           "version": "0.4.0-alpha.12",
-          "publishTimestamp": 1797819145,
+          "publishTimestamp": 1797829138,
           "source": {
             "type": "git",
             "url": "https://github.com/keanrain/corilo.git",
-            "commit": "37206589c6bbaaf0a86b751643bba335566b3161",
+            "commit": "0446f1205ababc775cab43dfbc66d3b695115ab9",
             "path": "packages/learn-anything"
           },
           "engines": {
