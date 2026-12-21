@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - 引入会话优先概览（Conversation-First Overview）：顶部集成 Quick Ask Bar（通过 `master/prompt` 快速交代并跳转主会话），支持「当前关注目标」（`goals_json` 与 `superagent_goals` 工具）及近期完成任务（上限 5 条安静平铺）；移除旧版手动派发工单弹窗。
   Introduce Conversation-First Overview: top Quick Ask Bar (`master/prompt` for direct assistant instruction and Main Session jump), Ongoing Personal Goals (`goals_json` and `superagent_goals` tool), top-5 capped recent deliverables, and removal of the legacy manual ticket dispatch dialog.
