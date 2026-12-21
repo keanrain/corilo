@@ -37,14 +37,25 @@ def check(page, url, base):
     quick_input = panel.locator('.corilo-sa-quick-ask input')
     expect(quick_input).to_be_visible()
 
-    # Add a goal
+    # Add an ongoing goal with a progress note, plus a second goal to mark done
     button('添加关注').click()
     goal_form = panel.locator('.corilo-sa-goal-form')
     expect(goal_form).to_be_visible()
-    goal_form.locator('input').fill('精读《无穷的开始》')
+    goal_form.get_by_role('textbox', name='目标名称').fill('精读《无穷的开始》')
+    goal_form.get_by_role('textbox', name='进展或偏好备注').fill('读到第 3 章，每周五复盘')
     button('保存目标').click()
-    goal_card = panel.locator('.corilo-sa-goal-card')
+    goal_card = panel.locator('.corilo-sa-goal-card').filter(has_text='精读《无穷的开始》')
     expect(goal_card).to_contain_text('精读《无穷的开始》')
+    expect(goal_card).to_contain_text('读到第 3 章，每周五复盘')
+
+    button('添加关注').click()
+    goal_form.get_by_role('textbox', name='目标名称').fill('整理年度书单')
+    button('保存目标').click()
+    temp_goal = panel.locator('.corilo-sa-goal-card').filter(has_text='整理年度书单')
+    expect(temp_goal).to_be_visible()
+    temp_goal.get_by_role('button', name='标记完成').click()
+    expect(temp_goal).to_have_count(0)
+    expect(goal_card).to_be_visible()
 
     # Pause before dispatch so the real task stays deterministically queued without starting a Worker.
     pause_res = page.request.post(
@@ -128,6 +139,7 @@ def check_touch(page, url):
         entry.tap()
         panel = touch.locator('.corilo-sa')
         expect(panel.get_by_role('button', name='Create Main Session')).to_be_visible()
+        expect(panel.get_by_role('button', name='Add Goal', exact=True)).to_be_visible()
         check_layout(touch, panel, touch=True)
         quick_input = panel.locator('.corilo-sa-quick-ask input')
         expect(quick_input).to_be_visible()
@@ -142,7 +154,7 @@ def check_layout(page, panel, *, touch=False):
     for width, height in [(1250, 800), (768, 900), (390, 844), (320, 680)]:
         page.set_viewport_size({'width': width, 'height': height})
         overflow = panel.evaluate("""root => [root, ...root.querySelectorAll(
-          '.corilo-sa-header,.corilo-sa-tabs,.corilo-sa-body,.corilo-sa-row,.corilo-sa-inbox-card,.sa-task-link'
+          '.corilo-sa-header,.corilo-sa-tabs,.corilo-sa-body,.corilo-sa-quick-ask,.corilo-sa-goal-card,.corilo-sa-row,.corilo-sa-inbox-card,.sa-task-link'
         )].filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className)""")
         assert not overflow, (width, overflow)
         size = 44 if touch or width < 640 else 32

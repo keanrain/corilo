@@ -35,9 +35,9 @@ Scan on startup and every 30 seconds. Reminders more than 24 hours late stay in 
 
 ## SuperAgent
 
-The Main Session assigns execution, read-only research and review to separate Worker sessions. Tasks may depend on predecessors and follow concurrency and budget settings. Workers report progress, results, blockers or failures. Tasks awaiting decisions stay pending in the Decision Inbox. Optional review runs in a separate session.
+The Main Session tracks stage-bound ongoing goals and assigns execution or read-only research to separate Worker sessions, following concurrency and budget settings. Workers report progress, results, blockers or failures. Tasks awaiting decisions stay pending in the Decision Inbox.
 
-Personal memory uses Markdown. Playbooks use DSH schedules independently of Todos reminders. Available tools depend on the session preset and permissions.
+Durable personal memory uses Markdown, while ongoing goals live in coordinator settings. Playbooks use DSH schedules independently of Todos reminders. Available tools depend on the session preset and permissions.
 
 ## Learn Anything and learning topics
 

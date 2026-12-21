@@ -94,6 +94,7 @@ export function apply(ctx) {
 
     const masterTools = masterAgent.ctx.tools.getAll(masterAgent).map((t) => t.name);
     assert.ok(masterTools.includes('superagent_dispatch'), 'coordinator has superagent_dispatch');
+    assert.ok(masterTools.includes('superagent_goals'), 'coordinator has superagent_goals');
     assert.ok(masterTools.includes('superagent_memory_update'), 'coordinator has superagent_memory_update');
     assert.ok(masterTools.includes('schedule_create'), 'coordinator has native schedule_create');
 

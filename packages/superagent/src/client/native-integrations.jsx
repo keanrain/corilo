@@ -221,7 +221,9 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
     const sid = typeof session === 'string' ? session : session?.sessionId;
     if (!sid) return false;
     try {
-      const sessionsSvc = ctx.get?.('sessions') ?? ctx.sessions ?? null;
+      const sessionsSvc = typeof ctx?.get === 'function'
+        ? (ctx.get('sessions') ?? null)
+        : (ctx?.sessions ?? null);
       const binding = sessionsSvc?.binding?.(sid);
       if (binding?.session?.subagent?.address) return true;
       const snap = sessionsSvc?.list?.getSnapshot?.();
