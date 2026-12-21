@@ -37,10 +37,20 @@ def check_panels(page, url, base):
 
     # Only the bound Main Session can resume from a learning summary.
     click('Superagent')
-    binding = page.locator('.corilo-sa-binding')
-    expect(binding).to_contain_text('主会话已绑定')
-    expect(binding).to_contain_text('工作区 · Assistant')
-    expect(binding).to_contain_text(str(base / 'coordinator'))
+    sa_panel = page.locator('.corilo-sa')
+    expect(sa_panel.get_by_role('button', name='打开主 Session', exact=True)).to_be_visible()
+    expect(sa_panel.locator('.corilo-sa-quick-ask input')).to_be_visible()
+    overview = page.request.post(
+        url.split('/?')[0] + '/api/corilo-superagent/overview',
+        headers={'content-type': 'application/json'},
+        data={'status': 'all', 'limit': 20},
+    ).json()
+    assert overview['ok'], overview
+    assert overview['value']['masterSessionId'] == 'bound-main', overview['value']
+    assert overview['value']['masterLocation'] == {
+        'cwd': str(base / 'coordinator'),
+        'workspaces': ['Assistant'],
+    }, overview['value']['masterLocation']
     click('打开主 Session')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
     expect(card).to_contain_text('已证实 0/2')

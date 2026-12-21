@@ -25,7 +25,7 @@ Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, r
 
 ## Coordination and learning
 
-SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, dispatches separate sessions and handles execution, review and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
+SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, tracks ongoing goals, dispatches separate sessions and handles execution and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
 
 Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js), backing both the left-sidebar **Learn** overview routes (`/api/learn-anything/topics/*`) and—on the Agent side—SuperAgent’s topic tools, which are granted exclusively to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 

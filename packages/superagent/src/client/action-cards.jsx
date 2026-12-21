@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Check, ExternalLink, GitBranch, Send, X } from 'lucide-react';
+import { Bot, Check, ExternalLink, Send, X } from 'lucide-react';
 import { apiCall, notifyMutated } from './api.js';
 import { useStatusStore } from './status-store.js';
-import { openDiffInRightSidebar } from './diff-review.jsx';
 
 const ACTION_NAME = 'superagent_decision';
 
@@ -63,7 +62,6 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
       : null;
     const workerSessionId = taskMeta?.workerSessionId || statusTask?.workerSessionId || null;
     const workerParentSessionId = taskMeta?.workerParentSessionId || statusTask?.workerParentSessionId || statusSnap?.masterSessionId || null;
-    const hasWorktree = Boolean((taskMeta?.worktreePath || taskMeta?.worktreeBranch) && !taskMeta?.worktreeCleaned);
 
     function formatRefusal(reason) {
       if (reason === 'not_found') return t('actionCardRefusedNotFound');
@@ -140,15 +138,6 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
       }
     }
 
-    function handleInspectDiff() {
-      const opened = openDiffInRightSidebar(ctx, details.taskId, {
-        parentSessionId: workerParentSessionId,
-        masterSessionId: statusSnap?.masterSessionId,
-        title: taskMeta?.title || statusTask?.title,
-      });
-      if (!opened) openPanel?.();
-    }
-
     return (
       <div className="corilo-sa-action-card" data-phase={phase || 'open'}>
         <div className="corilo-sa-action-card-head">
@@ -220,12 +209,6 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
                   >
                     <ExternalLink size={12} aria-hidden="true" />
                     <span>{t('openWorker')}</span>
-                  </button>
-                )}
-                {hasWorktree && (
-                  <button type="button" className="sa-sm sa-ghost" disabled={busy} onClick={handleInspectDiff}>
-                    <GitBranch size={12} aria-hidden="true" />
-                    <span>{t('reviewDiffBtn')}</span>
                   </button>
                 )}
               </div>

@@ -11,18 +11,15 @@ export function createMasterTools(runtime) {
   return [
     defineTool({
       name: 'superagent_dispatch',
-      description: 'Create and queue an isolated Worker or Researcher Session to execute a task autonomously. Returns immediately with the task id; worker reports arrive automatically as [Superagent Report] messages.',
+      description: 'Create and queue an isolated background Worker or read-only Researcher Session to execute a task asynchronously. Returns immediately with the task id; worker reports arrive automatically as [Superagent Report] messages.',
       parameters: {
         title: { type: 'string', required: true, description: 'Concise task title (<= 160 chars).' },
-        brief: { type: 'string', required: true, description: 'Clear goal, context, constraints, and acceptance criteria for the worker.' },
-        role: { type: 'string', enum: ['worker', 'researcher'], description: 'Execution role: worker (full coding/shell/edit access) or researcher (read-only analysis & web research). Defaults to worker.' },
+        brief: { type: 'string', required: true, description: 'Clear goal, context, desired format, and constraints for the worker.' },
+        role: { type: 'string', enum: ['worker', 'researcher'], description: 'Execution role: worker (full file/shell access for organizing notes, documents, scripts) or researcher (read-only knowledge & web research). Defaults to worker.' },
         cwd: { type: 'string', description: 'Optional absolute working directory path or configured workspace alias.' },
         provider: { type: 'string', description: 'Optional model provider id (must be paired with model).' },
         model: { type: 'string', description: 'Optional model id (must be paired with provider).' },
         dedupe_key: { type: 'string', description: 'Optional idempotency key; if an active task already shares this key, returns it instead of spawning a duplicate.' },
-        depends_on: { type: 'array', items: { type: 'string' }, description: 'Optional list of upstream task IDs that must finish (done) before this worker launches.' },
-        isolate_worktree: { type: 'boolean', description: 'If true and cwd is a git repository (worker role only), creates an isolated git worktree and branch.' },
-        auto_review: { type: 'boolean', description: 'If true, automatically triggers a read-only Reviewer worker after completion to verify diff and tests.' },
       },
       output,
       async execute(args, exec) {
@@ -35,9 +32,6 @@ export function createMasterTools(runtime) {
           provider: args.provider,
           model: args.model,
           dedupeKey: args.dedupe_key,
-          dependsOn: args.depends_on,
-          isolateWorktree: args.isolate_worktree,
-          autoReview: args.auto_review,
         }, exec?.agent);
       },
     }),
@@ -60,7 +54,7 @@ export function createMasterTools(runtime) {
     }),
     defineTool({
       name: 'superagent_read',
-      description: 'Read a task\'s full brief, current status, role, review status, token usage, artifacts, worker session id, and complete report timeline.',
+      description: 'Read a task\'s full brief, current status, role, token usage, artifacts, worker session id, and complete report timeline.',
       parameters: {
         task_id: { type: 'string', required: true, description: 'Task id, e.g. sa-1234abcd.' },
       },
@@ -146,6 +140,55 @@ export function createMasterTools(runtime) {
           return runtime.writeMemory(args.content);
         }
         return runtime.appendMemory({ section: args.section || 'Notes', entry: args.content });
+      },
+    }),
+    defineTool({
+      name: 'superagent_goals',
+      description: 'List, add, update, complete, or delete ongoing personal focus goals (books being read, multi-week research threads, recurring schedule initiatives). Keep durable habits/rules in superagent_memory_update and stage-bound ongoing goals here.',
+      parameters: {
+        action: {
+          type: 'string',
+          required: true,
+          enum: ['list', 'add', 'update', 'complete', 'delete'],
+          description: 'Goal operation to perform.',
+        },
+        id: { type: 'string', description: 'Goal id (e.g. goal-1234abcd), required for update, complete, or delete.' },
+        title: { type: 'string', description: 'Goal title (<= 160 chars), required for add and optional for update.' },
+        note: { type: 'string', description: 'Optional progress note, current chapter/milestone, or preference (<= 1000 chars).' },
+      },
+      output,
+      async execute(args, exec) {
+        check(exec?.signal);
+        if (args.action === 'list') {
+          return { goals: runtime.listGoals({ includeCompleted: true }) };
+        }
+        if (args.action === 'add') {
+          return runtime.saveGoal({ title: args.title, note: args.note || '', status: 'active' });
+        }
+        if (args.action === 'update') {
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('update requires goal id');
+          return runtime.saveGoal({
+            id,
+            ...(args.title !== undefined ? { title: args.title } : {}),
+            ...(args.note !== undefined ? { note: args.note } : {}),
+          });
+        }
+        if (args.action === 'complete') {
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('complete requires goal id');
+          return runtime.saveGoal({
+            id,
+            ...(args.note !== undefined ? { note: args.note } : {}),
+            status: 'done',
+          });
+        }
+        if (args.action === 'delete') {
+          const id = typeof args.id === 'string' ? args.id.trim() : '';
+          if (!id) throw new Error('delete requires goal id');
+          return runtime.deleteGoal(id);
+        }
+        throw new Error(`Unknown goal action: ${args.action}`);
       },
     }),
   ];

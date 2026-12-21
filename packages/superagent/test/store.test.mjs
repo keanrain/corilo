@@ -131,7 +131,6 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     maxTaskTokens: 50000,
     maxDailyTokens: 200000,
     maxTaskTurns: 25,
-    autoReview: true,
     defaultCwd: '/tmp',
     defaultProvider: 'deepseek',
     defaultModel: 'deepseek-reasoner',
@@ -152,7 +151,6 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     defaultModel: 'deepseek-reasoner',
     researcherProvider: 'deepseek',
     researcherModel: 'deepseek-chat',
-    autoReview: true,
     maxTaskTokens: 50000,
     maxDailyTokens: 200000,
     maxTaskTurns: 25,
@@ -161,32 +159,24 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     customPrompt: '默认用中文简洁回复。',
   });
 
-  // Auto-review inherits true when isolateWorktree=true
   const t1 = store.createTask({
-    title: '功能实现',
-    brief: '实现并测试',
+    title: '整理读书笔记',
+    brief: '汇总核心观点',
     cwd: 'corilo',
-    isolateWorktree: true,
     dedupeKey: 'daily-brief',
   });
   assert.equal(t1.cwd, '/tmp');
-  assert.equal(t1.reviewEnabled, true);
 
   const dup = store.createTask({ title: '重复', brief: 'dup', dedupeKey: 'daily-brief' });
   assert.equal(dup.deduplicated, true);
   assert.equal(dup.id, t1.id);
 
-  // Downstream depends_on task shows waiting_deps while t1 is running
-  store.markTaskLaunching(t1.id, 'w-1', { worktreePath: '/tmp/wt-1', worktreeBranch: 'superagent/t1' });
-  const t2 = store.createTask({ title: '下游任务', brief: 'wait', dependsOn: [t1.id] });
-  const t3 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
-
+  // Queued task shows concurrency_limit while t1 is running
+  store.markTaskLaunching(t1.id, 'w-1');
+  const t2 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
   const enriched = store.listTasks({ status: 'all' });
   const t2Enriched = enriched.find((x) => x.id === t2.id);
-  const t3Enriched = enriched.find((x) => x.id === t3.id);
-  assert.equal(t2Enriched.queueReason, 'waiting_deps');
-  assert.equal(t2Enriched.waitingDeps.length, 1);
-  assert.equal(t3Enriched.queueReason, 'concurrency_limit');
+  assert.equal(t2Enriched.queueReason, 'concurrency_limit');
 
   // Record usage
   const usageRes = store.recordUsage(t1.id, { inputTokens: 800, outputTokens: 200, turns: 1, steps: 2 });
@@ -194,19 +184,40 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
   assert.equal(usageRes.task.turns, 1);
   assert.equal(usageRes.today.totalTokens, 1000);
 
-  // Done unmerged worktree appears in Decision Inbox
+  // Completed tasks do NOT enter the Decision Inbox
   store.recordReport(t1.id, {
     kind: 'ready',
     summary: 'ok',
     artifacts: [{ label: '周报', path: '/tmp/weekly.md', kind: 'file' }],
   });
-  const inbox = store.getDecisionInbox();
-  assert.ok(inbox.some((item) => item.id === t1.id));
-  assert.equal(store.getStats().unmergedWorktrees, 1);
+  assert.equal(store.getDecisionInbox().length, 0);
 
-  // Marking merged clears it from worktree inbox
-  store.markWorktreeMerged(t1.id);
-  assert.equal(store.getStats().unmergedWorktrees, 0);
+  // Failed task enters the Decision Inbox
+  store.markTaskLaunching(t2.id, 'w-2');
+  store.recordReport(t2.id, { kind: 'failed', summary: '超时退出' });
+  const inbox = store.getDecisionInbox();
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].id, t2.id);
+  assert.equal(store.getStats().inbox, 1);
+
+  // Queued task stays visible ahead of finished history even under tight limit
+  const tQueued = store.createTask({ title: '排队整理', brief: 'keep visible' });
+  const tCancelled = store.createTask({ title: '取消项', brief: 'noise' });
+  store.cancelTask(tCancelled.id, '不再需要');
+
+  const topTwo = store.listTasks({ status: 'all', limit: 2 }).map((x) => x.id);
+  assert.deepEqual(new Set(topTwo), new Set([t2.id, tQueued.id]));
+
+  // Clearing only cancelled tasks keeps completed deliverables intact
+  const clearedCancelled = store.clearFinishedTasks({ status: 'cancelled' });
+  assert.equal(clearedCancelled.deleted, 1);
+  assert.equal(store.getTask(tCancelled.id), null);
+  assert.ok(store.getTask(t1.id), 'completed task must survive cancelled-only clear');
+
+  // Default clearFinishedTasks removes remaining done tasks
+  const clearedAll = store.clearFinishedTasks();
+  assert.equal(clearedAll.deleted, 1);
+  assert.equal(store.getTask(t1.id), null);
 });
 
 test('startup rejects older schemas unchanged and offline migration publishes a separate copy', (t) => {
@@ -278,4 +289,68 @@ test('startup rejects older schemas unchanged and offline migration publishes a 
   assert.equal(old.role, 'worker');
   assert.equal(old.totalTokens, 0);
   assert.deepEqual(old.decisionOptions, []);
+});
+
+test('store persists and manages ongoing goals (save, list, complete, delete)', (t) => {
+  const { store } = withTempStore(t);
+  assert.deepEqual(store.listGoals(), []);
+
+  const goal1 = store.saveGoal({ title: '精读《无穷的开始》', note: '读到第 3 章' });
+  assert.equal(goal1.title, '精读《无穷的开始》');
+  assert.equal(goal1.status, 'active');
+  assert.equal(store.listGoals().length, 1);
+
+  const goal2 = store.saveGoal({ title: '整理 Obsidian 笔记体系' });
+  assert.equal(store.listGoals().length, 2);
+
+  // Complete goal1
+  const completed = store.saveGoal({ id: goal1.id, status: 'done', note: '已读完并完成摘录' });
+  assert.equal(completed.status, 'done');
+  assert.equal(store.listGoals().length, 1);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 2);
+
+  // Delete goal2
+  store.deleteGoal(goal2.id);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 1);
+
+  // Whitespace-only id must be rejected rather than creating a new goal
+  assert.throws(() => store.saveGoal({ id: '   ', title: 'Should not create' }), /目标 ID 不能为空/);
+  assert.equal(store.listGoals({ includeCompleted: true }).length, 1);
+
+  // Completing goals prunes done history to 30 entries and reactivating respects the 30-active cap
+  for (let i = 0; i < 31; i += 1) {
+    const g = store.saveGoal({ title: `Batch done ${i}` });
+    store.saveGoal({ id: g.id, status: 'done' });
+  }
+  const doneAfterPrune = store.listGoals({ includeCompleted: true }).filter((g) => g.status === 'done');
+  assert.equal(doneAfterPrune.length, 30);
+
+  for (let i = 0; i < 30; i += 1) {
+    store.saveGoal({ title: `Active ${i}` });
+  }
+  assert.throws(() => store.saveGoal({ id: doneAfterPrune[0].id, status: 'active' }), /最多保留 30 项/);
+});
+
+test('clearFinishedTasks also deletes associated effects rows', (t) => {
+  const { store } = withTempStore(t);
+  const active = store.createTask({ title: 'Active task', brief: 'keep' });
+  const done = store.createTask({ title: 'Done task', brief: 'remove' });
+  const cancelled = store.createTask({ title: 'Cancelled task', brief: 'remove' });
+  store.markTaskLaunching(done.id, 'w-done');
+  store.recordReport(done.id, { kind: 'ready', summary: 'finished' });
+  store.cancelTask(cancelled.id, 'dropped');
+
+  const countEffects = (taskId) => store.db.prepare('SELECT count(*) AS n FROM effects WHERE task_id = ?').get(taskId).n;
+  assert.ok(countEffects(cancelled.id) > 0);
+  assert.ok(countEffects(done.id) > 0);
+  assert.ok(countEffects(active.id) > 0);
+
+  store.clearFinishedTasks({ status: 'cancelled' });
+  assert.equal(countEffects(cancelled.id), 0);
+  assert.ok(countEffects(done.id) > 0);
+  assert.ok(countEffects(active.id) > 0);
+
+  store.clearFinishedTasks();
+  assert.equal(countEffects(done.id), 0);
+  assert.ok(countEffects(active.id) > 0);
 });

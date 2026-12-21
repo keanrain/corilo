@@ -18,7 +18,11 @@ test('locale zh.json and en.json keep exact key parity and built client bundle s
   const bundle = readFileSync(join(root, 'src/client/index.js'), 'utf8');
   assert.match(bundle, /window\.__ModuleLoader__\.load/);
   assert.match(bundle, /@corilo\/superagent/);
-  assert.doesNotMatch(bundle, /\.\.\/\.\.\/\.\.\/design/);
+  assert.match(bundle, /settings\.section/);
+  assert.match(bundle, /settings\.section\.icon/);
+  assert.doesNotMatch(bundle, /corilo-sa-telemetry/);
+  assert.doesNotMatch(bundle, /corilo-sa-dag/);
+  assert.doesNotMatch(bundle, /corilo-sa-diff-split/);
 });
 
 test('npm pack --dry-run includes all runtime files and metadata cleanly', () => {
@@ -42,7 +46,6 @@ test('npm pack --dry-run includes all runtime files and metadata cleanly', () =>
     'src/host/api.js',
     'src/host/prompts.js',
     'src/host/tools.js',
-    'src/host/git-ops.js',
     'src/host/memory.js',
     'src/host/playbooks.js',
     'src/client/index.js',

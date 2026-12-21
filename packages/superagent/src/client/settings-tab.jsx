@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ExternalLink,
-  GitBranch,
-  Layers,
-  Mic,
+  Pause,
+  Play,
   Plus,
   Save,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { apiCall, emitMutated } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
@@ -49,22 +46,17 @@ export function SettingsTab({
   onNotify,
   onError,
   initialCaps = null,
-  initialTeamStatus = null,
   initialLoaded = false,
   headingLevel = 2,
-  isNativeSettings = false,
 }) {
   const CardHeading = headingLevel === 3 ? 'h3' : 'h2';
   const [caps, setCaps] = useState(() => initialCaps || { models: [], defaultModel: null, workspaces: [] });
-  const [teamStatus, setTeamStatus] = useState(() => initialTeamStatus || null);
-  const [togglingTeam, setTogglingTeam] = useState(false);
   const [defaultCwd, setDefaultCwd] = useState(data?.settings?.defaultCwd || '');
   const [maxConcurrent, setMaxConcurrent] = useState(String(data?.settings?.maxConcurrent ?? 3));
   const [maxRuntimeMinutes, setMaxRuntimeMinutes] = useState(String(data?.settings?.maxRuntimeMinutes ?? 60));
   const [maxTaskTokens, setMaxTaskTokens] = useState(String(data?.settings?.maxTaskTokens ?? 0));
   const [maxDailyTokens, setMaxDailyTokens] = useState(String(data?.settings?.maxDailyTokens ?? 0));
   const [maxTaskTurns, setMaxTaskTurns] = useState(String(data?.settings?.maxTaskTurns ?? 0));
-  const [autoReview, setAutoReview] = useState(Boolean(data?.settings?.autoReview));
   const [memoryPath, setMemoryPath] = useState(data?.settings?.memoryPath || '');
   const [workerModelKey, setWorkerModelKey] = useState(() => encodeModel(data?.settings?.defaultProvider, data?.settings?.defaultModel));
   const [researcherModelKey, setResearcherModelKey] = useState(() => encodeModel(data?.settings?.researcherProvider, data?.settings?.researcherModel));
@@ -75,6 +67,7 @@ export function SettingsTab({
   const [aliasRows, setAliasRows] = useState(() => workspacesToRows(data?.settings?.workspaces));
   const [customPrompt, setCustomPrompt] = useState(data?.settings?.customPrompt || '');
   const [busy, setBusy] = useState(false);
+  const [togglingPause, setTogglingPause] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   useEffect(() => {
@@ -82,30 +75,20 @@ export function SettingsTab({
   }, [initialCaps]);
 
   useEffect(() => {
-    if (initialTeamStatus) setTeamStatus(initialTeamStatus);
-  }, [initialTeamStatus]);
-
-  useEffect(() => {
-    if (initialLoaded) return undefined;
+    if (initialLoaded || initialCaps) return undefined;
     let alive = true;
     const controller = new AbortController();
-    if (!initialCaps) {
-      apiCall('capabilities', {}, controller.signal)
-        .then((res) => { if (alive && res) setCaps(res); })
-        .catch(() => {});
-    }
-    if (!initialTeamStatus) {
-      apiCall('team/status', {}, controller.signal)
-        .then((res) => { if (alive && res) setTeamStatus(res); })
-        .catch(() => {});
-    }
+    apiCall('capabilities', {}, controller.signal)
+      .then((res) => { if (alive && res) setCaps(res); })
+      .catch(() => {});
     return () => {
       alive = false;
       controller.abort();
     };
-  }, [initialCaps, initialTeamStatus, initialLoaded]);
+  }, [initialCaps, initialLoaded]);
 
-  const settingsJson = JSON.stringify(data?.settings || {});
+  const { paused: _ignoredPaused, ...editableSettings } = data?.settings || {};
+  const settingsJson = JSON.stringify(editableSettings);
   useEffect(() => {
     const s = data?.settings;
     if (!s) return;
@@ -115,7 +98,6 @@ export function SettingsTab({
     setMaxTaskTokens(String(s.maxTaskTokens ?? 0));
     setMaxDailyTokens(String(s.maxDailyTokens ?? 0));
     setMaxTaskTurns(String(s.maxTaskTurns ?? 0));
-    setAutoReview(Boolean(s.autoReview));
     setMemoryPath(s.memoryPath || '');
     setWorkerModelKey(encodeModel(s.defaultProvider, s.defaultModel));
     setResearcherModelKey(encodeModel(s.researcherProvider, s.researcherModel));
@@ -172,7 +154,6 @@ export function SettingsTab({
         maxTaskTokens: Number(maxTaskTokens),
         maxDailyTokens: Number(maxDailyTokens),
         maxTaskTurns: Number(maxTaskTurns),
-        autoReview,
         memoryPath: memoryPath.trim(),
         defaultProvider: wModel.provider,
         defaultModel: wModel.model,
@@ -190,6 +171,19 @@ export function SettingsTab({
     }
   }
 
+  async function togglePause() {
+    if (togglingPause) return;
+    setTogglingPause(true);
+    try {
+      await apiCall('pause', { paused: !data?.paused });
+      emitMutated({ kind: 'pause' });
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingPause(false);
+    }
+  }
+
   async function clearFinished() {
     setBusy(true);
     try {
@@ -197,11 +191,7 @@ export function SettingsTab({
       setConfirmClearOpen(false);
       emitMutated({ kind: 'clear_finished' });
       const deleted = res.deleted ?? res.count ?? 0;
-      const skipped = res.skippedUnmerged || 0;
-      const msg = skipped > 0
-        ? t('clearedFinishedWithSkipped').replace('{count}', String(deleted)).replace('{skipped}', String(skipped))
-        : t('clearedFinished').replace('{count}', String(deleted));
-      onNotify?.(msg);
+      onNotify?.(t('clearedFinished').replace('{count}', String(deleted)));
     } catch (err) {
       onError?.(err.message);
       setConfirmClearOpen(false);
@@ -210,172 +200,11 @@ export function SettingsTab({
     }
   }
 
-  async function handleToggleTeam(nextEnabled) {
-    if (togglingTeam) return;
-    setTogglingTeam(true);
-    try {
-      const updated = await apiCall('team/toggle', { enabled: nextEnabled });
-      setTeamStatus(updated);
-      setCaps((prev) => ({
-        ...prev,
-        agentTeams: {
-          available: Boolean(updated?.available),
-          enabled: Boolean(updated?.enabled),
-          taskCount: Array.isArray(updated?.tasks) ? updated.tasks.length : 0,
-          writeScopeWarningCount: Array.isArray(updated?.writeScopeWarnings) ? updated.writeScopeWarnings.length : 0,
-        },
-      }));
-      emitMutated({ kind: 'team' });
-      onNotify?.(nextEnabled ? t('capTeamEnabledToast') : t('capTeamDisabledToast'));
-    } catch (err) {
-      onError?.(err.message);
-    } finally {
-      setTogglingTeam(false);
-    }
-  }
-
   const finishedCount = (data?.stats?.done || 0) + (data?.stats?.cancelled || 0);
-
-  const voiceInput = caps.voiceInput || { enabled: false, ready: false, phase: null, selection: null, providers: [] };
-  const activeVoiceProvider = (() => {
-    const selectedId = voiceInput.selection?.providerId;
-    if (selectedId) {
-      const matched = (voiceInput.providers || []).find((p) => p.id === selectedId);
-      return matched?.name || selectedId;
-    }
-    return voiceInput.providers?.[0]?.name || voiceInput.providers?.[0]?.id || '';
-  })();
-
-  const teamAvailable = Boolean(teamStatus?.available ?? caps.agentTeams?.available);
-  const teamEnabled = Boolean(teamStatus?.enabled ?? caps.agentTeams?.enabled);
-  const teamTaskCount = Array.isArray(teamStatus?.tasks)
-    ? teamStatus.tasks.length
-    : (caps.agentTeams?.taskCount ?? 0);
-  const teamWarningCount = Array.isArray(teamStatus?.writeScopeWarnings)
-    ? teamStatus.writeScopeWarnings.length
-    : (caps.agentTeams?.writeScopeWarningCount ?? 0);
-
-  const worktrees = caps.worktrees || { available: false, engine: 'git-ops', supportsDiffMerge: false };
-  const nativeSubagentsActive = Boolean(caps.nativeSubagents);
-  const scheduleActive = Boolean(caps.schedule ?? caps.scheduleAvailable ?? data?.scheduleAvailable);
-  const actionCardsActive = Boolean(caps.actionCards);
+  const paused = Boolean(data?.paused);
 
   return (
     <form className="corilo-sa-settings corilo-sa-form" onSubmit={save}>
-      <section className="corilo-sa-settings-card corilo-sa-capabilities-card">
-        <CardHeading>{t('settingsCapabilitiesTitle')}</CardHeading>
-        <div className="corilo-sa-cap-list">
-          <div className="corilo-sa-cap-row">
-            <div className="corilo-sa-cap-main">
-              <div className="corilo-sa-cap-head">
-                <Mic size={14} aria-hidden="true" />
-                <strong>{t('capVoiceTitle')}</strong>
-                <span
-                  className="corilo-sa-pill"
-                  data-tone={voiceInput.enabled ? (voiceInput.ready ? 'accent' : 'warn') : 'muted'}
-                >
-                  {voiceInput.enabled
-                    ? (voiceInput.ready ? t('capVoiceReady') : t('capVoiceNeedsSetup'))
-                    : t('capVoiceNotEnabled')}
-                </span>
-              </div>
-              <p className="corilo-sa-cap-desc">
-                {voiceInput.enabled ? (
-                  <>
-                    {activeVoiceProvider
-                      ? t('capVoiceProvider')
-                        .replace('{provider}', activeVoiceProvider)
-                        .replace('{phase}', voiceInput.phase || 'unknown')
-                      : t('capVoiceSetupHint')}
-                    {!voiceInput.ready && activeVoiceProvider ? ` · ${t('capVoiceSetupHint')}` : ''}
-                  </>
-                ) : t('capVoiceEnableHint')}
-              </p>
-            </div>
-          </div>
-
-          <div className="corilo-sa-cap-row">
-            <div className="corilo-sa-cap-main">
-              <div className="corilo-sa-cap-head">
-                <Users size={14} aria-hidden="true" />
-                <strong>{t('capTeamTitle')}</strong>
-                <span
-                  className="corilo-sa-pill"
-                  data-tone={teamAvailable ? (teamEnabled ? 'accent' : 'neutral') : 'muted'}
-                >
-                  {teamAvailable
-                    ? (teamEnabled ? t('capTeamEnabled') : t('capTeamAvailable'))
-                    : t('capTeamUnavailable')}
-                </span>
-                {teamAvailable && teamEnabled && (
-                  <span className="corilo-sa-pill" data-tone="neutral">
-                    {t('capTeamTaskCount').replace('{n}', String(teamTaskCount))}
-                  </span>
-                )}
-                {teamAvailable && teamWarningCount > 0 && (
-                  <span className="corilo-sa-pill" data-tone="warn">
-                    <AlertTriangle size={11} aria-hidden="true" />
-                    {t('capTeamWarnings').replace('{n}', String(teamWarningCount))}
-                  </span>
-                )}
-              </div>
-              {!teamAvailable && (
-                <p className="corilo-sa-cap-desc">{t('capTeamUnavailableHint')}</p>
-              )}
-            </div>
-            {teamAvailable && (
-              <div className="corilo-sa-cap-ctrl">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={teamEnabled}
-                  className={teamEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
-                  disabled={busy || togglingTeam}
-                  onClick={() => void handleToggleTeam(!teamEnabled)}
-                >
-                  {teamEnabled ? t('capTeamToggleDisable') : t('capTeamToggleEnable')}
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="corilo-sa-cap-row">
-            <div className="corilo-sa-cap-main">
-              <div className="corilo-sa-cap-head">
-                <GitBranch size={14} aria-hidden="true" />
-                <strong>{t('capWorktreeTitle')}</strong>
-                <span className="corilo-sa-pill" data-tone={worktrees.available ? 'accent' : 'neutral'}>
-                  {worktrees.available ? t('capWorktreeDshDetected') : t('capWorktreeGitOpsOnly')}
-                </span>
-              </div>
-              <p className="corilo-sa-cap-desc">
-                {worktrees.available ? t('capWorktreeDshHint') : t('capWorktreeGitOpsHint')}
-              </p>
-            </div>
-          </div>
-
-          <div className="corilo-sa-cap-row">
-            <div className="corilo-sa-cap-main">
-              <div className="corilo-sa-cap-head">
-                <Layers size={14} aria-hidden="true" />
-                <strong>{t('capIntegrationsTitle')}</strong>
-              </div>
-              <div className="corilo-sa-cap-chips">
-                <span className="corilo-sa-pill" data-tone={nativeSubagentsActive ? 'accent' : 'muted'}>
-                  {t('capNativeSubagents')} · {nativeSubagentsActive ? t('capStatusActive') : t('capStatusInactive')}
-                </span>
-                <span className="corilo-sa-pill" data-tone={scheduleActive ? 'accent' : 'muted'}>
-                  {t('capSchedule')} · {scheduleActive ? t('capStatusActive') : t('capStatusInactive')}
-                </span>
-                <span className="corilo-sa-pill" data-tone={actionCardsActive ? 'accent' : 'muted'}>
-                  {t('capActionCards')} · {actionCardsActive ? t('capStatusActive') : t('capStatusInactive')}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section className="corilo-sa-settings-card">
         <CardHeading>{t('settingsModelsTitle')}</CardHeading>
         <div className="corilo-sa-grid-2">
@@ -410,7 +239,7 @@ export function SettingsTab({
                 <option value="__custom__">{t('customModelOption')}</option>
               </select>
             ) : (
-              <span style={{ fontSize: 12, color: 'var(--forest-faint)' }}>{t('manualModelHint')}</span>
+              <span style={{ fontSize: 12, color: 'var(--ui-fg-subtle)' }}>{t('manualModelHint')}</span>
             )}
           </label>
 
@@ -443,7 +272,7 @@ export function SettingsTab({
                 <option value="__custom__">{t('customModelOption')}</option>
               </select>
             ) : (
-              <span style={{ fontSize: 12, color: 'var(--forest-faint)' }}>{t('manualModelHint')}</span>
+              <span style={{ fontSize: 12, color: 'var(--ui-fg-subtle)' }}>{t('manualModelHint')}</span>
             )}
           </label>
         </div>
@@ -473,23 +302,29 @@ export function SettingsTab({
             </label>
           </div>
         )}
-
-        <label className="corilo-sa-checkbox">
-          <input type="checkbox" checked={autoReview} disabled={busy} onChange={(e) => setAutoReview(e.target.checked)} />
-          <span>{t('settingsAutoReview')}</span>
-        </label>
       </section>
 
       <section className="corilo-sa-settings-card">
         <CardHeading>{t('settingsWorkspacesTitle')}</CardHeading>
         <label>
-          {t('settingsDefaultCwd')}
-          <input value={defaultCwd} placeholder={t('taskCwdPlaceholder')} disabled={busy} onChange={(e) => setDefaultCwd(e.target.value)} />
+          {t('settingsCustomPrompt')}
+          <textarea rows={3} value={customPrompt} placeholder={t('settingsCustomPromptPlaceholder')} disabled={busy} onChange={(e) => setCustomPrompt(e.target.value)} />
         </label>
+
+        <div className="corilo-sa-grid-2">
+          <label>
+            {t('settingsMemoryPath')}
+            <input value={memoryPath} placeholder={t('settingsMemoryPathPlaceholder')} disabled={busy} onChange={(e) => setMemoryPath(e.target.value)} />
+          </label>
+          <label>
+            {t('settingsDefaultCwd')}
+            <input value={defaultCwd} placeholder={t('taskCwdPlaceholder')} disabled={busy} onChange={(e) => setDefaultCwd(e.target.value)} />
+          </label>
+        </div>
 
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--forest-muted)' }}>{t('settingsWorkspaceAliases')}</span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ui-fg-muted)' }}>{t('settingsWorkspaceAliases')}</span>
             <button type="button" className="sa-sm" disabled={busy} onClick={() => addAliasRow()}>
               <Plus size={12} />{t('addAliasRow')}
             </button>
@@ -527,7 +362,7 @@ export function SettingsTab({
 
           {caps.workspaces?.length > 0 && (
             <div className="corilo-sa-chip-suggestions" style={{ marginTop: 8 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--forest-faint)' }}>{t('dshWorkspacesDetected')}:</span>
+              <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)' }}>{t('dshWorkspacesDetected')}:</span>
               {caps.workspaces.map((ws) => {
                 const added = aliasRows.some((r) => r.path === ws.path);
                 return (
@@ -548,7 +383,20 @@ export function SettingsTab({
       </section>
 
       <section className="corilo-sa-settings-card">
-        <CardHeading>{t('settingsBudgetsTitle')}</CardHeading>
+        <CardHeading>{t('settingsDispatchTitle')}</CardHeading>
+        <div className="corilo-sa-settings-row">
+          <div>
+            <strong>{t('settingsSchedulingLabel')}</strong>
+            <span className="corilo-sa-pill" data-tone={paused ? 'warn' : 'accent'} style={{ marginLeft: 8 }}>
+              {paused ? t('settingsSchedulingPaused') : t('settingsSchedulingActive')}
+            </span>
+          </div>
+          <button type="button" className="sa-sm" disabled={busy || togglingPause} onClick={() => void togglePause()}>
+            {paused ? <Play size={13} /> : <Pause size={13} />}
+            {paused ? t('resume') : t('pause')}
+          </button>
+        </div>
+
         <div className="corilo-sa-grid-2">
           <label>
             {t('settingsMaxConcurrent')}
@@ -570,16 +418,7 @@ export function SettingsTab({
             {t('settingsMaxTaskTurns')}
             <input type="number" min={0} max={500} required value={maxTaskTurns} disabled={busy} onChange={(e) => setMaxTaskTurns(e.target.value)} />
           </label>
-          <label>
-            {t('settingsMemoryPath')}
-            <input value={memoryPath} placeholder={t('settingsMemoryPathPlaceholder')} disabled={busy} onChange={(e) => setMemoryPath(e.target.value)} />
-          </label>
         </div>
-
-        <label>
-          {t('settingsCustomPrompt')}
-          <textarea rows={3} value={customPrompt} placeholder={t('settingsCustomPromptPlaceholder')} disabled={busy} onChange={(e) => setCustomPrompt(e.target.value)} />
-        </label>
 
         <div className="corilo-sa-modal-footer">
           <button type="submit" className="sa-primary" disabled={busy}>
@@ -598,7 +437,6 @@ export function SettingsTab({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               <code>{data?.workerPreset || 'superagent-worker'}</code>
               <code>{data?.researcherPreset || 'superagent-researcher'}</code>
-              <code>{data?.reviewerPreset || 'superagent-reviewer'}</code>
             </div>
           </dd>
           <dt>{t('settingsMasterSession')}</dt>
@@ -607,18 +445,18 @@ export function SettingsTab({
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <code>{data.masterSessionId}</code>
                 <button type="button" className="sa-sm" onClick={onOpenMaster}>
-                  <ExternalLink size={12} />{t('openMaster')}
+                  <ExternalLink size={12} />{t(data?.masterArchived ? 'switchMaster' : 'openMaster')}
                 </button>
               </span>
             ) : (
-              <span style={{ color: 'var(--forest-muted)' }}>
-                {t(isNativeSettings ? 'settingsUnboundNative' : 'settingsUnbound')}
+              <span style={{ color: 'var(--ui-fg-muted)' }}>
+                {t('settingsUnboundNative')}
               </span>
             )}
           </dd>
         </dl>
 
-        <div className="corilo-sa-actions" style={{ paddingTop: 6, borderTop: '1px solid var(--forest-border)' }}>
+        <div className="corilo-sa-actions" style={{ paddingTop: 8, borderTop: '1px solid var(--ui-border-subtle)' }}>
           <button type="button" className="sa-danger" disabled={busy || finishedCount === 0} onClick={() => setConfirmClearOpen(true)}>
             <Trash2 size={14} />{t('clearFinished')} ({finishedCount})
           </button>
