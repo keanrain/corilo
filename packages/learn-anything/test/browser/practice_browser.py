@@ -24,10 +24,14 @@ def practice(page, url, base):
     current.locator('input').first.press('b')
     expect(current.locator('input').nth(1)).to_be_focused()
     expect(current.get_by_role('radio', checked=True)).to_have_count(1)
-    assert current.evaluate('''el => {
+    expect(current.locator('label').first).to_have_attribute('data-checked', 'false')
+    expect(current.locator('label').nth(1)).to_have_attribute('data-checked', 'true')
+    page.wait_for_function('''() => {
+      const el = document.querySelector('.la-practice[data-kind]')
+      if (!el) return false
       const [a, b] = [...el.querySelectorAll('label')].map(option => getComputedStyle(option))
-      return a.backgroundColor !== b.backgroundColor && a.borderColor !== b.borderColor
-    }''')
+      return Boolean(a && b && a.backgroundColor !== b.backgroundColor && a.borderColor !== b.borderColor)
+    }''', timeout=5000)
     hint = current.locator('[data-action="hint"]')
     hint.click()
     expect(current.locator('.la-clue')).to_contain_text('调度顺序')

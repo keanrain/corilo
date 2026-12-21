@@ -59,6 +59,7 @@ for (const useDecisions of [false, true]) {
     assert.match(log, /Tutor host checks passed/)
     const tutor = requests.filter(r => r.tools?.some(t => t.name === 'learn_map'))
     assert.ok(tutor.length, 'No tutor requests reached the model')
+    assert.ok(requests.every(r => r.model === 'deepseek-flash'), 'Expected deepseek-flash in all requests')
     const tools = tutor[0].tools.map(t => t.name)
     assert.deepEqual(new Set(tools.filter(t => /^(learn_|ingest_|material_)/.test(t))), new Set(learningTools))
     for (const name of new Set([...plan.map(step => step.name), 'present', 'ask_user_question'])) {

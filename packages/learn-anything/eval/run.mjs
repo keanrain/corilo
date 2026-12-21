@@ -182,10 +182,13 @@ for (const [name, steps] of Object.entries(flows)) {
       },
       patches: companion ? [{ insert: [{ id: 'eval-companion', name: resolve(companion) }] }] : [],
     })
-    if (!live) assert.ok(requests.some(r => JSON.stringify(r.system).includes('心流共学心法')))
+    if (!live) {
+      assert.ok(requests.some(r => JSON.stringify(r.system).includes('心流共学心法')))
+      assert.ok(requests.every(r => r.model === 'deepseek-flash'), 'Expected deepseek-flash in all requests')
+    }
     const turns = JSON.parse(readFileSync(join(work, 'turns.json'), 'utf8'))
     assert.equal(turns.length, steps.length)
-    console.log(JSON.stringify({ model: live ? 'live' : 'mock', decisions: Boolean(companion), ...verify(cwd, name, turns) }))
+    console.log(JSON.stringify({ model: live ? 'deepseek-flash' : 'mock', decisions: Boolean(companion), ...verify(cwd, name, turns) }))
   } catch (error) {
     console.error('Flow failed', name, live ? 'Check model access, tools and scenario requirements.' : error)
     process.exitCode = 1

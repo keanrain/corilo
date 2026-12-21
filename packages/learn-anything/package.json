@@ -1,6 +1,6 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.4.0-alpha.10",
+  "version": "0.4.0-alpha.11",
   "description": "A workspace-based learning tutor for DeepSeek Harness with hands-on practice, personal notes and spaced review",
   "type": "module",
   "icon": "./icon.svg",
@@ -28,7 +28,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
-    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py && python3 test/browser/native_questions.py && python3 test/browser/practice_browser.py && python3 test/browser/visual_extra.py && python3 test/browser/native_abc_browser.py",
+    "test:browser": "npm run build && python3 test/browser/tutor_flow_browser.py && python3 test/browser/native_questions.py && python3 test/browser/practice_browser.py && python3 test/browser/visual_extra.py && python3 test/browser/native_abc_browser.py && python3 test/browser/topics_panel_browser.py",
     "test:boot": "node test/boot/run.mjs",
     "eval": "node eval/run.mjs",
     "eval:mock": "node eval/run.mjs --mock",
@@ -58,8 +58,10 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-ui-tool",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-commands",

@@ -233,10 +233,11 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only eight authenticated, streaming POST routes exist, using the live tutor and its current preset', async (t) => {
+test('only twelve authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
-  const names = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
-  assert.deepEqual([...routes.keys()].sort(), names.map(path => '/api/learn-anything/' + path))
+  const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
+  const topicNames = ['topics/create', 'topics/list', 'topics/open', 'topics/rename']
+  assert.deepEqual([...routes.keys()].sort(), [...sessionNames, ...topicNames].sort().map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
   sessions.set('child', { header: { ...session.header, origin: 'subagent' } })
   sessions.set('nested', { header: { ...session.header, delegationDepth: 1 } })
@@ -245,6 +246,7 @@ test('only eight authenticated, streaming POST routes exist, using the live tuto
     assert.deepEqual(route.methods, ['POST'])
     assert.equal(route.requestBody, 'streaming')
     const path = route.path.slice('/api/learn-anything/'.length)
+    if (!sessionNames.includes(path)) continue
     for (const sessionId of ['wrong', 'child', 'nested']) await request(path, { sessionId }, forbidden)
     for (const sessionId of ['absent', 'unknown']) await request(path, { sessionId }, missing)
     await request(path, { sessionId: 1 }, invalid)

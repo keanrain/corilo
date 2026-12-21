@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.10` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.11` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.10.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.11.tgz
 ```
 
 Restart that DSH instance and create a session in a learning workspace. Select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
@@ -36,7 +36,7 @@ The tutor checks revisions before replacing the map, changing status or criteria
 
 Try “Give me one five-option question about deploying models.” Choose an option, change your mind if needed, then submit. With a choice focused, use A–H or 1–8 and press Enter. You can request a hint, ask for an explanation or skip. A clue stays marked even after you close it. Expand the receipt to see your actual answer. Your unsent practice draft stays in this page and is lost on reload.
 
-The tutor has ten learning tools. DSH supplies file access, commands, previews and native questions. The tutor uses native questions for preferences and as a fallback when the exercise card cannot open.
+The tutor provides 10 core learning tools, plus 4 optional tools (14 total) when the host provides subagents and terminal capabilities. DSH supplies file access, commands, previews and native questions. The tutor uses native questions for preferences and as a fallback when the exercise card cannot open.
 
 | Tool | Purpose |
 |---|---|
@@ -48,6 +48,9 @@ The tutor has ten learning tools. DSH supplies file access, commands, previews a
 | `learn_visual` | Flip a recall card, predict a category, step through a simulation or compare two to four columns. Self-ratings stay local |
 | `ingest_material`, `material_list` | Import a source and browse its contents |
 | `material_search`, `material_read` | Find relevant passages and read source blocks before citing them |
+| `material_preread` | Skim a long material's structure with a read-only DSH subagent to draft an initial route (does not replace `material_read`) |
+| `learn_apprentice` | Teach-back apprentice: run a subagent using only the learner's explanation on a new task and report tiered gaps (read-only; writes no progress) |
+| `learn_terminal_list`, `learn_terminal_read` | Inspect output from learner-controlled terminal panes in the right sidebar (read-only) |
 
 Import a workspace PDF, EPUB, TXT, Markdown file, repository directory or credential-free HTTPS Git URL. A remote import downloads a shallow copy of the default branch, records the commit and leaves repository code unexecuted. Reimporting changed content creates a new ID and preserves earlier citations. Local search ranks passages with BM25. The plugin checks that cited blocks such as `m-ab12#3` exist. Compare the claim with the passage to check that it supports the interpretation.
 
