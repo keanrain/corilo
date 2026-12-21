@@ -6,7 +6,7 @@ export const STATS_KEY = 'learn-anything/stats'
 // its due count immediately when a learner skips or restores a point.
 const mapListeners = new Set()
 export function onMapSaved(sessionId, refresh) {
-  const listener = changed => { if (changed === sessionId) refresh() }
+  const listener = changed => { if (sessionId === null || changed === sessionId) refresh(changed) }
   mapListeners.add(listener)
   return () => mapListeners.delete(listener)
 }

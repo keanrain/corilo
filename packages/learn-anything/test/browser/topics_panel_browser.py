@@ -6,10 +6,13 @@ from tutor_host import sign_in, web_profile
 
 def check_topics_panel(page, url, base):
     errors = []
+    allow_409 = False
     page.on('pageerror', lambda err: errors.append(f'pageerror: {err}'))
 
     def on_console(msg):
         if msg.type == 'error':
+            if allow_409 and 'status of 409' in msg.text:
+                return
             errors.append(f'console.error: {msg.text}')
 
     page.on('console', on_console)
@@ -90,6 +93,47 @@ def check_topics_panel(page, url, base):
     expect(renamed_row).to_be_visible(timeout=15000)
     expect(panel.locator('[data-topic-status="plan"]').filter(has_text='Rust 异步')).to_have_count(0)
 
+    # Duplicate rename surfaces localized Chinese conflict copy rather than raw English, and Escape cancels cleanly.
+    renamed_row.locator('[data-action="rename-topic"]').click()
+    rename_input = page.locator('[data-testid="rename-topic-input"]')
+    expect(rename_input).to_be_visible()
+    rename_input.fill('SQL')
+    allow_409 = True
+    try:
+        page.locator('[data-action="save-rename"]').click()
+        alert = panel.locator('.la-topics-alert[role="alert"]')
+        expect(alert).to_have_text('已有同名主题，请换一个名称。', timeout=10000)
+    finally:
+        allow_409 = False
+    rename_input.press('Escape')
+    expect(rename_input).to_have_count(0)
+
+    # ARIA tablist keyboard navigation: ArrowRight moves to 'review', Home returns to 'all'.
+    all_tab = panel.locator('[data-filter="all"]')
+    review_tab = panel.locator('[data-filter="review"]')
+    all_tab.focus()
+    all_tab.press('ArrowRight')
+    expect(review_tab).to_have_attribute('aria-selected', 'true')
+    expect(review_tab).to_be_focused()
+    expect(renamed_row).to_have_count(0)
+    review_tab.press('Home')
+    expect(all_tab).to_have_attribute('aria-selected', 'true')
+    expect(all_tab).to_be_focused()
+    expect(renamed_row).to_be_visible()
+
+    # Dark-mode primary button contrast check via shared .la-overview tokens.
+    page.evaluate("() => { document.documentElement.dataset.dsDarkTheme = 'dark'; document.body.dataset.dsDarkTheme = 'dark'; }")
+    page.wait_for_timeout(120)
+    dark_colors = page.evaluate("""() => {
+      const btn = document.querySelector('.la-topics-panel button.la-primary');
+      if (!btn) return null;
+      const cs = getComputedStyle(btn);
+      return { bg: cs.backgroundColor, fg: cs.color };
+    }""")
+    assert dark_colors and dark_colors['bg'] != dark_colors['fg'], f'Dark mode primary button unreadable: {dark_colors}'
+    page.evaluate("() => { delete document.documentElement.dataset.dsDarkTheme; delete document.body.dataset.dsDarkTheme; }")
+    page.wait_for_timeout(120)
+
     # 6. Fresh chat on 'Rust 并发', then resume original 'tutor-flow' session on 'SQL' ('30 秒回访').
     renamed_row.locator('[data-action="fresh-topic"]').click()
     expect(panel).to_have_count(0, timeout=15000)
@@ -108,10 +152,31 @@ def check_topics_panel(page, url, base):
     expect(page.get_by_text('Visitor example ready.', exact=True)).to_be_visible(timeout=15000)
     expect(page.locator('.la-simulate')).to_contain_text('3 rows remain')
 
-    # 7. Responsive narrow viewport check (390x844 and 320x680) while .la-topics-panel is mounted.
+    # Completing the due review in tutor chat clears the left-sidebar due badge live without opening TopicsPanel.
+    expect(badge).to_be_visible()
+    chip = page.locator('.la-chip').first
+    expect(chip).to_be_visible(timeout=15000)
+    chip.click()
+    expect(page.get_by_text('Review started.', exact=True)).to_be_visible(timeout=20000)
+    editor = page.locator('[contenteditable="true"]:visible').first
+    editor.fill('COUNT(*) counts every order.')
+    editor.press('Enter')
+    expect(page.get_by_text('Recall recorded.', exact=True)).to_be_visible(timeout=20000)
+    expect(page.locator('[data-testid="learn-topics-badge"]')).to_have_count(0, timeout=15000)
+
+    # 7. Return to .la-topics-panel, verify SQL transitioned to 'continue', check English locale, and check 390/320px layout.
     nav_btn.click()
     expect(panel).to_be_visible(timeout=15000)
+    expect(panel.locator('[data-topic-status="continue"]').filter(has_text='SQL')).to_be_visible(timeout=15000)
     expect(panel.locator('[data-topic-status]')).to_have_count(2, timeout=15000)
+
+    page.get_by_role('button', name='账号菜单', exact=True).click()
+    page.get_by_role('menuitem', name='设置', exact=True).click()
+    page.get_by_role('button', name='中文', exact=True).click()
+    page.get_by_role('menuitem', name='English', exact=True).click()
+    page.get_by_role('button', name='Close', exact=True).last.click()
+    expect(panel.locator('h1')).to_have_text('Learning Topics')
+    expect(panel.locator('[data-action="new-topic"]')).to_contain_text('New topic')
 
     for width, height in [(390, 844), (320, 680)]:
         page.set_viewport_size({'width': width, 'height': height})
@@ -129,7 +194,7 @@ def check_topics_panel(page, url, base):
     assert not too_small, f'Buttons smaller than 44x44 at 320px: {too_small}'
 
     assert not errors, 'Browser runtime errors detected:\n' + '\n'.join(errors)
-    print('Topics overview panel passed for listing, filters, creation, rename, fresh chat, resume and 320px layout.')
+    print('Topics overview panel passed for listing, filters, keyboard tabs, duplicate error i18n, live due-badge sync, dark mode, English locale and 320px layout.')
 
 
 def run():

@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.11` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.12` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,10 +18,10 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.11.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.12.tgz
 ```
 
-Restart that DSH instance and create a session in a learning workspace. Select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
+Restart that DSH instance. Open **Learn** in the left sidebar to create, filter, rename or resume learning topics (with a live badge when topics are due for review), or create a session directly in any learning workspace and select the single tutor preset, **学习导师** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
 
 ## Working with the tutor
 
@@ -109,9 +109,9 @@ The host manages the service credentials. Missing services, timeouts and malform
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.7` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress. Select **Enter learning** to open the tutor. By default it resumes the earlier session. You can explicitly request a fresh one. Due reviews take priority, with the bookmark available separately. Only the authorized, bound Main Session can use the topic integration. A shared participant’s message disables the learning tools for that turn.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.8` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress; it shares the same topic registry as the left-sidebar **Learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound Main Session can use the topic integration; a shared participant’s message disables the learning tools for that turn.
 
-The DSH account needs write access to `/var/lib/deepseek-harness/corilo/instance/learning/` by default. Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. Isolated tests can set an absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
+When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry continues using `/var/lib/deepseek-harness/corilo/instance/learning/` if present (or if its parent directory is writable by the DSH account), and otherwise defaults to `$DSH_HOME/corilo-learn-anything/topics` (`~/.dsh/corilo-learn-anything/topics` when `DSH_HOME` is unset). Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. You can also set an explicit absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
 
 ```yaml
 - id: learn-anything-ui

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { BookOpen, Plus, RefreshCw } from 'lucide-react'
-import { errorLabel } from './api.js'
+import { STATS_KEY, errorLabel, onMapSaved } from './api.js'
 
 export const TOPICS_PANEL_ID = 'corilo-learn-topics'
 
@@ -58,28 +58,32 @@ export async function topicsRequest(action, body = {}, signal) {
   }
   if (!response.ok || !result?.ok) {
     const { message, code } = result?.error ?? {}
-    throw Object.assign(new Error(message || `HTTP ${response.status}`), { code })
+    throw Object.assign(new Error(message || `HTTP ${response.status}`), { code, status: response.status })
   }
   return result.value
 }
 
-function formatTopicError(error, t) {
+export function formatTopicError(error, t) {
   if (!error) return t('error.unavailable')
   const code = error.code
-  if (code === 'DUPLICATE_TOPIC' || code === 'TOPIC_EXISTS' || code === 'ALREADY_EXISTS' || code === 'OCCUPIED') {
+  const message = typeof error.message === 'string' ? error.message : ''
+  if (
+    code === 'DUPLICATE_TOPIC' || code === 'TOPIC_EXISTS' || code === 'ALREADY_EXISTS' || code === 'OCCUPIED' ||
+    /already exists|already uses another workspace/i.test(message)
+  ) {
     return t('topics.duplicateName')
   }
   if (code === 'NOT_FOUND' || code === 'TOPIC_NOT_FOUND') {
     return t('topics.notFound')
   }
-  if (code === 'EMPTY_NAME' || code === 'INVALID_NAME') {
+  if (code === 'EMPTY_NAME' || code === 'EMPTY_TITLE') {
     return t('error.emptyTitle')
+  }
+  if (code === 'INVALID_NAME' || (code === 'INVALID_REQUEST' && /Topic name/i.test(message))) {
+    return t('topics.invalidName')
   }
   if (code && KNOWN_API_ERRORS.has(code)) {
     return errorLabel(error, t)
-  }
-  if (typeof error.message === 'string' && error.message.trim() && !/^HTTP \d+$/.test(error.message)) {
-    return error.message
   }
   return t('error.unavailable')
 }
@@ -235,7 +239,7 @@ export function TopicsTrailingBadge({ wide, t, store }) {
 
   return (
     <span
-      className="la-nav-badge"
+      className="la-nav-badge la-overview"
       data-testid="learn-topics-badge"
       data-compact={!wide ? 'true' : undefined}
       title={label}
@@ -250,6 +254,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const subscribe = store?.subscribe ?? NOOP_SUBSCRIBE
   const getSnapshot = store?.getSnapshot ?? getEmptySnapshot
   const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const tablistId = useId()
 
   const [filter, setFilter] = useState('all')
   const [creating, setCreating] = useState(false)
@@ -262,21 +267,14 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const [localData, setLocalData] = useState(null)
   const [localLoading, setLocalLoading] = useState(false)
   const newInputRef = useRef(null)
+  const tabRefs = useRef([])
+  const createReqRef = useRef(null)
+  const openReqMapRef = useRef(new Map())
 
   useEffect(() => {
     if (!store) return undefined
     if (typeof store.refresh === 'function') void store.refresh()
     else void store.ensureLoaded?.()
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      const onVisibility = () => {
-        if (document.visibilityState === 'visible') {
-          if (typeof store.refresh === 'function') void store.refresh()
-          else void store.ensureLoaded?.()
-        }
-      }
-      document.addEventListener('visibilitychange', onVisibility)
-      return () => document.removeEventListener('visibilitychange', onVisibility)
-    }
     return undefined
   }, [store])
 
@@ -323,6 +321,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   }
 
   function openCreateForm() {
+    createReqRef.current = null
     setActionError('')
     setRenamingId(null)
     setCreating(true)
@@ -331,6 +330,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
 
   function cancelCreate() {
     if (creatingBusy) return
+    createReqRef.current = null
     setCreating(false)
     setNewName('')
     setActionError('')
@@ -342,19 +342,24 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
     if (!trimmed || busy) return
     setCreatingBusy(true)
     setActionError('')
+    const requestId = createReqRef.current ?? (createReqRef.current = nextRequestId())
     try {
       const res = await topicsRequest('topics/create', {
         name: trimmed,
         open: true,
-        requestId: nextRequestId(),
+        requestId,
       })
+      createReqRef.current = null
       setNewName('')
       setCreating(false)
-      await reloadTopics()
       if (res?.sessionId) {
         onEnterSession?.(res.sessionId, { topicId: res.topicId, mode: 'resume', created: res.created })
+        void reloadTopics().catch(() => {})
+      } else {
+        await reloadTopics()
       }
     } catch (err) {
+      if (err?.status >= 400 && err?.status < 500) createReqRef.current = null
       setActionError(formatTopicError(err, t))
     } finally {
       setCreatingBusy(false)
@@ -400,17 +405,24 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
     if (busyId === topic.topicId || topic.error) return
     setBusyId(topic.topicId)
     setActionError('')
+    const reqKey = `${topic.topicId}:${mode}`
+    const requestId = openReqMapRef.current.get(reqKey) ?? nextRequestId()
+    openReqMapRef.current.set(reqKey, requestId)
     try {
       const res = await topicsRequest('topics/open', {
         topicId: topic.topicId,
         mode,
-        requestId: nextRequestId(),
+        requestId,
       })
-      await reloadTopics()
+      openReqMapRef.current.delete(reqKey)
       if (res?.sessionId) {
         onEnterSession?.(res.sessionId, { topicId: topic.topicId, mode })
+        void reloadTopics().catch(() => {})
+      } else {
+        await reloadTopics()
       }
     } catch (err) {
+      if (err?.status >= 400 && err?.status < 500) openReqMapRef.current.delete(reqKey)
       setActionError(formatTopicError(err, t))
     } finally {
       setBusyId(null)
@@ -427,8 +439,21 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
     }
   }
 
+  function handleFilterKeyDown(event, index) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    let nextIndex = -1
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % FILTERS.length
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + FILTERS.length) % FILTERS.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = FILTERS.length - 1
+    if (nextIndex < 0) return
+    event.preventDefault()
+    setFilter(FILTERS[nextIndex].key)
+    tabRefs.current[nextIndex]?.focus?.()
+  }
+
   return (
-    <section className="la-topics-panel" aria-label={t('topics.heading')}>
+    <section className="la-topics-panel la-overview" aria-label={t('topics.heading')}>
       <header className="la-topics-head">
         <h1>{t('topics.heading')}</h1>
         <div className="la-topics-head-actions">
@@ -471,7 +496,10 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
             type="text"
             data-testid="new-topic-input"
             value={newName}
-            onChange={e => setNewName(e.target.value)}
+            onChange={e => {
+              createReqRef.current = null
+              setNewName(e.target.value)
+            }}
             placeholder={t('topics.newPlaceholder')}
             aria-label={t('topics.newLabel')}
             maxLength={120}
@@ -500,13 +528,18 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
       )}
 
       <div className="la-topics-filters" role="tablist" aria-label={t('topics.filterLabel')}>
-        {FILTERS.map(({ key, labelKey }) => (
+        {FILTERS.map(({ key, labelKey }, index) => (
           <button
             key={key}
+            ref={el => { tabRefs.current[index] = el }}
+            id={`${tablistId}-tab-${key}`}
             type="button"
             role="tab"
             data-filter={key}
+            aria-controls={`${tablistId}-panel`}
             aria-selected={filter === key}
+            tabIndex={filter === key ? 0 : -1}
+            onKeyDown={e => handleFilterKeyDown(e, index)}
             onClick={() => setFilter(key)}
           >
             <span>{t(labelKey)}</span>
@@ -515,7 +548,12 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         ))}
       </div>
 
-      <div className="la-topics-list">
+      <div
+        id={`${tablistId}-panel`}
+        className="la-topics-list"
+        role="tabpanel"
+        aria-labelledby={`${tablistId}-tab-${filter}`}
+      >
         {!data && loading ? (
           <p className="la-topics-empty" role="status">{t('topics.loading')}</p>
         ) : filteredTopics.length === 0 ? (
@@ -668,39 +706,182 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   )
 }
 
-export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn' }) {
-  const store = createTopicsStore()
+function statsSignature(stats) {
+  if (!stats || typeof stats !== 'object') return ''
+  return `${Number(stats.due ?? 0)}:${Number(stats.mastered ?? 0)}:${Number(stats.total ?? 0)}:${stats.goal ?? ''}:${stats.current?.id ?? ''}:${stats.resume?.kpId ?? ''}`
+}
+
+function listStatsSignature(sessionsService) {
+  const projMap = sessionsService?.list?.getSnapshot?.()?.projectionsBySession
+  if (!projMap || typeof projMap !== 'object') return null
+  const parts = []
+  for (const id of Object.keys(projMap).sort()) {
+    const sig = statsSignature(projMap[id]?.values?.[STATS_KEY])
+    if (sig) parts.push(`${id}=${sig}`)
+  }
+  return parts.join('|')
+}
+
+export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn', store: customStore } = {}) {
+  const store = customStore ?? createTopicsStore()
   let uiWorkspaceRef = null
   let sidebarRightRef = null
+  let sessionsRef = null
   let cancelPendingOpen = () => {}
+  let refreshTimer = null
+  let disposed = false
 
-  ctx?.effect?.(() => () => {
-    cancelPendingOpen()
-    cancelPendingOpen = () => {}
-    store.dispose()
+  const optionalService = key => (typeof ctx?.get === 'function' ? (ctx.get(key) ?? null) : (ctx?.[key] ?? null))
+  const getUiWorkspace = () => uiWorkspaceRef ?? optionalService('uiWorkspace')
+  const getSidebarRight = () => sidebarRightRef ?? optionalService('sidebarRight')
+  const getSessions = () => sessionsRef ?? optionalService('sessions')
+
+  function scheduleRefresh() {
+    const snap = store.getSnapshot()
+    if (disposed || (!snap.loaded && !snap.loading)) return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (refreshTimer !== null) return
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null
+      if (!disposed) void store.refresh(true)
+    }, 60)
+  }
+
+  let offMounted = null
+  let offBoundStats = null
+  let offList = null
+  let boundSession = null
+  let boundStatsSig = ''
+  let listSig = null
+
+  function detachSessionWatchers() {
+    offMounted?.()
+    offMounted = null
+    offBoundStats?.()
+    offBoundStats = null
+    offList?.()
+    offList = null
+    boundSession = null
+    boundStatsSig = ''
+    listSig = null
+  }
+
+  function syncBoundSessionWatcher() {
+    const sessions = getSessions()
+    const mountedId = getSidebarRight()?.mounted?.getSnapshot?.() ?? null
+    const nextSession = (mountedId && sessions?.binding?.(mountedId)?.session) || null
+    if (nextSession === boundSession) return
+    offBoundStats?.()
+    offBoundStats = null
+    boundSession = nextSession
+    if (!nextSession) {
+      boundStatsSig = ''
+      return
+    }
+    const face = nextSession.projections?.faceOf?.(STATS_KEY)
+    boundStatsSig = statsSignature(face?.getSnapshot?.())
+    const unsub = face?.subscribe?.(() => {
+      const nextSig = statsSignature(face?.getSnapshot?.())
+      if (nextSig !== boundStatsSig) {
+        boundStatsSig = nextSig
+        scheduleRefresh()
+      }
+    })
+    if (typeof unsub === 'function') offBoundStats = unsub
+  }
+
+  function syncServiceWatchers() {
+    if (disposed) return
+    const sidebarRight = getSidebarRight()
+    if (!offMounted && typeof sidebarRight?.mounted?.subscribe === 'function') {
+      offMounted = sidebarRight.mounted.subscribe(() => syncBoundSessionWatcher())
+    }
+    const sessions = getSessions()
+    if (!offList && typeof sessions?.list?.subscribe === 'function') {
+      listSig = listStatsSignature(sessions)
+      offList = sessions.list.subscribe(() => {
+        syncBoundSessionWatcher()
+        const nextListSig = listStatsSignature(sessions)
+        if (nextListSig !== null && listSig !== null && nextListSig !== listSig) {
+          listSig = nextListSig
+          scheduleRefresh()
+        } else {
+          listSig = nextListSig
+        }
+      })
+    }
+    syncBoundSessionWatcher()
+  }
+
+  ctx?.effect?.(() => {
+    const offMap = onMapSaved(null, scheduleRefresh)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') scheduleRefresh()
+    }
+    const onFocus = () => scheduleRefresh()
+    const hasDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function'
+    const hasWin = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+    if (hasDoc) document.addEventListener('visibilitychange', onVisibility)
+    if (hasWin) window.addEventListener('focus', onFocus)
+    syncServiceWatchers()
+
+    return () => {
+      disposed = true
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer)
+        refreshTimer = null
+      }
+      offMap()
+      if (hasDoc) document.removeEventListener('visibilitychange', onVisibility)
+      if (hasWin) window.removeEventListener('focus', onFocus)
+      detachSessionWatchers()
+      cancelPendingOpen()
+      cancelPendingOpen = () => {}
+      if (!customStore) store.dispose?.()
+    }
   })
 
   if (typeof ctx?.inject === 'function') {
     ctx.inject(['uiWorkspace'], scope => {
       scope?.effect?.(() => {
-        uiWorkspaceRef = scope.uiWorkspace
+        const svc = scope.uiWorkspace
+        uiWorkspaceRef = svc
         return () => {
-          if (uiWorkspaceRef === scope.uiWorkspace) uiWorkspaceRef = null
+          if (uiWorkspaceRef === svc) uiWorkspaceRef = null
         }
       })
     })
     ctx.inject(['sidebarRight'], scope => {
       scope?.effect?.(() => {
-        sidebarRightRef = scope.sidebarRight
+        const svc = scope.sidebarRight
+        sidebarRightRef = svc
+        syncServiceWatchers()
         return () => {
-          if (sidebarRightRef === scope.sidebarRight) sidebarRightRef = null
+          if (sidebarRightRef === svc) {
+            sidebarRightRef = null
+            offMounted?.()
+            offMounted = null
+            syncBoundSessionWatcher()
+          }
+        }
+      })
+    })
+    ctx.inject(['sessions'], scope => {
+      scope?.effect?.(() => {
+        const svc = scope.sessions
+        sessionsRef = svc
+        syncServiceWatchers()
+        return () => {
+          if (sessionsRef === svc) {
+            sessionsRef = null
+            offList?.()
+            offList = null
+            syncBoundSessionWatcher()
+          }
         }
       })
     })
   }
-
-  const getUiWorkspace = () => uiWorkspaceRef ?? ctx?.uiWorkspace ?? ctx?.get?.('uiWorkspace') ?? null
-  const getSidebarRight = () => sidebarRightRef ?? ctx?.sidebarRight ?? ctx?.get?.('sidebarRight') ?? null
 
   function onEnterSession(sessionId) {
     if (!sessionId) return

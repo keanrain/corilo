@@ -9,7 +9,7 @@
 | `notes` | [plugins/notes](../plugins/notes/README.zh-CN.md) | 0.15.4 | 单包 CLI 创建单笔记实例 |
 | `todos` | [plugins/todos](../plugins/todos/README.md) | 0.13.4 | 仅支持 Planner v3。v1、v2 库分别保留 0.12.0、0.10.1 |
 | `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.6.8 | 需要已有 DSH profile |
-| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.4.0-alpha.11 | 需要已有 DSH Web profile |
+| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.md) | 0.4.0-alpha.12 | 需要已有 DSH Web profile |
 
 ## 校验与安装
 

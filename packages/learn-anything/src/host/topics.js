@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
+import { accessSync, constants as fsConstants, lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { bindTopic, instanceLayout, recordRoot } from './instance.js'
@@ -12,6 +13,32 @@ const INSTANCE = '/var/lib/deepseek-harness/corilo/instance'
 const LEARNING_ROOT = join(INSTANCE, 'learning')
 const HISTORICAL_NOTES = join(INSTANCE, 'notes')
 const queues = new Map()
+
+export function standaloneTopicsRoot(env = process.env, legacyInstance = INSTANCE) {
+  const dshHome = env.DSH_HOME?.trim()
+  if (dshHome && isAbsolute(dshHome)) return join(resolve(dshHome), 'corilo-learn-anything', 'topics')
+  const legacyLearning = join(legacyInstance, 'learning')
+  try {
+    if (lstatSync(join(legacyInstance, 'data', 'learning', 'topics.sqlite'), { throwIfNoEntry: false })) {
+      return join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
+    }
+    const learningStat = lstatSync(legacyLearning, { throwIfNoEntry: false })
+    if (learningStat?.isDirectory()) {
+      accessSync(legacyLearning, fsConstants.R_OK | fsConstants.W_OK | fsConstants.X_OK)
+      return legacyLearning
+    }
+    if (!learningStat) {
+      const instanceStat = lstatSync(legacyInstance, { throwIfNoEntry: false })
+      if (instanceStat?.isDirectory()) {
+        accessSync(legacyInstance, fsConstants.W_OK | fsConstants.X_OK)
+        return legacyLearning
+      }
+    }
+  } catch {
+    // EACCES/EPERM/ENOTDIR/EROFS on the legacy host directory must not crash standalone startup.
+  }
+  return join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
+}
 
 function inOrder(key, operation) {
   const previous = queues.get(key) ?? Promise.resolve()
@@ -55,7 +82,7 @@ function contains(parent, child) {
 function topicName(value) {
   if (typeof value !== 'string') throw new Error('Topic name is required')
   const name = value.trim().normalize('NFKC').replace(/\s+/gu, ' ')
-  if (!name || name.length > 120 || /\p{Cc}/u.test(name)) throw new Error('Topic name must be 1–120 characters')
+  if (!name || name.length > 120 || /[\p{Cc}\p{Cf}]/u.test(name)) throw new Error('Topic name must be 1–120 characters')
   return name
 }
 
@@ -93,7 +120,7 @@ function nextAction(view) {
 export function createLearningTopics(ctx, config = {}) {
   if (config.topicsRoot && !isAbsolute(config.topicsRoot)) throw new Error('Learning root must be absolute')
   const instance = instanceLayout()
-  const root = resolve(config.topicsRoot || instance?.workspaces || LEARNING_ROOT)
+  const root = resolve(config.topicsRoot || instance?.workspaces || standaloneTopicsRoot())
   const managed = instance?.workspaces === root ? instance : null
   let db
 
@@ -193,7 +220,7 @@ export function createLearningTopics(ctx, config = {}) {
   function getTopic(topicId) {
     getTopicInput(topicId)
     const topic = db.prepare('SELECT * FROM topics WHERE id = ?').get(topicId)
-    if (!topic) throw new Error('Learning topic not found')
+    if (!topic) throw Object.assign(new Error('Learning topic not found'), { code: 'TOPIC_NOT_FOUND' })
     return topic
   }
 

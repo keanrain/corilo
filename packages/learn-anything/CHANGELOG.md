@@ -4,6 +4,13 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.12
+
+- 左侧栏「学习」主题总览面板与实时待复习角标（`sidebar.panellist` / `sidebar.panellist.trailing` / `main`）：汇总已登记学习主题的已证实进度、到期保鲜数与下一步提示（严格隐藏 `openQuestion` 等导师私有字段），支持按状态筛选与 ARIA 键盘切换、新建主题并进入导师会话、继续学习/30 秒回访、新开对话与主题改名（`409 DUPLICATE_TOPIC` 与非法名称本地化提示、重试复用幂等 `requestId`），并在导师记录复习或保存路线后实时刷新左侧栏待复习角标。
+  Left-sidebar Learning Topics overview panel and live due-review badge (`sidebar.panellist` / `sidebar.panellist.trailing` / `main`): list registered topics with verified progress, due counts and spoiler-free next hints (never exposing `openQuestion` or private tutor notes), with status filters and ARIA keyboard navigation, inline topic creation, resume/30s review, fresh tutor chat and topic rename (localized `409 DUPLICATE_TOPIC` and invalid-name errors plus retry-safe idempotent `requestId`s), refreshing the sidebar due badge live after review or map updates.
+- 独立安装主题目录回退与共享令牌对齐：未设置 `CORILO_INSTANCE_ROOT` 或 `topicsRoot` 且不存在 `/var/lib/deepseek-harness/corilo/instance/learning` 时，自动回退至 `$DSH_HOME/corilo-learn-anything/topics` 或 `~/.dsh/corilo-learn-anything/topics`（保留已有受管实例与历史目录兼容，不自动迁移）；主题总览面板复用共享 `.la-overview` 令牌层。
+  Standalone topics directory fallback and shared token alignment: fall back to `$DSH_HOME/corilo-learn-anything/topics` or `~/.dsh/corilo-learn-anything/topics` when `CORILO_INSTANCE_ROOT`, `topicsRoot` and `/var/lib/deepseek-harness/corilo/instance/learning` are absent (preserving existing managed and legacy directories without automatic migration), and reuse shared `.la-overview` design tokens.
+
 ## 0.4.0-alpha.11
 
 - 基于 DeepSeek V4.1 Flash（`deepseek-flash`）真模型实测修复导师提示词与工具参数说明：`learn_visual` 逐字段区分 `simulate`/`compare`/`recall` 约束（禁止在 `simulate` 传 `takeaway`、要求传 `scope`），`learn_review` 明确 `tutor_observation` 与 `self_report` 的复习调度边界（不改 `self_report` 语义），`pedagogy.md` 规范 `ask_user_question` 不在正文复述选项、原稿/改稿对比优先走 `learn_visual(side_by_side)` 以及续学/回访遗忘使用 `source: "tutor_observation"`。

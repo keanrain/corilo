@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { test } from 'node:test'
-import { createLearningTopics } from '../src/host/topics.js'
+import { createLearningTopics, standaloneTopicsRoot } from '../src/host/topics.js'
 import { exportStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 
@@ -296,4 +297,71 @@ test('instance topics keep independent databases across restart and refuse misma
   topics.close()
   await rename(join(base, 'data/learning/topics.sqlite'), join(base, 'saved'))
   assert.throws(() => topics.list(), /without a registry/)
+})
+
+test('standalone installations fall back to DSH_HOME or ~/.dsh without requiring /var/lib/deepseek-harness', async t => {
+  const { base, ctx } = await fixture(t)
+  const prevInstance = process.env.CORILO_INSTANCE_ROOT
+  const prevDshHome = process.env.DSH_HOME
+  t.after(() => {
+    if (prevInstance == null) delete process.env.CORILO_INSTANCE_ROOT
+    else process.env.CORILO_INSTANCE_ROOT = prevInstance
+    if (prevDshHome == null) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = prevDshHome
+  })
+  delete process.env.CORILO_INSTANCE_ROOT
+  const dshHome = join(base, 'dsh-home')
+  process.env.DSH_HOME = dshHome
+
+  assert.equal(standaloneTopicsRoot({ DSH_HOME: dshHome }), join(dshHome, 'corilo-learn-anything', 'topics'))
+  assert.equal(standaloneTopicsRoot({}), join(homedir(), '.dsh', 'corilo-learn-anything', 'topics'))
+
+  const topics = createLearningTopics(ctx)
+  t.after(() => topics.close())
+  assert.deepEqual(topics.list(), [])
+  const created = topics.create('Standalone Rust', 'standalone-req')
+  const reopened = await topics.open({ topicId: created.topicId, mode: 'resume', requestId: 'standalone-open' })
+  assert.equal(reopened.created, true)
+  assert.equal(topics.list().length, 1)
+  assert.equal((await topics.summary(created.topicId)).name, 'Standalone Rust')
+
+  // Reject invisible Unicode format chars (e.g. ZWSP) in topic names
+  assert.throws(() => topics.create('\u200B', 'zwsp-req'), /Topic name must be 1–120 characters/)
+})
+
+test('standaloneTopicsRoot safely falls back for managed v3 instances and unreadable legacy directories', async t => {
+  const { chmod } = await import('node:fs/promises')
+  const base = await mkdtemp(join(tmpdir(), 'learning-root-probe-'))
+  t.after(() => rm(base, { recursive: true, force: true }))
+  const fallback = join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
+
+  // 1. Explicit DSH_HOME always wins even when a writable legacy instance exists
+  const writableLegacy = join(base, 'writable-legacy')
+  const writableLearning = join(writableLegacy, 'learning')
+  await mkdir(writableLearning, { recursive: true })
+  const dshHome = join(base, 'isolated-home')
+  assert.equal(standaloneTopicsRoot({ DSH_HOME: dshHome }, writableLegacy), join(dshHome, 'corilo-learn-anything', 'topics'))
+  assert.equal(standaloneTopicsRoot({}, writableLegacy), writableLearning)
+
+  // 2. Managed v3 instance (data/learning/topics.sqlite) is skipped when CORILO_INSTANCE_ROOT is unset
+  const managedLegacy = join(base, 'managed-legacy')
+  await mkdir(join(managedLegacy, 'learning'), { recursive: true })
+  await mkdir(join(managedLegacy, 'data', 'learning'), { recursive: true })
+  await writeFile(join(managedLegacy, 'data', 'learning', 'topics.sqlite'), '')
+  assert.equal(standaloneTopicsRoot({}, managedLegacy), fallback)
+
+  // 3. Unreadable legacy directory (EACCES) falls back without throwing
+  const lockedLegacy = join(base, 'locked-legacy')
+  const lockedLearning = join(lockedLegacy, 'learning')
+  await mkdir(lockedLearning, { recursive: true })
+  await chmod(lockedLearning, 0o000)
+  await chmod(lockedLegacy, 0o000)
+  try {
+    if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+      assert.equal(standaloneTopicsRoot({}, lockedLegacy), fallback)
+    }
+  } finally {
+    await chmod(lockedLegacy, 0o700).catch(() => {})
+    await chmod(lockedLearning, 0o700).catch(() => {})
+  }
 })

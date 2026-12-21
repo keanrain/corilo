@@ -187,7 +187,7 @@ test('topics/create supports open true vs false, idempotent requestId retries, r
   })
 
   await request('topics/rename', { topicId: opened.topicId, name: 'topology' }, {
-    status: 400, code: 'INVALID_REQUEST',
+    status: 409, code: 'DUPLICATE_TOPIC',
   })
   const renamed = await request('topics/rename', { topicId: opened.topicId, name: 'Probability & Stats' })
   assert.deepEqual(renamed, { topicId: opened.topicId, name: 'Probability & Stats' })
@@ -453,4 +453,26 @@ test('topics/open mode resume reuses the live session while fresh creates a new 
 
   const afterSummary = (await request('topics/list', {})).topics[0]
   assert.deepEqual(afterSummary, beforeSummary)
+})
+
+test('topics/create rejects >155 char requestId before creating when open is true and mapTopicError ignores unrelated not-found text', async t => {
+  const { request, services } = await createHarness(t)
+  const longReqId = 'r'.repeat(156)
+  await request('topics/create', { name: 'Too Long Req', open: true, requestId: longReqId }, {
+    status: 400, code: 'INVALID_REQUEST',
+  })
+  assert.deepEqual((await request('topics/list', {})).topics, [])
+
+  const realTopics = services.learningTopics
+  services.learningTopics = {
+    ...realTopics,
+    open() { throw new Error('temporary file not found on disk') },
+  }
+  try {
+    await request('topics/open', { topicId: '11111111-1111-1111-1111-111111111111', mode: 'resume' }, {
+      status: 503, code: 'STORE_UNAVAILABLE',
+    })
+  } finally {
+    services.learningTopics = realTopics
+  }
 })
