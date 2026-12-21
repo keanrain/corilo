@@ -58,7 +58,7 @@ export async function topicsRequest(action, body = {}, signal) {
   }
   if (!response.ok || !result?.ok) {
     const { message, code } = result?.error ?? {}
-    throw Object.assign(new Error(message || `HTTP ${response.status}`), { code })
+    throw Object.assign(new Error(message || `HTTP ${response.status}`), { code, status: response.status })
   }
   return result.value
 }
@@ -359,6 +359,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         await reloadTopics()
       }
     } catch (err) {
+      if (err?.status >= 400 && err?.status < 500) createReqRef.current = null
       setActionError(formatTopicError(err, t))
     } finally {
       setCreatingBusy(false)
@@ -421,6 +422,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         await reloadTopics()
       }
     } catch (err) {
+      if (err?.status >= 400 && err?.status < 500) openReqMapRef.current.delete(reqKey)
       setActionError(formatTopicError(err, t))
     } finally {
       setBusyId(null)
@@ -438,6 +440,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   }
 
   function handleFilterKeyDown(event, index) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
     let nextIndex = -1
     if (event.key === 'ArrowRight') nextIndex = (index + 1) % FILTERS.length
     else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + FILTERS.length) % FILTERS.length
@@ -705,7 +708,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
 
 function statsSignature(stats) {
   if (!stats || typeof stats !== 'object') return ''
-  return `${Number(stats.due ?? 0)}:${Number(stats.mastered ?? 0)}:${Number(stats.total ?? 0)}`
+  return `${Number(stats.due ?? 0)}:${Number(stats.mastered ?? 0)}:${Number(stats.total ?? 0)}:${stats.goal ?? ''}:${stats.current?.id ?? ''}:${stats.resume?.kpId ?? ''}`
 }
 
 function listStatsSignature(sessionsService) {
@@ -734,7 +737,8 @@ export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn',
   const getSessions = () => sessionsRef ?? optionalService('sessions')
 
   function scheduleRefresh() {
-    if (disposed || !store.getSnapshot().loaded) return
+    const snap = store.getSnapshot()
+    if (disposed || (!snap.loaded && !snap.loading)) return
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     if (refreshTimer !== null) return
     refreshTimer = setTimeout(() => {
@@ -833,25 +837,27 @@ export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn',
       detachSessionWatchers()
       cancelPendingOpen()
       cancelPendingOpen = () => {}
-      store.dispose()
+      if (!customStore) store.dispose?.()
     }
   })
 
   if (typeof ctx?.inject === 'function') {
     ctx.inject(['uiWorkspace'], scope => {
       scope?.effect?.(() => {
-        uiWorkspaceRef = scope.uiWorkspace
+        const svc = scope.uiWorkspace
+        uiWorkspaceRef = svc
         return () => {
-          if (uiWorkspaceRef === scope.uiWorkspace) uiWorkspaceRef = null
+          if (uiWorkspaceRef === svc) uiWorkspaceRef = null
         }
       })
     })
     ctx.inject(['sidebarRight'], scope => {
       scope?.effect?.(() => {
-        sidebarRightRef = scope.sidebarRight
+        const svc = scope.sidebarRight
+        sidebarRightRef = svc
         syncServiceWatchers()
         return () => {
-          if (sidebarRightRef === scope.sidebarRight) {
+          if (sidebarRightRef === svc) {
             sidebarRightRef = null
             offMounted?.()
             offMounted = null
@@ -862,10 +868,11 @@ export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn',
     })
     ctx.inject(['sessions'], scope => {
       scope?.effect?.(() => {
-        sessionsRef = scope.sessions
+        const svc = scope.sessions
+        sessionsRef = svc
         syncServiceWatchers()
         return () => {
-          if (sessionsRef === scope.sessions) {
+          if (sessionsRef === svc) {
             sessionsRef = null
             offList?.()
             offList = null

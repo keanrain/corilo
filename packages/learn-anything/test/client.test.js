@@ -454,3 +454,89 @@ test('topics badge, overview panel, localized error mapping and live stats refre
   assert.equal(listCalls, 2)
   for (const cleanup of cleanups) cleanup()
 })
+
+test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on stats change during initial load', async () => {
+  let mountedUnsubbed = 0
+  let listUnsubbed = 0
+  const statsListeners = new Set()
+  const injectCleanups = []
+  const rootCleanups = []
+
+  const wrapFresh = target => new Proxy(target, { get: (obj, prop) => obj[prop] })
+  const rawUi = { openSession: () => {} }
+  const rawSidebar = {
+    mounted: {
+      getSnapshot: () => 'tutor-proxy',
+      subscribe: () => () => { mountedUnsubbed += 1 },
+    },
+  }
+  const rawSessions = {
+    list: {
+      getSnapshot: () => ({ projectionsBySession: {} }),
+      subscribe: () => () => { listUnsubbed += 1 },
+    },
+    binding: id => id === 'tutor-proxy' ? {
+      session: {
+        projections: {
+          faceOf: key => key === 'learn-anything/stats' ? {
+            getSnapshot: () => ({ due: 0, mastered: 0, total: 1 }),
+            subscribe: fn => { statsListeners.add(fn); return () => statsListeners.delete(fn) },
+          } : null,
+        },
+      },
+    } : null,
+  }
+
+  let fetchCalls = 0
+  let resolveFirst
+  const firstPending = new Promise(resolve => { resolveFirst = resolve })
+  const store = createTopicsStore(async (_action, _body, signal) => {
+    fetchCalls += 1
+    if (fetchCalls === 1) {
+      await firstPending
+      if (signal?.aborted) throw new Error('aborted')
+      return { dueTopics: 0, dueTotal: 0, topics: [] }
+    }
+    return { dueTopics: 1, dueTotal: 1, topics: [] }
+  })
+
+  const ctx = {
+    effect(fn) {
+      const cleanup = fn()
+      if (typeof cleanup === 'function') rootCleanups.push(cleanup)
+    },
+    inject(deps, fn) {
+      const scope = {
+        get uiWorkspace() { return wrapFresh(rawUi) },
+        get sidebarRight() { return wrapFresh(rawSidebar) },
+        get sessions() { return wrapFresh(rawSessions) },
+        effect(effectFn) {
+          const cleanup = effectFn()
+          if (typeof cleanup === 'function') injectCleanups.push(cleanup)
+        },
+      }
+      void deps
+      fn(scope)
+    },
+  }
+
+  registerTopicsPanel(ctx, { slot: () => {}, t, store })
+  const initialLoad = store.ensureLoaded()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(store.getSnapshot().loading, true)
+  assert.equal(store.getSnapshot().loaded, false)
+  // Trigger a stats update while the very first topics/list fetch is still in flight
+  rawSessions.list.getSnapshot = () => ({ projectionsBySession: { 'tutor-proxy': { values: { 'learn-anything/stats': { due: 1, mastered: 0, total: 1 } } } } })
+  for (const notify of statsListeners) notify()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  resolveFirst()
+  await initialLoad
+  assert.ok(fetchCalls >= 2, `expected follow-up refresh during initial load, got ${fetchCalls}`)
+  assert.equal(store.getSnapshot().dueTopics, 1)
+
+  for (const cleanup of injectCleanups) cleanup()
+  assert.equal(mountedUnsubbed, 1)
+  assert.equal(listUnsubbed, 1)
+  for (const cleanup of rootCleanups) cleanup()
+  store.dispose()
+})
