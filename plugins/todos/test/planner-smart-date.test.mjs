@@ -1,9 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSmartDate } from '../client/planner-smart-date.mjs';
+import { parseSmartDate, smartTaskPatch } from '../client/planner-smart-date.mjs';
 
 const NOW = '2026-11-30T02:00:00Z'; // 2026-11-30 10:00 Monday in Asia/Shanghai
 const ZONE = 'Asia/Shanghai';
+
+test('quick and compact creation use the same parsed title and schedule', () => {
+  const patch = title => smartTaskPatch(parseSmartDate(title, ZONE, NOW));
+  assert.equal(patch('买咖啡'), null);
+  assert.deepEqual(patch('明天 买咖啡'), { title: '买咖啡', startAt: '2026-12-01', endAt: null, allDay: true });
+  assert.deepEqual(patch('tomorrow 3pm-4:30pm workshop'), {
+    title: 'workshop', startAt: '2026-12-01T07:00:00Z', endAt: '2026-12-01T08:30:00Z', allDay: false, reminderAt: null,
+  });
+  assert.equal(patch('明天下午3点 开会').reminderAt, '2026-12-01T07:00:00Z');
+});
 
 test('parseSmartDate extracts relative Chinese and English date keywords and strips them cleanly', () => {
   assert.deepEqual(parseSmartDate('明天 买咖啡', ZONE, NOW), {

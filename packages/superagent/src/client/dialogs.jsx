@@ -23,8 +23,8 @@ const REPORT_LABELS = {
   failed: 'statusFailed', dropped: 'statusCancelled', system: 'reportSystem',
 };
 
-// Native modal stacking keeps Tab and Escape inside the topmost dialog.
-// Closing in layout cleanup lets the browser restore the opener before unmount.
+// Native dialogs handle initial focus and restore the opener on close.
+// Wrap Tab at the ends so focus doesn't escape to the browser controls.
 function Modal({ children, label, role = 'dialog', busy, onDismiss }) {
   const ref = useRef(null);
   const startedOutside = useRef(false);
@@ -47,7 +47,6 @@ function Modal({ children, label, role = 'dialog', busy, onDismiss }) {
     const anchor = opener?.getBoundingClientRect();
     if (anchor) dialog.style.setProperty('--sa-origin', `${anchor.x + anchor.width / 2}px ${anchor.y + anchor.height / 2}px`);
     dialog.showModal();
-    dialog.querySelector('[data-initial-focus]')?.focus();
     return () => {
       dialog.close();
       if (opener && !opener.isConnected) panel?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
@@ -79,13 +78,10 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger = fal
       <div className="corilo-sa-modal corilo-sa-modal-sm">
         <div className="corilo-sa-modal-head">
           <h2>{title}</h2>
-          <button type="button" className="sa-icon-btn sa-ghost" onClick={onCancel} disabled={busy} aria-label={t('close')}>
-            <X size={15} />
-          </button>
         </div>
         <p style={{ margin: 0, color: 'var(--ui-fg-muted)' }}>{message}</p>
         <div className="corilo-sa-modal-footer">
-          <button type="button" data-initial-focus onClick={onCancel} disabled={busy}>{t('cancelAction')}</button>
+          <button type="button" onClick={onCancel} disabled={busy}>{t('cancelAction')}</button>
           <button type="button" className={danger ? 'sa-danger' : 'sa-primary'} disabled={busy} onClick={onConfirm}>
             {confirmLabel || t('confirmAction')}
           </button>

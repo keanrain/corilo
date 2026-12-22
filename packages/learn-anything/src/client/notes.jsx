@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, GraduationCap, BookOpenCheck } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
-import { BatchExport } from './batch-export.jsx'
 import { conceptNames, download, request } from './api.js'
 
 const kinds = { aha: 'notes.kindAha', pitfall: 'notes.kindPitfall', work: 'notes.kindWork' }
@@ -103,7 +102,7 @@ function EvidenceSection({ view, t }) {
   )
 }
 
-export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, goBack, onOpenSource, prompt, correct, refresh, preview }) {
+export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, goBack, onOpenSource, prompt, correct, preview }) {
   const { view } = doc
   if (!view) return (
     <div className="la-empty la-notes">
@@ -112,7 +111,6 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
     </div>
   )
 
-  const batch = notes?.editor?.snapshot().handoffs.get(JSON.stringify(['batch', notes.id]))
   const names = conceptNames(course, t)
   const detached = doc.base?.detached || !names.has(view.kpId)
   const title = detached ? view.title : names.get(view.kpId)
@@ -161,8 +159,8 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
             : <small className="la-muted la-source-hint">{sourceLabels[entry.source] ?? entry.source}</small>)}
         </div>)}
         {!detached && notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
-          sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} link={doc.base.link}
-          disabled={!!doc.error || batch?.busy} t={t} refresh={refresh} previewKey={preview} />}
+          sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision}
+          disabled={!!doc.error} t={t} previewKey={preview} />}
         {!detached && <div className="la-note-actions">
           <TeachApprentice t={t} prompt={prompt} title={title}
             empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} error={doc.error} />
@@ -170,8 +168,6 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
         </div>}
         <Export detached={detached} locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} />
       </section>
-      {!detached && notes?.editor && course && <BatchExport locale={locale} key={notes.id} destination={notes} sessionId={sessionId}
-        course={course} disabled={!!doc.error} refresh={refresh} t={t} />}
       <EvidenceSection view={view} t={t} />
       <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />
     </div>

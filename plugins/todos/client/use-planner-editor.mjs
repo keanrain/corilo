@@ -57,22 +57,26 @@ function patchSummaryOptimistic(summary, oldTask, nextTask, zone) {
 // Keep the key with the draft, including after a lost acknowledgement. Two deliberate
 // submissions of the same task must still be independent once the first succeeds.
 function creationAttempt(previous, value) {
-  const payload = JSON.stringify(value);
-  if (previous?.payload === payload) return previous;
+  if (previous && JSON.stringify(previous.value) === JSON.stringify(value)) return previous;
   const requestId = crypto.randomUUID?.()
     ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  return { payload, requestId };
+  return { value, requestId };
+}
+
+function taskEditor(item, ui = {}, value = strip(item)) {
+  // Edits replace value, so the initial snapshot can share the original object.
+  return { kind: "task", item, value, initial: value, ui };
 }
 
 export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }) {
   const title = useRef();
   const returnFocus = useRef();
   const composing = useRef(false);
-  const saving = useRef(null);
   const inFlight = useRef(new Map());
 
   async function closeEditor({ discard = false, focus = true } = {}) {
-    if (saving.current && !(await saving.current) && !discard) return false;
+    const { saving } = get();
+    if (saving && !(await saving) && !discard) return false;
     const { editor } = get();
     if (!editor) return true;
     if (!discard && editor.item && plannerDraftChanged(editor)) {
@@ -90,33 +94,13 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
     const current = get().editor;
     if (current?.item && item && item.id === current.item.id) return true;
     if (current && !(await closeEditor({ focus: false }))) return false;
-    const { zone, view, listId } = get();
     returnFocus.current = document.activeElement;
-    const value = item
-      ? { ...strip(item), ...defaults }
-      : {
-          title: "",
-          body: "",
-          status: "open",
-          priority: "normal",
-          listId: null,
-          startAt: null,
-          endAt: null,
-          allDay: true,
-          reminderAt: null,
-          sortOrder: 0,
-          deletedAt: null,
-          ...newTaskDefaults({ view, listId, zone }),
-          ...defaults,
-        };
-    const next = {
-      kind: "task",
-      item,
-      value,
-      initial: structuredClone(value),
-      ui: focusEditor ? {} : { autoFocus: false },
+    const value = item ? { ...strip(item), ...defaults } : {
+      title: "", body: "", status: "open", priority: "normal", listId: null,
+      startAt: null, endAt: null, allDay: true, reminderAt: null, sortOrder: 0, deletedAt: null,
+      ...newTaskDefaults(get()), ...defaults,
     };
-    set({ editor: next, error: "" });
+    set({ editor: taskEditor(item, { autoFocus: focusEditor }, value), error: "" });
     return true;
   }
 
@@ -135,11 +119,9 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
 
   async function save(event, overridePatch = null) {
     event?.preventDefault();
-    const { editor, busy } = get();
+    const { editor, saving } = get();
     if (composing.current || !editor) return false;
-    // requestSubmit() bypasses a disabled submit button. Read the live store
-    // so repeated submissions in the same render cannot start another write.
-    if (busy) return saving.current ?? false;
+    if (saving) return saving;
     const { item } = editor;
     const value = overridePatch ? { ...editor.value, ...overridePatch } : editor.value;
     if (item && !overridePatch && !plannerDraftChanged(editor)) return true;
@@ -148,145 +130,102 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
       set({ editor: { ...editor, saveError: message }, error: message });
       return false;
     }
-    const snapshot = structuredClone(value);
-    const attempt = item ? null : creationAttempt(editor.createAttempt, snapshot);
-    const run = (async () => {
-      set({ busy: true, error: "", ...(attempt ? { editor: { ...editor, createAttempt: attempt } } : {}) });
-      try {
-        const saved = item
-          ? await call("tasks/update", { id: item.id, patch: snapshot })
-          : await call("tasks/create", { value: snapshot, requestId: attempt.requestId });
-        set((old) => {
-          const e = old.editor;
-          if (!e) return { busy: false };
-          const same = item ? e.item?.id === item.id : e.createAttempt === attempt;
-          if (!same) return { busy: false };
-          const changedWhileSaving = JSON.stringify(e.value) !== JSON.stringify(editor.value);
-          if (!item && !changedWhileSaving) return { editor: null, busy: false };
-          return {
-            busy: false,
-            editor: {
-              ...e,
-              item: saved,
-              createAttempt: null,
-              value: changedWhileSaving ? e.value : strip(saved),
-              saveError: null,
-            },
-          };
-        });
-        await refresh();
-        return true;
-      } catch (err) {
-        set((old) => ({
-          busy: false,
-          error: err.message,
-          ...(old.editor ? { editor: { ...old.editor, saveError: err.message } } : {}),
-        }));
-        return false;
+    const attempt = item ? null : creationAttempt(editor.createAttempt, value);
+    const request = item ? call("tasks/update", { id: item.id, patch: value }) : call("tasks/create", attempt);
+    // One promise serves both as the synchronous submit guard and the close-editor barrier.
+    const pending = request.then((saved) => {
+      const current = get().editor;
+      if (current?.initial !== editor.initial) return true;
+      const changed = JSON.stringify(current.value) !== JSON.stringify(editor.value);
+      set({ editor: !item && !changed ? null : {
+        ...current, item: saved, createAttempt: null, saveError: null,
+        value: changed ? current.value : strip(saved),
+      } });
+      return true;
+    }, (err) => {
+      const current = get().editor;
+      if (current?.initial === editor.initial) {
+        set({ error: err.message, editor: { ...current, saveError: err.message } });
       }
-    })();
-    saving.current = run;
-    try {
-      return await run;
-    } finally {
-      if (saving.current === run) saving.current = null;
-    }
+      return false;
+    }).finally(() => set({ saving: null }));
+    set({ saving: pending, error: "", editor: attempt ? { ...editor, createAttempt: attempt } : editor });
+    const saved = await pending;
+    if (saved) await refresh();
+    return saved;
   }
 
-  async function quickAddTask(rawTitle, overrides = {}) {
-    // Acquire before closeEditor can yield, and hold until the form can reset.
-    if (get().quickAdding || get().busy) return false;
-    set({ quickAdding: true });
-    try {
-      return await createQuickTask(rawTitle, overrides);
-    } finally {
-      set({ quickAdding: false });
-    }
-  }
-
-  async function createQuickTask(rawTitle, overrides) {
-    const trimmed = rawTitle.trim();
-    if (!trimmed) return false;
-    if ([...trimmed].length > 200) {
+  async function createFromList(value, source = null) {
+    // Quick entry and each copy source have independent retries, separate from autosave.
+    const key = source?.id ?? "quick";
+    const { creations, saving, editor } = get();
+    if (saving || creations[key]?.pending || !value.title) return false;
+    if ([...value.title].length > 200) {
       set({ error: "文字为空或超出长度限制" });
       return false;
     }
-    const current = get().editor;
-    if (current && !(await closeEditor({ focus: false }))) return false;
-    const { zone, view, listId, selectionVersion, quickAttempt } = get();
-    const value = {
-      title: trimmed,
-      body: "",
-      status: "open",
-      priority: "normal",
-      listId: null,
-      startAt: null,
-      endAt: null,
-      allDay: true,
-      reminderAt: null,
-      sortOrder: 0,
-      deletedAt: null,
-      ...newTaskDefaults({ view, listId, zone }),
-      ...overrides,
-    };
-    // The quick form has its own lock. An unrelated editor must remain free to autosave.
-    const attempt = creationAttempt(quickAttempt, value);
-    set({ quickAttempt: attempt, error: "" });
+    const attempt = creationAttempt(creations[key]?.attempt, value);
+    set({ creations: { ...creations, [key]: { attempt, pending: true } }, error: "" });
+    let created;
     try {
-      const created = await call("tasks/create", { value, requestId: attempt.requestId });
+      if (!source && editor && !(await closeEditor({ focus: false }))) return false;
+      const { zone, view, listId, selectionVersion } = get();
+      created = await call("tasks/create", attempt);
       const current = get();
-      const openCreated = mounted.current && !current.editor && current.selectionVersion === selectionVersion;
-      const stripped = strip(created);
+      const canOpen = mounted.current && current.selectionVersion === selectionVersion &&
+        (!current.editor || (source && current.editor.item?.id === source.id && !plannerDraftChanged(current.editor)));
       set({
-        quickDraft: null,
-        quickAttempt: null,
-        ...(openCreated ? {
-          editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: { field: "body" } },
-        } : {}),
+        ...(!source && { quickDraft: null }),
+        ...(canOpen && { editor: taskEditor(created, source ? {} : { field: "body" }) }),
       });
       await refresh();
-      if (!openCreated || get().editor?.item?.id !== created.id) return true;
-
-      // Check whether the created task appears in the current view; if not, notify gently with a jump action.
-      const info = classifyForSummary(created, zone);
-      const visibleHere =
-        (view === "today" && info.isToday) ||
-        (view === "future" && info.isFuture) ||
-        (view === "inbox" && info.isInbox) ||
-        (view === "all" && (!listId || created.listId === listId));
-      if (!visibleHere) {
-        let target = { view: "inbox", listId: "", listName: "", label: uiText("收集箱") };
-        if (info.isToday) target = { view: "today", listId: "", listName: "", label: uiText("今天") };
-        else if (info.isFuture) target = { view: "future", listId: "", listName: "", label: uiText("未来") };
-        else if (created.listId) {
-          target = { view: "all", listId: created.listId, listName: created.listName || "", label: created.listName || uiText("全部") };
-        }
-        showToast?.({
-          kind: "info",
-          text: uiText("已添加到「{target}」", { target: target.label }),
-          actionLabel: uiText("查看"),
-          onAction: () => {
-            void closeEditor({ focus: false }).then(closed => {
-              if (!closed) return;
-              set({
-                view: target.view,
-                listId: target.listId,
-                listName: target.listName,
-                query: "",
-                priority: "",
-                completedExpanded: false,
-                loading: true,
-              });
-            });
-          },
-        });
-      }
+      if (source) showToast?.({ kind: "info", text: uiText("已创建副本") });
+      else if (canOpen && get().editor?.item?.id === created.id) showQuickTarget(created, view, listId, zone);
       return true;
     } catch (err) {
-      if (get().editor) showToast?.({ kind: "info", text: uiText("添加待办失败") });
+      if (get().editor && !source) showToast?.({ kind: "info", text: uiText("添加待办失败") });
       else set({ error: err.message });
       return false;
+    } finally {
+      const remaining = { ...get().creations };
+      if (created) delete remaining[key];
+      else remaining[key] = { attempt };
+      set({ creations: remaining });
     }
+  }
+
+  function duplicateTask(item) {
+    const suffix = uiText(" (副本)");
+    const title = [...item.title].slice(0, 200 - [...suffix].length).join("") + suffix;
+    const { body, priority, listId, startAt, endAt, allDay } = item;
+    return createFromList({ title, body, priority, listId, startAt, endAt, allDay }, item);
+  }
+
+  function showQuickTarget(created, view, listId, zone) {
+    const info = classifyForSummary(created, zone);
+    const visibleHere =
+      (view === "today" && info.isToday) ||
+      (view === "future" && info.isFuture) ||
+      (view === "inbox" && info.isInbox) ||
+      (view === "all" && (!listId || created.listId === listId));
+    if (visibleHere) return;
+    let target = { view: "inbox", listId: "", listName: "", label: uiText("收集箱") };
+    if (info.isToday) target = { view: "today", listId: "", listName: "", label: uiText("今天") };
+    else if (info.isFuture) target = { view: "future", listId: "", listName: "", label: uiText("未来") };
+    else if (created.listId) {
+      target = { view: "all", listId: created.listId, listName: created.listName || "", label: created.listName || uiText("全部") };
+    }
+    const { label, ...destination } = target;
+    showToast?.({
+      kind: "info",
+      text: uiText("已添加到「{target}」", { target: label }),
+      actionLabel: uiText("查看"),
+      onAction: async () => {
+        if (await closeEditor({ focus: false })) {
+          set({ ...destination, query: "", priority: "", completedExpanded: false, loading: true });
+        }
+      },
+    });
   }
 
   // Optimistic update helper for instant local feel (serialized per task id).
@@ -412,53 +351,6 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
     return quickUpdateTask(item, { deletedAt: null }, { restoring: true });
   }
 
-  async function duplicateTask(item) {
-    const { busy, duplicating, pendingCopies, selectionVersion } = get();
-    if (!item || busy || duplicating) return false;
-    const suffix = uiText(" (副本)");
-    const maxBase = Math.max(1, 200 - [...suffix].length);
-    const baseTitle = [...item.title].slice(0, maxBase).join("");
-    const value = {
-      title: `${baseTitle}${suffix}`,
-      body: item.body ?? "",
-      status: "open",
-      priority: item.priority ?? "normal",
-      listId: item.listId ?? null,
-      startAt: item.startAt ?? null,
-      endAt: item.endAt ?? null,
-      allDay: item.allDay ?? true,
-      reminderAt: null,
-      sortOrder: 0,
-      deletedAt: null,
-    };
-    // Two different source tasks can have exactly the same copied fields.
-    const attempt = creationAttempt(pendingCopies.get(item.id), value);
-    const copies = new Map(pendingCopies).set(item.id, attempt);
-    set({ duplicating: true, pendingCopies: copies, error: "" });
-    try {
-      const created = await call("tasks/create", { value, requestId: attempt.requestId });
-      const remaining = new Map(copies);
-      remaining.delete(item.id);
-      const current = get();
-      const showCopy = mounted.current && current.selectionVersion === selectionVersion &&
-        (!current.editor || (current.editor.item?.id === item.id && !plannerDraftChanged(current.editor)));
-      const stripped = strip(created);
-      set({
-        duplicating: false,
-        pendingCopies: remaining,
-        ...(showCopy ? {
-          editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
-        } : {}),
-      });
-      await refresh();
-      showToast?.({ kind: "info", text: uiText("已创建副本") });
-      return true;
-    } catch (err) {
-      set({ duplicating: false, error: err.message });
-      return false;
-    }
-  }
-
   async function reorderVisibleTasks(orderedIds) {
     if (!Array.isArray(orderedIds) || orderedIds.length < 2) return false;
     const prevItems = get().items;
@@ -496,58 +388,20 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
     }
   }
 
-  async function purgeDeletedTask(item) {
-    if (!item) return false;
-    set((old) => ({
-      items: old.items.filter((t) => t.id !== item.id),
-      editor: old.editor?.item?.id === item.id ? null : old.editor,
-    }));
-    try {
-      await call("tasks/purge", { id: item.id });
-      await refresh();
-      showToast?.({ kind: "info", text: uiText("已彻底删除") });
-      return true;
-    } catch (err) {
-      set({ error: err.message });
-      await refresh();
-      return false;
-    }
-  }
-
-  async function emptyAllTrash(snapshot) {
-    const { emptyingTrash, items, view, query, listId, priority, trashSnapshot } = get();
-    if (emptyingTrash || view !== "trash" || !items.length || query || priority || listId
-      || !snapshot || snapshot !== trashSnapshot) return false;
-    set({ emptyingTrash: true, error: "" });
-    try {
-      await call("tasks/empty-trash", { snapshot });
-      if (get().trashSnapshot === snapshot) set({ items: [] });
-      await refresh();
-      showToast?.({ kind: "info", text: uiText("回收站已清空") });
-      return true;
-    } catch (err) {
-      set({ error: err.message });
-      await refresh();
-      return false;
-    } finally {
-      set({ emptyingTrash: false });
-    }
-  }
-
   // Quiet autosave for open existing work items (400ms debounce).
   const state = get();
   const editor = state.editor;
   const value = editor?.value;
   const item = editor?.item;
   useEffect(() => {
-    if (!editor?.item || editor.saveError || state.busy || !plannerDraftChanged(editor) || !editor.value.title.trim())
+    if (!editor?.item || editor.saveError || state.saving || !plannerDraftChanged(editor) || !editor.value.title.trim())
       return;
     const timer = setTimeout(() => {
       const current = get().editor;
       if (current?.value === value && current.item === item && !composing.current) void save();
     }, 400);
     return () => clearTimeout(timer);
-  }, [value, item, editor?.saveError, state.busy, state.compositionEnd]);
+  }, [value, item, editor?.saveError, state.saving, state.compositionEnd]);
 
   return {
     open,
@@ -556,12 +410,10 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
     deleteItem,
     quickUpdateTask,
     restoreDeletedTask,
-    quickAddTask,
+    quickAddTask: createFromList,
     duplicateTask,
     reorderVisibleTasks,
     rescheduleAllOverdue,
-    purgeDeletedTask,
-    emptyAllTrash,
     edit,
     save,
     title,

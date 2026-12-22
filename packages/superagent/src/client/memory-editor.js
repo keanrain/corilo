@@ -9,34 +9,44 @@ function validateMemory(snapshot) {
   return snapshot;
 }
 
-const empty = { mem: null, draft: '', error: '', targetPath: '', busy: false };
-
 // One editor per plugin activation. A draft always carries the path and
 // revision it was based on, even while DSH has removed the panel entirely.
 export function createMemoryEditor(request = apiCall) {
   const drafts = new Map();
   const listeners = new Set();
-  let state = empty;
+  let state = { mem: null, error: '', targetPath: '' };
   let reading = null;
   let saving = null;
 
-  function publish(patch) {
-    state = { ...state, ...patch };
+  // Derive the UI and save guard from the same draft and pending requests.
+  function publish({ mem = state.mem, error = state.error, targetPath = state.targetPath } = {}) {
+    const cached = drafts.get(mem?.path);
+    const busy = !!(reading || saving);
+    const mustReload = !!error && error !== 'memorySaveFailed';
+    state = {
+      mem: cached?.mem ?? mem,
+      draft: cached?.draft ?? mem?.content ?? '',
+      dirty: !!cached,
+      otherDrafts: [...drafts.keys()].filter(path => path !== mem?.path),
+      error, targetPath, busy, mustReload,
+      canSave: !!cached && !busy && !mustReload,
+    };
     for (const listener of listeners) listener();
   }
+  publish();
 
   function edit(draft) {
     const { mem, busy } = state;
     if (busy || !mem) return;
     if (draft === mem.content) drafts.delete(mem.path);
     else drafts.set(mem.path, { mem, draft });
-    publish({ draft });
+    publish();
   }
 
   function review(path) {
     const cached = drafts.get(path);
     if (!cached || state.busy) return;
-    publish({ ...cached, error: 'memoryPathChanged', targetPath: state.targetPath || state.mem?.path || '' });
+    publish({ mem: cached.mem, error: 'memoryPathChanged', targetPath: state.targetPath || state.mem?.path || '' });
     return load();
   }
 
@@ -44,72 +54,68 @@ export function createMemoryEditor(request = apiCall) {
     reading?.abort();
     reading = null;
     // A write may already have reached disk. Let it settle across unmounts.
-    if (!saving) publish(drafts.has(state.mem?.path) ? { busy: false } : empty);
+    if (!saving && !state.dirty) publish({ mem: null, error: '', targetPath: '' });
+    else publish();
   }
 
-  async function load({ discard = false, switchTo = '' } = {}) {
+  function reconcile(fresh, { discard, switchTo }) {
+    const previous = state.mem?.path;
+    const confirmedDiscard = discard && fresh.path === (state.targetPath || previous);
+    if (state.dirty && previous !== fresh.path && !confirmedDiscard && switchTo !== fresh.path) {
+      return { error: 'memoryPathChanged', targetPath: fresh.path };
+    }
+    if (confirmedDiscard) drafts.delete(previous);
+    const cached = drafts.get(fresh.path);
+    // A write whose acknowledgement was lost can be verified by rereading.
+    const verified = cached?.unconfirmed && fresh.exists && cached.draft === fresh.content;
+    if (verified) drafts.delete(fresh.path);
+    const conflict = cached && !verified && cached.mem.revision !== fresh.revision;
+    return { mem: fresh, error: conflict ? 'memoryConflict' : '', targetPath: '' };
+  }
+
+  async function load(options = {}) {
     reading?.abort();
     const controller = new AbortController();
     reading = controller;
-    publish({ busy: true });
+    publish();
+    let next;
     try {
       if (saving) await saving;
       if (controller.signal.aborted) return;
       const fresh = validateMemory(await request('memory/read', {}, controller.signal));
-      if (controller.signal.aborted) return;
-
-      const previous = state.mem?.path;
-      const target = state.targetPath || previous;
-      const confirmedDiscard = discard && fresh.path === target;
-      if (drafts.has(previous) && previous !== fresh.path && !confirmedDiscard && switchTo !== fresh.path) {
-        publish({ error: 'memoryPathChanged', targetPath: fresh.path });
-        return;
-      }
-      if (confirmedDiscard) drafts.delete(previous);
-      const cached = drafts.get(fresh.path);
-      const verifiedWrite = cached?.unconfirmed && fresh.exists && cached.draft === fresh.content;
-      if (cached && !verifiedWrite) {
-        // Do not rebase an old draft onto a newer revision automatically.
-        const error = fresh.revision === cached.mem.revision ? '' : 'memoryConflict';
-        publish({ ...cached, error, targetPath: '' });
-      } else {
-        // A write whose acknowledgement was lost can be verified by rereading.
-        drafts.delete(fresh.path);
-        publish({ mem: fresh, draft: fresh.content, error: '', targetPath: '' });
-      }
+      if (!controller.signal.aborted) next = reconcile(fresh, options);
     } catch (err) {
-      if (controller.signal.aborted) return;
-      publish({ error: err.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed' });
+      next = { error: err.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed' };
     } finally {
       if (reading === controller) {
         reading = null;
-        publish({ busy: false });
+        publish(next);
       }
     }
   }
 
+  async function write(pending) {
+    const { mem, draft } = pending;
+    try {
+      const saved = validateMemory(await request('memory/write', { content: draft, expectedRevision: mem.revision }));
+      if (saved.path !== mem.path || saved.content !== draft) throw new Error('Unexpected write acknowledgement');
+      drafts.delete(mem.path);
+      publish({ mem: saved, error: '', targetPath: '' });
+      return true;
+    } catch (err) {
+      if (!err.code) pending.unconfirmed = true;
+      publish({ error: err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed' });
+      return false;
+    }
+  }
+
   function save() {
-    const { mem, draft, busy, error } = state;
-    if (busy || !mem || draft === mem.content || (error && error !== 'memorySaveFailed')) return false;
-    publish({ busy: true });
-    saving = request('memory/write', { content: draft, expectedRevision: mem.revision })
-      .then(result => {
-        const saved = validateMemory(result);
-        if (saved.path !== mem.path || saved.content !== draft) throw new Error('Unexpected write acknowledgement');
-        drafts.delete(mem.path);
-        publish({ mem: saved, error: '', targetPath: '' });
-        return true;
-      })
-      .catch(err => {
-        const pending = drafts.get(mem.path);
-        if (pending && !err.code) pending.unconfirmed = true;
-        publish({ error: err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed' });
-        return false;
-      })
-      .finally(() => {
-        saving = null;
-        publish({ busy: Boolean(reading) });
-      });
+    if (!state.canSave) return false;
+    saving = write(drafts.get(state.mem.path)).finally(() => {
+      saving = null;
+      publish();
+    });
+    publish();
     return saving;
   }
 
@@ -117,7 +123,6 @@ export function createMemoryEditor(request = apiCall) {
     edit, leave, load, review, save,
     getSnapshot: () => state,
     hasDrafts: () => drafts.size > 0,
-    otherDrafts: () => [...drafts.keys()].filter(path => path !== state.mem?.path),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
