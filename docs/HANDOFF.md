@@ -24,6 +24,21 @@
 - Chromium 通过 Tutor 六套脚本、SuperAgent 概览和执行对话、Todos Planner 全流程与双语、四插件联测及旧应用三套浏览器回归。延迟返回学习路线时，搜索框先出现，候选项随后到达。此时提前按回车，搜索框仍在。测试改为等待匹配项选中再按回车，并核对焦点移至对应知识点。
 - 本机缺少 SQL 沙箱，宿主拒绝无隔离执行。未测试线上模型或实体手机。
 
+## Learn Anything 体检止血与学习心流优化（`eaa02c8`）
+
+分支 `fix/learn-anything-audit-hardening` 基于 `2eb90d8`，实现提交 `eaa02c8`（未升版、未打 release tag，经瘦身去掉了多余轮询、缓存层、重复白名单与手写 Shell 正则）。
+
+- **稳定性与性能**：`topics/open` 失效会话改返 `410 SESSION_UNAVAILABLE` 并由前端清理失效 `requestId`；左/右栏加载失败改显独立重试态；节点状态快捷修改失败保持在阅读态不甩进 `MapEditor`；`topics.summary` 跳过无用 `resolveSourceTargets`；客户端 `status/read` 做纯 in-flight 并发去重（保留调用方独立 `AbortSignal`）；`ingest_material` 标记 `managesTransaction: true`，重解析移出工作区写锁（仅写盘加锁）。
+- **学习心流与界面**：通过 `system-prompt/assemble` 注入轻量只读学习状态快照（排除隐藏线索 `openQuestion`）；新增 `kpNeedsRefresh` 与 `explored` 派生统计，`StageGoalBar` 支持双层探索/已证实进度，路线节点区分「已证实 · 需回访」，学习记录页新增折叠「学习证据与当前难点」；`ApprenticeCard` 对 `audited: false` 给出醒目提示并补齐补充讲解 / 独立新题证实 / 查看学习记录按钮；`pedagogy.md` 内联 `learn_next` JSON 结构并中文化技能说明，`learn_visual` 仅清洗无害空字段与 `simulate`/`recall` 下的 `takeaway`；待复习按钮文案改为「进入复习 / Enter review」（零轮询），反思题支持 `Cmd/Ctrl+Enter` 提交，并修复 `--forest-*` 颜色回归、报错色撞车与窄屏筛选栏横滑。
+
+在 Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 下使用临时工作区、合成数据与本机模拟模型验证：
+
+- `npm run check:dsh` 通过。客户端构建产物体积 `221,359` 字节（低于 `225,000` 上限）。
+- `npm --prefix packages/learn-anything test`：312/312 通过（含 `build.test.js`、`locale.test.js` 与新增单测）。
+- `npm --prefix packages/learn-anything run test:boot` 通过（`useDecisions=false` 与 `true` 各完成 18 次工具调用）。
+- `npm --prefix packages/learn-anything run test:browser`：6 套 Chromium 脚本全部通过（`tutor_flow_browser.py`、`native_questions.py`、`practice_browser.py`、`visual_extra.py`、`native_abc_browser.py` 暗/亮对比度 `6.53` / `6.00`、`topics_panel_browser.py` 暗/亮对比度 `6.67` / `6.28`）。
+- 边界说明：本机缺少 SQL 沙箱后端（宿主拒绝无隔离执行），未验证真实线上模型与实体手机。
+
 ## 历史记录 · 统一插件写入接口
 
 分支 `feat/focus-and-linked-learning-notes` 在 `7d350a6` 之后移除了旧客户端的写入回退。更新时请先保存页面里的草稿，用同一提交构建联用的插件，重启服务后刷新网页。此次调整没有迁移数据库或删除历史记录。

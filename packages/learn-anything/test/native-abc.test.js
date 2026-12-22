@@ -481,7 +481,7 @@ test('F6: computeLearnStats exposes current stage only, StageGoalDock never touc
   })
   const stats1 = await computeLearnStats(cwd)
   assert.deepEqual(stats1.stage, {
-    id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, mastered: 0, total: 2,
+    id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 0, mastered: 0, total: 2,
   })
 
   // Skip stage 1 nodes -> stage shifts cleanly to chapter 2.
@@ -493,7 +493,7 @@ test('F6: computeLearnStats exposes current stage only, StageGoalDock never touc
   await callTool('learn_map', { action: 'update', expected: exp2, kpId: 'distinct', status: 'skipped' })
   const stats2 = await computeLearnStats(cwd)
   assert.deepEqual(stats2.stage, {
-    id: 'ch2', title: '分组聚合', index: 2, totalChapters: 2, mastered: 0, total: 1,
+    id: 'ch2', title: '分组聚合', index: 2, totalChapters: 2, explored: 0, mastered: 0, total: 1,
   })
 
   // StageGoalDock never reads/calls ctx.goals and stays hidden outside learn-tutor.
@@ -529,4 +529,19 @@ test('F6: computeLearnStats exposes current stage only, StageGoalDock never touc
     document: { head: { append() {} }, createElement: () => ({ dataset: {}, remove() {} }) },
   })
   assert.equal(typeof mod.apply, 'function')
+})
+
+test('StageGoalBar renders exploring and dual progress states', () => {
+  const exploringHtml = render(StageGoalBar, {
+    sessionId: 'tutor-abc',
+    stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 2, mastered: 0, total: 4 },
+  })
+  assert.match(exploringHtml, /data-progress="exploring"/)
+  assert.match(exploringHtml, /探索中 2\/4/)
+
+  const dualHtml = render(StageGoalBar, {
+    sessionId: 'tutor-abc',
+    stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 3, mastered: 1, total: 4 },
+  })
+  assert.match(dualHtml, /探索 3\/4 · 已证实 1\/4/)
 })

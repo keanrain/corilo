@@ -8,6 +8,34 @@ export function currentStats(sessionId, projection, live) {
   return live && live.sessionId === sessionId && live.projection === projection ? live.value : projection
 }
 
+const inFlight = new Map()
+
+function abortError(signal) {
+  return signal.reason !== undefined ? signal.reason
+    : typeof DOMException === 'function' ? new DOMException('Aborted', 'AbortError')
+      : Object.assign(new Error('Aborted'), { name: 'AbortError' })
+}
+
+export function fetchSharedStatus(sessionId, signal) {
+  if (signal?.aborted) return Promise.reject(abortError(signal))
+  let promise = inFlight.get(sessionId)
+  if (!promise) {
+    promise = request('status/read', sessionId, {}).finally(() => {
+      if (inFlight.get(sessionId) === promise) inFlight.delete(sessionId)
+    })
+    inFlight.set(sessionId, promise)
+  }
+  if (!signal) return promise
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      v => { signal.removeEventListener('abort', onAbort); resolve(v) },
+      e => { signal.removeEventListener('abort', onAbort); reject(e) },
+    )
+  })
+}
+
 export function useLiveStats(sessionId, projection) {
   const [live, setLive] = useState(null)
   const latest = useRef(projection)
@@ -21,7 +49,7 @@ export function useLiveStats(sessionId, projection) {
       controller = new AbortController()
       const { signal } = controller
       const initial = latest.current
-      request('status/read', sessionId, {}, signal).then(value => {
+      fetchSharedStatus(sessionId, signal).then(value => {
         if (!signal.aborted && latest.current === initial) setLive({ sessionId, projection: initial, value })
       }).catch(() => {}) // An optional shortcut must never block the composer.
     }

@@ -320,5 +320,17 @@
   "prompt.correctRecord": "Please correct my learning record for “{title}”. My correction is ",
   "notes.recordHint": "Tell the tutor what you would like to record about this concept.",
   "send.recover": "Checked. Return to draft",
-  "notes.viewRecord": "View record"
+  "notes.viewRecord": "View record",
+  "topics.reviewBtn": "Enter review",
+  "stage.progressExplored": "Exploring {explored}/{total}",
+  "stage.progressDual": "Explored {explored}/{total} · Verified {mastered}/{total}",
+  "map.verifiedStale": "Verified · refresh",
+  "notes.unverified": "Not yet verified",
+  "notes.evidenceSummary": "Evidence · {count}",
+  "notes.difficulty": "Current challenge: ",
+  "notes.verifyHint": "Verify with an unassisted transfer task, or an unassisted recall after 24 hours.",
+  "apprentice.refineBtn": "Clarify & teach again",
+  "apprentice.verifyBtn": "Verify with a new task",
+  "prompt.apprenticeRefine": "To clarify where the apprentice got stuck on “{title}”: ",
+  "prompt.apprenticeVerify": "[Learn] The apprentice succeeded on “{title}”. Give me a fresh independent scenario so I can verify my mastery."
 }

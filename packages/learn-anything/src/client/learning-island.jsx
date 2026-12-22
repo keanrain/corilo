@@ -1,6 +1,7 @@
 import React from 'react'
 import { BookOpen, RotateCcw } from 'lucide-react'
-import { STATS_KEY, onMapSaved, request } from './api.js'
+import { STATS_KEY, onMapSaved } from './api.js'
+import { fetchSharedStatus } from './chip.jsx'
 import { isTutorSessionId } from './native-integrations.jsx'
 import { dispatchSessionPrompt } from './action-cards.jsx'
 
@@ -180,7 +181,7 @@ function createLearningIslandController(ctx, tabId, localeNs) {
     entry.inFlight = abort
     const initialProj = currentProjection(entry.sessionId)
     try {
-      const value = await request('status/read', entry.sessionId, {}, abort.signal)
+      const value = await fetchSharedStatus(entry.sessionId, abort.signal)
       if (abort.signal.aborted || entry.inFlight !== abort) return
       if (!isTutorSessionId(ctx, entry.sessionId)) return
       if (currentProjection(entry.sessionId) !== initialProj) return

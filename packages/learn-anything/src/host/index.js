@@ -29,7 +29,8 @@ const statsSchema = zod.object({
   goal: zod.string(), domain: zod.enum(DOMAINS),
   current: zod.object({ id: zod.string(), title: zod.string(), status: zod.enum(KP_STATUSES) }).nullable(),
   due: zod.number(), fading: zod.number(), total: zod.number(), skipped: zod.number(),
-  mastered: zod.number(), fluent: zod.number(), selfMarkedFluent: zod.number(), percent: zod.number(),
+  explored: zod.number().optional(), mastered: zod.number(), needsRefresh: zod.number().optional(),
+  fluent: zod.number(), selfMarkedFluent: zod.number(), percent: zod.number(),
   resume: zod.object({
     kpId: zod.string(), headline: zod.string(), lastAccomplished: zod.string(),
     nextStep: zod.string(), openQuestion: zod.string(), artifacts: zod.array(zod.string()), updatedAt: zod.string(),
@@ -37,7 +38,7 @@ const statsSchema = zod.object({
   decisionsActive: zod.boolean(),
   stage: zod.object({
     id: zod.string(), title: zod.string(), index: zod.number(), totalChapters: zod.number(),
-    mastered: zod.number(), total: zod.number(),
+    explored: zod.number().optional(), mastered: zod.number(), total: zod.number(),
   }).nullable().optional(),
 }).nullable()
 
@@ -204,6 +205,30 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
   }
 }
 
+export function formatTutorContextSnapshot(stats) {
+  if (!stats) return ''
+  const lines = [
+    '当前学习状态（实时只读快照；修改路线前仍需调用 learn_map(read) 获取最新 expected）',
+    `目标：${stats.goal}（${stats.domain}）`,
+    `进度：已探索 ${stats.explored ?? 0}/${stats.total} · 已证实 ${stats.mastered}/${stats.total}${stats.needsRefresh > 0 ? ` · 需回访恢复 ${stats.needsRefresh}` : ''}`,
+  ]
+  if (stats.stage) {
+    const { index, totalChapters, title, explored, mastered, total } = stats.stage
+    lines.push(`当前阶段：第 ${index}/${totalChapters} 阶段「${title}」（已探索 ${explored ?? 0}/${total}，已证实 ${mastered}/${total}）`)
+  }
+  if (stats.current) {
+    lines.push(`当前知识点：[${stats.current.id}] ${stats.current.title}（${stats.current.status}）`)
+  }
+  if (stats.resume) {
+    const { kpId, headline, nextStep } = stats.resume
+    lines.push(`续学锚点：[${kpId}] ${headline}${nextStep ? `；下一步：${nextStep}` : ''}`)
+  }
+  if (stats.due > 0 || stats.fading > 0) {
+    lines.push(`复习：到期 ${stats.due} 项${stats.fading ? `，即将到期 ${stats.fading} 项` : ''}`)
+  }
+  return lines.join('\n')
+}
+
 export async function apply(ctx, config = {}) {
   const logger = ctx.logger(name)
   const decisions = {
@@ -230,6 +255,27 @@ export async function apply(ctx, config = {}) {
   ctx.systemPrompt.section({
     name: 'learn-anything:pedagogy', order: 9500, interpolate: false,
     text: readFileSync(new URL('../../prompts/pedagogy.md', import.meta.url), 'utf8'),
+  })
+  ctx.on?.('system-prompt/assemble', async (assembly, context, next) => {
+    const header = context?.session?.header
+    const cwd = header?.cwd
+    if (cwd && header.origin !== 'subagent' && !(header.delegationDepth > 0)) {
+      try {
+        if (detectBackend(cwd) === 'sqlite') {
+          const stats = await computeLearnStats(cwd)
+          if (stats && assembly) {
+            const existing = Array.isArray(assembly.contexts) ? assembly.contexts : []
+            assembly.contexts = [
+              ...existing.filter(item => item?.name !== 'learn-anything:state'),
+              { name: 'learn-anything:state', text: formatTutorContextSnapshot(stats), interpolate: false },
+            ]
+          }
+        }
+      } catch (error) {
+        logger.warn(`Tutor context snapshot unavailable: ${error?.message ?? error}`)
+      }
+    }
+    return await next()
   })
   ctx.effect(() => configureDecisions(decisions), 'learn-anything.config')
   if (decisions.enabled) ctx.inject(['geminiDecisions'], scope => {

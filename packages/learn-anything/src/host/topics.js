@@ -342,7 +342,7 @@ export function createLearningTopics(ctx, config = {}) {
         }
         if (receipt?.complete) {
           if (await lookup(receipt.session_id, cwd, signal) !== 'valid') {
-            throw new Error('The session from this request is no longer available. Open the topic again with a new request.')
+            throw Object.assign(new Error('The session from this request is no longer available. Open the topic again with a new request.'), { code: 'SESSION_UNAVAILABLE' })
           }
           await attach(cwd, topic.name, receipt.session_id)
           return result(topic, receipt)
@@ -362,7 +362,7 @@ export function createLearningTopics(ctx, config = {}) {
           }
         }
         const status = await lookup(receipt.session_id, cwd, signal)
-        if (status === 'invalid') throw new Error('The session reserved for this request is no longer available')
+        if (status === 'invalid') throw Object.assign(new Error('The session reserved for this request is no longer available'), { code: 'SESSION_UNAVAILABLE' })
         if (status === 'missing') {
           signal?.throwIfAborted()
           workspace(topic)
@@ -397,7 +397,7 @@ export function createLearningTopics(ctx, config = {}) {
     async summary(topicId) {
       ready()
       const topic = getTopic(topicId)
-      const view = (await readMapSnapshot(workspace(topic)))?.view
+      const view = (await readMapSnapshot(workspace(topic), new Date(), { includeSources: false }))?.view
       const stats = view?.stats
       return {
         ...publicTopic(topic),

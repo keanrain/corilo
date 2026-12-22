@@ -377,6 +377,7 @@ export function parseBlockRef(ref, fallbackId) {
 
 export const ingestMaterial = {
   name: 'ingest_material',
+  managesTransaction: true,
   description:
     'Import a workspace PDF, EPUB, TXT/Markdown file, code repository directory, or HTTPS Git repository URL into numbered blocks. ' +
     'Returns its table of contents with internal block ids for material_read and sources fields; in learner-visible replies, cite the material title and section heading rather than raw ids. Unchanged content reuses its id; changed content gets a new id so existing citations stay valid.',
@@ -390,7 +391,8 @@ export const ingestMaterial = {
         const parsed = await parseRepo(directory)
         parsed.title = new URL(repository.url).pathname.split('/').filter(Boolean).pop()?.replace(/\.git$/, '') || 'Repository'
         parsed.sections.unshift({ title: '仓库来源', loc: repository.url, text: `URL: ${repository.url}\nCommit: ${repository.commit}\n浅克隆快照；未执行源码或递归获取子模块。` })
-        return persistMaterial(args, env, parsed, 'repo', repository.url, repository)
+        env.signal?.throwIfAborted()
+        return store.withWorkspaceWrite(env.cwd, () => persistMaterial(args, env, parsed, 'repo', repository.url, repository))
       })
     }
     const abs = inWorkspace(env.cwd, args.path)
@@ -411,7 +413,8 @@ export const ingestMaterial = {
       else if (kind === 'epub') parsed = parseEpub(new Uint8Array(bytes))
       else parsed = { title: '', sections: parseText(decodeText(bytes), basename(abs)) }
     }
-    return persistMaterial(args, env, parsed, kind, relative(env.cwd, abs) || '.')
+    env.signal?.throwIfAborted()
+    return store.withWorkspaceWrite(env.cwd, () => persistMaterial(args, env, parsed, kind, relative(env.cwd, abs) || '.'))
   },
 }
 
@@ -465,6 +468,7 @@ async function persistMaterial(args, env, parsed, kind, relPath, repository) {
     await rejectMaterialLinks(env.cwd, readerFile)
     const readerStat = await lstat(readerFile).catch((error) => error.code === 'ENOENT' ? null : Promise.reject(error))
     if (readerStat && !readerStat.isFile()) throw new Error('material reader path must be a regular file')
+    env.signal?.throwIfAborted()
     if (!existing) await store.writeJson(join(dir, 'blocks.json'), blocks)
     if (!existing || !readerStat || existing.title !== title) await store.writeText(readerFile, reader.text)
     await store.writeJson(join(dir, 'meta.json'), meta)

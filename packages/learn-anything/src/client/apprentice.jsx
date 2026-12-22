@@ -27,7 +27,7 @@ function List({ items, className }) {
 }
 
 /** Learner-facing teach-back result. The payload never carries the expert answer. */
-export function ApprenticeCard({ data, t }) {
+export function ApprenticeCard({ data, t, prompt, onOpenRecord }) {
   if (!data?.kpId) return null
   const title = t('apprentice.title', { title: data.kpTitle })
   const sourceLabel = t(data.source === 'learner' ? 'apprentice.sourceLearner' : 'apprentice.sourceNote')
@@ -41,6 +41,8 @@ export function ApprenticeCard({ data, t }) {
   }
   const unsupported = new Set(data.unsupported ?? [])
   const stuck = (data.questions?.length ?? 0) + (data.must?.length ?? 0) > 0
+  const canRefine = prompt && stuck
+  const canVerify = prompt && !stuck && data.audited
   return (
     <article className="la-card la-apprentice" data-mode="apprentice" aria-label={title}>
       <span className="la-eyebrow"><GraduationCap size={14} aria-hidden="true" />{title} · {sourceLabel}</span>
@@ -71,9 +73,16 @@ export function ApprenticeCard({ data, t }) {
         <summary>{t('apprentice.consider', { count: data.consider.length })}</summary>
         <List items={data.consider} />
       </details>}
-      <p className="la-muted la-apprentice-foot">
-        {!data.audited ? t('apprentice.unaudited') : stuck ? t('apprentice.nextStuck') : t('apprentice.nextClear')}
-      </p>
+      {data.audited
+        ? <p className="la-muted la-apprentice-foot">{stuck ? t('apprentice.nextStuck') : t('apprentice.nextClear')}</p>
+        : <p className="la-apprentice-warn" role="status">{t('apprentice.unaudited')}</p>}
+      {(canRefine || canVerify || onOpenRecord) && (
+        <div className="la-apprentice-actions">
+          {canRefine && <button type="button" data-action="apprentice-refine" onClick={() => prompt(t('prompt.apprenticeRefine', { title: data.kpTitle }), false)}>{t('apprentice.refineBtn')}</button>}
+          {canVerify && <button type="button" className="la-primary" data-action="apprentice-verify" onClick={() => prompt(t('prompt.apprenticeVerify', { title: data.kpTitle }))}>{t('apprentice.verifyBtn')}</button>}
+          {onOpenRecord && <button type="button" data-action="apprentice-record" onClick={() => onOpenRecord(data.kpId)}>{t('notes.viewRecord')}</button>}
+        </div>
+      )}
     </article>
   )
 }

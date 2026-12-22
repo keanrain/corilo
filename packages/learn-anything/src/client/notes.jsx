@@ -85,6 +85,23 @@ function TeachApprentice({ t, prompt, title, empty, error }) {
   )
 }
 
+function EvidenceSection({ view, t }) {
+  const cap = view.capability
+  const list = view.evidence ?? []
+  if (!cap || (!cap.activeDifficulty && !list.length && !view.verified)) return null
+  const status = view.verified ? t(view.needsRefresh ? 'map.verifiedStale' : 'map.verified') : t('notes.unverified')
+  return (
+    <details className="la-sheet la-evidence">
+      <summary>{status} · {t('notes.evidenceSummary', { count: list.length })}</summary>
+      {cap.activeDifficulty && <p className="la-evidence-diff"><strong>{t('notes.difficulty')}</strong>{cap.activeDifficulty}</p>}
+      {!view.verified && <p className="la-muted">{t('notes.verifyHint')}</p>}
+      {list.length > 0 && <ul>{list.slice(-8).reverse().map((e, i) => (
+        <li key={e.id ?? i}>{e.at && <small>{e.at.slice(0, 10)} · </small>}{e.summary}</li>
+      ))}</ul>}
+    </details>
+  )
+}
+
 export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, goBack, onOpenSource, prompt, correct, preview }) {
   const { view } = doc
   if (!view) return (
@@ -151,6 +168,7 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
         </div>}
         <Export detached={detached} locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} />
       </section>
+      <EvidenceSection view={view} t={t} />
       <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />
     </div>
   )

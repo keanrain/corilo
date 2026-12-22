@@ -476,3 +476,28 @@ test('topics/create rejects >155 char requestId before creating when open is tru
     services.learningTopics = realTopics
   }
 })
+
+test('topics/open returns 410 SESSION_UNAVAILABLE for a completed requestId whose session is no longer valid and recovers with a new requestId', async t => {
+  const { request, archives, sessions } = await createHarness(t)
+  const created = await request('topics/create', { name: 'Calculus' })
+  const opened = await request('topics/open', {
+    topicId: created.topicId, mode: 'resume', requestId: 'stale-req-1',
+  })
+  assert.equal(opened.sessionId, created.sessionId)
+
+  // Archive the session so lookup() returns 'invalid' for the completed receipt.
+  archives.push(created.sessionId)
+  const err = await request('topics/open', {
+    topicId: created.topicId, mode: 'resume', requestId: 'stale-req-1',
+  }, { status: 410, code: 'SESSION_UNAVAILABLE' })
+  assert.match(err.message, /no longer available/i)
+
+  // A new requestId recovers by opening a fresh session.
+  const recovered = await request('topics/open', {
+    topicId: created.topicId, mode: 'resume', requestId: 'fresh-req-2',
+  })
+  assert.equal(recovered.created, true)
+  assert.notEqual(recovered.sessionId, created.sessionId)
+  assert.ok(sessions.has(recovered.sessionId))
+})
+
