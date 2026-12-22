@@ -192,7 +192,7 @@ export function PlannerSidebar({
                 aria-label={uiText('新建清单')}
                 title={uiText('新建清单')}
                 aria-haspopup="dialog"
-                disabled={s.busy}
+                disabled={Boolean(s.saving)}
                 onClick={() => onOpenCreateList()}
               >
                 <Plus size={15} aria-hidden="true" />

@@ -4,7 +4,7 @@ import { Bell, CalendarDays, CalendarPlus, Check, CheckCheck, ChevronDown, Chevr
 import { isTaskOverdue, plannerFutureGroupHeading, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
 import { newTaskDefaults } from './planner-defaults.mjs';
 import { Temporal } from './planner-dates.mjs';
-import { parseSmartDate } from './planner-smart-date.mjs';
+import { parseSmartDate, smartTaskPatch } from './planner-smart-date.mjs';
 import { groupAndSortTasks, sortTasks } from './planner-task-order.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
 
@@ -256,6 +256,7 @@ export function PlannerTaskList({
   const quickKeyboard = React.useRef(false);
   const quickComposing = React.useRef(false);
   const ctxRef = React.useRef(null);
+  const quickAdding = Boolean(s.creations.quick?.pending);
   const { title: quickTitle = '', overrides: quickOverrides = {}, ignoredSmartText = '' } = s.quickDraft ?? {};
   function patchQuickDraft(change) {
     set((old) => ({ quickDraft: { ...old.quickDraft, ...change } }));
@@ -407,21 +408,16 @@ export function PlannerTaskList({
   }, [rawSmartMatch, ignoredSmartText]);
   const smartMatch = rawSmartMatch && rawSmartMatch.matchedText !== ignoredSmartText ? rawSmartMatch : null;
 
-  const smartPatch = smartMatch
-    ? smartMatch.timeRange
-      ? { startAt: smartMatch.timeRange.startAt, endAt: smartMatch.timeRange.endAt, allDay: false, reminderAt: null }
-      : { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) }
-    : {};
-
   const effectiveQuick = {
+    title: quickTitle.trim(),
     startAt: null,
     endAt: null,
     allDay: true,
     priority: 'normal',
     listId: null,
     reminderAt: null,
-    ...newTaskDefaults({ view: s.view, listId: s.listId, zone: s.zone }),
-    ...smartPatch,
+    ...newTaskDefaults(s),
+    ...smartTaskPatch(smartMatch),
     ...quickOverrides,
   };
   const quickStartDate = extractStartDate(effectiveQuick, s.zone);
@@ -429,20 +425,12 @@ export function PlannerTaskList({
   const quickDateLabel = [quickStartDate ? plannerRelativeDateLabel(quickStartDate, language, s.zone) : '', quickTimeRange].filter(Boolean).join(' ');
   const quickListObj = lists.find((l) => l.id === effectiveQuick.listId);
 
-  async function submitQuickAdd(event) {
+  function submitQuickAdd(event) {
     event.preventDefault();
-    if (s.quickAdding || s.busy || quickComposing.current || !quickTitle.trim()) return;
-    const finalTitle = smartMatch ? smartMatch.cleanTitle : quickTitle;
-    const finalOverrides = {
-      ...smartPatch,
-      ...quickOverrides,
-    };
+    if (quickComposing.current) return;
     setQuickPop('');
-    const ok = await quickAddTask(finalTitle, finalOverrides);
-    if (ok) {
-      setQuickPop('');
-      setMenuListsOpen(false);
-    }
+    setMenuListsOpen(false);
+    void quickAddTask(effectiveQuick);
   }
 
   const [emptyHeading, emptySub] = filtered
@@ -463,7 +451,7 @@ export function PlannerTaskList({
                 aria-label={uiText('快速添加任务')}
                 placeholder={uiText('添加任务，回车保存')}
                 value={quickTitle}
-                readOnly={s.quickAdding}
+                readOnly={quickAdding}
                 onChange={(e) => {
                   const next = e.target.value;
                   patchQuickDraft({ title: next, ...(!next.trim() ? { ignoredSmartText: '' } : {}) });
@@ -471,15 +459,15 @@ export function PlannerTaskList({
                 onCompositionStart={() => { quickComposing.current = true; }}
                 onCompositionEnd={() => { quickComposing.current = false; }}
                 onKeyDown={(e) => {
-                  if (s.quickAdding || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (quickAdding || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Escape') {
                     if (quickPop) { e.preventDefault(); setQuickPop(''); }
-                    else if (quickTitle) { e.preventDefault(); set({ quickDraft: null, quickAttempt: null }); }
+                    else if (quickTitle) { e.preventDefault(); set({ quickDraft: null, creations: { ...s.creations, quick: undefined } }); }
                   }
                 }}
               />
               {smartMatch && (
-                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={s.quickAdding} title={smartMatch.matchedText} onClick={() => patchQuickDraft({ ignoredSmartText: smartMatch.matchedText })}>
+                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={quickAdding} title={smartMatch.matchedText} onClick={() => patchQuickDraft({ ignoredSmartText: smartMatch.matchedText })}>
                   <Sparkles size={11} aria-hidden="true" />{smartMatch.matchedText}<X size={10} aria-hidden="true" />
                 </button>
               )}
@@ -497,7 +485,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-date-btn"
-                disabled={s.quickAdding}
+                disabled={quickAdding}
                 aria-label={uiText('日期设置')}
                 aria-expanded={quickPop === 'date'}
                 data-active={Boolean(quickDateLabel && !smartMatch) || undefined}
@@ -510,7 +498,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-chevron"
-                disabled={s.quickAdding}
+                disabled={quickAdding}
                 aria-label={uiText('更多')}
                 aria-expanded={quickPop === 'menu'}
                 data-priority={effectiveQuick.priority !== 'normal' ? effectiveQuick.priority : undefined}
@@ -519,7 +507,7 @@ export function PlannerTaskList({
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
               {quickTitle.trim() && (
-                <button type="submit" className="planner-primary planner-quick-enter" disabled={s.quickAdding || s.busy} aria-label={uiText('添加')} title={uiText('添加')}>
+                <button type="submit" className="planner-primary planner-quick-enter" disabled={quickAdding || Boolean(s.saving)} aria-label={uiText('添加')} title={uiText('添加')}>
                   <CornerDownLeft size={14} aria-hidden="true" />
                 </button>
               )}
