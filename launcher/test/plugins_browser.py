@@ -95,14 +95,12 @@ def check_panels(page, url, base):
     expect(panel.locator('.la-handoff-result')).to_contain_text('2031-01-02')
     assert len(writes) == 1
 
-    panel.locator('[data-kp="count"]').click()
-    field = panel.locator('[name="intuition"]')
-    expect(field).to_have_value('Rows include guest orders.')
+    preview_record = page.locator('[data-action="preview-record"]').first
+    expect(preview_record).to_have_text('查看与保存')
+    preview_record.click()
+    expect(panel.locator('[data-record="intuition"]')).to_have_text('Rows include guest orders.')
+    expect(panel.locator('[name="intuition"], [data-action="save-note"]')).to_have_count(0)
     copy = panel.locator('[data-action="to-notes"]')
-    field.fill('not saved')
-    expect(copy).to_be_disabled()
-    field.fill('Rows include guest orders.')
-    copy.click()
     filename = panel.locator('[name="copy-name"]')
     expect(filename).to_have_value('学习 · Counting visitors.md')
     expect(filename).to_be_focused()
@@ -114,22 +112,90 @@ def check_panels(page, url, base):
     assert 'Rows include guest orders.' in preview and 'Save this observation.' in preview
     assert '历史渐构' not in preview and '学习证据' not in preview and 'not saved' not in preview
     submit = panel.locator('[data-action="createNote"]')
-    field.fill('unsaved after preview')
-    expect(submit).to_be_disabled()
-    expect(panel.locator('.la-handoff')).to_contain_text('请先保存当前修改')
-    field.fill('Rows include guest orders.')
     expect(submit).to_be_enabled()
     target = base / 'notes' / '学习 · Counting visitors.md'
+    # A change in another pane after preview must not leave a stray copy.
+    def stale_record(route):
+        reply = route.fetch().json()
+        reply['value']['revision'] = 'modified-elsewhere'
+        route.fulfill(json=reply)
+    page.route('**/api/learn-anything/note/read', stale_record)
+    submit.click()
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('记录或关联已更新')
     assert not target.exists()
+    page.unroute('**/api/learn-anything/note/read', stale_record)
+    filename.press('Escape')
+    copy.click()
+    expect(filename).to_be_focused()
     target.write_text('existing content')
     submit.click()
     expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
     assert target.read_text() == 'existing content'
     filename.fill('Visitor study.md')
+    # A 5xx without a write lets the user recover the filename and preview, even after leaving the record.
+    def interrupt_copy(route):
+        if route.request.post_data_json.get('method') == 'namedCopy':
+            route.fulfill(json={'ok': False, 'error': {'status': 503}})
+        else:
+            route.continue_()
+    page.route('**/api/corilo-notes/workspace/fs', interrupt_copy)
+    submit.click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    page.unroute('**/api/corilo-notes/workspace/fs', interrupt_copy)
+    panel.locator('[data-view="map"]').click()
+    panel.locator('[data-kp="count"]').click()
+    panel.locator('[data-action="recover-draft"]').click()
+    expect(filename).to_have_value('Visitor study.md')
+    assert panel.locator('.la-handoff pre').inner_text() == preview
     submit.click()
     expect(panel.locator('.la-handoff-result')).to_contain_text('Visitor study.md')
     assert (base / 'notes' / 'Visitor study.md').read_text() == preview
-    panel.locator('.la-handoff-result button').click()
+    # A later read reuses the stored link. A rename can be repaired without creating a new file.
+    opened = panel.locator('[data-action="open-linked"]')
+    expect(opened).to_be_visible()
+    panel.locator('[data-view="map"]').click()
+    panel.locator('[data-kp="count"]').click()
+    expect(opened).to_be_visible()
+    expect(copy).to_have_count(0)
+    renamed = base / 'notes' / 'Visitor study renamed.md'
+    (base / 'notes' / 'Visitor study.md').rename(renamed)
+    opened.click()
+    expect(panel.locator('.la-note-link [role="alert"]')).to_contain_text('找不到')
+    panel.locator('[data-action="choose-link"]').click()
+    panel.locator('[name="note-path"]').fill(renamed.name)
+    panel.locator('[data-action="confirmLink"]').click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text(renamed.name)
+    panel.locator('[data-action="choose-link"]').click()
+    panel.locator('[data-action="unlink"]').click()
+    expect(copy).to_be_visible()
+    assert renamed.read_text() == preview
+
+    # Lose the response after Notes has written the file. Linking the resulting
+    # document must neither create a duplicate nor overwrite a later user edit.
+    def lose_note_receipt(route):
+        if route.request.post_data_json.get('method') != 'namedCopy':
+            route.continue_()
+            return
+        committed = route.fetch().json()
+        assert committed['ok'] and committed['value']['path'] == recovered.name
+        route.fulfill(json={'ok': False, 'error': {'status': 503}})
+    recovered = base / 'notes' / 'Visitor study recovered.md'
+    copy.click()
+    filename.fill(recovered.name)
+    page.route('**/api/corilo-notes/workspace/fs', lose_note_receipt)
+    submit.click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    page.unroute('**/api/corilo-notes/workspace/fs', lose_note_receipt)
+    assert recovered.read_text() == preview
+    recovered.write_text('User edit after the lost response')
+    panel.locator('[data-action="choose-link"]').click()
+    expect(panel.locator('[name="note-path"]')).to_have_value(recovered.name)
+    panel.locator('[data-action="confirmLink"]').click()
+    expect(opened).to_be_visible()
+    expect(panel.locator('.la-handoff-result')).to_contain_text(recovered.name)
+    assert recovered.read_text() == 'User edit after the lost response'
+    assert list(recovered.parent.glob('Visitor study recovered*')) == [recovered]
+    opened.click()
     expect(page.locator('iframe').content_frame.locator('#sidebar')).to_contain_text('Visitor study')
     click('Superagent')
     click('打开主 Session')
@@ -159,10 +225,17 @@ def check_panels(page, url, base):
     panel.locator('[data-action="createTask"]').click()
     expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
     expect(panel.locator('[data-action="createTask"]')).to_have_count(0)
-    panel.locator('.la-handoff-result button').click()
+    page.unroute('**/api/corilo-todos/v2/tasks/create', lose_receipt)
+    panel.locator('[data-action="recover-draft"]').click()
+    expect(title).to_have_value('Inbox lesson')
+    expect(panel.locator('[name="step-day"]')).to_have_value('')
+    panel.locator('[data-action="createTask"]').click()
+    expect(panel.locator('.la-handoff-result')).to_contain_text('已放入收集箱')
+    assert writes[1].post_data_json['requestId'] == writes[2].post_data_json['requestId']
+    panel.locator('[data-action="open-destination"]').click()
     page.locator('button[data-view="inbox"]').click()
     expect(page.locator('.planner-task-title').filter(has_text='Inbox lesson')).to_have_count(1)
-    assert len(writes) == 2
+    assert len(writes) == 3
     assert not errors, errors
 
 
