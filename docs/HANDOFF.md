@@ -8,6 +8,25 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 8d13d72 审查后的九项修复
+
+以下编号对应两轮改造的审查报告。复查使用分支 `feat/focus-and-linked-learning-notes` 上的四个实现提交。
+
+| 审查项 | 实现提交 | 复查步骤和预期 |
+|---|---|---|
+| 1、3、7 · Todos | `6f9fe9f`、`39dc45d` | 筛选回收站后隐藏清空按钮。确认期间即使任务数量不变，换掉其中一条也会拒绝原确认。延迟快速添加响应，再编辑另一条任务，检查标题、正文、焦点和落库内容。快速添加和完整表单丢失成功回包后，原样重试各只产生一条任务。 |
+| 2、8 · SuperAgent | `1da9664` | 对超限记忆文件执行追加或替换，检查含 CRLF、空行和多字节字符的原文件逐字节不变。切换插件或主对话后，按路径找回草稿。文件被外部修改时停止保存。 |
+| 4、6 · Tutor | `dd10bf8` | 从旧对话卡片打开已移出路线的知识点，只读查看原记录并可下载。同名知识点在复习、纠错和学徒练习中按章节及章内位置区分。 |
+| 5、9 · Tutor 与 Todos、Notes | `dd10bf8` | 修改学习目标或下一步后，待办草稿保留原始来源、标题、日期和请求编号。单篇转存前只修改来源，首次确认不创建文件，保留自定义文件名并更新预览。重新确认后，文件内容与新预览一致。 |
+
+**升级提示**　`tasks/empty-trash` 要求传入未筛选回收站的 `trashSnapshot` 作为 `snapshot`。缺失或格式错误返回 `schedule/400`，过期返回 `schedule/409`。请先保存草稿再刷新旧页面。页面草稿保存在内存中。Todos 请求去重仅覆盖当前服务进程最近 500 次带编号的创建。刷新页面、重启服务或缓存淘汰后，请先核对任务列表。
+
+在 Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 上使用临时工作区和合成数据复查。
+
+- `check:dsh` 通过。Tutor 299、SuperAgent 48、Todos 77、Notes 80、仓库工具 20、启动测试 9，共 533 项通过。Notes 使用 restic 0.18.0 验证加密备份和逐字节恢复。Tutor 构建压缩了内联 CSS 的空白字符，客户端为 216,827 字节，保留 225,000 字节上限。
+- 真实 Cordis 和 DSH Web 搭配本机模拟模型，Tutor 的两种 `useDecisions` 配置各完成 18 次调用，SuperAgent 捕获 7 次模型请求。Chromium 通过 Tutor 六套脚本、Todos 规划和双语、SuperAgent 概览和子对话、四插件联测 `launcher/test/plugins_browser.py` 及旧应用的 `browser_smoke.py`、`browser_review.py` 和 `browser_sync.py`。
+- 本机没有可用的 SQL 沙箱，已确认宿主拒绝无隔离执行。窄屏和触摸由 Chromium 模拟，未使用实体手机或线上模型。
+
 ## 四插件交互与按需批量转存
 
 分支 `feat/focus-and-linked-learning-notes` 的 `991c72c` 接续下节的改动。原改造表中剩余 19 项的实现和复查入口如下。
