@@ -43,9 +43,17 @@ Open the private authenticated URL printed by Harness and select Todos in the si
 
 - Type `/todo` in chat to browse today’s and overdue tasks. Type `/todo tomorrow 3pm Submit report` to add a scheduled task.
 - Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list. The interface asks for confirmation before deleting a list, permanently deleting an individual task or emptying Trash.
+- You can edit another task during quick entry. If you switch views or open another editor before the new task is saved, your current selection and input stay in place.
+- Empty Trash appears only when there are no filters. The confirmation shows the count when the dialog opened. If a task is added, restored or deleted again, close the dialog and review the refreshed list before confirming again.
 - Month, week, day and agenda views display tasks with a start. Rescheduling on the calendar updates the same task. All-day entries use dates and timed entries use explicit instants. Ends are exclusive.
 - Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. Reminders claimed together produce one in-app alert and at most one browser notification. Open the summary to view each reminder individually.
-- Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 removed the old write-version checks and request receipts. Check existing records when a write outcome is uncertain.
+- Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 does not keep durable write receipts.
+
+### Writes and retries
+
+Quick entry and the new task editor keep a `requestId` with each draft. Retrying the same submission reuses the ID. Changing the submitted content or starting another creation after success generates a new ID. The service caches only the last 500 keyed creations in memory. If a reply is lost, check the task list first. Retries after a page reload, service restart or cache eviction can create duplicates.
+
+Unfiltered Trash results from `tasks/list` include `trashSnapshot`. The page sends this value as `snapshot` to `tasks/empty-trash`. The server verifies the snapshot and empties Trash in one write transaction. A changed snapshot returns `schedule/409`. Older clients can still empty all of Trash with no argument, without snapshot protection.
 
 ## Export and backup
 

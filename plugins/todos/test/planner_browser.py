@@ -494,6 +494,168 @@ def exercise_write_guards(page):
     assert page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks'] == []
 
 
+def exercise_snapshot_guard(page):
+    api = urljoin(page.url, '/api/corilo-todos/v2/')
+    identity = page.request.post(api + 'identity', data={}).json()['value']
+    headers = {'x-corilo-todos-id': identity['id']}
+
+    def post(method, args):
+        result = page.request.post(api + method, headers=headers, data=args).json()
+        assert result['ok'], result
+        return result['value']
+
+    deleted = datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+    first, second = [post('tasks/create', {'value': {
+        'title': name, 'priority': priority, 'deletedAt': deleted,
+    }}) for name, priority in [('第一条', 'urgent'), ('第二条', 'normal')]]
+    page.locator('.planner-brand-actions summary').click()
+    page.locator('.planner-brand-menu').get_by_text('回收站', exact=True).click()
+    empty = page.get_by_role('button', name='清空回收站', exact=True)
+    rows = page.locator('.planner-trash-rows li')
+    expect(rows).to_have_count(2)
+    expect(empty).to_be_enabled()
+    for strategy in ['query', 'priority']:
+        page.locator('.planner-search-toggle').click()
+        if strategy == 'query':
+            search = page.locator('.planner-search input')
+            search.fill('第一条')
+        else:
+            page.locator('.planner-priority-pills [data-priority=urgent]').click()
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text('第一条')
+        expect(empty).to_have_count(0)
+        page.locator('.planner-search-footer button').click()
+        expect(rows).to_have_count(2)
+        expect(empty).to_be_enabled()
+
+    dialog = page.get_by_role('dialog', name='清空回收站')
+    confirm = dialog.get_by_role('button', name='确认清空')
+    empty.click()
+    expect(dialog).to_contain_text('全部 2 项')
+    # Another client swaps one row while the count remains two.
+    post('tasks/update', {'id': second['id'], 'patch': {'deletedAt': None}})
+    third = post('tasks/create', {'value': {'title': '第三条', 'deletedAt': deleted}})
+    with page.expect_response(api + 'tasks/empty-trash') as stale:
+        confirm.click()
+    assert stale.value.json()['error']['code'] == 'schedule/409'
+    expect(dialog.get_by_role('alert')).to_contain_text('回收站内容已变化')
+    expect(confirm).to_be_disabled()
+    assert {task['id'] for task in post('tasks/list', {'view': 'trash'})['items']} == {first['id'], third['id']}
+    dialog.get_by_role('button', name='取消').click()
+    expect(rows.filter(has_text='第三条')).to_have_count(1)
+    empty.click()
+    confirm.click()
+    expect(dialog).to_have_count(0)
+    assert [task['id'] for task in post('export', {})['tasks']] == [second['id']]
+
+
+def exercise_create_recovery(page):
+    api = urljoin(page.url, '/api/corilo-todos/v2/')
+    identity = page.request.post(api + 'identity', data={}).json()['value']
+    headers = {'x-corilo-todos-id': identity['id']}
+    create = api + 'tasks/create'
+    quick = page.get_by_role('textbox', name='快速添加任务', exact=True)
+    editor = page.locator('.planner-editor')
+    title = editor.get_by_label('标题', exact=True)
+    body = editor.get_by_label('说明', exact=True)
+    ids = []
+    page.on('request', lambda req: ids.append(req.post_data_json['requestId']) if req.url == create else None)
+
+    def view(key):
+        page.locator(f'.planner-sidebar button[data-view="{key}"]').click()
+
+    def tasks():
+        return page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks']
+
+    def lose_response(route):
+        # Commit in the real DSH service, then replace its successful reply with a transport failure.
+        assert route.fetch().json()['ok']
+        route.fulfill(status=503)
+
+    view('today')
+    for mode in ['quick', 'editor']:
+        for changed in [False, True]:
+            name = f'重试 {mode} {changed}'
+            if mode == 'editor':
+                view('calendar')
+                page.locator('.planner-calendar-add').click()
+                body.fill('已输入的说明')
+            field = quick if mode == 'quick' else title
+            field.fill(name)
+            page.route(create, lose_response, times=1)
+            field.press('Enter')
+            alert = page.locator('.planner-floating-alert') if mode == 'quick' else editor.get_by_role('alert')
+            expect(alert).to_contain_text('连接失败')
+            expect(field).to_have_value(name)
+            if mode == 'editor':
+                expect(body).to_have_value('已输入的说明')
+            assert len([task for task in tasks() if task['title'] == name]) == 1
+            if changed:
+                if mode == 'quick':
+                    field.fill(name + ' 修改')
+                else:
+                    body.fill('修改后的说明')
+            field.press('Enter')
+            if mode == 'quick':
+                expect(quick).to_have_value('')
+                editor.locator('.planner-editor-close').click()
+            expect(editor).to_have_count(0)
+            matching = [task for task in tasks() if task['title'].startswith(name)]
+            assert len(matching) == (2 if changed else 1), matching
+            assert ids[-2] and ids[-1] and (ids[-2] != ids[-1]) == changed
+            if changed and mode == 'editor':
+                assert {task['body'] for task in matching} == {'已输入的说明', '修改后的说明'}
+    assert len(set(ids)) == 6
+
+    view('today')
+    pending = []
+
+    def hold_quick(name):
+        quick.fill(name)
+        page.route(create, lambda route: pending.append(route), times=1)
+        with page.expect_request(create):
+            quick.press('Enter')
+
+    hold_quick('迟到的响应')
+    page.locator('.planner-task-title').filter(has_text='重试 quick False').first.click()
+    with page.expect_response(api + 'tasks/update'):
+        title.fill('等待时修改标题')
+        body.fill('等待时修改的正文')
+        pending.pop().continue_()
+        expect(quick).to_have_value('')
+        expect(body).to_be_focused()
+    expect(title).to_have_value('等待时修改标题')
+    expect(body).to_have_value('等待时修改的正文')
+    expect(body).to_be_focused()
+    assert any(t['title'] == '等待时修改标题' and t['body'] == '等待时修改的正文' for t in tasks())
+    editor.locator('.planner-editor-close').click()
+
+    # Even returning to the same view cannot give a late request the editor back.
+    hold_quick('切换视图后完成')
+    view('all')
+    view('today')
+    pending.pop().continue_()
+    expect(quick).to_have_value('')
+    expect(editor).to_have_count(0)
+    expect(page.locator('.planner-task-title').filter(has_text='切换视图后完成')).to_have_count(1)
+
+    # A new unsaved editor is also independent from a previously submitted quick add.
+    hold_quick('新建编辑器打开后完成')
+    view('calendar')
+    page.locator('.planner-calendar-add').click()
+    title.fill('尚未提交的新草稿')
+    body.fill('不要覆盖这段文字')
+    with page.expect_response(create):
+        pending.pop().continue_()
+    expect(title).to_have_value('尚未提交的新草稿')
+    expect(body).to_have_value('不要覆盖这段文字')
+    expect(body).to_be_focused()
+    title.press('Enter')
+    expect(editor).to_have_count(0)
+    persisted = {task['title']: task['body'] for task in tasks()}
+    assert persisted['尚未提交的新草稿'] == '不要覆盖这段文字'
+    assert persisted['新建编辑器打开后完成'] == ''
+
 
 with planner_page() as page:
     exercise(page)
@@ -502,8 +664,10 @@ with planner_page(touch=True) as page:
     exercise_accessibility(page)
 with planner_page() as page:
     exercise_write_guards(page)
+    exercise_snapshot_guard(page)
+    exercise_create_recovery(page)
 with planner_page(missing_identity=True) as page:
     expect(page.get_by_role('alert').filter(has_text='任务连接失败')).to_be_visible()
     expect(page.get_by_role('textbox', name='快速新增待办')).to_have_count(0)
 
-print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard focus, narrow screens, tablet touch, undo, delete confirmations, trash, calendar drag, write guards and retry, identity failure')
+print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard focus, narrow screens, tablet touch, undo, delete confirmations, trash, calendar drag, write guards, trash snapshots, lost replies, late creates and identity failure')

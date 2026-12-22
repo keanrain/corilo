@@ -256,9 +256,13 @@ export function PlannerTaskList({
   const quickKeyboard = React.useRef(false);
   const quickComposing = React.useRef(false);
   const ctxRef = React.useRef(null);
-  const [quickTitle, setQuickTitle] = React.useState('');
-  const [quickOverrides, setQuickOverrides] = React.useState({});
-  const [ignoredSmartText, setIgnoredSmartText] = React.useState('');
+  const { title: quickTitle = '', overrides: quickOverrides = {}, ignoredSmartText = '' } = s.quickDraft ?? {};
+  function patchQuickDraft(change) {
+    set((old) => ({ quickDraft: { ...old.quickDraft, ...change } }));
+  }
+  function updateQuickOverrides(change) {
+    patchQuickDraft({ overrides: { ...quickOverrides, ...change } });
+  }
   const [quickPop, setQuickPop] = React.useState(''); // '' | 'date' | 'menu'
   const [menuListsOpen, setMenuListsOpen] = React.useState(false);
   const [localCollapsed, setLocalCollapsed] = React.useState(() => new Set());
@@ -331,8 +335,6 @@ export function PlannerTaskList({
   const groups = groupAndSortTasks(s.items, s.view, sortBy, s.zone);
 
   React.useEffect(() => {
-    setQuickOverrides({});
-    setIgnoredSmartText('');
     setQuickPop('');
     setMenuListsOpen(false);
     setCtxMenu(null);
@@ -401,7 +403,7 @@ export function PlannerTaskList({
   const manualDate = Object.prototype.hasOwnProperty.call(quickOverrides, 'startAt');
   const rawSmartMatch = !manualDate ? parseSmartDate(quickTitle, s.zone) : null;
   React.useEffect(() => {
-    if (!rawSmartMatch && ignoredSmartText) setIgnoredSmartText('');
+    if (!rawSmartMatch && ignoredSmartText) patchQuickDraft({ ignoredSmartText: '' });
   }, [rawSmartMatch, ignoredSmartText]);
   const smartMatch = rawSmartMatch && rawSmartMatch.matchedText !== ignoredSmartText ? rawSmartMatch : null;
 
@@ -438,9 +440,6 @@ export function PlannerTaskList({
     setQuickPop('');
     const ok = await quickAddTask(finalTitle, finalOverrides);
     if (ok) {
-      setQuickTitle('');
-      setQuickOverrides({});
-      setIgnoredSmartText('');
       setQuickPop('');
       setMenuListsOpen(false);
     }
@@ -467,8 +466,7 @@ export function PlannerTaskList({
                 readOnly={s.quickAdding}
                 onChange={(e) => {
                   const next = e.target.value;
-                  setQuickTitle(next);
-                  if (!next.trim() && ignoredSmartText) setIgnoredSmartText('');
+                  patchQuickDraft({ title: next, ...(!next.trim() ? { ignoredSmartText: '' } : {}) });
                 }}
                 onCompositionStart={() => { quickComposing.current = true; }}
                 onCompositionEnd={() => { quickComposing.current = false; }}
@@ -476,12 +474,12 @@ export function PlannerTaskList({
                   if (s.quickAdding || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Escape') {
                     if (quickPop) { e.preventDefault(); setQuickPop(''); }
-                    else if (quickTitle) { e.preventDefault(); setQuickTitle(''); setIgnoredSmartText(''); }
+                    else if (quickTitle) { e.preventDefault(); set({ quickDraft: null, quickAttempt: null }); }
                   }
                 }}
               />
               {smartMatch && (
-                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={s.quickAdding} title={smartMatch.matchedText} onClick={() => setIgnoredSmartText(smartMatch.matchedText)}>
+                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={s.quickAdding} title={smartMatch.matchedText} onClick={() => patchQuickDraft({ ignoredSmartText: smartMatch.matchedText })}>
                   <Sparkles size={11} aria-hidden="true" />{smartMatch.matchedText}<X size={10} aria-hidden="true" />
                 </button>
               )}
@@ -533,12 +531,12 @@ export function PlannerTaskList({
                   value={effectiveQuick}
                   zone={s.zone}
                   onApply={(next) => {
-                    setQuickOverrides((old) => ({ ...old, ...next }));
+                    updateQuickOverrides(next);
                     setQuickPop('');
                     quickInput.current?.focus({ preventScroll: true });
                   }}
                   onClear={(cleared) => {
-                    setQuickOverrides((old) => ({ ...old, ...cleared }));
+                    updateQuickOverrides(cleared);
                     setQuickPop('');
                     quickInput.current?.focus({ preventScroll: true });
                   }}
@@ -572,7 +570,7 @@ export function PlannerTaskList({
                         aria-label={uiText(label)}
                         title={uiText(label)}
                         aria-pressed={effectiveQuick.priority === key}
-                        onClick={() => setQuickOverrides((old) => ({ ...old, priority: key }))}
+                        onClick={() => updateQuickOverrides({ priority: key })}
                       >
                         <Flag size={16} aria-hidden="true" />
                       </button>
@@ -587,11 +585,11 @@ export function PlannerTaskList({
                 </button>
                 {menuListsOpen && (
                   <div className="planner-qm-lists">
-                    <button type="button" aria-pressed={!effectiveQuick.listId} onClick={() => { setQuickOverrides((old) => ({ ...old, listId: null })); setMenuListsOpen(false); }}>
+                    <button type="button" aria-pressed={!effectiveQuick.listId} onClick={() => { updateQuickOverrides({ listId: null }); setMenuListsOpen(false); }}>
                       {uiText('收集箱')}
                     </button>
                     {lists.map((l) => (
-                      <button key={l.id} type="button" aria-pressed={effectiveQuick.listId === l.id} onClick={() => { setQuickOverrides((old) => ({ ...old, listId: l.id })); setMenuListsOpen(false); }}>
+                      <button key={l.id} type="button" aria-pressed={effectiveQuick.listId === l.id} onClick={() => { updateQuickOverrides({ listId: l.id }); setMenuListsOpen(false); }}>
                         <span className="planner-list-dot" style={{ '--planner-list-color': resolveListColor(l.name, l.color) }} />
                         {l.name}
                       </button>

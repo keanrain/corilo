@@ -37,7 +37,11 @@ function plannerStore(identity) {
     editor: null,
     busy: false,
     quickAdding: false,
+    quickDraft: null,
+    quickAttempt: null,
     emptyingTrash: false,
+    trashSnapshot: null,
+    selectionVersion: 0,
     loading: false,
     loaded: false,
     error: "",
@@ -47,7 +51,15 @@ function plannerStore(identity) {
   function set(change) {
     const patch = typeof change === "function" ? change(snapshot) : change;
     if (!patch) return;
-    snapshot = { ...snapshot, ...patch };
+    const next = { ...snapshot, ...patch };
+    const viewChanged = next.view !== snapshot.view || next.listId !== snapshot.listId
+      || next.query !== snapshot.query || next.priority !== snapshot.priority;
+    // Going away and back during a pending quick add is still a new selection.
+    if (viewChanged || Object.hasOwn(patch, "view") || next.editor !== snapshot.editor) next.selectionVersion++;
+    if (viewChanged && !next.quickDraft?.title) next.quickDraft = null;
+    // A filter change or optimistic row removal invalidates the previous list immediately.
+    if (viewChanged || (next.items !== snapshot.items && !patch.trashSnapshot)) next.trashSnapshot = null;
+    snapshot = next;
     for (const listener of listeners) listener();
   }
   function subscribe(listener) {
@@ -171,7 +183,7 @@ export function usePlanner(identity, controller = null) {
     });
   }, [set]);
 
-  const editor = usePlannerEditor({ get, set, call, refresh, showToast });
+  const editor = usePlannerEditor({ get, set, call, refresh, showToast, mounted });
   const editorRef = useRef(editor);
   editorRef.current = editor;
 

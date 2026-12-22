@@ -334,6 +334,44 @@ test("rescheduleOverdue moves single-day, multi-day, and timed overdue items to 
   }
 });
 
+test("empty trash requires an unchanged unfiltered snapshot when supplied", async (t) => {
+  const { store } = await fixture(t);
+  const { scheduleMethods } = await import("../schedule-api.mjs");
+  const methods = scheduleMethods(store);
+  const list = (filter = {}) => methods["tasks/list"][1]({ view: "trash", ...filter });
+  const empty = (snapshot) => methods["tasks/empty-trash"][1]({ snapshot });
+  const deletedAt = "2026-11-15T03:00:00Z";
+  const a = await store.createTask({ title: "first", priority: "urgent", deletedAt });
+  const b = await store.createTask({ title: "second", deletedAt });
+  const trash = await list();
+  assert.equal(trash.total, 2);
+  assert.ok(trash.trashSnapshot);
+  assert.equal((await list()).trashSnapshot, trash.trashSnapshot);
+  for (const filter of [{ query: "first" }, { priority: "urgent" }, { listId: "missing" }]) {
+    assert.equal((await list(filter)).trashSnapshot, undefined);
+  }
+  for (const invalid of [null, "", 2, {}]) {
+    await assert.rejects(empty(invalid), { status: 400 });
+  }
+
+  const c = await store.createTask({ title: "added after confirmation", deletedAt });
+  await assert.rejects(empty(trash.trashSnapshot), { status: 409 });
+  assert.equal((await list()).total, 3);
+  const beforeRestore = await list();
+  await store.updateTask(b.id, { deletedAt: null });
+  await assert.rejects(empty(beforeRestore.trashSnapshot), { status: 409 });
+  // An unchanged count cannot authorize deleting a different set of rows.
+  await assert.rejects(empty(trash.trashSnapshot), { status: 409 });
+  const current = await list();
+  assert.deepEqual(new Set(current.items.map((item) => item.id)), new Set([a.id, c.id]));
+  await store.updateTask(a.id, { deletedAt: "2026-11-15T04:00:00Z" });
+  await assert.rejects(empty(current.trashSnapshot), { status: 409 });
+  const final = await list();
+  assert.deepEqual(await empty(final.trashSnapshot), { count: 2 });
+  assert.equal((await list()).total, 0);
+  assert.equal((await store.readTask(b.id)).deletedAt, null);
+});
+
 test("trash view, purgeTask, emptyTrash, markAllNotificationsRead, and summary counts work end-to-end", async (t) => {
   const { store } = await fixture(t);
   const { markAllNotificationsRead } = await import("../reminders.mjs");

@@ -251,23 +251,24 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
   );
 }
 
-function ConfirmDeleteDialog({ target, count, error, onConfirm, onClose }) {
+function ConfirmDeleteDialog({ target, trashSnapshot, error, onConfirm, onClose }) {
   const cancelBtn = useRef(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   useModalFocus(true, cancelBtn, onClose, busy);
 
   const empty = target.kind === 'empty';
+  const stale = empty && target.snapshot !== trashSnapshot;
   const list = target.kind === 'list';
   const title = uiText(empty ? '清空回收站' : list ? '删除清单' : '彻底删除');
   const message = empty
-    ? uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count })
+    ? uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count: target.count })
     : list
       ? uiText('删除清单「{name}」？此操作无法撤销。', { name: target.entry.name })
       : uiText('彻底删除任务「{title}」？此操作无法撤销。', { title: target.task.title });
 
   async function handleConfirm() {
-    if (pending.current) return;
+    if (pending.current || stale) return;
     pending.current = true;
     setBusy(true);
     try {
@@ -288,10 +289,12 @@ function ConfirmDeleteDialog({ target, count, error, onConfirm, onClose }) {
           </button>
         </div>
         <p className="planner-modal-copy">{message}</p>
-        {error && <p className="planner-alert" role="alert">{uiError(error)}</p>}
+        {(error || (stale && !busy)) && (
+          <p className="planner-alert" role="alert">{uiError(error || '回收站内容已变化，请关闭弹窗并重新确认。')}</p>
+        )}
         <div className="planner-modal-footer">
           <button ref={cancelBtn} type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
-          <button type="button" className="planner-danger-button" disabled={busy || (empty && !count)} onClick={() => void handleConfirm()}>
+          <button type="button" className="planner-danger-button" disabled={busy || stale} onClick={() => void handleConfirm()}>
             {uiText(empty ? '确认清空' : '确认删除')}
           </button>
         </div>
@@ -560,14 +563,14 @@ export function Planner({ identity, controller = null }) {
                 </div>
                 {taskView && (
                   <div className="planner-heading-tools">
-                    {s.view === 'trash' && s.items.length > 0 && (
+                    {s.view === 'trash' && !filtered && !s.listId && s.trashSnapshot && s.items.length > 0 && (
                       <button
                         type="button"
                         className="planner-heading-danger-btn"
                         aria-label={uiText('清空回收站')}
                         title={uiText('清空回收站')}
-                        disabled={s.emptyingTrash}
-                        onClick={() => requestDelete({ kind: 'empty' })}
+                        disabled={s.loading || s.emptyingTrash}
+                        onClick={() => requestDelete({ kind: 'empty', snapshot: s.trashSnapshot, count: s.items.length })}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         <span>{uiText('清空回收站')}</span>
@@ -773,11 +776,11 @@ export function Planner({ identity, controller = null }) {
       {deleteTarget && (
         <ConfirmDeleteDialog
           target={deleteTarget}
-          count={s.items.length}
+          trashSnapshot={s.trashSnapshot}
           error={s.error}
           onConfirm={async () => {
             try {
-              if (deleteTarget.kind === 'empty') return await emptyAllTrash();
+              if (deleteTarget.kind === 'empty') return await emptyAllTrash(deleteTarget.snapshot);
               if (deleteTarget.kind === 'task') return await planner.purgeDeletedTask(deleteTarget.task);
               await deleteList(deleteTarget.entry.id);
               return true;

@@ -28,7 +28,7 @@ export function scheduleMethods(store) {
     "tasks/reorder": [["ids"], (a) => store.reorderTasks(a.ids)],
     "tasks/reschedule-overdue": [["timeZone", "targetDate"], (a) => store.rescheduleOverdue(a)],
     "tasks/purge": [["id"], (a) => store.purgeTask(a.id)],
-    "tasks/empty-trash": [[], () => store.emptyTrash()],
+    "tasks/empty-trash": [["snapshot"], (a) => store.emptyTrash(a.snapshot)],
     "lists/create": [["name", "color"], (a) => store.createList(a)],
     "lists/update": [["id", "name", "color", "sortOrder"], (a) => store.updateList(a)],
     "lists/delete": [["id"], (a) => store.deleteList(a)],

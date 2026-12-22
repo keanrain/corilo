@@ -18,6 +18,13 @@ import { fail, Temporal, date, dayAt, instant, zone } from "./date-values.mjs";
 
 const MAX_IDEMPOTENCY_CACHE = 500;
 
+// Bind confirmation to membership and deletion versions without sending a large ID list.
+function trashSnapshot(items) {
+  const versions = items.map(({ id, deletedAt, updatedAt }) => [id, deletedAt, updatedAt]);
+  versions.sort(([a], [b]) => a.localeCompare(b));
+  return createHash("sha256").update(JSON.stringify(versions)).digest("hex");
+}
+
 function validateRequestId(requestId) {
   if (
     typeof requestId !== "string" ||
@@ -206,7 +213,11 @@ export class ScheduleService extends SQLiteStore {
 
   async tasks(args = {}) {
     await this.check();
-    return queryTasks(this, args);
+    const result = queryTasks(this, args);
+    if (args.view === "trash" && !args.query && !args.priority && !args.listId) {
+      result.trashSnapshot = trashSnapshot(result.items);
+    }
+    return result;
   }
 
   async taskSummary(args = {}) {
@@ -385,9 +396,21 @@ export class ScheduleService extends SQLiteStore {
     });
   }
 
-  async emptyTrash() {
+  async emptyTrash(snapshot) {
+    // Preserve the original no-argument API for older clients. Planner always supplies a snapshot.
+    if (snapshot !== undefined && (typeof snapshot !== "string" || !/^[0-9a-f]{64}$/.test(snapshot))) {
+      throw fail("回收站快照无效");
+    }
     await this.check();
     return this.transaction(() => {
+      if (snapshot !== undefined) {
+        const current = this.db.prepare(
+          "SELECT id, deleted_at AS deletedAt, updated_at AS updatedAt FROM tasks WHERE deleted_at IS NOT NULL",
+        ).all();
+        if (trashSnapshot(current) !== snapshot) {
+          throw fail("回收站内容已变化，请关闭弹窗并重新确认。", 409);
+        }
+      }
       const res = this.db
         .prepare("DELETE FROM tasks WHERE deleted_at IS NOT NULL")
         .run();
