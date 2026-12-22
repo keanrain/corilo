@@ -515,7 +515,7 @@ test('F6: computeLearnStats exposes current stage only, StageGoalDock never touc
   })
   assert.match(visibleHtml, /阶段 2\/2/)
   assert.match(visibleHtml, /分组聚合/)
-  assert.match(visibleHtml, /已掌握 0\/1/)
+  assert.match(visibleHtml, /共 1 个知识点/)
   assert.equal(goalServiceTouched, false)
 
   // Client bundle loads cleanly in sandbox and registers actionCards + sessionPanelActivities + dock.
@@ -537,11 +537,11 @@ test('StageGoalBar renders exploring and dual progress states', () => {
     stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 2, mastered: 0, total: 4 },
   })
   assert.match(exploringHtml, /data-progress="exploring"/)
-  assert.match(exploringHtml, /探索中 2\/4/)
+  assert.match(exploringHtml, /在学 2\/4/)
 
   const dualHtml = render(StageGoalBar, {
     sessionId: 'tutor-abc',
     stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 3, mastered: 1, total: 4 },
   })
-  assert.match(dualHtml, /探索 3\/4 · 已掌握 1\/4/)
+  assert.match(dualHtml, /在学 3\/4 · 已掌握 1\/4/)
 })

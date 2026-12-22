@@ -183,7 +183,7 @@ def check_abc(page, url, base):
 
     refresh_text = page.get_by_text('有待复习内容', exact=True)
     refresh_cta = page.get_by_role('button', name='复习', exact=True)
-    expect(page.get_by_role('button', name='续学', exact=True)).to_be_visible(timeout=10000)
+    expect(page.get_by_role('button', name='接着学', exact=True)).to_be_visible(timeout=10000)
     expect(refresh_text).to_be_visible()
     expect(refresh_text).to_have_text('有待复习内容')
     expect(refresh_cta).to_be_visible()

@@ -93,7 +93,7 @@ def check_visuals(page):
     rows = page.locator('.la-row:not(:has([data-action="preview-record"]))')
     expect(rows).to_have_count(8)
     expect(rows.nth(1)).to_have_text('学习记录')
-    expect(rows.nth(2)).to_have_text('复习记录')
+    expect(rows.nth(2)).to_have_text('进展记录')
     simulation.get_by_role('switch').click()
     simulation.locator('[data-action="step"]').click()
     expect(simulation.locator('mark')).to_have_text('1 row remains')
@@ -247,7 +247,7 @@ def check_map(page, panel, post, base):
 def check_route_edits(page, panel, base):
     panel.locator('[data-action="edit-map"]').click()
     criterion = panel.get_by_label('达成标准', exact=True).first
-    evidence = panel.get_by_label('实绩说明', exact=True).first
+    evidence = panel.get_by_label('达成说明', exact=True).first
     met = panel.locator('.la-checkbox input').first
     task = panel.locator('.la-map-edit textarea').nth(1)
     met.check()
@@ -373,7 +373,7 @@ def check_chip_and_locale(page, panel, base, post):
     expect(panel.locator('.la-shortcut-hint')).to_have_count(0)
     chip.click()
     expect(page.get_by_text('Review started.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('请用一个 30 秒的小情境')).last).to_be_visible()
+    expect(page.get_by_text(re.compile('用一个半分钟的小情境')).last).to_be_visible()
     editor.fill('COUNT(*) counts every order.')
     editor.press('Enter')
     expect(page.get_by_text('Recall recorded.', exact=True)).to_be_visible(timeout=20000)
@@ -395,7 +395,7 @@ def check_chip_and_locale(page, panel, base, post):
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()
     expect(page.get_by_text('Resuming the visitor example.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('Please pick up where I left off')).last).to_be_visible()
+    expect(page.get_by_text(re.compile("Let's pick up where I left off")).last).to_be_visible()
     expect(page.get_by_text('I have already seen the clue from last time.', exact=False).last).to_be_visible()
     print('Composer draft safety, warm-up and resume prompts, due chip refresh and live locale change passed.')
 
@@ -447,7 +447,7 @@ def run():
         panel.locator('[data-action="refresh"]').click()
         expect(panel.locator('.la-notes.la-empty')).to_be_visible()
         panel.locator('.la-notes.la-empty button').click()
-        expect(panel.locator('.la-map.la-empty')).to_contain_text('What would you like to solve?')
+        expect(panel.locator('.la-map.la-empty')).to_contain_text('What would you like to tackle first?')
         expect(panel.locator('.la-progress, .la-resume, [data-action="review"]')).to_have_count(0)
         print('320px layout, touch controls, reduced motion and empty-course fallback passed.')
     print('DSH Web tutor checks passed in Chromium with a loopback model.')

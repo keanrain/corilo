@@ -118,7 +118,7 @@ def check_topics_panel(page, url, base):
     try:
         page.locator('[data-action="save-rename"]').click()
         alert = panel.locator('.la-topics-alert[role="alert"]')
-        expect(alert).to_have_text('已有同名主题，请换一个名称。', timeout=10000)
+        expect(alert).to_have_text('已经有同名主题了，换一个名字吧。', timeout=10000)
     finally:
         allow_409 = False
     rename_input.press('Escape')
