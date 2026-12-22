@@ -160,9 +160,11 @@ def check_abc(page, url, base):
     shot(page, 'f2_card_draft_guard')
     expect(next_options).to_have_count(2)
 
-    editor.fill('')
-    # Resume also accepts a nonempty draft by appending to it. Wait for
-    # the host to publish an empty input before using the send-only card.
+    # Focus moved to the card. Exercise the host's keyboard deletion path
+    # and check both the visible text and the published composer state.
+    editor.press('ControlOrMeta+a')
+    editor.press('Backspace')
+    expect(editor).to_have_text('')
     expect(panel.locator('.la-shortcut-hint')).to_have_count(0)
     expect(resume_button).to_be_enabled()
     next_options.first.click()
