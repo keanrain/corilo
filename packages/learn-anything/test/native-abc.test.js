@@ -157,7 +157,6 @@ test('F1: persistMaterial creates reader.txt, resolveSourceTargets is read-only,
       chapters: [], stats: { total: 0, mastered: 0, due: 0, fading: 0 },
       sourceLabels: { [ref2]: targets[ref2].label }, sourceTargets: { [ref2]: targets[ref2] },
     } },
-    notePages: new Map(),
     onOpenSource: () => {},
   })
   assert.match(mapHtml, new RegExp(`<button[^>]+data-source-ref="${ref2}"`))

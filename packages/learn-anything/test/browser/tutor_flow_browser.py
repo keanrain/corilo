@@ -343,7 +343,7 @@ def check_notes(page, panel, post, base):
     panel.locator('[data-action="copy"]').click()
     expect(panel).to_contain_text('已复制 Markdown')
     assert 'A missing ID is still a row.' in page.evaluate('navigator.clipboard.readText()')
-    # Preserve compatibility with edits from another tutor or pre-upgrade client.
+    # A concurrent write must invalidate a stale edit and appear after refresh.
     removed = post('note/save', kpId='count', expected=saved['revision'],
                    removeEntryIds=[kp['notebook']['entries'][-1]['id']])
     conflict = post('note/save', 409, kpId='count', expected=saved['revision'], intuition='stale edit')

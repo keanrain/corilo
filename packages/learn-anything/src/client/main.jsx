@@ -29,14 +29,14 @@ const dictionary = ({ meta, ...ui }) => ({ ...ui, 'meta.title': meta.title, 'met
 const zh = dictionary(zhSource), en = dictionary(enSource)
 const TAB = 'corilo-learn'
 
-function Notice({ doc, kind, t }) {
+function Notice({ doc, t }) {
   if (doc.error) return (
     <div className="la-alert" role="alert">
       <span>{errorLabel(doc.error, t)}</span>
       {doc.error.code === 'INVALID_REQUEST' && doc.error.message &&
         <details><summary>{t('error.details')}</summary>{doc.error.message}</details>}
-      {doc.error.latest !== undefined && <div className="la-flex">
-        <button onClick={() => download(kind + '-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
+      {doc.draft && doc.error.latest !== undefined && <div className="la-flex">
+        <button onClick={() => download('map-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
           {t('error.keepCopy')}
         </button>
         <button data-action="reload" onClick={doc.discard}>{t('map.conflictReload')}</button>
@@ -44,7 +44,7 @@ function Notice({ doc, kind, t }) {
     </div>
   )
   if (doc.draft && doc.base?.view && !doc.busy) return <small className="la-muted">{t('tab.draftHint')}</small>
-  if (doc.saved) return <span className="la-saved" role="status">{t(kind === 'map' ? 'map.savedToast' : 'notes.savedToast')}</span>
+  if (doc.saved) return <span className="la-saved" role="status">{t('map.savedToast')}</span>
   return null
 }
 
@@ -94,8 +94,6 @@ function Desk(props) {
   const kpId = currentTopic(map.view, target, explicit)
   const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
-  const drafts = [...note.pages].filter(([, page]) => page.draft)
-  const dirty = drafts.length > 0
 
   function openNote(id, fromMap = false, preview = null) {
     // A chat card can outlive both the cached note and the course it came from.
@@ -174,8 +172,7 @@ function Desk(props) {
             aria-description={map.draft ? t('tab.unsaved') : undefined} onClick={() => setView('map')}>
             <MapIcon size={15} />{t('tab.map')}
           </button>
-          <button data-view="notes" aria-pressed={view === 'notes'} data-draft={dirty}
-            aria-description={dirty ? t('tab.unsaved') : undefined} onClick={() => openNote(kpId)}>
+          <button data-view="notes" aria-pressed={view === 'notes'} onClick={() => openNote(kpId)}>
             <History size={15} />{t('tab.notes')}
           </button>
         </nav>
@@ -185,31 +182,22 @@ function Desk(props) {
         {hasTerminalTab && <button className="la-icon" data-action="open-terminal" aria-label={t('terminal.open')} title={t('terminal.open')}
           onClick={openTerminal}><Terminal size={15} /></button>}
         <button className="la-icon" data-action="refresh" aria-label={t('tab.refresh')} title={t('tab.refresh')}
-          disabled={map.busy || note.busy} onClick={refresh}><RefreshCw size={15} /></button>
+          disabled={map.busy} onClick={refresh}><RefreshCw size={15} /></button>
       </header>
-      <Notice t={t} kind={view} doc={doc} />
+      <Notice t={t} doc={doc} />
       <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
         {view === 'map' && notes && map.view && !map.error && !map.draft &&
           <DetachedCopies destination={notes} course={map.view} t={t} />}
-        {view === 'notes' && drafts.map(([id, page]) => <div key={id} className="la-sheet">
-          {t('notes.detached', { title: page.base.view?.title ?? page.title })}
-          <div className="la-flex">
-            <button onClick={() => download(id + '.json', JSON.stringify(page.draft, null, 2), 'application/json')}>
-              {t('error.keepCopy')}
-            </button>
-            <button onClick={() => note.dismiss(id)}>{t('notes.discard')}</button>
-          </div>
-        </div>)}
         {(doc.base === undefined || (doc.draft && !doc.base?.view) ||
           (view === 'notes' && preview && doc.base === preview.previous)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
             ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
-                openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
+                openNote={id => openNote(id, true)} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
             : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
                 correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={dirty} />}
+                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} />}
       </div>
     </section>
   )

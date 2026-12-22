@@ -188,12 +188,12 @@ test('learning records preserve sources, criteria and archives without an indepe
     resources: [{ title: '参考材料', url: 'm-ab12#3', note: '' }],
     sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' },
   }
-  const mapHtml = render(MapView, { doc: { base: { revision: 'v1' }, view: resolvedMap }, notePages: new Map() })
+  const mapHtml = render(MapView, { doc: { base: { revision: 'v1' }, view: resolvedMap } })
   assert.ok(mapHtml.includes('《SQL 指南》 · 聚合函数'), 'MapView resources should render resolved material title')
   assert.ok(!mapHtml.includes('<p>m-ab12#3</p>'), 'MapView resources should not render raw material block ID')
 })
 
-test('panes share drafts only within one DSH client and session until discard or teardown', () => {
+test('panes share map drafts within a session and clear all read-only records after closure', () => {
   const registry = createDraftRegistry()
   let warn
   const stop = registry.listen({
@@ -210,19 +210,21 @@ test('panes share drafts only within one DSH client and session until discard or
   const close = pane.subscribe(() => {})
   let changes = 0
   const closeSibling = sibling.subscribe(() => changes++)
-  const base = { revision: 'old', view: note }
-  const draft = { intuition: 'private', entries: [] }
-  pane.dispatch('note', 'a', { type: 'read', base })
-  pane.dispatch('note', 'b', { type: 'read', base })
-  pane.dispatch('note', 'a', { type: 'edit', draft })
+  const base = { revision: 'old', view: map }
+  const draft = { ...mapDraft(map), goal: 'private' }
+  pane.dispatch('note', 'a', { type: 'read', base: { revision: 'a', view: note } })
+  assert.equal(unloadBlocked(), false)
+  pane.dispatch('map', 'map', { type: 'read', base })
+  pane.dispatch('map', 'map', { type: 'edit', draft })
   pane.setClueSeen('clue')
   close()
   assert.equal(changes, 4)
-  assert.equal(sibling.snapshot().note.get('a').draft, draft)
-  assert.equal(sibling.snapshot().note.get('a').base, base)
-  assert.equal(sibling.snapshot().note.get('b').draft, undefined)
+  assert.equal(sibling.snapshot().map.get('map').draft, draft)
+  assert.equal(sibling.snapshot().map.get('map').base, base)
+  assert.equal(sibling.snapshot().note.get('a').base.view, note)
   for (const other of [registry.forSession('other'), registry.forSession('s', '/other'), createDraftRegistry().forSession('s')]) {
     assert.equal(other.snapshot().note.size, 0)
+    assert.equal(other.snapshot().map.size, 0)
     assert.equal(other.snapshot().clueSeen, null)
   }
   closeSibling()
@@ -230,16 +232,17 @@ test('panes share drafts only within one DSH client and session until discard or
   const reopened = registry.forSession('s')
   const done = reopened.subscribe(() => {})
   assert.equal(reopened.snapshot().clueSeen, 'clue')
-  assert.equal(reopened.snapshot().note.size, 1)
-  assert.equal(reopened.snapshot().note.get('a').base.view, undefined)
-  const newer = { revision: 'new', view: { ...note, intuition: 'remote' } }
-  reopened.dispatch('note', 'a', { type: 'read', base: newer })
-  const retained = reopened.snapshot().note.get('a')
+  assert.equal(reopened.snapshot().note.size, 0)
+  assert.equal(reopened.snapshot().map.size, 1)
+  assert.equal(reopened.snapshot().map.get('map').base.view, undefined)
+  const newer = { revision: 'new', view: { ...map, goal: 'remote' } }
+  reopened.dispatch('map', 'map', { type: 'read', base: newer })
+  const retained = reopened.snapshot().map.get('map')
   assert.equal(retained.draft, draft)
   assert.equal(retained.base.revision, 'old')
   assert.equal(retained.error.latest, newer)
-  reopened.dispatch('note', 'a', { type: 'discard' })
-  assert.equal(reopened.snapshot().note.get('a').base, newer)
+  reopened.dispatch('map', 'map', { type: 'discard' })
+  assert.equal(reopened.snapshot().map.get('map').base, newer)
   assert.equal(unloadBlocked(), false)
   done()
   stop()
@@ -278,22 +281,20 @@ test('a removed course conflicts with a restored draft until the learner accepts
   assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: null })
 })
 
-test('an HTTP 409 or background refresh retains each draft and old revision until explicit reload', async t => {
-  for (const view of [map, note]) {
-    const latest = { revision: 'new', view }
-    t.mock.method(globalThis, 'fetch', async () => Response.json({
-      ok: false, error: { code: 'REVISION_CONFLICT', latest, message: 'Conflict' },
-    }, { status: 409 }))
-    const error = await request(view === note ? 'note/save' : 'map/save', 's').catch(e => e)
-    const pending = { base: { revision: 'old', view }, draft: { text: 'unsaved' } }
-    for (const action of [{ type: 'failed', error }, { type: 'read', base: latest }]) {
-      const retained = changeDocument(pending, action)
-      assert.equal(retained.draft, pending.draft)
-      assert.equal(retained.base.revision, 'old')
-      assert.match(errorLabel(retained.error, en), /draft is intact/)
-      assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: latest })
-    }
-    t.mock.restoreAll()
+test('an HTTP 409 or background refresh retains the map draft and old revision until explicit reload', async t => {
+  const view = map
+  const latest = { revision: 'new', view }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    ok: false, error: { code: 'REVISION_CONFLICT', latest, message: 'Conflict' },
+  }, { status: 409 }))
+  const error = await request('map/save', 's').catch(e => e)
+  const pending = { base: { revision: 'old', view }, draft: { text: 'unsaved' } }
+  for (const action of [{ type: 'failed', error }, { type: 'read', base: latest }]) {
+    const retained = changeDocument(pending, action)
+    assert.equal(retained.draft, pending.draft)
+    assert.equal(retained.base.revision, 'old')
+    assert.match(errorLabel(retained.error, en), /draft is intact/)
+    assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: latest })
   }
   for (const code of ['NOTE_LIMIT_EXCEEDED', 'MAP_LIMIT_EXCEEDED']) assert.match(errorLabel({ code }, en), /180 KB/)
 })

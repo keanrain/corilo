@@ -77,6 +77,12 @@ export function hasPanel(ctx, kind) {
   return ctx.slots.entries('main').some(entry => entry.options.key === 'corilo-' + kind)
 }
 
+export function destinationId(kind, identity) {
+  if (kind === 'todos' && identity?.format === 3 && identity.requestId === true) return identity.id
+  if (kind === 'notes' && identity?.interface === 'filesmd' && identity.namedCopy === true) return identity.workspaceId
+  return null
+}
+
 export function useDestination(ctx, kind, editor) {
   const panel = 'corilo-' + kind
   const installed = useSyncExternalStore(
@@ -84,27 +90,24 @@ export function useDestination(ctx, kind, editor) {
     () => hasPanel(ctx, kind),
     () => false,
   )
-  const [info, setInfo] = useState(null)
+  const [id, setId] = useState(null)
   useEffect(() => {
-    if (!installed) { setInfo(null); return }
+    if (!installed) { setId(null); return }
     const controller = new AbortController()
     post(services[kind], 'identity', {}, null, controller.signal).then(value => {
-      if (controller.signal.aborted) return
-      if (kind === 'notes' && value.namedCopy) setInfo({ id: value.workspaceId })
-      if (kind === 'todos' && value.format === 3) setInfo({ id: value.id, supportsRequestId: Boolean(value.requestId) })
-    }).catch(() => {}) // Standalone and earlier versions retain existing actions.
+      if (!controller.signal.aborted) setId(destinationId(kind, value))
+    }).catch(() => { if (!controller.signal.aborted) setId(null) })
     return () => controller.abort()
   }, [kind, installed])
-  if (!installed || !info?.id) return null
+  if (!installed || typeof id !== 'string' || !id) return null
   const service = services[kind]
   return {
-    id: info.id, kind, editor,
-    ...(kind === 'todos' ? { supportsRequestId: info.supportsRequestId } : {}),
+    id, kind, editor,
     open: () => ctx.get?.('layout')?.selectPanel(panel),
     notify: (text, action) => ctx.get?.('contextMenus')?.notify?.(text, true, action),
-    create: body => post(service, service.create, body, info.id),
-    stat: path => post(service, service.create, { method: 'stat', path }, info.id),
-    browse: path => post(service, service.create, { method: 'browse', path }, info.id),
+    create: body => post(service, service.create, body, id),
+    stat: path => post(service, service.create, { method: 'stat', path }, id),
+    browse: path => post(service, service.create, { method: 'browse', path }, id),
   }
 }
 
@@ -348,10 +351,10 @@ function localDay(offset) {
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 }
 
-export function buildPlanTaskBody(draft, requestId) {
+export function buildPlanTaskBody(draft) {
   return {
     value: { title: draft.title.trim(), body: draft.body, startAt: draft.day || null, allDay: true },
-    ...(requestId ? { requestId } : {}),
+    requestId: draft.requestId,
   }
 }
 
@@ -392,7 +395,7 @@ export function PlanStep({ destination, kpId, goal, topic, step, t }) {
     e.preventDefault()
     if (!title) return
     save(
-      buildPlanTaskBody(draft, destination.supportsRequestId ? draft.requestId : undefined),
+      buildPlanTaskBody(draft),
       t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }),
     )
   }}>

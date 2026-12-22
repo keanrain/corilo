@@ -242,7 +242,7 @@ test('client: chat card and notes button', () => {
   }
 
   const course = { chapters: [{ id: 'c', title: 'C', kps: [{ id: 'k', title: 'K' }] }] }
-  const doc = (view, draft) => ({ view, draft, base: { revision: 'r' }, pages: new Map(), busy: false, edit() {}, save() {} })
+  const doc = view => ({ view, base: { revision: 'r' } })
   const view = { kpId: 'k', title: 'K', intuition: '我的直觉', entries: [], sources: [], servesCriteria: [] }
   const sent = []
   const ready = render(NotesView, { doc: doc(view), course, sessionId: 's', prompt: text => sent.push(text), openNote() {}, goBack() {} })
@@ -250,8 +250,8 @@ test('client: chat card and notes button', () => {
   const emptyNote = render(NotesView, { doc: doc({ ...view, intuition: '' }), course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
   assert.match(emptyNote, /data-action="teach-apprentice"[^>]*disabled/)
   assert.match(emptyNote, /先在对话中记录/)
-  const dirty = render(NotesView, { doc: doc(view, { intuition: '改了', entries: [] }), course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
-  assert.match(dirty, /data-action="teach-apprentice"[^>]*disabled/)
+  const stale = render(NotesView, { doc: { ...doc(view), error: new Error('read failed') }, course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
+  assert.match(stale, /data-action="teach-apprentice"[^>]*disabled/)
   const busy = render(NotesView, { doc: doc(view), course, sessionId: 's', prompt: null, openNote() {}, goBack() {} })
   assert.match(busy, /data-action="teach-apprentice"[^>]*disabled/)
   const prompt = t('prompt.teachApprentice', { kpId: 'internal-id', title: 'K' })

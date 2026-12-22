@@ -8,7 +8,7 @@ Choose **Learning Tutor** in DeepSeek Harness (DSH) and start with a problem you
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.12` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. Compatible builds of Notes, Todos and SuperAgent can share this profile. Install each separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.12` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. For cross-plugin actions, build the plugins you need from the same commit and install each one separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -69,7 +69,7 @@ If sources change after you preview a single record, Tutor keeps your filename a
 
 For earlier courses, choose **Save course records to Notes**. Expand filenames to preview the current map’s records. Nothing is written until you confirm. Empty records, linked concepts, duplicate names and pending single-note drafts are skipped. Each file is checked again before creation. Download the report to inspect skips and failures. If a file was created but its link was not confirmed, check it and use **Link existing note**. Original records, archives and evidence remain in Tutor. Single-concept and course Markdown downloads still include archives and evidence.
 
-If a receipt is missing, check the destination before returning to the draft. Link an existing file if creation succeeded. The same unedited task reuses its request ID on supported versions. Deduplication is temporary, so check again after a restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
+If a receipt is missing, check the destination before returning to the draft. Link an existing file if creation succeeded. **Add to Todos** requires Planner v3 with keyed creation. Retrying an unchanged draft reuses its request ID. Editing the submission generates a new ID. The service caches the last 500 keyed creations and loses that cache on restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
 
 ## SQL lab
 

@@ -28,7 +28,7 @@ const {
   DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, editPlanDraft, openDestination, resolveServiceUrl,
+  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, destinationId, editPlanDraft, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
 const { MapView } = await import('../src/client/map.jsx')
 const { NotesView } = await import('../src/client/notes.jsx')
@@ -631,7 +631,7 @@ test('a renamed goal, topic or step preserves the original task and only offers 
   assert.match(render(OtherPlanDrafts, { destination, activeId: 'different' }), /Custom title/)
   assert.match(render(OtherPlanDrafts, { destination }), /Custom title/)
   assert.equal(render(OtherPlanDrafts, { destination: { ...destination, id: 'two' } }), '')
-  assert.deepEqual(buildPlanTaskBody(draft, draft.requestId), {
+  assert.deepEqual(buildPlanTaskBody(draft), {
     requestId: 'stable', value: { title: 'Custom title', body: 'SQL · Join', startAt: '2031-02-01', allDay: true },
   })
 })
@@ -650,29 +650,36 @@ test('a pending copy for a removed concept has a backup and discard path without
   assert.equal(render(DetachedCopies, { destination, course }), '')
 })
 
-test('PlanStep requestId stays stable across identical retries, rotates on edit, omits when falsy, and handoff fires cross-page toast + notes deep-link', async () => {
+test('handoff requires Planner v3 with keyed creation and a Files.md workspace with named copies', () => {
+  const planner = { format: 3, id: 'tasks', requestId: true }
+  const notes = { interface: 'filesmd', workspaceId: 'notes', namedCopy: true }
+  assert.equal(destinationId('todos', planner), 'tasks')
+  assert.equal(destinationId('notes', notes), 'notes')
+  for (const requestId of [false, undefined, 'true']) {
+    assert.equal(destinationId('todos', { ...planner, requestId }), null)
+  }
+  assert.equal(destinationId('todos', { ...planner, format: 2 }), null)
+  assert.equal(destinationId('notes', { ...notes, namedCopy: false }), null)
+  assert.equal(destinationId('notes', { ...notes, interface: 'classic' }), null)
+})
+
+test('PlanStep reuses the draft request ID until edited and handoff fires cross-page toast + notes deep-link', async () => {
   const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17', requestId: 'req-2' }
   assert.equal(editPlanDraft(draft, { day: draft.day }), draft)
   const changed = editPlanDraft(draft, { day: '' })
   assert.notEqual(changed.requestId, draft.requestId)
   assert.equal(changed.day, '')
-  const payload = buildPlanTaskBody(draft, draft.requestId)
+  const payload = buildPlanTaskBody(draft)
   assert.deepEqual(payload, {
     value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
     requestId: 'req-2',
   })
-  // Falsy requestId is omitted so older Todos servers without requestId support never receive an unknown field
-  for (const absent of [undefined, null, '']) {
-    const legacyPayload = buildPlanTaskBody(draft, absent)
-    assert.equal(Object.hasOwn(legacyPayload, 'requestId'), false)
-    assert.deepEqual(legacyPayload, {
-      value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
-    })
-  }
+  assert.deepEqual(buildPlanTaskBody(draft), payload)
+  assert.equal(buildPlanTaskBody(changed).requestId, changed.requestId)
   assert.ok(createRequestId().length >= 8)
 
   // Verify PlanStep & CopyNote static renders
-  const dummyDest = { id: 'dest-1', kind: 'todos', supportsRequestId: true, open() {}, create: async () => ({ id: 't1' }) }
+  const dummyDest = { id: 'dest-1', kind: 'todos', open() {}, create: async () => ({ id: 't1' }) }
   assert.match(render(PlanStep, { destination: dummyDest, goal: 'SQL', topic: 'Joins', step: 'Try left join' }), /data-action="to-todos"/)
   assert.match(render(CopyNote, { destination: { ...dummyDest, kind: 'notes' }, sessionId: 's', kpId: 'a', revision: 'r' }), /data-action="to-notes"/)
 
@@ -724,7 +731,7 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
     notifications.length = 0
     const createdPayloads = []
     const todosDest = {
-      id: 'todos-1', kind: 'todos', supportsRequestId: true,
+      id: 'todos-1', kind: 'todos',
       open: () => order.push({ event: 'selectPanel', panel: 'corilo-todos' }),
       notify: (text, action) => notifications.push({ text, action }),
       create: async body => { createdPayloads.push(body); return { id: 'task-1' } },

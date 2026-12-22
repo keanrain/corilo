@@ -121,7 +121,7 @@ function Status({ kp, onChange, t, disabled }) {
   )
 }
 
-export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, notePages, collapsed, toggleChapter, onOpenSource }) {
+export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, collapsed, toggleChapter, onOpenSource }) {
   const { view, edit } = doc
   if (!view) return <div className="la-empty la-map">
     <MapIcon size={30} /><h3>{t('map.emptyTitle')}</h3><p>{t('map.emptyHint')}</p>
@@ -166,12 +166,11 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
             {chapter.kps.map(kp => {
               const title = names.get(kp.id)
               const current = view.stats.current?.id === kp.id
-              const draft = Boolean(notePages?.get(kp.id)?.draft)
               const review = (reviewTarget === kp.id || kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
               return (
                 <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified}>
-                  <button className="la-title" data-kp={kp.id} data-draft={draft} aria-current={current ? 'step' : undefined}
-                    title={t('notes.openNote', { title })} aria-description={draft ? t('tab.unsaved') : undefined}
+                  <button className="la-title" data-kp={kp.id} aria-current={current ? 'step' : undefined}
+                    title={t('notes.openNote', { title })}
                     onClick={() => openNote(kp.id)}>
                     <span>{title}</span>
                     {current && <small>{t('map.current')}</small>}

@@ -103,8 +103,7 @@ export function errorLabel(error, t) {
   return t(label ?? 'error.unavailable')
 }
 
-// Each note has its own base revision and draft. Refreshes cannot replace
-// in-progress edits, including a refresh triggered by a tutor tool result.
+// A map refresh, including one triggered by a tool, must preserve in-progress edits.
 export function changeDocument(doc, action) {
   switch (action.type) {
     case 'read':
@@ -143,19 +142,16 @@ export function createDraftRegistry() {
       for (const notify of listeners) notify()
     }
     function release() {
-      // Never show a cached notebook, map or archive on re-open. Restore
-      // edits only after reading the document through the authorized API.
-      for (const kind of ['map', 'note']) {
-        const pending = new Map()
-        for (const [id, doc] of state[kind]) {
-          if (doc.draft || doc.busy) pending.set(id, {
-            base: { revision: doc.base.revision }, draft: doc.draft, busy: doc.busy,
-            title: doc.base.view?.title ?? doc.title,
-          })
-        }
-        state = { ...state, [kind]: pending }
+      // Reopening must read records and archives through the authorized API.
+      // Map edits and pending transfers have their own recovery state.
+      const pending = new Map()
+      for (const [id, doc] of state.map) {
+        if (doc.draft || doc.busy) pending.set(id, {
+          base: { revision: doc.base.revision }, draft: doc.draft, busy: doc.busy,
+        })
       }
-      if (!state.map.size && !state.note.size && !state.handoffs.size && !state.clueSeen) sessions.delete(key)
+      state = { ...state, map: pending, note: new Map() }
+      if (!pending.size && !state.handoffs.size && !state.clueSeen) sessions.delete(key)
     }
     const editor = {
       key,
@@ -191,8 +187,8 @@ export function createDraftRegistry() {
 
   function warn(event) {
     for (const session of sessions.values()) {
-      const { map, note, handoffs } = session.snapshot()
-      if ([...handoffs.values()].some(item => !item.report) || [...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
+      const { map, handoffs } = session.snapshot()
+      if ([...handoffs.values()].some(item => !item.report) || [...map.values()].some(doc => doc.draft || doc.busy)) {
         event.preventDefault()
         event.returnValue = true
         return
@@ -234,24 +230,25 @@ export function useDocument(editor, kind, sessionId, id, visible, projection, re
     return () => controller.abort()
   }, [sessionId, kind, id, visible, projection, refresh, restoringSave])
 
+  if (kind === 'note') return { base: doc.base, view: doc.base?.view, error: doc.error, pages }
+
   async function save(patch, draft) {
     if (doc.busy || doc.error?.latest !== undefined || editor.snapshot()[kind].get(id) !== doc) return
     reading.current?.abort()
     send({ type: 'saving' })
     try {
-      const args = { ...params, expected: doc.base.revision, ...patch }
-      send({ type: 'saved', base: await request(kind + '/save', sessionId, args) })
-      if (kind === 'map') for (const notify of mapListeners) notify(sessionId)
+      const args = { expected: doc.base.revision, ...patch }
+      send({ type: 'saved', base: await request('map/save', sessionId, args) })
+      for (const notify of mapListeners) notify(sessionId)
     } catch (error) {
       send({ type: 'failed', error, draft })
     }
   }
 
   return {
-    ...doc, save, pages, view: doc.base?.view,
+    ...doc, save, view: doc.base?.view,
     edit: draft => send({ type: 'edit', draft }),
     discard: () => send({ type: 'discard' }),
-    dismiss: key => editor.dispatch(kind, key, { type: 'discard' }),
   }
 }
 
