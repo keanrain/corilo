@@ -241,6 +241,10 @@ test('parseEpub skips non-text media entries and enforces the uncompressed text 
   assert.throws(() => parseEpub(huge), /uncompressed limit/)
 })
 
+test('ingestMaterial manages its own transaction', () => {
+  assert.equal(ingestMaterial.managesTransaction, true)
+})
+
 test('material citations format and resolve to readable titles across tools, snapshots and markdown export', async () => {
   const { env, cleanup } = await workspace()
   try {

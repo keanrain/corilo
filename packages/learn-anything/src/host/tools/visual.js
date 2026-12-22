@@ -19,6 +19,22 @@ function summary(visual) {
   return visual.takeaway ? `${subjects} · ${visual.takeaway}` : subjects
 }
 
+function sanitizeVisualArgs(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return args
+  const dropped = Object.keys(args).filter((field) => {
+    if (!Object.hasOwn(learnVisual.parameters, field) || field === 'kind' || field === 'title' || (field === 'mode' && args.kind === 'compare')) return false
+    const desc = Object.getOwnPropertyDescriptor(args, field)
+    if (!desc || !Object.hasOwn(desc, 'value')) return false
+    const val = desc.value
+    return val === undefined || val === null || val === ''
+      || (field === 'takeaway' && (args.kind === 'simulate' || args.kind === 'recall') && typeof val === 'string')
+  })
+  if (!dropped.length) return args
+  const out = { ...args }
+  for (const field of dropped) delete out[field]
+  return out
+}
+
 export const learnVisual = {
   name: 'learn_visual',
   description: 'Show a plain-data teaching aid. Each kind rejects fields belonging to other kinds. Simulate requires scope, initial, inputs, states and transitions (do NOT pass takeaway). Compare needs mode ("concepts" with features and examples, optionally predict=true; or "side_by_side" with 2–4 columns and one cell per column) and optionally accepts takeaway. Recall uses title, front, back and optional example (keep the answer off title and front). Interaction is local and cannot verify learning.',
@@ -54,7 +70,7 @@ export const learnVisual = {
     takeaway: { ...string, description: 'Optional summary for compare only; do NOT pass for simulate or recall.' },
   },
   async execute(args, { cwd, now, decisionsActive }) {
-    const visual = validateVisual(args)
+    const visual = validateVisual(sanitizeVisualArgs(args))
     const text = `心智画布 · ${visual.title.replace(/[\r\n]+/g, ' ')}\n${summary(visual)}`
     return { text, visual, stats: await computeLearnStats(cwd, now(), { decisionsActive }) }
   },

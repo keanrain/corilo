@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { migrateStore } from '../src/host/migrate.js'
 import * as store from '../src/host/store.js'
 import {
-  LIMITS, applyLearnerPatch, assessEvidence, buildResume, canonicalHash, computeLearnStats, currentKp, exportNoteMarkdown, kpFreshnessMap, mapRevision,
+  LIMITS, applyLearnerPatch, assessEvidence, buildResume, canonicalHash, computeLearnStats, currentKp, exportNoteMarkdown, kpFreshnessMap, kpNeedsRefresh, mapRevision,
   mergeCourseForWrite, mergeKpForWrite, normalizeCourse, normalizeKp, noteRevision, patchLearnerProfile,
   readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot, saveResumeSnapshot, validateArtifactPath, validateChaptersDag,
 } from '../src/host/model.js'
@@ -333,9 +333,9 @@ test('edits preserve review data, self-marking does not verify, skipped and deta
   }, now)
   assert.deepEqual(self.stats, {
     goal: task.goal, domain: task.domain, current: { id: 'distinct', title: 'Distinct', status: 'unread' },
-    total: 2, mastered: 0, fluent: 1, selfMarkedFluent: 1, percent: 0, due: 1, fading: 1,
+    total: 2, explored: 1, mastered: 0, needsRefresh: 0, fluent: 1, selfMarkedFluent: 1, percent: 0, due: 1, fading: 1,
     skipped: 0, resume: null, decisionsActive: false,
-    stage: { id: 'ch1', title: 'Counts', index: 1, totalChapters: 1, mastered: 0, total: 2 },
+    stage: { id: 'ch1', title: 'Counts', index: 1, totalChapters: 1, explored: 1, mastered: 0, total: 2 },
   })
   const saved = await saveNoteSnapshot(cwd, { kpId: 'nulls', expected: note.revision, intuition: 'Any phrasing' }, later)
   assert.equal(saved.view.statusSource, 'learner')
@@ -608,4 +608,52 @@ test('Markdown includes historical answers, evidence and full notes while escapi
     }
   }
   await assert.rejects(exportNoteMarkdown(cwd, '../axes'), invalid)
+})
+
+test('kpNeedsRefresh flags verified KPs after recall failure without clearing verified and updates stats counters', async (t) => {
+  assert.equal(kpNeedsRefresh(null), false)
+  assert.equal(kpNeedsRefresh({ capability: { verified: false, lastKind: 'recall', lastLevel: 1 } }), false)
+  assert.equal(kpNeedsRefresh({ capability: { verified: true, lastKind: 'guided', lastLevel: 1 } }), false)
+  assert.equal(kpNeedsRefresh({ capability: { verified: true, lastKind: 'recall', lastLevel: 1 } }), true)
+  assert.equal(kpNeedsRefresh({ capability: { verified: true, lastKind: 'recall', lastLevel: 3 } }), false)
+  assert.equal(kpNeedsRefresh({ capability: { verified: true, lastKind: 'independent', lastLevel: 3 } }), false)
+
+  const cwd = await workspace(t), paths = store.paths(cwd)
+  await saveMapSnapshot(cwd, { patch: task }, now)
+  const raw = await store.requireKp(cwd, 'nulls')
+
+  await store.writeJson(paths.kp('nulls'), {
+    ...raw,
+    status: 'fluent',
+    capability: { ...raw.capability, verified: true, peakLevel: 3, lastLevel: 1, lastKind: 'guided' },
+  })
+  assert.equal((await computeLearnStats(cwd, now)).needsRefresh, 0)
+  assert.equal((await readNoteSnapshot(cwd, 'nulls')).view.needsRefresh, false)
+
+  await store.writeJson(paths.kp('nulls'), {
+    ...raw,
+    status: 'fluent',
+    capability: { ...raw.capability, verified: true, peakLevel: 3, lastLevel: 1, lastKind: 'recall' },
+  })
+  const staleStats = await computeLearnStats(cwd, now)
+  assert.equal(staleStats.explored, 1)
+  assert.equal(staleStats.mastered, 1)
+  assert.equal(staleStats.needsRefresh, 1)
+  assert.equal(staleStats.stage.explored, 1)
+  const staleMap = await readMapSnapshot(cwd, now)
+  assert.equal(staleMap.view.chapters[0].kps.find(k => k.id === 'nulls').needsRefresh, true)
+  assert.equal(staleMap.view.chapters[0].kps.find(k => k.id === 'distinct').needsRefresh, false)
+  const staleNote = await readNoteSnapshot(cwd, 'nulls')
+  assert.equal(staleNote.view.verified, true)
+  assert.equal(staleNote.view.needsRefresh, true)
+
+  await store.writeJson(paths.kp('nulls'), {
+    ...raw,
+    status: 'fluent',
+    capability: { ...raw.capability, verified: true, peakLevel: 3, lastLevel: 3, lastKind: 'independent' },
+  })
+  const recoveredStats = await computeLearnStats(cwd, later)
+  assert.equal(recoveredStats.mastered, 1)
+  assert.equal(recoveredStats.needsRefresh, 0)
+  assert.equal((await readNoteSnapshot(cwd, 'nulls')).view.needsRefresh, false)
 })

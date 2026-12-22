@@ -178,7 +178,7 @@ def check_topics_panel(page, url, base):
     expect(panel.locator('[role="alert"]')).to_have_text(alert)
     page.unroute(pattern)
 
-    # 6. Fresh chat on 'Rust 并发', then resume original 'tutor-flow' session on 'SQL' ('30 秒回访').
+    # 6. Fresh chat on 'Rust 并发', then resume original 'tutor-flow' session on 'SQL' ('进入复习').
     renamed_row.locator('[data-action="fresh-topic"]').click()
     expect(panel).to_have_count(0, timeout=15000)
     expect(page.locator('[contenteditable="true"]:visible').first).to_be_visible(timeout=15000)
@@ -189,18 +189,17 @@ def check_topics_panel(page, url, base):
     sql_row = panel.locator('[data-topic-status="review"]').filter(has_text='SQL')
     open_sql = sql_row.locator('[data-action="open-topic"]')
     expect(open_sql).to_be_visible(timeout=15000)
-    expect(open_sql).to_contain_text('30 秒回访')
+    expect(open_sql).to_contain_text('进入复习')
+    expect(badge).to_be_visible()
     open_sql.click()
 
     expect(panel).to_have_count(0, timeout=15000)
     expect(page.get_by_text('Visitor example ready.', exact=True)).to_be_visible(timeout=15000)
     expect(page.locator('.la-simulate')).to_contain_text('3 rows remain')
 
-    # Completing the due review in tutor chat clears the left-sidebar due badge live without opening TopicsPanel.
+    # Clicking 「进入复习」 opens the session without auto-sending; clicking the review chip starts the review and answering clears the badge.
     expect(badge).to_be_visible()
-    chip = page.locator('.la-chip').first
-    expect(chip).to_be_visible(timeout=15000)
-    chip.click()
+    page.locator('.la-chip').first.click()
     expect(page.get_by_text('Review started.', exact=True)).to_be_visible(timeout=20000)
     editor = page.locator('[contenteditable="true"]:visible').first
     editor.fill('COUNT(*) counts every order.')

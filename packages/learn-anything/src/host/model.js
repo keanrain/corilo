@@ -384,6 +384,15 @@ function visibleResume(resume, kps) {
   return resume && kps.some((kp) => kp.id === resume.kpId && kp.status !== 'skipped') ? resume : null
 }
 
+export function kpNeedsRefresh(kp) {
+  return Boolean(
+    kp?.capability?.verified === true &&
+    kp.capability.lastKind === 'recall' &&
+    typeof kp.capability.lastLevel === 'number' &&
+    kp.capability.lastLevel <= 1
+  )
+}
+
 function computeCurrentStage(course, kps, current, resume) {
   const chapters = Array.isArray(course?.chapters) ? course.chapters : []
   if (!chapters.length) return null
@@ -405,6 +414,7 @@ function computeCurrentStage(course, kps, current, resume) {
     title: ch.title,
     index: idx + 1,
     totalChapters: chapters.length,
+    explored: activeKps.filter((kp) => kp.status !== 'unread').length,
     mastered: activeKps.filter((kp) => kp.capability.verified).length,
     total: activeKps.length,
   }
@@ -417,14 +427,16 @@ function summarize({ course, rawKps, reviews }, now, { decisionsActive } = {}) {
   const current = currentKp(course, kps)
   const resume = visibleResume(course.resume, kps)
   const total = active.length
+  const explored = active.filter((kp) => kp.status !== 'unread').length
   const mastered = active.filter((kp) => kp.capability.verified).length
+  const needsRefresh = active.filter((kp) => kpNeedsRefresh(kp)).length
   const fluent = active.filter((kp) => kp.status === 'fluent')
   const cards = [...freshness.values()]
   const stats = {
     goal: course.goal, domain: course.domain,
     current: current && { id: current.id, title: current.title, status: current.status },
     due: cards.filter((c) => c.freshness === 'due').length, fading: cards.filter((c) => c.freshness === 'fading').length,
-    total, skipped: kps.length - total, mastered, fluent: fluent.length,
+    total, skipped: kps.length - total, explored, mastered, needsRefresh, fluent: fluent.length,
     selfMarkedFluent: fluent.filter((kp) => kp.statusSource === 'learner' && !kp.capability.verified).length,
     percent: total ? Math.round(mastered / total * 100) : 0,
     resume, decisionsActive: Boolean(decisionsActive),
@@ -448,7 +460,7 @@ function mapSnapshot(state, now, options) {
     kps: kpIds.filter((key) => byId.has(key)).map((key) => {
       const kp = byId.get(key), card = freshness.get(key)
       return {
-        ...editableKp(kp), verified: kp.capability.verified, activeDifficulty: kp.capability.activeDifficulty,
+        ...editableKp(kp), verified: kp.capability.verified, needsRefresh: kpNeedsRefresh(kp), activeDifficulty: kp.capability.activeDifficulty,
         freshness: card?.freshness ?? null, dueAt: card?.dueAt ?? null,
       }
     }),
@@ -493,7 +505,9 @@ async function withNoteSourceLabels(cwd, snapshot) {
 }
 
 export async function readMapSnapshot(cwd, now = new Date(), options) {
-  return withMapSourceLabels(cwd, mapSnapshot(await loadProgress(cwd), now, options))
+  const snapshot = mapSnapshot(await loadProgress(cwd), now, options)
+  if (options?.includeSources === false) return snapshot
+  return withMapSourceLabels(cwd, snapshot)
 }
 
 function editCapstone(value, previous, nowIso) {
@@ -796,11 +810,12 @@ export function saveNoteLink(cwd, { kpId, expected, previous, link }) {
 }
 
 function noteSnapshot(raw) {
-  const { id: kpId, title, status, statusSource, sources, servesCriteria, capability, evidence, notebook, legacyArchive } = normalizeKp(raw)
+  const kp = normalizeKp(raw)
+  const { id: kpId, title, status, statusSource, sources, servesCriteria, capability, evidence, notebook, legacyArchive } = kp
   return {
     ...(validNoteLink(raw.noteLink) ? { link: raw.noteLink } : {}),
     revision: notebookHash(kpId, title, notebook),
-    view: { kpId, title, status, statusSource, verified: capability.verified, sources, servesCriteria, capability, evidence, ...notebook, legacyArchive },
+    view: { kpId, title, status, statusSource, verified: capability.verified, needsRefresh: kpNeedsRefresh(kp), sources, servesCriteria, capability, evidence, ...notebook, legacyArchive },
   }
 }
 

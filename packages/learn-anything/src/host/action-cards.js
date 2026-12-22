@@ -21,50 +21,50 @@ export const learnNextDetailsSchema = zod.object({
     }),
 })
 
-export const LEARN_NEXT_SKILL_INSTRUCTIONS = `# Learn Next Action Card (\`learn_next\`)
+export const LEARN_NEXT_SKILL_INSTRUCTIONS = `# 下一步操作卡（\`learn_next\`）
 
-Use this skill after teaching a concept, giving exercise feedback, or wrapping up a learning step when 2–4 concise next-step choices help the learner keep momentum without having to think of what to ask next.
+讲完一个知识点、给出练习反馈或收束一小步时，如果 2–4 个简短的下一步选项能帮学习者保持节奏、省去“接下来该问什么”的负担，就使用本技能。
 
-## Hard rules
+## 硬性规则
 
-- **NEVER** emit a \`learn_next\` action card in the same assistant turn as \`learn_question\` or while \`learn_question\` is waiting for an answer.
-- Emit at most **one** \`\`\`action-card\`\`\` fenced block at the very end of your final response.
-- List choices only in the card. Do not repeat the options in prose or include tool names or internal IDs in the message sent on click.
-- Offer **2 to 4** short, distinct options with \`kind\` from \`"continue"\`, \`"example"\`, \`"explain"\`, or \`"pause"\`.
-- Keep \`id\` (1–64 chars, unique), \`label\` (1–80 chars, concise button text), and \`prompt\` (1–600 chars, natural learner message sent when clicked) clear and directly actionable.
-- **Never** claim that clicking a \`learn_next\` option proves mastery or writes to \`.learn/\` progress records; clicking a card only records the chosen direction and sends the follow-up prompt.
+- **绝不**在包含 \`learn_question\` 的同一轮助手回复中输出 \`learn_next\` 操作卡，也**绝不**在 \`learn_question\` 仍在等待作答时输出。
+- 每次最终回复最多只在末尾输出**一个** \`\`\`action-card\`\`\` 围栏代码块。
+- 选项只写在卡片里：正文不要重复列举这些选项，发送的 \`prompt\` 中也不要包含工具名或内部 ID。
+- 提供 **2 到 4 个**简短且互不重复的选项，\`kind\` 从 \`"continue"\`、\`"example"\`、\`"explain"\`、\`"pause"\` 中选择。
+- 保持 \`id\`（1–64 字符、唯一）、\`label\`（1–80 字符、简洁按钮文字）和 \`prompt\`（1–600 字符、点击后作为学习者自然发言发送）清晰且可直接执行。
+- **绝不**声称点击 \`learn_next\` 选项能证明掌握或写入 \`.learn/\` 进度记录；点击卡片只会记录所选方向并发送后续对话消息。
 
-## Output format
+## 输出格式
 
 \`\`\`action-card
 {
   "action": "learn_next",
-  "title": "Next step",
-  "brief": "Choose how you would like to proceed from here.",
+  "title": "下一步",
+  "brief": "选一个方向继续",
   "details": {
     "options": [
       {
         "id": "continue",
-        "label": "Try the next step",
-        "prompt": "Let's move on to the next step.",
+        "label": "继续下一小步",
+        "prompt": "继续下一小步吧。",
         "kind": "continue"
       },
       {
         "id": "example",
-        "label": "See another example",
-        "prompt": "Show me another concrete example of this idea.",
+        "label": "再看一个例子",
+        "prompt": "再给我看一个具体例子吧。",
         "kind": "example"
       },
       {
         "id": "explain",
-        "label": "Explain why this works",
-        "prompt": "Explain the underlying intuition behind this step in simpler terms.",
+        "label": "讲讲为什么",
+        "prompt": "能用更直白的话讲讲这一步背后的道理吗？",
         "kind": "explain"
       },
       {
         "id": "pause",
-        "label": "Save & pause here",
-        "prompt": "Let's pause here for today.",
+        "label": "先停在这里",
+        "prompt": "今天先学到这里吧，帮我保存一下进度。",
         "kind": "pause"
       }
     ]

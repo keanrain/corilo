@@ -35,10 +35,10 @@ function Notice({ doc, t }) {
       <span>{errorLabel(doc.error, t)}</span>
       {doc.error.code === 'INVALID_REQUEST' && doc.error.message &&
         <details><summary>{t('error.details')}</summary>{doc.error.message}</details>}
-      {doc.draft && doc.error.latest !== undefined && <div className="la-flex">
-        <button onClick={() => download('map-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
+      {doc.error.latest !== undefined && <div className="la-flex">
+        {doc.draft && <button onClick={() => download('map-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
           {t('error.keepCopy')}
-        </button>
+        </button>}
         <button data-action="reload" onClick={doc.discard}>{t('map.conflictReload')}</button>
       </div>}
     </div>
@@ -188,16 +188,18 @@ function Desk(props) {
       <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
         {view === 'map' && notes && map.view && !map.error && !map.draft &&
           <DetachedCopies destination={notes} course={map.view} t={t} />}
-        {(doc.base === undefined || (doc.draft && !doc.base?.view) ||
-          (view === 'notes' && preview && doc.base === preview.previous)) && (view === 'map' || kpId)
-          ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
-          : view === 'map'
-            ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
-                openNote={id => openNote(id, true)} collapsed={collapsed} toggleChapter={toggleChapter}
-                clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
-                correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} />}
+        {(doc.error && !doc.base?.view) || (view === 'notes' && !kpId && map.error && !map.view)
+          ? <div className="la-empty"><button type="button" data-action="retry-load" onClick={refresh}>{t('tab.refresh')}</button></div>
+          : (doc.base === undefined || (doc.draft && !doc.base?.view) ||
+            (view === 'notes' && preview && doc.base === preview.previous)) && (view === 'map' || kpId)
+            ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
+            : view === 'map'
+              ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
+                  openNote={id => openNote(id, true)} collapsed={collapsed} toggleChapter={toggleChapter}
+                  clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
+              : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
+                  correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
+                  onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} />}
       </div>
     </section>
   )

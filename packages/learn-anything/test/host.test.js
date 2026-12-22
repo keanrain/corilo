@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { apply, Config, extractRecentTurnSnippet } from '../src/host/index.js'
+import { apply, Config, extractRecentTurnSnippet, formatTutorContextSnapshot } from '../src/host/index.js'
 import { paths, requireKp, readJson, withWorkspaceWrite } from '../src/host/store.js'
 import { readSqliteSnapshot } from '../src/host/sqlite-store.js'
 import { registerLearningApi } from '../src/host/ui.js'
@@ -22,6 +22,7 @@ async function workspace(t, options = {}, services = {}) {
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const tools = new Map(), projections = new Map(), routes = new Map(), sessions = new Map()
   const warnings = [], sections = [], disposers = [], events = []
+  const listeners = new Map()
   const session = {
     id: 'tutor', header: { cwd, agentPreset: 'learn-tutor' },
     get seq() { return events.length }, eventAt: i => events[i],
@@ -30,6 +31,10 @@ async function workspace(t, options = {}, services = {}) {
   let guard, nextId = 0
   const ctx = {
     ...services, sessions, get: key => ctx[key],
+    on(event, fn) {
+      if (!listeners.has(event)) listeners.set(event, [])
+      listeners.get(event).push(fn)
+    },
     tools: { register: tool => tools.set(tool.name, tool), guard: fn => { guard = fn } },
     systemPrompt: { section: definition => sections.push(definition) },
     sessionProjections: { register: projection => projections.set(projection.key, projection) },
@@ -62,7 +67,7 @@ async function workspace(t, options = {}, services = {}) {
     assert.equal(typeof data.error.message, 'string')
     return data.error
   }
-  return { cwd, tools, projections, sections, guard, session, sessions, events, warnings, call, ctx, routes, request }
+  return { cwd, tools, projections, sections, listeners, guard, session, sessions, events, warnings, call, ctx, routes, request }
 }
 
 test('one tutor preset, three opt-in settings, ten native tools and a single client projection', async (t) => {
@@ -643,4 +648,85 @@ test('practice validates prompts, releases cancelled questions and respects help
   events.push(learner('A new solution on a different problem'))
   await assert.rejects(call('learn_feedback', args), /latest answer/)
   await call('learn_review', record)
+})
+
+test('formatTutorContextSnapshot summarizes live state concisely without exposing openQuestion', () => {
+  const secret = 'HIDDEN_CLUE_DO_NOT_LEAK'
+  const text = formatTutorContextSnapshot({
+    goal: 'SQL 查询入门',
+    domain: 'procedural',
+    explored: 1,
+    mastered: 1,
+    needsRefresh: 1,
+    total: 3,
+    due: 2,
+    fading: 1,
+    stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 1, mastered: 1, total: 2 },
+    current: { id: 'buyers', title: '去重计数', status: 'exploring' },
+    resume: {
+      kpId: 'buyers',
+      headline: '已完成游客去重对比',
+      lastAccomplished: 'Ran query',
+      nextStep: '试试空表情况',
+      openQuestion: secret,
+      artifacts: ['playground/orders.sql'],
+      updatedAt: '2026-12-22T00:00:00.000Z',
+    },
+  })
+  assert.match(text, /当前学习状态（实时只读快照；修改路线前仍需调用 learn_map\(read\) 获取最新 expected）/)
+  assert.match(text, /目标：SQL 查询入门（procedural）/)
+  assert.match(text, /进度：已探索 1\/3 · 已证实 1\/3 · 需回访恢复 1/)
+  assert.match(text, /当前阶段：第 1\/2 阶段「基础筛选」（已探索 1\/2，已证实 1\/2）/)
+  assert.match(text, /当前知识点：\[buyers\] 去重计数（exploring）/)
+  assert.match(text, /续学锚点：\[buyers\] 已完成游客去重对比；下一步：试试空表情况/)
+  assert.match(text, /复习：到期 2 项，即将到期 1 项/)
+  assert.equal(text.includes(secret), false)
+  assert.equal(formatTutorContextSnapshot(null), '')
+})
+
+test('apply registers system-prompt/assemble to inject learn-anything:state for sqlite tutor sessions only', async (t) => {
+  const { cwd, listeners, session, call, warnings } = await workspace(t)
+  const hooks = listeners.get('system-prompt/assemble') ?? []
+  assert.equal(hooks.length, 1)
+  const runAssemble = async (sess, contexts = []) => {
+    const assembly = { sections: [], contexts: [...contexts], variables: {} }
+    return hooks[0](assembly, { session: sess }, async () => assembly)
+  }
+
+  // Empty workspace is skipped.
+  const emptyRes = await runAssemble(session)
+  assert.deepEqual(emptyRes.contexts, [])
+
+  await call('learn_map', plan)
+  await call('learn_map', {
+    action: 'update',
+    resume: {
+      kpId: 'buyers',
+      headline: 'Two visitors',
+      nextStep: 'Check empty table',
+      openQuestion: 'SECRET_OPEN_QUESTION',
+    },
+  })
+
+  // Subagent and delegated sessions are skipped.
+  const subRes = await runAssemble({ ...session, header: { ...session.header, origin: 'subagent' } })
+  assert.deepEqual(subRes.contexts, [])
+  const delegatedRes = await runAssemble({ ...session, header: { ...session.header, delegationDepth: 1 } })
+  assert.deepEqual(delegatedRes.contexts, [])
+
+  // Live SQLite tutor session receives upserted learn-anything:state without duplicating or leaking openQuestion.
+  const res = await runAssemble(session, [
+    { name: 'other:context', text: 'keep', interpolate: false },
+    { name: 'learn-anything:state', text: 'stale', interpolate: false },
+  ])
+  assert.equal(res.contexts.length, 2)
+  assert.equal(res.contexts[0].name, 'other:context')
+  const stateCtx = res.contexts[1]
+  assert.equal(stateCtx.name, 'learn-anything:state')
+  assert.equal(stateCtx.interpolate, false)
+  assert.match(stateCtx.text, /目标：Count buyers（procedural）/)
+  assert.match(stateCtx.text, /续学锚点：\[buyers\] Two visitors；下一步：Check empty table/)
+  assert.equal(stateCtx.text.includes('SECRET_OPEN_QUESTION'), false)
+  assert.equal(cwd.length > 0, true)
+  assert.deepEqual(warnings, [])
 })
