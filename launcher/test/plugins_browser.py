@@ -89,7 +89,7 @@ def check_panels(page, url, base):
     expect(learn_nav).to_be_visible()
     expect(page.locator('[data-testid="learn-topics-badge"]').first).to_contain_text('1')
     learn_nav.click()
-    expect(page.locator('.la-topics-panel [data-topic-status="review"]').filter(has_text='SQL')).to_contain_text('今日保鲜 1 项')
+    expect(page.locator('.la-topics-panel [data-topic-status="review"]').filter(has_text='SQL')).to_contain_text('今天有 1 个待复习')
     click('待办')
     field = page.get_by_role('textbox', name='快速添加任务')
     field.fill('DSH smoke task')
@@ -135,11 +135,11 @@ def check_panels(page, url, base):
         card.get_by_role('button', name='进入学习', exact=True).click()
     result = opened.value.json()['value']
     assert result['sessionId'] == 'tutor-flow' and not result['created'], result
-    expect(page.locator('.la-chip')).to_contain_text('今日保鲜 1 项')
+    expect(page.locator('.la-chip')).to_contain_text('今天有 1 个待复习')
     panel = page.locator('[data-sidebar-right-session="tutor-flow"] .la-learning')
     expect(panel.locator('.la-map')).to_be_visible(timeout=15000)
     expect(panel.locator('.la-resume')).to_contain_text('Two visitors and three orders')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     # Only the visible next step flows into Planner, never the hidden clue or work paths.
     writes = []
     page.on('request', lambda req: writes.append(req) if req.url.endswith('/tasks/create') else None)
@@ -185,7 +185,7 @@ def check_panels(page, url, base):
     expect(filename).to_be_focused()
     preview = panel.locator('.la-handoff pre').inner_text()
     assert 'Rows include guest orders.' in preview and 'Save this observation.' in preview
-    assert '历史渐构' not in preview and '学习证据' not in preview and 'not saved' not in preview
+    assert '早期的学习记录' not in preview and '练习足迹' not in preview and 'not saved' not in preview
     submit = panel.locator('[data-action="createNote"]')
     expect(submit).to_be_enabled()
     target = base / 'notes' / '学习 · Counting visitors.md'
@@ -196,7 +196,7 @@ def check_panels(page, url, base):
         route.fulfill(json=reply)
     page.route('**/api/learn-anything/note/export', stale_record)
     submit.click()
-    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('记录已更新')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('记录刚有更新，或已经移出路线了')
     assert not target.exists()
     page.unroute('**/api/learn-anything/note/export', stale_record)
     filename.press('Escape')
@@ -211,7 +211,7 @@ def check_panels(page, url, base):
         {'id': 'empty', 'title': 'Empty tables'},
     ])
     submit.click()
-    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('导出内容有变化')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('导出的内容有变化')
     expect(filename).to_have_value('Custom name.md')
     assert not (target.parent / 'Custom name.md').exists()
     original = tutor_request(page, url, 'note/read', kpId='count')
@@ -220,7 +220,7 @@ def check_panels(page, url, base):
     filename.fill(target.name)
     target.write_text('existing content')
     submit.click()
-    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已经有同名笔记')
     assert target.read_text() == 'existing content'
     filename.fill('Visitor study.md')
     # A 5xx without a write lets the user recover the filename and preview, even after leaving the record.
@@ -231,7 +231,7 @@ def check_panels(page, url, base):
             route.continue_()
     page.route('**/api/corilo-notes/workspace/fs', interrupt_copy)
     submit.click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    expect(panel.locator('.la-handoff-result')).to_contain_text('还没收到保存确认')
     page.unroute('**/api/corilo-notes/workspace/fs', interrupt_copy)
     panel.locator('[data-view="map"]').click()
     panel.locator('[data-kp="count"]').click()
@@ -251,7 +251,7 @@ def check_panels(page, url, base):
     filename.fill(recovered.name)
     page.route('**/api/corilo-notes/workspace/fs', lose_note_receipt)
     submit.click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    expect(panel.locator('.la-handoff-result')).to_contain_text('还没收到保存确认')
     page.unroute('**/api/corilo-notes/workspace/fs', lose_note_receipt)
     assert recovered.read_text() == preview
     recovered.write_text('User edit after the lost response')
@@ -259,7 +259,7 @@ def check_panels(page, url, base):
     panel.locator('[data-action="recover-draft"]').click()
     expect(filename).to_have_value(recovered.name)
     submit.click()
-    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已经有同名笔记')
     assert recovered.read_text() == 'User edit after the lost response'
     assert list(recovered.parent.glob('Visitor study recovered*')) == [recovered]
 
@@ -301,7 +301,7 @@ def check_panels(page, url, base):
     add.click()
     panel.locator('[data-day="inbox"]').click()
     expect(panel.locator('[name="step-day"]')).to_have_value('')
-    expect(panel.locator('.la-handoff')).to_contain_text('暂不排期')
+    expect(panel.locator('.la-handoff')).to_contain_text('先不排期')
     panel.locator('[name="step-title"]').fill('Inbox lesson')
 
     def lose_receipt(route):
@@ -311,14 +311,14 @@ def check_panels(page, url, base):
 
     page.route('**/api/corilo-todos/v2/tasks/create', lose_receipt)
     panel.locator('[data-action="createTask"]').click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text('保存结果未确认')
+    expect(panel.locator('.la-handoff-result')).to_contain_text('还没收到保存确认')
     expect(panel.locator('[data-action="createTask"]')).to_have_count(0)
     page.unroute('**/api/corilo-todos/v2/tasks/create', lose_receipt)
     panel.locator('[data-action="recover-draft"]').click()
     expect(title).to_have_value('Inbox lesson')
     expect(panel.locator('[name="step-day"]')).to_have_value('')
     panel.locator('[data-action="createTask"]').click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text('已放入收集箱')
+    expect(panel.locator('.la-handoff-result')).to_contain_text('已放进收集箱')
     assert writes[1].post_data_json['requestId'] == writes[2].post_data_json['requestId']
     # /note opens a real preview. The Tutor action only appends to the current
     # draft, without replacing it or sending the note to a model.
