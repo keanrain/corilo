@@ -134,6 +134,7 @@ def check(page, url, base):
         page.keyboard.press('Escape')
         expect(row).to_be_focused()
 
+    check_memory_navigation(page, panel, origin, base)
     page.route('**/api/corilo-superagent/overview', blocked_overview)
     page.reload()
     page.get_by_role('button', name='SuperAgent', exact=True).click()
@@ -181,6 +182,7 @@ def check(page, url, base):
     expect(tabs.first).to_be_focused()
     tabs.last.click()
     expect(editor).to_have_value('Draft in progress')
+    expect(button('保存记忆')).to_be_enabled()
 
     # A concurrent change must survive even when a tab still has the old draft.
     memory.write_text('Updated elsewhere', encoding='utf-8')
@@ -205,6 +207,99 @@ def check(page, url, base):
     check_artifact(page, panel, base)
     check_touch(page, url)
     check_session_activity(page)
+
+
+def check_memory_navigation(page, panel, origin, base):
+    memory = base / 'assistant' / 'memory.md'
+    other = base / 'assistant' / 'other.md'
+    # Same bytes in different paths must never make an old draft writable.
+    for file in (memory, other):
+        file.write_text('Shared original', encoding='utf-8')
+
+    tab = panel.get_by_role('tab').last
+    card = panel.locator('.corilo-sa-memory-card')
+    editor = card.get_by_role('textbox')
+    save = card.get_by_role('button', name='保存记忆')
+    alert = card.get_by_role('alert')
+
+    def todos():
+        page.get_by_role('button', name='待办', exact=True).click()
+        expect(page.locator('.planner-quick-add input')).to_be_visible()
+
+    def reopen():
+        page.get_by_role('button', name='SuperAgent', exact=True).click()
+        tab.click()
+
+    def configure(path):
+        result = page.request.post(origin + '/api/corilo-superagent/settings/update', data={'memoryPath': path})
+        assert result.status == 200 and result.json()['ok']
+
+    tab.click()
+    expect(editor).to_have_value('Shared original')
+    editor.fill('Draft for original')
+    todos()
+    assert page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    reopen()
+    expect(editor).to_have_value('Draft for original')
+    expect(save).to_be_enabled()
+    panel.get_by_role('button', name='打开主对话', exact=True).click()
+    expect(page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')).to_be_visible()
+    reopen()
+    expect(editor).to_have_value('Draft for original')
+    expect(save).to_be_enabled()
+
+    todos()
+    configure(str(other))
+    reopen()
+    expect(alert).to_contain_text(str(other))
+    expect(editor).to_have_value('Draft for original')
+    expect(save).to_be_disabled()
+    card.get_by_role('button', name='保留草稿并打开新文件').click()
+    expect(editor).to_have_value('Shared original')
+    expect(card.get_by_role('button', name=re.compile('查看其他文件的未保存草稿'))).to_contain_text(str(memory))
+    editor.fill('Draft for other')
+
+    # Let DSH persist the new file but hold the acknowledgement until the
+    # editor has been unmounted, mounted again and requested a fresh read.
+    page.evaluate("""() => {
+      const original = window.fetch;
+      window.fetch = async (url, init) => {
+        if (!String(url).endsWith('/memory/write')) return original(url, init);
+        window.fetch = original;
+        const response = await original(url, init);
+        await new Promise(resolve => { window.releaseMemoryWrite = resolve; });
+        return response;
+      };
+    }""")
+    save.click()
+    page.wait_for_function("typeof window.releaseMemoryWrite === 'function'")
+    assert other.read_text(encoding='utf-8') == 'Draft for other'
+    assert memory.read_text(encoding='utf-8') == 'Shared original'
+    todos()
+    reopen()
+    expect(editor).to_be_disabled()
+    expect(editor).to_have_value('Draft for other')
+    other.write_text('Newer edit after save', encoding='utf-8')
+    page.evaluate("window.releaseMemoryWrite()")
+    expect(editor).to_have_value('Newer edit after save')
+    expect(editor).to_be_enabled()
+    expect(save).to_be_disabled()
+
+    # The original draft still points at its old revision. A separate edit
+    # must be detected on re-entry without requiring a speculative write.
+    todos()
+    configure('')
+    memory.write_text('External edit', encoding='utf-8')
+    reopen()
+    expect(alert).to_contain_text('路径已更改')
+    expect(editor).to_have_value('Draft for original')
+    expect(save).to_be_disabled()
+    card.get_by_role('button', name='加载最新记忆').click()
+    card.get_by_role('button', name='放弃草稿并加载').click()
+    expect(editor).to_have_value('External edit')
+    assert page.evaluate("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")
+    assert memory.read_text(encoding='utf-8') == 'External edit'
+    assert other.read_text(encoding='utf-8') == 'Newer edit after save'
 
 
 def check_open_failure(page, panel):

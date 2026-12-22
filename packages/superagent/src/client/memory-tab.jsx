@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { BookOpen, Edit3, Eye, Save } from 'lucide-react';
-import { apiCall, emitMutated, formatBytes, formatDateTime } from './api.js';
+import { emitMutated, formatBytes, formatDateTime } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
 const STARTER_TEMPLATE_ZH = `# SuperAgent 个人记忆
@@ -79,82 +79,43 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-function validateMemory(snapshot) {
-  if (typeof snapshot?.content !== 'string' || typeof snapshot.revision !== 'string' || !snapshot.revision || snapshot.truncated) {
-    throw new Error('Invalid memory snapshot');
-  }
-  return snapshot;
-}
-
-export function MemoryTab({ active, isZh = true, t, onNotify }) {
-  const [mem, setMem] = useState(null);
-  const [draft, setDraft] = useState('');
-  const [mode, setMode] = useState('edit'); // 'edit' | 'preview'
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+export function MemoryTab({ active, editor, configuredPath, isZh = true, t, onNotify }) {
+  const { mem, draft, busy, error, targetPath } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
+  const [mode, setMode] = useState('edit');
   const [confirmReload, setConfirmReload] = useState(false);
-  const inFlight = useRef(false);
   const dirty = mem !== null && draft !== mem.content;
 
-  const load = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    try {
-      const res = validateMemory(await apiCall('memory/read', {}));
-      setMem(res);
-      setDraft(res.content);
-      setError('');
-    } catch (err) {
-      setError(err.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed');
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }, []);
-
-  // Keep unsaved text and pending writes in this panel only. Re-read clean
-  // snapshots on the next visit in case the coordinator updated the file.
-  useEffect(() => {
-    if (busy || dirty) return;
-    if (!active) {
-      setMem(null);
-      setDraft('');
-      setError('');
-    } else if (!mem && !error) {
-      void load();
-    }
-  }, [active, busy, dirty, mem, error, load]);
+  useLayoutEffect(() => {
+    if (!active) return;
+    setConfirmReload(false);
+    void editor.load();
+    return editor.leave;
+  }, [active, configuredPath, editor]);
 
   if (!active) return null;
+  const otherDrafts = editor.otherDrafts().map(path => (
+    <button key={path} type="button" className="sa-sm" disabled={busy} onClick={() => void editor.review(path)}>
+      {t('memoryReviewDraft')} · {path}
+    </button>
+  ));
   if (!mem) return (
     <div className="corilo-sa-memory-card">
       {error ? (
         <>
           <p role="alert" className="corilo-sa-alert">{t(error)}</p>
-          <button type="button" disabled={busy} onClick={() => void load()}>{t('retry')}</button>
+          <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
         </>
       ) : <p role="status">{t('memoryLoading')}</p>}
+      {otherDrafts}
     </div>
   );
 
   const mustReload = Boolean(error && error !== 'memorySaveFailed');
 
   async function save() {
-    if (!dirty || inFlight.current || mustReload) return;
-    inFlight.current = true;
-    setBusy(true);
-    try {
-      const res = validateMemory(await apiCall('memory/write', { content: draft, expectedRevision: mem.revision }));
-      setMem(res);
-      setError('');
+    if (await editor.save()) {
       emitMutated({ kind: 'memory' });
       onNotify?.(t('memorySaved'));
-    } catch (err) {
-      setError(err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed');
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
     }
   }
 
@@ -189,7 +150,7 @@ export function MemoryTab({ active, isZh = true, t, onNotify }) {
                 type="button"
                 className="sa-sm"
                 disabled={busy}
-                onClick={() => setDraft(isZh ? STARTER_TEMPLATE_ZH : STARTER_TEMPLATE_EN)}
+                onClick={() => editor.edit(isZh ? STARTER_TEMPLATE_ZH : STARTER_TEMPLATE_EN)}
               >
                 {t('insertTemplate')}
               </button>
@@ -201,14 +162,28 @@ export function MemoryTab({ active, isZh = true, t, onNotify }) {
         </div>
 
         <p style={{ margin: 0, fontSize: 12, color: 'var(--forest-muted)' }}>{t('memoryHint')}</p>
-        {error && <p className="corilo-sa-alert" role="alert">{t(error)}</p>}
+        {otherDrafts}
+        {error && (
+          <p className="corilo-sa-alert" role="alert">
+            {t(error)}
+            {targetPath && <code>{targetPath}</code>}
+          </p>
+        )}
         {mustReload && (
           <div className="corilo-sa-actions">
-            <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>{t('memoryReload')}</button>
+            <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
+            {targetPath && (
+              <button type="button" disabled={busy} onClick={() => void editor.load({ switchTo: targetPath })}>
+                {t('memorySwitchPath')}
+              </button>
+            )}
+            {dirty && (
+              <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>{t('memoryReload')}</button>
+            )}
             <ConfirmDialog open={confirmReload} title={t('memoryReload')} message={t('memoryDiscardWarning')}
               danger confirmLabel={t('memoryDiscard')} busy={busy} t={t}
               onCancel={() => setConfirmReload(false)}
-              onConfirm={() => { setConfirmReload(false); void load(); }} />
+              onConfirm={() => { setConfirmReload(false); void editor.load({ discard: true }); }} />
           </div>
         )}
 
@@ -219,7 +194,7 @@ export function MemoryTab({ active, isZh = true, t, onNotify }) {
             value={draft}
             placeholder={t('memoryPlaceholder')}
             disabled={busy}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => editor.edit(e.target.value)}
           />
         ) : (
           draft.trim()

@@ -198,6 +198,14 @@ export class SuperagentRuntime {
     return readMemoryFile(target, this.inMemoryContent);
   }
 
+  // Prompt excerpts are read-only. Check before any edit can normalize CRLF,
+  // trim blank lines or otherwise make a partial file fit the write limit.
+  readEditableMemory() {
+    const snapshot = this.readMemory();
+    if (snapshot.truncated) throw fail('记忆文件超过编辑上限，请先在磁盘上精简。', 413);
+    return snapshot;
+  }
+
   readMemoryMeta() {
     try {
       const mem = this.readMemory();
@@ -213,17 +221,19 @@ export class SuperagentRuntime {
     }
   }
 
-  writeMemory(content) {
-    const target = this.resolveMemoryTarget();
-    const res = writeMemoryFile(target, content);
-    if (target === ':memory:') this.inMemoryContent = res.content;
+  updateMemory(edit) {
+    const current = this.readEditableMemory();
+    const res = writeMemoryFile(current.path, edit(current));
+    if (current.path === ':memory:') this.inMemoryContent = res.content;
     return res;
   }
 
+  writeMemory(content) {
+    return this.updateMemory(() => content);
+  }
+
   appendMemory({ section = 'Notes', entry } = {}) {
-    const current = this.readMemory();
-    const next = appendMemorySection(current.content, { section, entry });
-    return this.writeMemory(next);
+    return this.updateMemory(current => appendMemorySection(current.content, { section, entry }));
   }
 
   resolveAgentPreset(agent) {

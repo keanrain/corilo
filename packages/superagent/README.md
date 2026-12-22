@@ -26,9 +26,11 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 
 ### 编辑个人记忆
 
-「记忆」页成功读取完整文件后才会开放编辑。切换本面板的标签页会保留未保存草稿，刷新或关闭页面前请先保存。若文件或路径已更改，保存会停止。先复制草稿，再加载最新记忆并合并修改。加载失败时仍保留草稿。
+「记忆」页成功读取完整文件后才会开放编辑。切换标签页、前往其他插件或打开主对话时，当前窗口按文件路径保留未保存草稿和原版本。返回后会等待正在进行的保存结束，再读取文件核对版本。草稿只保存在本次页面的内存中，请在刷新或关闭前保存。
 
-通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。省略版本只允许新建缺失的文件。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。
+若其他窗口或工具改动了文件，保存会停止。先复制草稿，再加载最新记忆并合并修改。加载失败时仍保留草稿。若更换了记忆文件，可选择「保留草稿并打开新文件」。在「查看其他文件的未保存草稿」里可找回原稿。要保存到原文件，请先在设置中切回原路径并核对版本。
+
+通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。省略版本只允许新建缺失的文件。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。超过上限时，网页和 `superagent_memory_update` 的追加、替换操作都会拒绝写入。请先备份并在磁盘上精简文件。
 
 ### 更换或归档主对话
 
@@ -74,7 +76,11 @@ Shortcuts append to the draft. Only **Ask Main chat** submits it. Continuing a g
 
 Only running tasks associated with the current Main chat or task chat activate the header indicator. Queued, blocked and failed tasks remain in the relevant session panel.
 
-The Memory tab requires a complete read before editing. Unsaved drafts survive tab changes in this panel. Save before closing or refreshing. If the file or its path changes, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. HTTP clients should send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Unversioned writes can only create a missing file. Use a standalone UTF-8 Markdown file up to 128 KB.
+The Memory tab requires a complete read before editing. Drafts and their original versions stay in this window's memory when you change tabs, visit another plugin or open Main chat. Returning waits for any pending save and checks the current file again. Save before closing or refreshing the page.
+
+If another editor changed the file, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. After changing the configured path, choose **Keep draft and open new file**. Use **Review unsaved draft for another file** to recover your edits. Restore the original path in Settings to save them to that file.
+
+HTTP clients should send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Unversioned writes can only create a missing file. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
 
 Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 

@@ -14,9 +14,7 @@ function allowedFields(args, allowed) {
   return args;
 }
 
-// A file excerpt can be used in prompts, but must never be edited as a complete file.
-function editableMemory(snapshot) {
-  if (snapshot.truncated) throw fail('记忆文件超过编辑上限，请先在磁盘上精简。', 413);
+function withMemoryRevision(snapshot) {
   const { path, exists, content } = snapshot;
   const revision = createHash('sha256').update(JSON.stringify([path, exists, content])).digest('hex');
   return { ...snapshot, revision };
@@ -132,18 +130,18 @@ export function superagentMethods(runtime) {
     ],
     'memory/read': [
       [],
-      () => editableMemory(runtime.readMemory()),
+      () => withMemoryRevision(runtime.readEditableMemory()),
     ],
     'memory/write': [
       ['content', 'expectedRevision'],
-      ({ content, expectedRevision }) => {
-        const current = editableMemory(runtime.readMemory());
+      ({ content, expectedRevision }) => withMemoryRevision(runtime.updateMemory(snapshot => {
+        const current = withMemoryRevision(snapshot);
         // Legacy callers may create a missing file, but cannot overwrite one.
         if (expectedRevision !== current.revision && (current.exists || expectedRevision !== undefined)) {
           throw fail('记忆文件或路径已更改，请核对最新内容后再保存。', 409);
         }
-        return editableMemory(runtime.writeMemory(content));
-      },
+        return content;
+      })),
     ],
     pause: [
       ['paused'],

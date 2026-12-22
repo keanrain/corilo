@@ -31,6 +31,7 @@ import {
 } from './api.js';
 import { DecisionInbox } from './decision-inbox.jsx';
 import { SchedulesTab } from './schedules-tab.jsx';
+import { createMemoryEditor } from './memory-editor.js';
 import { MemoryTab } from './memory-tab.jsx';
 import { ConfirmDialog, TaskDetailDialog, useCancellation } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
@@ -285,7 +286,7 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
   );
 }
 
-function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickDraft, notifyToast }) {
+function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickDraft, memoryEditor, notifyToast }) {
   const [tab, setTab] = useState('overview');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -790,6 +791,8 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
           {data && (
             <MemoryTab
               active={tab === 'memory'}
+              editor={memoryEditor}
+              configuredPath={data.memory?.path}
               isZh={isZh}
               t={t}
               onNotify={notify}
@@ -949,6 +952,17 @@ export function apply(ctx) {
   // The host unmounts the panel when it opens a chat. Keep the draft scoped
   // to this plugin instance, never localStorage or a different window.
   const quickDraft = { value: '' };
+  const memoryEditor = createMemoryEditor();
+  ctx.effect(() => {
+    const warnBeforeLeaving = event => {
+      if (!memoryEditor.hasDrafts()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  });
+
   const openArtifact = (sessionId, address) => {
     const sidebar = sidebarRightRef ?? ctx.get?.('sidebarRight');
     if (!sidebar?.openResource) throw new Error(t('artifactUnavailable'));
@@ -1005,6 +1019,7 @@ export function apply(ctx) {
           openSession={openSession}
           openArtifact={openArtifact}
           quickDraft={quickDraft}
+          memoryEditor={memoryEditor}
           notifyToast={notifyToast}
         />
       ),

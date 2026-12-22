@@ -4,6 +4,7 @@ import { isCancelDecision, decisionLabel } from '../src/decision.js';
 import { artifactTarget } from '../src/client/artifact.js';
 import { setClientLocale, userError } from '../src/client/api.js';
 import { pollDelay } from '../src/client/status-store.js';
+import { createMemoryEditor } from '../src/client/memory-editor.js';
 import en from '../locale/en.json' with { type: 'json' };
 import zh from '../locale/zh.json' with { type: 'json' };
 
@@ -11,6 +12,79 @@ test('static decisions and failures use idle polling even with a populated inbox
   assert.equal(pollDelay(0), 15_000);
   assert.equal(pollDelay(undefined), 15_000);
   assert.equal(pollDelay(2), 5_000);
+});
+
+test('memory drafts stay attached to their path and original revision across re-entry and old reads', async () => {
+  let disk = { path: 'a.md', revision: 'a1', exists: true, content: 'same' };
+  const requests = [];
+  const editor = createMemoryEditor(async (method, args) => {
+    requests.push({ method, args });
+    return disk;
+  });
+  await editor.load();
+  editor.edit('draft A');
+  editor.leave();
+  const deferred = Promise.withResolvers();
+  disk = deferred.promise;
+  const late = editor.load();
+  editor.leave();
+  disk = { path: 'b.md', revision: 'b1', exists: true, content: 'same' };
+  await editor.load();
+  assert.equal(editor.getSnapshot().error, 'memoryPathChanged');
+  assert.equal(editor.getSnapshot().draft, 'draft A');
+  assert.equal(await editor.save(), false);
+  await editor.load({ switchTo: 'b.md' });
+  editor.edit('draft B');
+  assert.deepEqual(editor.otherDrafts(), ['a.md']);
+  deferred.resolve({ path: 'a.md', revision: 'a2', content: 'late result' });
+  await late;
+  assert.equal(editor.getSnapshot().draft, 'draft B');
+  await editor.review('a.md');
+  assert.equal(editor.getSnapshot().error, 'memoryPathChanged');
+  assert.equal(editor.getSnapshot().draft, 'draft A');
+  assert.deepEqual(editor.otherDrafts(), ['b.md']);
+  disk = { path: 'a.md', revision: 'a2', exists: true, content: 'new' };
+  await editor.load();
+  assert.equal(editor.getSnapshot().error, 'memoryConflict');
+  assert.equal(editor.getSnapshot().mem.revision, 'a1');
+  assert.equal(await editor.save(), false);
+  assert.ok(requests.every(request => request.method === 'memory/read'));
+  await editor.load({ discard: true });
+  assert.equal(editor.getSnapshot().draft, 'new');
+  assert.deepEqual(editor.otherDrafts(), ['b.md']);
+});
+
+test('returning during a failed save waits for settlement and verifies any uncertain write on disk', async () => {
+  for (const persisted of [true, false]) {
+    let disk = { path: 'a.md', revision: 'v1', exists: true, content: 'initial' };
+    const response = Promise.withResolvers();
+    let reads = 0;
+    const editor = createMemoryEditor(async (method, args) => {
+      if (method === 'memory/write') {
+        assert.deepEqual(args, { content: 'draft', expectedRevision: 'v1' });
+        if (persisted) disk = { ...disk, revision: 'v2', content: 'draft' };
+        return response.promise;
+      }
+      reads++;
+      return disk;
+    });
+    await editor.load();
+    editor.edit('draft');
+    const saving = editor.save();
+    editor.leave();
+    const returning = editor.load();
+    assert.equal(reads, 1);
+    assert.equal(editor.getSnapshot().busy, true);
+    assert.equal(await editor.save(), false);
+    response.reject(new Error('response lost'));
+    assert.equal(await saving, false);
+    await returning;
+    assert.equal(reads, 2);
+    assert.equal(editor.getSnapshot().busy, false);
+    assert.equal(editor.getSnapshot().draft, 'draft');
+    assert.equal(editor.getSnapshot().mem.revision, persisted ? 'v2' : 'v1');
+    assert.equal(editor.hasDrafts(), !persisted);
+  }
 });
 
 test('localized choices preserve stored options, including legacy cancellation', () => {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linkSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SuperagentRuntime, SuperagentStore, createMasterTools } from '../src/host/index.js';
 import {
   MAX_MEMORY_BYTES,
   appendMemorySection,
@@ -84,4 +85,34 @@ test('readMemoryFile truncates oversized Chinese/emoji memory files strictly on 
   assert.equal(result.content.includes('\uFFFD'), false, 'readMemoryFile must never emit U+FFFD');
   assert.equal(result.content.isWellFormed(), true, 'readMemoryFile must not emit lone surrogates');
   assert.ok(payload.startsWith(result.content));
+});
+
+test('the memory update tool never writes a truncated snapshot, even when normalization would shrink it', async t => {
+  const dataRoot = mkdtempSync(join(tmpdir(), 'corilo-sa-mem-tool-'));
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({}, store, { dataRoot });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(dataRoot, { recursive: true, force: true });
+  });
+  const tool = createMasterTools(runtime).find(item => item.name === 'superagent_memory_update');
+  const file = join(dataRoot, 'memory.md');
+  const prefix = '## Notes\n';
+  for (const text of [
+    '012345678901234567\r\n'.repeat(6700),
+    prefix + '\n'.repeat(MAX_MEMORY_BYTES),
+    prefix + 'x'.repeat(MAX_MEMORY_BYTES - prefix.length - 1) + '🚀',
+  ]) {
+    const original = Buffer.from(text + '\nDO NOT LOSE THIS END\n');
+    writeFileSync(file, original);
+    assert.equal(runtime.readMemory().truncated, true);
+    for (const args of [{}, { mode: 'append' }, { mode: 'replace' }]) {
+      await assert.rejects(tool.execute({ content: 'New preference', ...args }, {}), { status: 413 });
+      assert.deepEqual(readFileSync(file), original);
+    }
+  }
+  writeFileSync(file, 'Full memory\n');
+  await tool.execute({ content: 'New preference' }, {});
+  assert.match(readFileSync(file, 'utf8'), /^Full memory\n[\s\S]*New preference/);
 });
