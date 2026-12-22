@@ -338,7 +338,7 @@ def check_panels(page, url, base):
     expect(composer).to_contain_text('Draft to keep')
     expect(composer).to_contain_text('Rows include guest orders.')
     composer.fill('')
-    page.locator('[role="tab"]').filter(has_text='学习').first.click()
+    page.locator('[role="tab"]').filter(has_text='Tutor').first.click()
     panel.locator('[data-action="open-destination"]').click()
     page.locator('button[data-view="inbox"]').click()
     expect(page.locator('.planner-task-title').filter(has_text='Inbox lesson')).to_have_count(1)
