@@ -93,7 +93,7 @@ def check_visuals(page):
     rows = page.locator('.la-row:not(:has([data-action="preview-record"]))')
     expect(rows).to_have_count(8)
     expect(rows.nth(1)).to_have_text('学习记录')
-    expect(rows.nth(2)).to_have_text('复习记录')
+    expect(rows.nth(2)).to_have_text('进展记录')
     simulation.get_by_role('switch').click()
     simulation.locator('[data-action="step"]').click()
     expect(simulation.locator('mark')).to_have_text('1 row remains')
@@ -166,7 +166,7 @@ def check_map(page, panel, post, base):
     expect(resume.get_by_text('Which rows have an ID?', exact=True)).to_have_count(0)
     expect(resume.get_by_role('heading')).to_have_text('Try the empty table')
     expect(resume.locator('[data-action="resume"]')).to_have_text('继续学习')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-current', 'step')
     expect(panel.locator('.la-node', has=page.locator('[data-kp="count"]'))
            .locator('[data-action="review"]')).to_contain_text('待复习')
@@ -182,7 +182,7 @@ def check_map(page, panel, post, base):
     expect(page.locator('.la-chip')).to_have_count(1)
     status.select_option('skipped')
     expect(resume).to_have_count(0)
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/1')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/1')
     expect(page.locator('.la-chip')).to_have_count(0)
     status.select_option('exploring')
     expect(resume).to_contain_text('Two visitors and three orders')
@@ -194,7 +194,7 @@ def check_map(page, panel, post, base):
     assert saved.value.status == 200
     expect(panel.locator('.la-state').first).to_contain_text('自评')
     expect(panel.locator('[data-kp="empty"]')).to_have_attribute('aria-current', 'step')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     assert post('status/read')['mastered'] == 0
     record = read_document(base, 'kp/count')
     assert record['statusSource'] == 'learner' and not record['capability']['verified']
@@ -248,7 +248,7 @@ def check_map(page, panel, post, base):
 def check_route_edits(page, panel, base):
     panel.locator('[data-action="edit-map"]').click()
     criterion = panel.get_by_label('达成标准', exact=True).first
-    evidence = panel.get_by_label('实绩说明', exact=True).first
+    evidence = panel.get_by_label('达成说明', exact=True).first
     met = panel.locator('.la-checkbox input').first
     task = panel.locator('.la-map-edit textarea').nth(1)
     met.check()
@@ -372,7 +372,7 @@ def check_notes(page, panel, post, base):
 
 def check_chip_and_locale(page, panel, base, post):
     chip = page.locator('.la-chip')
-    expect(chip).to_have_text('今日保鲜 1 项')
+    expect(chip).to_have_text('今天有 1 个待复习')
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(chip).to_be_enabled()
     editor.fill('Do not submit my draft.')
@@ -396,7 +396,7 @@ def check_chip_and_locale(page, panel, base, post):
     expect(panel.locator('.la-shortcut-hint')).to_have_count(0)
     chip.click()
     expect(page.get_by_text('Review started.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('请用一个 30 秒的小情境')).last).to_be_visible()
+    expect(page.get_by_text(re.compile('用一个半分钟的小情境')).last).to_be_visible()
     editor.fill('COUNT(*) counts every order.')
     editor.press('Enter')
     expect(page.get_by_text('Recall recorded.', exact=True)).to_be_visible(timeout=20000)
@@ -418,7 +418,7 @@ def check_chip_and_locale(page, panel, base, post):
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()
     expect(page.get_by_text('Resuming the visitor example.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('Please pick up where I left off')).last).to_be_visible()
+    expect(page.get_by_text(re.compile("Let's pick up where I left off")).last).to_be_visible()
     expect(page.get_by_text('I have already seen the clue from last time.', exact=False).last).to_be_visible()
     print('Composer draft safety, warm-up and resume prompts, due chip refresh and live locale change passed.')
 
@@ -445,7 +445,7 @@ def run():
         with page.expect_response(lambda r: r.url.endswith(API + 'status/read')) as live:
             page.get_by_text('Visitor lab', exact=True).first.click()
         assert live.value.json()['value']['due'] == 1
-        expect(page.locator('.la-chip')).to_have_text('今日保鲜 1 项')
+        expect(page.locator('.la-chip')).to_have_text('今天有 1 个待复习')
         check_visuals(page)
         panel = open_learning(page)
         check_review_picker(page, panel)
@@ -470,7 +470,7 @@ def run():
         panel.locator('[data-action="refresh"]').click()
         expect(panel.locator('.la-notes.la-empty')).to_be_visible()
         panel.locator('.la-notes.la-empty button').click()
-        expect(panel.locator('.la-map.la-empty')).to_contain_text('What would you like to solve?')
+        expect(panel.locator('.la-map.la-empty')).to_contain_text('What would you like to tackle first?')
         expect(panel.locator('.la-progress, .la-resume, [data-action="review"]')).to_have_count(0)
         print('320px layout, touch controls, reduced motion and empty-course fallback passed.')
     print('DSH Web tutor checks passed in Chromium with a loopback model.')

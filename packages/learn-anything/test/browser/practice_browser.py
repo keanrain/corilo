@@ -109,7 +109,7 @@ def practice(page, url, base):
     expect(try_again).to_be_enabled()
     editor.fill('保留聊天草稿')
     expect(try_again).to_be_enabled()
-    expect(try_again).to_have_attribute('title', '点击后会追加到草稿，保留附件，不会自动发送。')
+    expect(try_again).to_have_attribute('title', '点了会先放进输入框，不会覆盖附件，也不会自动发送。')
     try_again.click()
     expect(editor).to_contain_text('保留聊天草稿')
     expect(editor).to_contain_text('换一个情境让我再试一次')

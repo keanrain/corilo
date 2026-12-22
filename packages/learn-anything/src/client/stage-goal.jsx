@@ -11,9 +11,11 @@ export function StageGoalBar({ stage, currentTitle, onOpenMap, t, sessionId, dis
   const mastered = stage.mastered ?? 0
   const explored = stage.explored ?? 0
   const exploring = mastered === 0 && explored > 0
-  const progress = exploring ? t('stage.progressExplored', { explored, total: stage.total })
-    : mastered > 0 && explored > mastered ? t('stage.progressDual', { explored, mastered, total: stage.total })
-      : t('stage.progress', { mastered, total: stage.total })
+  const progress = mastered === 0 && explored === 0
+    ? t('stage.progressNew', { total: stage.total })
+    : exploring ? t('stage.progressExplored', { explored, total: stage.total })
+      : mastered > 0 && explored > mastered ? t('stage.progressDual', { explored, mastered, total: stage.total })
+        : t('stage.progress', { mastered, total: stage.total })
   return (
     <div className="la-stage-dock" data-stage-goal={stage.id}>
       <div className="la-stage-bar">

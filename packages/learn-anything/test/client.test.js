@@ -109,14 +109,14 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
     const html = render(row, { phase: 'result', block })
     assert.match(html, /<span>[^<]+<\/span>/)
     assert.doesNotMatch(html, /Recorded|Private assessment/)
-    assert.match(render(row, { phase: 'result', block: { ...block, isError: true } }), /未能完成/)
+    assert.match(render(row, { phase: 'result', block: { ...block, isError: true } }), /这次没跑成/)
   }
 })
 
 test('resume is first and contains the phenomenon, last action, next step and artifact without exposing the hint', () => {
   const html = render(MapView, { doc: { view: map }, locale: 'zh' })
   assert.ok(html.indexOf('接着上次学') < html.indexOf('我的目标'))
-  for (const value of [resume.headline, resume.lastAccomplished, resume.nextStep, resume.artifacts[0], '上次的线索', '用得顺 · 自评', '30 秒回访']) {
+  for (const value of [resume.headline, resume.lastAccomplished, resume.nextStep, resume.artifacts[0], '上次留的线索', '用得顺 · 自评', '快速复习']) {
     assert.ok(html.includes(value), value)
   }
   assert.doesNotMatch(html, /Hidden hint|PRIVATE/)
@@ -128,7 +128,7 @@ test('resume is first and contains the phenomenon, last action, next step and ar
   assert.doesNotMatch(english, /data-action="to-todos"/)
   assert.match(english, /Fluent/)
   assert.doesNotMatch(english, /Pick up where|Self-rated/)
-  assert.match(render(MapView, { doc: { view: null }, t: en }), /What would you like to solve/)
+  assert.match(render(MapView, { doc: { view: null }, t: en }), /What would you like to tackle first/)
 })
 
 test('map writes are restricted to the edited fields and never echo tutor-owned state', () => {
@@ -308,7 +308,7 @@ test('visual payloads are revalidated before rendering, including malicious fiel
     transitions: [{ from: 'a', to: 'b', label: 'Next', when: [{ input: 'increase', op: 'gt', value: 0 }] }],
   }
   assert.match(render(VisualCard, { visual }), /type="range".*Zero.*推演一步/s)
-  assert.match(render(VisualCard, { visual: { ...visual, script: 'run()' } }), /无法显示/)
+  assert.match(render(VisualCard, { visual: { ...visual, script: 'run()' } }), /没法显示/)
   for (let count = 2; count <= 4; count++) {
     const columns = Array.from({ length: count }, (_, i) => ({ id: 'c' + i, label: 'Column ' + i, excerpt: '<img onerror=x>' }))
     const compare = { kind: 'compare', mode: 'side_by_side', title: 'Contrast', columns,
@@ -344,7 +344,7 @@ test('the review chip appears only for due learner sessions and respects the liv
     inputActions: { insertText: (text, span) => span.draftRev === input.draftRev && sent.push(text), submit: () => sent.push('submit') },
   }
   const Chip = slots.get('conversation.composer.dock')
-  assert.match(render(Chip, props), /今日保鲜 2 项/)
+  assert.match(render(Chip, props), /今天有 2 个待复习/)
   assert.equal(render(Chip, { ...props, useProjection: k => k === 'agentPreset' ? 'learn-tutor' : { due: 0 } }), '')
   assert.equal(render(Chip, { ...props, useProjection: () => 'standard' }), '')
   assert.match(render(Chip, { ...props, useAccess: () => false }), /disabled/)
@@ -427,11 +427,11 @@ test('topics badge, overview panel, localized error mapping and live stats refre
   assert.match(panelHtml, /需要迁移/)
   assert.match(panelHtml, /data-topic-id="22222222-2222-2222-2222-222222222222"[\s\S]*?data-action="open-topic" disabled=""/)
 
-  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'DUPLICATE_TOPIC' }), t), '已有同名主题，请换一个名称。')
-  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'INVALID_REQUEST' }), t), '已有同名主题，请换一个名称。')
-  assert.equal(formatTopicError(Object.assign(new Error('Topic name must be 1–120 characters'), { code: 'INVALID_REQUEST' }), t), '主题名称需为 1–120 个有效字符。')
-  assert.equal(formatTopicError(Object.assign(new Error('Topic name is required.'), { code: 'EMPTY_TITLE' }), en), 'Please enter a title.')
-  assert.equal(formatTopicError(Object.assign(new Error('Internal failure detail'), { code: 'STORE_UNAVAILABLE' }), t), '暂时无法访问学习记录，请刷新后重试。')
+  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'DUPLICATE_TOPIC' }), t), '已经有同名主题了，换一个名字吧。')
+  assert.equal(formatTopicError(Object.assign(new Error('A topic with this name already exists.'), { code: 'INVALID_REQUEST' }), t), '已经有同名主题了，换一个名字吧。')
+  assert.equal(formatTopicError(Object.assign(new Error('Topic name must be 1–120 characters'), { code: 'INVALID_REQUEST' }), t), '主题名称长度要在 1–120 个字符之间哦。')
+  assert.equal(formatTopicError(Object.assign(new Error('Topic name is required.'), { code: 'EMPTY_TITLE' }), en), 'Give it a name first.')
+  assert.equal(formatTopicError(Object.assign(new Error('Internal failure detail'), { code: 'STORE_UNAVAILABLE' }), t), '学习记录暂时打不开，刷新一下试试。')
 
   let listCalls = 0
   let currentDue = 1
@@ -634,7 +634,7 @@ test('MapView renders verified stale state when verified and needsRefresh are tr
   }
   const html = render(MapView, { doc: { view: staleMap }, t: batch2T })
   assert.match(html, /class="[^"]*\bla-stale\b[^"]*"/)
-  assert.match(html, /已证实 · 需回访/)
+  assert.match(html, /已掌握 · 需巩固/)
 })
 
 test('NotesView renders learning evidence section with activeDifficulty and recent summaries', () => {

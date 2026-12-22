@@ -887,25 +887,25 @@ function literalMarkdown(value) {
 // and quote all learner-authored text through literalMarkdown as before.
 const recordLabels = {
   zh: {
-    aha: '灵感', pitfall: '踩坑', work: '练习', sources: '参考资料', evidence: '学习证据',
-    verified: '已证实', unverified: '待证实', best: '最佳表现', recent: '最近表现', difficulty: '当前难点',
-    levels: ['暂无独立完成证据', '仍需帮助', '独立完成', '独立迁移或延时复现', '稳定运用'],
+    aha: '灵感', pitfall: '踩坑', work: '动手练', sources: '参考资料', evidence: '练习足迹',
+    verified: '已掌握', unverified: '还在消化', best: '最佳表现', recent: '最近表现', difficulty: '卡壳的地方',
+    levels: ['还没独立练过', '还需要帮一把', '自己能做出来', '换新场景或隔天也能稳住', '运用自如'],
     guided: '引导练习', independent: '独立练习', transfer: '迁移应用', recall: '回忆练习',
-    learner_action: '学习者操作', tutor_observation: '导师观察', self_report: '自评',
+    learner_action: '自己动手', tutor_observation: '导师看到', self_report: '自评',
     hint: '有提示', partial: '部分示范', demo: '完整示范', unassisted: '无提示',
     forgot: '未想起', hard: '回忆困难', good: '顺利想起', easy: '轻松想起',
-    archive: '历史渐构记录（只读存档）', annotation: '个人批注', checked: '已校验', pos: '正例', neg: '反例',
+    archive: '早期的学习记录（只读）', annotation: '个人批注', checked: '已核对', pos: '正例', neg: '反例',
   },
   en: {
-    aha: 'Insight', pitfall: 'Pitfall', work: 'Practice', sources: 'Sources', evidence: 'Learning evidence',
-    verified: 'Verified', unverified: 'Not yet verified', best: 'Best performance', recent: 'Latest performance',
-    difficulty: 'Current challenge',
-    levels: ['No independent evidence yet', 'Needs help', 'Independent', 'Transfer or delayed recall', 'Consistent application'],
+    aha: 'Insight', pitfall: 'Pitfall', work: 'Hands-on', sources: 'Sources', evidence: 'Practice log',
+    verified: 'Mastered', unverified: 'Still settling in', best: 'Best performance', recent: 'Latest performance',
+    difficulty: 'Tricky spot',
+    levels: ['Not practiced solo yet', 'Needed a hand', 'Solved solo', 'Held up in a new scenario or later recall', 'Second nature'],
     guided: 'Guided practice', independent: 'Independent practice', transfer: 'Transfer', recall: 'Recall',
-    learner_action: 'Learner action', tutor_observation: 'Tutor observation', self_report: 'Self-assessment',
+    learner_action: 'Hands-on', tutor_observation: 'Tutor observed', self_report: 'Self-assessment',
     hint: 'With a hint', partial: 'Partial demonstration', demo: 'Full demonstration', unassisted: 'Without hints',
     forgot: 'Forgot', hard: 'Difficult recall', good: 'Successful recall', easy: 'Easy recall',
-    archive: 'Earlier work (read-only archive)', annotation: 'Personal comment', checked: 'Checked', pos: 'Example', neg: 'Counterexample',
+    archive: 'Earlier notes (read-only)', annotation: 'Personal comment', checked: 'Checked', pos: 'Example', neg: 'Counterexample',
   },
 }
 
