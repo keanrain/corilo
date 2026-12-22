@@ -8,6 +8,22 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 统一当前插件的写入接口
+
+分支 `feat/focus-and-linked-learning-notes` 在 `7d350a6` 之后移除了旧客户端的写入回退。更新时请先保存页面里的草稿，用同一提交构建联用的插件，重启服务后刷新网页。此次调整没有迁移数据库或删除历史记录。
+
+| 实现 | 调用要求与验证 |
+|---|---|
+| Todos · `f2e81ae` | HTTP `tasks/create` 必须携带 `requestId`。缺失时返回 `schedule/400`，任务数不变。复制成功后丢失回包，重试复用编号，确认后再次复制产生新编号。去重缓存限当前进程最近 500 次带编号的创建。 |
+| SuperAgent · `964d123` | 首次创建记忆也必须先读目标。省略或传入过期的 `expectedRevision` 返回 `superagent/409`。Tutor 必须同时提供会话和当前轮次的授权检查，缺少检查时隐藏学习工具。 |
+| Tutor · `ed89e9c` | 加入待办要求 Planner v3 支持带编号的创建，转存要求 Files.md 提供按名创建。学习记录面板已去掉旧编辑器的保存与草稿逻辑。关闭最后一个面板后清空记录缓存，保留学习路线与转存草稿。 |
+
+在临时工作区用合成数据、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 验证。Tutor 300、Todos 77、SuperAgent 48、仓库工具 20、启动测试 9，共 454 项通过。Notes 源码未变，本轮经四插件联测验证。
+
+- `check:dsh` 和 `test:data:boot` 通过。恢复的实例保留主对话、导师会话、学习进度、资料和记忆。真实 Cordis 和 DSH Web 使用本机模拟模型，Tutor 两种配置各 18 次调用，SuperAgent 捕获 7 次模型请求。
+- Chromium 通过四插件联测、Todos 规划和双语、SuperAgent 概览和子对话、Tutor 主流程与原生交互，以及旧应用的三套浏览器回归。Tutor 主流程首次并行复跑遇到连接重置，单独重跑通过。原生交互测试改为等待宿主确认输入框已清空，再触发下一步卡片，复测通过。
+- 本机缺少 SQL 沙箱，宿主拒绝无隔离执行。未使用线上模型或实体手机。
+
 ## 8d13d72 审查后的九项修复
 
 以下编号对应两轮改造的审查报告。复查使用分支 `feat/focus-and-linked-learning-notes` 上的四个实现提交。

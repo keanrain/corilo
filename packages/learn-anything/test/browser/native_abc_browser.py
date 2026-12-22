@@ -161,6 +161,9 @@ def check_abc(page, url, base):
     expect(next_options).to_have_count(2)
 
     editor.fill('')
+    # Resume also accepts a nonempty draft by appending to it. Wait for
+    # the host to publish an empty input before using the send-only card.
+    expect(panel.locator('.la-shortcut-hint')).to_have_count(0)
     expect(resume_button).to_be_enabled()
     next_options.first.click()
     expect(page.locator('[data-learn-next-settled="chosen"]')).to_be_visible(timeout=15000)
