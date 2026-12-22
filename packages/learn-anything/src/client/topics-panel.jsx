@@ -444,7 +444,9 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         await reloadTopics()
       }
     } catch (err) {
-      if (err?.status >= 400 && err?.status < 500) openReqMapRef.current.delete(reqKey)
+      if ((err?.status >= 400 && err?.status < 500) || err?.code === 'SESSION_UNAVAILABLE') {
+        openReqMapRef.current.delete(reqKey)
+      }
       if (intent === lastOpen.current) setActionError(formatTopicError(err, t))
     } finally {
       setRowBusy(topic.topicId, false)
@@ -576,6 +578,17 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
       >
         {!data && loading ? (
           <p className="la-topics-empty" role="status">{t('topics.loading')}</p>
+        ) : !data && !loading && snap?.error ? (
+          <div className="la-topics-empty">
+            <p>{formatTopicError(snap.error, t)}</p>
+            <button
+              type="button"
+              data-action="retry-topics"
+              onClick={() => void handleRefresh()}
+            >
+              {t('topics.refresh')}
+            </button>
+          </div>
         ) : filteredTopics.length === 0 ? (
           <div className="la-topics-empty">
             <BookOpen size={24} strokeWidth={1.6} aria-hidden="true" />
@@ -693,7 +706,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                     disabled={creatingBusy || busyRows.has(topic.topicId) || Boolean(topic.error)}
                     onClick={() => void handleOpenTopic(topic, 'resume')}
                   >
-                    {topic.next?.kind === 'review' ? t('map.reviewNowBtn') : t('topics.enterBtn')}
+                    {topic.next?.kind === 'review' ? t('topics.reviewBtn') : t('topics.enterBtn')}
                   </button>
                   <button
                     type="button"

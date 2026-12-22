@@ -272,6 +272,9 @@ function mapTopicError(error) {
   if (error?.code === 'TOPIC_NOT_FOUND' || message === 'Learning topic not found') {
     return failure(404, 'NOT_FOUND', message)
   }
+  if (error?.code === 'SESSION_UNAVAILABLE' || /no longer available/i.test(message)) {
+    return failure(410, 'SESSION_UNAVAILABLE', message)
+  }
   if (/already exists|already uses another workspace/i.test(message)) {
     return failure(409, 'DUPLICATE_TOPIC', message)
   }

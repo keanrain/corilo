@@ -8,6 +8,12 @@ export function StageGoalBar({ stage, currentTitle, onOpenMap, t, sessionId, dis
   if (!stage || !(stage.total > 0)) return null
   const stageKey = `${stage.id ?? ''}:${stage.index ?? ''}:${stage.title ?? ''}`
   if (dismissedStageKey === stageKey) return null
+  const mastered = stage.mastered ?? 0
+  const explored = stage.explored ?? 0
+  const exploring = mastered === 0 && explored > 0
+  const progress = exploring ? t('stage.progressExplored', { explored, total: stage.total })
+    : mastered > 0 && explored > mastered ? t('stage.progressDual', { explored, mastered, total: stage.total })
+      : t('stage.progress', { mastered, total: stage.total })
   return (
     <div className="la-stage-dock" data-stage-goal={stage.id}>
       <div className="la-stage-bar">
@@ -23,8 +29,8 @@ export function StageGoalBar({ stage, currentTitle, onOpenMap, t, sessionId, dis
             {t('stage.badge', { index: stage.index ?? 1, total: stage.totalChapters ?? 1 })}
           </span>
           <strong className="la-stage-title">{stage.title}</strong>
-          <span className="la-stage-progress">
-            {t('stage.progress', { mastered: stage.mastered ?? 0, total: stage.total })}
+          <span className="la-stage-progress" data-progress={exploring ? 'exploring' : undefined}>
+            {progress}
           </span>
           {currentTitle && <span className="la-stage-focus">· {currentTitle}</span>}
         </button>

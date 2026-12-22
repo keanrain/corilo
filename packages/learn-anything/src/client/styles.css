@@ -362,7 +362,7 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
 }
 .la-handoff-result { color: var(--ui-fg); }
 .la-handoff-result button { justify-self: start; }
-.la-handoff [role="alert"], .la-handoff-result[role="alert"] { color: var(--ui-amber); }
+.la-handoff [role="alert"], .la-handoff-result[role="alert"] { color: var(--ui-red); }
 
 /* Right-sidebar guide entry: match DSH guide capsule and collapse empty cell on non-tutor sessions */
 [data-sidebar-right-guide] > div:empty { display: none; }
@@ -391,7 +391,7 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
   color: var(--ui-fg-muted, inherit);
 }
 .la-day-shortcuts { justify-content: start; }
-.la-day-shortcuts button[aria-pressed="true"] { background: var(--forest-card); color: var(--forest-accent); }
+.la-day-shortcuts button[aria-pressed="true"] { background: var(--ui-accent-soft); color: var(--ui-accent); border-color: var(--ui-accent-border); font-weight: 600; }
 
 /* Native DSH selection pill and document-preview toolbar actions */
 .la-selection-action {
@@ -417,7 +417,7 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
   white-space: nowrap; cursor: pointer;
 }
 :is(.la-next-btn, .la-next-dismiss, .la-island-btn, .la-stage-main, .la-stage-hide, .la-selection-action,
-    .la-guide-entry, .la-doc-action, button.la-source-btn):focus-visible {
+    .la-guide-entry, .la-doc-action, button.la-source-btn, .la-apprentice-actions button):focus-visible {
   outline: 2px solid var(--ui-accent, var(--dsw-alias-brand-primary, currentColor));
   outline-offset: 1px;
 }
@@ -572,6 +572,7 @@ button.la-source-btn:not(:disabled):hover {
   background: var(--ui-green-soft);
   color: var(--ui-green); font-weight: 600;
 }
+.la-stage-progress[data-progress="exploring"] { background: var(--ui-accent-soft); color: var(--ui-accent); }
 .la-stage-focus {
   font-size: 12px; color: var(--ui-fg-muted, inherit);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -591,7 +592,8 @@ button.la-source-btn:not(:disabled):hover {
 }
 @media (pointer: coarse), (max-width: 640px) {
   .la-stage-main, .la-stage-hide, .la-next-btn, .la-next-dismiss, .la-island-btn,
-  .la-doc-action, .la-selection-action, button.la-source-btn, .la-apprentice summary {
+  .la-doc-action, .la-selection-action, button.la-source-btn, .la-apprentice summary,
+  .la-apprentice-actions button {
     min-width: 44px; min-height: 44px;
   }
 }
@@ -617,6 +619,13 @@ button.la-source-btn:not(:disabled):hover {
 .la-apprentice-block[data-kind="must"] .la-eyebrow { color: var(--ui-amber); }
 .la-apprentice-block > summary { cursor: pointer; color: var(--ui-fg-subtle); font-size: 12.5px; }
 .la-apprentice-foot { font-size: 12.5px; }
+.la-node .la-title small.la-stale { color: var(--ui-amber); }
+.la-evidence ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 12.5px; overflow-wrap: anywhere; }
+.la-evidence-diff { font-size: 12.5px; color: var(--ui-amber); margin: 0; }
+.la-apprentice-warn { margin: 0; padding: 8px 10px; border-radius: var(--ui-r-md); background: var(--ui-amber-soft); color: var(--ui-amber); font-size: 12.5px; font-weight: 500; }
+.la-apprentice-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.la-apprentice-actions button { min-height: var(--ui-h-md); padding: 0 10px; border-radius: var(--ui-r-md); border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-fg); font: inherit; font-size: 12px; cursor: pointer; }
+.la-apprentice-actions button.la-primary { background: var(--ui-primary); color: var(--ui-primary-fg); border-color: var(--ui-primary); }
 
 .la-batch { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .la-batch ul { margin: 0; padding: 0; list-style: none; max-height: 42vh; overflow: auto; }

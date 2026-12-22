@@ -92,7 +92,13 @@ function PracticeForm({ item, callId, sessionId, drafts, t }) {
     <header><Layers size={17} />{prompt.topic && <span>{prompt.topic}</span>}{t('practice.' + prompt.kind)}</header>
     <h2>{prompt.question}</h2>
     {open ? <textarea name="reflection" rows={5} maxLength={6000} value={draft.answer} disabled={busy}
-      aria-label={t('practice.answer')} placeholder={t('practice.placeholder')} onChange={e => edit({ answer: e.target.value })} />
+      aria-label={t('practice.answer')} placeholder={t('practice.placeholder')} onChange={e => edit({ answer: e.target.value })}
+      onKeyDown={e => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && !busy && complete) {
+          e.preventDefault()
+          act('answer')
+        }
+      }} />
       : <Choices prompt={prompt} submit={() => act('answer')} selected={draft.selected} change={selected => edit({ selected })} disabled={busy} />}
     {hint && <p className="la-clue" id={clue} role="status">{prompt.hint}</p>}
     {state === 'error' && <p role="alert">{t('practice.failed')}</p>}

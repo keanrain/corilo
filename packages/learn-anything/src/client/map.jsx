@@ -131,9 +131,7 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
   const names = conceptNames(view, t)
   const current = !view.resume && view.stats.current
   function setStatus(id, status) {
-    const draft = mapDraft(view)
-    draft.chapters.flatMap(c => c.kps).find(kp => kp.id === id).status = status
-    doc.save({ patch: { kpStatus: { id, status } } }, draft)
+    doc.save({ patch: { kpStatus: { id, status } } })
   }
 
   return (
@@ -168,13 +166,15 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
               const current = view.stats.current?.id === kp.id
               const review = (reviewTarget === kp.id || kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
               return (
-                <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified}>
+                <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified} data-stale={kp.needsRefresh || undefined}>
                   <button className="la-title" data-kp={kp.id} aria-current={current ? 'step' : undefined}
                     title={t('notes.openNote', { title })}
                     onClick={() => openNote(kp.id)}>
                     <span>{title}</span>
                     {current && <small>{t('map.current')}</small>}
-                    {kp.verified && <small><Check size={12} />{t('map.verified')}</small>}
+                    {kp.verified && (kp.needsRefresh
+                      ? <small className="la-stale"><RotateCcw size={12} />{t('map.verifiedStale')}</small>
+                      : <small><Check size={12} />{t('map.verified')}</small>)}
                   </button>
                   <Status kp={kp} t={t} disabled={doc.busy} onChange={status => setStatus(kp.id, status)} />
                   {review && <div className="la-flex la-review">

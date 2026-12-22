@@ -1,6 +1,6 @@
 import React from 'react'
 import { BookOpen, Check, Clock3 } from 'lucide-react'
-import { request, useTutorSession } from './api.js'
+import { request, usePrompt, useTutorSession } from './api.js'
 import { hasPanel } from './handoff.jsx'
 import { openLearnTab } from './learning-island.jsx'
 import { canOpenSourcePreview, openMaterialSource } from './source-reader.js'
@@ -111,6 +111,14 @@ function RecordAction(props) {
   </div>
 }
 
+function ApprenticeNode(props) {
+  const { ctx, node, t } = props
+  const sessionId = useTutorSession(props)
+  const prompt = usePrompt(props)
+  const onOpenRecord = sessionId ? (kpId) => openLearnTab(ctx, sessionId, 'corilo-learn', { view: 'notes', kpId }) : null
+  return <ApprenticeCard key={node.key} data={node.data.apprentice} t={t} prompt={prompt} onOpenRecord={onOpenRecord} />
+}
+
 function CompactRow({ tool, t, phase, block }) {
   const label = t(tools[tool])
   const running = phase !== 'result'
@@ -137,7 +145,7 @@ export function registerChat(ctx, slot) {
     <ChatSourceChips {...props} key={props.node.key} sources={props.node.data.sources} ctx={ctx} />
   ))
   slot('conversation.chat.node', { key: apprenticeCardDefinition.kind }, props => (
-    <ApprenticeCard key={props.node.key} data={props.node.data.apprentice} t={props.t} />
+    <ApprenticeNode {...props} key={props.node.key} ctx={ctx} />
   ))
   for (const tool of Object.keys(tools)) {
     slot('tool.call.toolview', { key: tool }, props => <CompactRow {...props} tool={tool} />)

@@ -349,5 +349,17 @@
   "batch.unlinked": "文件已保存，请核对关联",
   "batch.saved": "已新建并关联",
   "batch.close": "关闭结果",
-  "batch.report": "下载结果清单"
+  "batch.report": "下载结果清单",
+  "topics.reviewBtn": "进入复习",
+  "stage.progressExplored": "探索中 {explored}/{total}",
+  "stage.progressDual": "探索 {explored}/{total} · 已证实 {mastered}/{total}",
+  "map.verifiedStale": "已证实 · 需回访",
+  "notes.unverified": "待证实",
+  "notes.evidenceSummary": "学习证据 · {count} 条",
+  "notes.difficulty": "当前难点：",
+  "notes.verifyHint": "完成一次无提示的独立迁移，或间隔 24 小时无提示回访即可证实。",
+  "apprentice.refineBtn": "补充讲解再教一次",
+  "apprentice.verifyBtn": "做道独立新题证实掌握",
+  "prompt.apprenticeRefine": "针对刚才「{title}」学徒卡住的地方，我补充一下讲解：",
+  "prompt.apprenticeVerify": "【学习】刚才把「{title}」教给学徒跑通了，请出一道全新的独立情境题，让我自己试着证实掌握。"
 }

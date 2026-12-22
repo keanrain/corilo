@@ -111,12 +111,12 @@
   }
   .la-compare .la-table tbody th:first-child {
     width: 100%;
-    background-color: var(--forest-shell);
+    background-color: var(--ui-bg-subtle);
   }
   .la-compare .la-table td { border: 0; }
   .la-compare .la-cell-label {
     display: block;
-    color: var(--forest-accent);
+    color: var(--ui-accent);
     font-size: var(--forest-t-xs);
     font-weight: 600;
   }

@@ -21,12 +21,13 @@ const jsx = registerHooks({
   },
 })
 const { MapView } = await import('../src/client/map.jsx')
-const { currentStats } = await import('../src/client/chip.jsx')
+const { currentStats, fetchSharedStatus } = await import('../src/client/chip.jsx')
 const { NotesView } = await import('../src/client/notes.jsx')
 const { VisualCard } = await import('../src/client/visual.jsx')
 const {
   TOPICS_PANEL_ID, TopicsPanel, TopicsTrailingBadge, createTopicsStore, formatTopicError, registerTopicsPanel,
 } = await import('../src/client/topics-panel.jsx')
+const { ApprenticeCard } = await import('../src/client/apprentice.jsx')
 jsx.deregister()
 
 function plugin() {
@@ -421,7 +422,7 @@ test('topics badge, overview panel, localized error mapping and live stats refre
   assert.match(panelHtml, /class="la-topics-panel la-overview"/)
   assert.match(panelHtml, /role="tablist"/)
   assert.match(panelHtml, /role="tabpanel"/)
-  assert.match(panelHtml, /30 秒回访/)
+  assert.match(panelHtml, /进入复习/)
   assert.match(panelHtml, /上次停在：Outer Joins/)
   assert.match(panelHtml, /需要迁移/)
   assert.match(panelHtml, /data-topic-id="22222222-2222-2222-2222-222222222222"[\s\S]*?data-action="open-topic" disabled=""/)
@@ -568,4 +569,122 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   assert.equal(listUnsubbed, 1)
   for (const cleanup of rootCleanups) cleanup()
   store.dispose()
+})
+
+test('fetchSharedStatus deduplicates concurrent reads, isolates caller aborts and refetches after settlement', async t => {
+  let fetchCalls = 0
+  let releaseFirst
+  let nextPayload = { due: 2 }
+  t.mock.method(globalThis, 'fetch', async () => {
+    fetchCalls += 1
+    if (fetchCalls === 1) {
+      await new Promise(resolve => { releaseFirst = resolve })
+    }
+    return Response.json({ ok: true, value: nextPayload })
+  })
+
+  const firstAbort = new AbortController()
+  const secondAbort = new AbortController()
+  const first = fetchSharedStatus('session-shared', firstAbort.signal)
+  const second = fetchSharedStatus('session-shared', secondAbort.signal)
+  assert.equal(fetchCalls, 1)
+
+  firstAbort.abort(new DOMException('Caller cancelled', 'AbortError'))
+  await assert.rejects(first, { name: 'AbortError' })
+
+  releaseFirst()
+  const settled = await second
+  assert.deepEqual(settled, { due: 2 })
+  assert.equal(fetchCalls, 1)
+
+  nextPayload = { due: 5 }
+  const fresh = await fetchSharedStatus('session-shared')
+  assert.deepEqual(fresh, { due: 5 })
+  assert.equal(fetchCalls, 2)
+})
+
+test('TopicsPanel renders retry-topics instead of empty-new-topic when initial load fails', () => {
+  const errorStore = {
+    getSnapshot: () => ({
+      data: null,
+      dueTopics: 0,
+      dueTotal: 0,
+      topics: [],
+      loading: false,
+      loaded: false,
+      error: Object.assign(new Error('fail'), { code: 'STORE_UNAVAILABLE' }),
+    }),
+    subscribe: () => () => {},
+    ensureLoaded: () => Promise.resolve(null),
+    refresh: () => Promise.resolve(null),
+  }
+  const html = render(TopicsPanel, { initialData: null, store: errorStore })
+  assert.match(html, /data-action="retry-topics"/)
+  assert.doesNotMatch(html, /data-action="empty-new-topic"/)
+})
+
+const batch2Zh = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+const batch2T = (key, args = {}) => translate(batch2Zh, key, args)
+
+test('MapView renders verified stale state when verified and needsRefresh are true', () => {
+  const staleMap = {
+    ...map,
+    resume: null,
+    chapters: [{ ...map.chapters[0], kps: [{ ...kp, verified: true, needsRefresh: true }] }],
+  }
+  const html = render(MapView, { doc: { view: staleMap }, t: batch2T })
+  assert.match(html, /class="[^"]*\bla-stale\b[^"]*"/)
+  assert.match(html, /已证实 · 需回访/)
+})
+
+test('NotesView renders learning evidence section with activeDifficulty and recent summaries', () => {
+  const evidencedNote = {
+    ...note,
+    capability: {
+      peakLevel: 2,
+      lastLevel: 2,
+      verified: false,
+      lastKind: 'independent',
+      lastAt: '2026-04-12T00:00:00Z',
+      lastIndependentAt: '2026-04-12T00:00:00Z',
+      activeDifficulty: '容易混淆 COUNT(*) 与 COUNT(列)',
+    },
+    evidence: [
+      { id: 'e1', at: '2026-04-11T00:00:00Z', kind: 'guided', source: 'tutor_observation', assistance: 'hint', level: 1, recall: 'none', summary: '提示后区分 NULL' },
+      { id: 'e2', at: '2026-04-12T00:00:00Z', kind: 'independent', source: 'tutor_observation', assistance: 'none', level: 2, recall: 'none', summary: '独立写出订单计数 SQL' },
+    ],
+  }
+  const html = render(NotesView, { doc: { base: { revision: 'v1' }, view: evidencedNote, pages: new Map() }, course: map, t: batch2T })
+  assert.match(html, /class="[^"]*\bla-evidence\b[^"]*"/)
+  assert.ok(html.includes('容易混淆 COUNT(*) 与 COUNT(列)'))
+  assert.ok(html.includes('提示后区分 NULL'))
+  assert.ok(html.includes('独立写出订单计数 SQL'))
+})
+
+test('ApprenticeCard renders warning when unaudited, refine/verify actions by state, and record action when provided', () => {
+  const baseApprentice = {
+    kpId: 'a',
+    kpTitle: 'COUNT 与 NULL',
+    mode: 'apprentice',
+    source: 'note',
+    task: 'amount 列依次是 10、NULL、20。',
+    steps: [{ text: 'COUNT(列) 跳过 NULL', basis: 'note', quote: '跳过 NULL' }],
+    answer: '2',
+    confidence: 'high',
+    unsupported: [],
+    questions: [],
+    must: [],
+    consider: [],
+    audited: true,
+  }
+  const unauditedHtml = render(ApprenticeCard, { data: { ...baseApprentice, audited: false }, prompt: () => {}, t: batch2T })
+  assert.match(unauditedHtml, /class="[^"]*\bla-apprentice-warn\b[^"]*"/)
+
+  const stuckHtml = render(ApprenticeCard, { data: { ...baseApprentice, must: ['补充 NULL 的处理'] }, prompt: () => {}, onOpenRecord: () => {}, t: batch2T })
+  assert.match(stuckHtml, /data-action="apprentice-refine"/)
+  assert.match(stuckHtml, /data-action="apprentice-record"/)
+
+  const clearHtml = render(ApprenticeCard, { data: baseApprentice, prompt: () => {}, t: batch2T })
+  assert.match(clearHtml, /data-action="apprentice-verify"/)
+  assert.doesNotMatch(clearHtml, /data-action="apprentice-record"/)
 })
