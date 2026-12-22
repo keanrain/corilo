@@ -113,7 +113,7 @@ FROM orders WHERE status = 'paid';
 
 ## 从个人助理继续学习
 
-在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.8`，绑定并授权主对话。在主对话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」，与左侧栏「学习」总览面板共用同一套主题登记库。点「进入学习」或「30 秒回访」打开导师。默认继续原会话，也可选择「新开对话」。到期复习优先显示，续学位置单独保留。在 Agent 侧，只有获授权并绑定的主对话可以使用这组主题工具；共享参与者发言后，该轮停用学习工具。
+在同一 DSH Web profile 安装 [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.7.0`，绑定并授权主对话。在主对话说「建立统计学学习主题」「继续统计学」或「统计学学到哪了」，与左侧栏「学习」总览面板共用同一套主题登记库。点「进入学习」或「30 秒回访」打开导师。默认继续原会话，也可选择「新开对话」。到期复习优先显示，续学位置单独保留。在 Agent 侧，只有获授权并绑定的主对话可以使用这组主题工具。共享参与者发言后，该轮停用学习工具。
 
 未设置 `CORILO_INSTANCE_ROOT` 或 `topicsRoot` 时，若已有 `/var/lib/deepseek-harness/corilo/instance/learning/`（或该父目录对 DSH 运行账号可写）则继续沿用该目录，否则默认使用 `$DSH_HOME/corilo-learn-anything/topics`（未设 `DSH_HOME` 时为 `~/.dsh/corilo-learn-anything/topics`）。`topics.sqlite` 保存登记和请求回执，新主题各用 `<topicId>/`，改名保留原目录。备份登记及所引用的工作区。也可显式指定绝对路径 `topicsRoot`。默认部署允许管理员在 profile 补丁中登记历史笔记工作区，保留原有课程和材料。
 
@@ -126,7 +126,7 @@ FROM orders WHERE status = 'paid';
         # sessionId: 已有导师会话的 ID，可省略
 ```
 
-只有明确要求把现有每日提醒转到个人助理时，才会更新其目标。暂停状态保留，删除或自定义的提醒不改，到期或正在投递时暂缓。学习数据与 Notes、Todos 分开，Markdown 由你决定是否复制到其他地方。
+只有明确要求把现有每日提醒转到 SuperAgent 主对话时，才会更新其目标。暂停状态保留，删除或自定义的提醒不改，到期或正在投递时暂缓。学习数据与 Notes、Todos 分开，Markdown 由你决定是否复制到其他地方。
 
 ## 学习记录存储与迁移
 

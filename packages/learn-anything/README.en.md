@@ -113,7 +113,7 @@ The host manages the service credentials. Missing services, timeouts and malform
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.6.8` in the same DSH Web profile and authorize its bound Main Session. Ask it to create a statistics topic, continue it or summarize progress; it shares the same topic registry as the left-sidebar **Learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound Main Session can use the topic integration; a shared participant’s message disables the learning tools for that turn.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.7.0` in the same DSH Web profile and authorize its bound main chat. Ask it to create a statistics topic, continue it or summarize progress. It shares the same topic registry as the left-sidebar **Learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound main chat can use the topic integration. A shared participant’s message disables the learning tools for that turn.
 
 When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry continues using `/var/lib/deepseek-harness/corilo/instance/learning/` if present (or if its parent directory is writable by the DSH account), and otherwise defaults to `$DSH_HOME/corilo-learn-anything/topics` (`~/.dsh/corilo-learn-anything/topics` when `DSH_HOME` is unset). Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. You can also set an explicit absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
 
@@ -126,7 +126,7 @@ When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry contin
         # sessionId: optional existing tutor session ID
 ```
 
-Moving an existing daily reminder to the Main Session requires an explicit request. The update preserves paused status, leaves deleted or customized tasks alone and defers moves during due or running deliveries. Learning data stays separate from Notes and Todos. You decide where to copy exported Markdown.
+Moving an existing daily reminder to the main chat requires an explicit request. The update preserves paused status, leaves deleted or customized tasks alone and defers moves during due or running deliveries. Learning data stays separate from Notes and Todos. You decide where to copy exported Markdown.
 
 ## Learner storage and migration
 
