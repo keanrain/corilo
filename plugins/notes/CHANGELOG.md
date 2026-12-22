@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.5
+
+- 在导师对话中精读整篇笔记时，先将内容追加到草稿，确认后再发送。支持从 Tutor 转存独立 Markdown 文件，保留已有同名文件。
+  Add a full note to the tutor chat draft for review before sending. Save a learning record as a separate Markdown file without overwriting existing notes.
+- 改进双语提示、复选框显示、键盘操作和窄屏布局。
+  Improve bilingual prompts, checkbox rendering, keyboard navigation and narrow layouts.
+
 ## 0.15.4
 
 - 全面融入 DSH `0.3.0-rc.1` 主对话流与设置中心：新增 `/note` 零 token 快速记录至 `Later.md` 与近期笔记选择弹窗、`@` 笔记引用（支持 `@note:`/`@笔记:` 前缀与 2 层目录钻取）、右侧边栏窗口化笔记预览（含刷新/重试与一键跳转编辑）、划词与文件右键/文档工具栏「存入笔记」、iframe `openNote(path, line)` 冷启动深链，以及并入 DSH 原生设置弹窗的笔记工作区状态页。

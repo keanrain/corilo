@@ -4,6 +4,15 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.13
+
+- Tutor 保留学习记录、证据和对话纠错。确认后可将单篇记录复制到 Notes，或下载单篇和整课 Markdown。移除网页通用笔记编辑器及 `note/save`、`note/link` 接口，已有记录保留。
+  Keep learning records, evidence and conversational corrections in Tutor. Confirm a single copy to Notes or download Markdown for a concept or course. Remove the general editor and the `note/save` and `note/link` web endpoints while preserving existing records.
+- 分开展示已探索和已验证进度，增加学徒复讲、独立验证和加载重试。改进主题会话失效处理和材料导入。明确指定时间后才创建每日复习提醒。
+  Show explored and verified progress separately. Add apprentice follow-ups, independent verification and loading retries. Improve expired session handling and material imports. Create daily reminders only when a time is explicitly requested.
+- 与本批次 Notes、Todos 和 SuperAgent 配套使用。升级前保存草稿，重启服务后刷新网页。
+  Use the companion plugins from this release. Save drafts before upgrading, restart the service and refresh the page.
+
 ## 0.4.0-alpha.12
 
 - 左侧栏「学习」主题总览面板与实时待复习角标（`sidebar.panellist` / `sidebar.panellist.trailing` / `main`）：汇总已登记学习主题的已证实进度、到期保鲜数与下一步提示（严格隐藏 `openQuestion` 等导师私有字段），支持按状态筛选与 ARIA 键盘切换、新建主题并进入导师会话、继续学习/30 秒回访、新开对话与主题改名（`409 DUPLICATE_TOPIC` 与非法名称本地化提示、重试复用幂等 `requestId`），并在导师记录复习或保存路线后实时刷新左侧栏待复习角标。
