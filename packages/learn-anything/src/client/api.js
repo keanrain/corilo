@@ -128,6 +128,12 @@ export function changeDocument(doc, action) {
   }
 }
 
+// Opening an unedited preview is safe to abandon. Preserve user input and
+// transfers whose result is still pending or needs to be checked in Notes/Todos.
+export function pendingHandoff(item) {
+  return item.dirty || item.busy || item.blocked || item.reason === 'unknown'
+}
+
 // One registry per mounted DSH client. Panes for a Session share edits and
 // pending saves. Nothing goes to browser storage or the learner workspace.
 export function createDraftRegistry() {
@@ -150,7 +156,8 @@ export function createDraftRegistry() {
           base: { revision: doc.base.revision }, draft: doc.draft, busy: doc.busy,
         })
       }
-      state = { ...state, map: pending, note: new Map() }
+      const handoffs = new Map([...state.handoffs].filter(([, item]) => pendingHandoff(item)))
+      state = { ...state, map: pending, note: new Map(), handoffs }
       if (!pending.size && !state.handoffs.size && !state.clueSeen) sessions.delete(key)
     }
     const editor = {
@@ -188,7 +195,7 @@ export function createDraftRegistry() {
   function warn(event) {
     for (const session of sessions.values()) {
       const { map, handoffs } = session.snapshot()
-      if ([...handoffs.values()].some(item => !item.report) || [...map.values()].some(doc => doc.draft || doc.busy)) {
+      if ([...handoffs.values()].some(pendingHandoff) || [...map.values()].some(doc => doc.draft || doc.busy)) {
         event.preventDefault()
         event.returnValue = true
         return

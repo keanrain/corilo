@@ -57,7 +57,7 @@ def check_historical_card(page, url, panel, composer):
     expect(panel.locator('[data-record="detached"]')).to_be_visible()
     expect(panel.locator('.la-notes h2')).to_have_text('Counting visitors')
     expect(panel.locator('[data-record="intuition"]')).to_have_text('Rows include guest orders.')
-    expect(panel.locator('.la-note-link, [data-action="teach-apprentice"], [data-action="correct-record"]')).to_have_count(0)
+    expect(panel.locator('[data-action="to-notes"], [data-action="createNote"], [data-action="teach-apprentice"], [data-action="correct-record"]')).to_have_count(0)
 
     # Both points have the same display title. Retain their route positions
     # in the actual composer when a user asks to correct either record.
@@ -166,6 +166,9 @@ def check_panels(page, url, base):
     expect(panel.locator('.la-handoff-result')).to_contain_text('2031-01-02')
     assert len(writes) == 1
 
+    def unload_blocked():
+        return page.evaluate("() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+
     preview_record = page.locator('[data-action="preview-record"]').first
     expect(preview_record).to_have_text('查看与保存')
     preview_record.click()
@@ -175,6 +178,7 @@ def check_panels(page, url, base):
     filename = panel.locator('[name="copy-name"]')
     expect(filename).to_have_value('学习 · Counting visitors.md')
     expect(filename).to_be_focused()
+    assert not unload_blocked()
     filename.press('Escape')
     expect(copy).to_be_focused()
     copy.press('Enter')
@@ -190,17 +194,18 @@ def check_panels(page, url, base):
         reply = route.fetch().json()
         reply['value']['revision'] = 'modified-elsewhere'
         route.fulfill(json=reply)
-    page.route('**/api/learn-anything/note/read', stale_record)
+    page.route('**/api/learn-anything/note/export', stale_record)
     submit.click()
-    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('记录或关联已更新')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('记录已更新')
     assert not target.exists()
-    page.unroute('**/api/learn-anything/note/read', stale_record)
+    page.unroute('**/api/learn-anything/note/export', stale_record)
     filename.press('Escape')
     copy.click()
     expect(filename).to_be_focused()
     # Source edits leave the notebook revision unchanged. Verify all exported
     # text, keep a user-entered filename, and require a second confirmation.
     filename.fill('Custom name.md')
+    assert unload_blocked()
     change_concepts(page, url, [
         {'id': 'count', 'title': 'Counting visitors', 'sources': ['https://example.org/reference']},
         {'id': 'empty', 'title': 'Empty tables'},
@@ -209,7 +214,7 @@ def check_panels(page, url, base):
     expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('导出内容有变化')
     expect(filename).to_have_value('Custom name.md')
     assert not (target.parent / 'Custom name.md').exists()
-    assert not tutor_request(page, url, 'note/read', kpId='count').get('link')
+    original = tutor_request(page, url, 'note/read', kpId='count')
     preview = panel.locator('.la-handoff pre').inner_text()
     assert 'reference' in preview and 'Rows include guest orders.' in preview
     filename.fill(target.name)
@@ -233,31 +238,8 @@ def check_panels(page, url, base):
     panel.locator('[data-action="recover-draft"]').click()
     expect(filename).to_have_value('Visitor study.md')
     assert panel.locator('.la-handoff pre').inner_text() == preview
-    submit.click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text('Visitor study.md')
-    assert (base / 'notes' / 'Visitor study.md').read_text() == preview
-    # A later read reuses the stored link. A rename can be repaired without creating a new file.
-    opened = panel.locator('[data-action="open-linked"]')
-    expect(opened).to_be_visible()
-    panel.locator('[data-view="map"]').click()
-    panel.locator('[data-kp="count"]').click()
-    expect(opened).to_be_visible()
-    expect(copy).to_have_count(0)
-    renamed = base / 'notes' / 'Visitor study renamed.md'
-    (base / 'notes' / 'Visitor study.md').rename(renamed)
-    opened.click()
-    expect(panel.locator('.la-note-link [role="alert"]')).to_contain_text('找不到')
-    panel.locator('[data-action="choose-link"]').click()
-    panel.locator('[name="note-path"]').fill(renamed.name)
-    panel.locator('[data-action="confirmLink"]').click()
-    expect(panel.locator('.la-handoff-result')).to_contain_text(renamed.name)
-    panel.locator('[data-action="choose-link"]').click()
-    panel.locator('[data-action="unlink"]').click()
-    expect(copy).to_be_visible()
-    assert renamed.read_text() == preview
-
-    # Lose the response after Notes has written the file. Linking the resulting
-    # document must neither create a duplicate nor overwrite a later user edit.
+    # A committed file may already have been edited after a lost response.
+    # Retrying the same name must not overwrite that edit or invent another copy.
     def lose_note_receipt(route):
         if route.request.post_data_json.get('method') != 'namedCopy':
             route.continue_()
@@ -266,7 +248,6 @@ def check_panels(page, url, base):
         assert committed['ok'] and committed['value']['path'] == recovered.name
         route.fulfill(json={'ok': False, 'error': {'status': 503}})
     recovered = base / 'notes' / 'Visitor study recovered.md'
-    copy.click()
     filename.fill(recovered.name)
     page.route('**/api/corilo-notes/workspace/fs', lose_note_receipt)
     submit.click()
@@ -274,46 +255,35 @@ def check_panels(page, url, base):
     page.unroute('**/api/corilo-notes/workspace/fs', lose_note_receipt)
     assert recovered.read_text() == preview
     recovered.write_text('User edit after the lost response')
-    panel.locator('[data-action="choose-link"]').click()
-    expect(panel.locator('[name="note-path"]')).to_have_value(recovered.name)
-    panel.locator('[data-action="confirmLink"]').click()
-    expect(opened).to_be_visible()
-    expect(panel.locator('.la-handoff-result')).to_contain_text(recovered.name)
+    assert unload_blocked()
+    panel.locator('[data-action="recover-draft"]').click()
+    expect(filename).to_have_value(recovered.name)
+    submit.click()
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
     assert recovered.read_text() == 'User edit after the lost response'
     assert list(recovered.parent.glob('Visitor study recovered*')) == [recovered]
-    # Batch export is opt-in, keeps source and target intact on cancel, and
-    # ignores the linked record on subsequent passes.
-    def record_request(method, **args):
-        return tutor_request(page, url, 'note/' + method, kpId='empty', **args)
-    before = record_request('read')
-    record_request('save', expected=before['revision'], intuition='Test an empty table.')
-    batch_name = '学习 · Empty tables.md'
-    batch_file = base / 'notes' / batch_name
-    def batch(action):
-        return panel.locator(f'[data-action="batch-{action}"]')
-    batch('preview').click()
-    expect(panel.locator('[data-batch-status="linked"]')).to_have_count(1)
-    row = panel.locator('[data-batch-status="ready"]')
-    row.locator('summary').click()
-    expect(row.locator('pre')).to_contain_text('Test an empty table.')
-    batch('close').click()
-    assert not batch_file.exists() and not record_request('read').get('link')
-    batch('preview').click()
-    batch('confirm').click()
-    expect(panel.locator('[data-batch-status="saved"]')).to_have_count(1)
-    assert record_request('read')['link']['path'] == batch_name
-    assert record_request('read')['view']['intuition'] == 'Test an empty table.'
-    assert 'Test an empty table.' in batch_file.read_text()
-    assert recovered.read_text() == 'User edit after the lost response'
-    with page.expect_download() as report:
-        batch('report').click()
-    assert 'Test an empty table.' not in report.value.path().read_text()
-    batch('close').click()
-    batch('preview').click()
-    expect(panel.locator('[data-batch-status="linked"]')).to_have_count(2)
-    expect(batch('confirm')).to_have_count(0)
-    batch('close').click()
-    opened.click()
+
+    # Only the explicitly named file changes. The learning record has no persistent link.
+    saved = base / 'notes' / 'Visitor study.md'
+    filename.fill(saved.name)
+    # Even two immediate submissions perform a single recheck and a single create.
+    transfers = []
+    def observe_transfer(req):
+        if req.url.endswith('/note/export') or (
+            req.url.endswith('/workspace/fs') and req.post_data_json.get('method') == 'namedCopy'
+        ):
+            transfers.append(req.post_data_json)
+    page.on('request', observe_transfer)
+    submit.evaluate('button => { button.form.requestSubmit(); button.form.requestSubmit() }')
+    expect(panel.locator('.la-handoff-result')).to_contain_text(saved.name)
+    page.remove_listener('request', observe_transfer)
+    check, create = transfers
+    assert check['kpId'] == 'count' and check['notebookOnly']
+    assert create == {'method': 'namedCopy', 'name': saved.name, 'text': preview}
+    assert saved.read_text() == preview
+    assert not unload_blocked()
+    assert tutor_request(page, url, 'note/read', kpId='count') == original
+    panel.locator('[data-action="open-destination"]').click()
     expect(page.locator('iframe').content_frame.locator('#sidebar')).to_contain_text('Visitor study')
     click('SuperAgent')
     click('打开主对话')
@@ -357,8 +327,8 @@ def check_panels(page, url, base):
     composer.press('Enter')
     search = page.get_by_placeholder('搜索最近笔记…')
     expect(search).to_be_visible()
-    search.fill('Empty tables')
-    expect(page.get_by_text(batch_name, exact=True).first).to_be_visible()
+    search.fill(saved.name)
+    expect(page.get_by_role('option', selected=True).filter(has_text=saved.name)).to_be_visible()
     search.press('Enter')
     expect(search).to_have_count(0)
     study = page.locator('.corilo-notes-preview-study')
@@ -366,7 +336,7 @@ def check_panels(page, url, base):
     composer.fill('Draft to keep')
     study.click()
     expect(composer).to_contain_text('Draft to keep')
-    expect(composer).to_contain_text('Test an empty table.')
+    expect(composer).to_contain_text('Rows include guest orders.')
     composer.fill('')
     page.locator('[role="tab"]').filter(has_text='学习').first.click()
     panel.locator('[data-action="open-destination"]').click()

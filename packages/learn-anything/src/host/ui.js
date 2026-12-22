@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import z from '@deepseek-ai/schemastery'
 import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
 import {
-  computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteLink, saveNoteSnapshot,
+  computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot,
 } from './model.js'
 import { ensureMaterialReader } from './ingest.js'
 import { registerLearnActionCardsHost } from './action-cards.js'
@@ -59,7 +59,6 @@ async function readRequest(request) {
 }
 
 const mapRead = (cwd, _args, options) => readMapSnapshot(cwd, new Date(), options)
-const noteRead = (cwd, { kpId }) => readNoteSnapshot(cwd, kpId)
 const actions = {
   'question/interact': {
     fields: ['callId', 'questionId', 'action', 'selected', 'answer'],
@@ -85,22 +84,7 @@ const actions = {
     latest: mapRead,
   },
   'note/read': {
-    fields: ['kpId'], valid: args => nonempty(args.kpId), run: noteRead,
-  },
-  'note/link': {
-    fields: ['kpId', 'expected', 'previous', 'link'],
-    valid: args => nonempty(args.kpId),
-    run: saveNoteLink,
-    latest: noteRead,
-  },
-  'note/save': {
-    fields: ['kpId', 'expected', 'intuition', 'upsertEntries', 'removeEntryIds'],
-    valid: ({ kpId, intuition, upsertEntries, removeEntryIds }) => nonempty(kpId) &&
-      (intuition !== undefined || upsertEntries !== undefined || removeEntryIds !== undefined) &&
-      (upsertEntries === undefined || (Array.isArray(upsertEntries) &&
-        upsertEntries.every(entry => only(entry, ['id', 'kind', 'text', 'source'])))),
-    run: (cwd, args) => saveNoteSnapshot(cwd, args),
-    latest: noteRead,
+    fields: ['kpId'], valid: args => nonempty(args.kpId), run: (cwd, { kpId }) => readNoteSnapshot(cwd, kpId),
   },
   'note/export': {
     fields: ['kpId', 'notebookOnly', 'locale'],

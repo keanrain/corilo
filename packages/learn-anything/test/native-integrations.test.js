@@ -14,7 +14,7 @@ import * as learnHost from '../src/host/index.js'
 import { apply, Config, executeReviewCommand } from '../src/host/index.js'
 import { paths, writeJson } from '../src/host/store.js'
 import { readMapSnapshot, readNoteSnapshot } from '../src/host/model.js'
-import { conceptNames, currentTopic } from '../src/client/api.js'
+import { conceptNames, createDraftRegistry, currentTopic } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
 const jsx = registerHooks({
@@ -28,7 +28,7 @@ const {
   DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, destinationId, editPlanDraft, openDestination, resolveServiceUrl,
+  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, checkCopy, commitHandoff, createRequestId, destinationId, noteName, editPlanDraft, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
 const { MapView } = await import('../src/client/map.jsx')
 const { NotesView } = await import('../src/client/notes.jsx')
@@ -638,7 +638,7 @@ test('a renamed goal, topic or step preserves the original task and only offers 
 
 test('a pending copy for a removed concept has a backup and discard path without disclosing the text', () => {
   const draft = { workspaceId: 'notes', kpId: 'old', name: 'custom.md', markdown: 'Private preview' }
-  const handoffs = new Map([['key', { draft }]])
+  const handoffs = new Map([['key', { draft, dirty: true }]])
   const destination = { id: 'notes', editor: { snapshot: () => ({ handoffs }) } }
   const course = { chapters: [] }
   const markup = render(DetachedCopies, { destination, course, t: en })
@@ -648,6 +648,20 @@ test('a pending copy for a removed concept has a backup and discard path without
   assert.equal(render(DetachedCopies, { destination: { ...destination, id: 'another' }, course }), '')
   course.chapters.push({ kps: [{ id: 'old' }] })
   assert.equal(render(DetachedCopies, { destination, course }), '')
+})
+
+test('single note preview checks the complete export and retains the edited filename', () => {
+  assert.equal(noteName('Rows / guests', 'Study'), 'Study · Rows guests.md')
+  assert.equal(noteName('a'.repeat(80), 'Study'), 'Study · ' + 'a'.repeat(50) + '.md')
+  const draft = { revision: 'v1', name: 'Custom.md', markdown: '# Rows\nSource A' }
+  const copy = { scope: 'notebook', revision: 'v1', markdown: draft.markdown }
+  assert.equal(checkCopy(draft, copy), undefined)
+  assert.equal(checkCopy(draft, { ...copy, revision: 'v2' }).reason, 'stale')
+  assert.equal(checkCopy(draft, { ...copy, scope: 'course' }).reason, 'stale')
+  const markdown = '# Rows\nSource B'
+  assert.deepEqual(checkCopy(draft, { ...copy, markdown }), {
+    reason: 'previewChanged', draft: { ...draft, markdown },
+  })
 })
 
 test('handoff requires Planner v3 with keyed creation and a Files.md workspace with named copies', () => {
@@ -679,7 +693,7 @@ test('PlanStep reuses the draft request ID until edited and handoff fires cross-
   assert.ok(createRequestId().length >= 8)
 
   // Verify PlanStep & CopyNote static renders
-  const dummyDest = { id: 'dest-1', kind: 'todos', open() {}, create: async () => ({ id: 't1' }) }
+  const dummyDest = { id: 'dest-1', kind: 'todos', editor: createDraftRegistry().forSession('s') }
   assert.match(render(PlanStep, { destination: dummyDest, goal: 'SQL', topic: 'Joins', step: 'Try left join' }), /data-action="to-todos"/)
   assert.match(render(CopyNote, { destination: { ...dummyDest, kind: 'notes' }, sessionId: 's', kpId: 'a', revision: 'r' }), /data-action="to-notes"/)
 
@@ -713,7 +727,7 @@ test('PlanStep reuses the draft request ID until edited and handoff fires cross-
     await assert.rejects(commitHandoff({ ...notesDest, create: async () => ({ id: 'no-path' }) }, {}, 'Saved', en))
     assert.equal(notifications.length, 0)
     const committed = await commitHandoff(notesDest, { method: 'namedCopy', name: '学习 · 聚合.md', text: '# Hi' }, 'Saved', en)
-    assert.equal(committed.savedPath, '学习 · 聚合.md')
+    assert.equal(committed, '学习 · 聚合.md')
     assert.equal(notifications.length, 1)
     assert.equal(notifications[0].text, 'Saved')
     assert.equal(notifications[0].action.label, 'Open Notes')

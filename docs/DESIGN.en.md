@@ -36,9 +36,9 @@ Open **Learn** in the left sidebar to browse registered learning topics (with a 
 
 Use a single exercise card for choices and free responses. Let learners change their answer, request a clue, skip or ask for a demonstration. Keep the original response available alongside feedback. Use native DSH questions for direction choices and when the custom panel is unavailable. Direct requests for answers get a direct reply.
 
-**Add to Todos** on the resume or current concept card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **View and save** in chat and **Save to Notes** in the learning record show a preview before creating and linking a note. You can also link an existing note and edit it in Notes. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
+**Add to Todos** on the resume or current concept card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **View and save** in chat and **Save to Notes** in the learning record show a preview before creating an independent file. Choose a new name on collision and edit the copy in Notes. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
 
-Use `/review` to find due concepts by name. In a tutor chat, choose a note with `/note` and select **Study full note (draft)** to append its text to the current draft. Review the text before sending. To copy records from a course, select **Save course records to Notes**, check the proposed files and name collisions, then confirm the count. The downloadable report lists skipped files, unconfirmed writes and links that need attention.
+Use `/review` to find due concepts by name. In a tutor chat, choose a note with `/note` and select **Study full note (draft)** to append its text to the current draft. Review the text before sending. Download a single Markdown file to keep the whole course, including evidence and archives.
 
 ## Verification
 

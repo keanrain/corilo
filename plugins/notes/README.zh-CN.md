@@ -32,7 +32,7 @@ npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.pat
 
 ## 工作区与 Agent
 
-在同一 DSH Web profile 里，可从导师的学习记录点「存到笔记」。确认预览后，在笔记库根目录新建独立的 Markdown 文件。批量保存会跳过已关联或同名项目，并保留原学习记录。
+在同一 DSH Web profile 里，可从导师的学习记录点「存到笔记」。确认预览后，在笔记库根目录新建独立的 Markdown 文件。同名文件不会被覆盖。请在笔记库中管理副本，导师保留原学习记录。
 
 输入 `/note` 浏览最近笔记，或输入 `/note 记下这个例子` 追加到 Later.md。在学习对话中预览笔记时，可点「精读全文（仅填入）」把不超过 32 KiB 的正文追加到现有草稿，核对后再发送。更长的笔记可复制所需片段。
 

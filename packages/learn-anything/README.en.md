@@ -61,15 +61,15 @@ Import a workspace PDF, EPUB, TXT, Markdown file, repository directory or creden
 Install the corresponding plugin in the same DSH Web profile to see each action. Both actions require confirmation.
 
 - On the resume card or current concept card, choose **Add to Todos**. Edit the title and date, then choose **Create task**. The default is an all-day task for tomorrow in your local calendar. Choose **Inbox** or clear the date to leave it unscheduled. Set reminders separately in Todos. The task includes the course and point. The clue stays in the tutor.
-- Choose **View and save** in chat or **Save to Notes** from a learning record. Check the preview and filename, then choose **Create and link**. Only this concept’s record and sources are copied. Evidence and archives stay in the tutor. Or choose **Link existing note** and enter a path relative to your Notes library. Use **Open in Notes** for subsequent edits. Changes do not sync back to the learning record. After moving or renaming a file, use **Manage link** to change the path. Unlinking preserves the file.
+- Choose **View and save** in chat or **Save to Notes** from a learning record. Check the Markdown preview and filename, then choose **Create note**. Only this concept’s notebook and sources are copied. Choose another name if the file already exists. After saving, choose **Open Notes** to view the copy. Find and edit it in Notes from then on. Edits stay in Notes.
 
 If the goal or next step changes, find your existing task draft on the learning map. Check its title, date and original step, then choose **Create task for original step** or cancel. Review, correction and apprentice prompts include the chapter and position when concepts share a name.
 
 If sources change after you preview a single record, Tutor keeps your filename and asks you to confirm the updated preview before writing. After a concept leaves the map, its chat card still opens the original record for reading and download. You can back up or discard its pending export draft on the map.
 
-For earlier courses, choose **Save course records to Notes**. Expand filenames to preview the current map’s records. Nothing is written until you confirm. Empty records, linked concepts, duplicate names and pending single-note drafts are skipped. Each file is checked again before creation. Download the report to inspect skips and failures. If a file was created but its link was not confirmed, check it and use **Link existing note**. Original records, archives and evidence remain in Tutor. Single-concept and course Markdown downloads still include archives and evidence.
+Download the course as a single Markdown file to keep all its records. Both individual and course downloads include archives and learning evidence. Tutor does not track file locations. Previously exported files remain in their Notes library.
 
-If a receipt is missing, check the destination before returning to the draft. Link an existing file if creation succeeded. **Add to Todos** requires Planner v3 with keyed creation. Retrying an unchanged draft reuses its request ID. Editing the submission generates a new ID. The service caches the last 500 keyed creations and loses that cache on restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
+If a receipt is missing, check the destination before returning to the draft. If the file exists, open it in Notes and cancel the draft. **Add to Todos** requires Planner v3 with keyed creation. Retrying an unchanged draft reuses its request ID. Editing the submission generates a new ID. The service caches the last 500 keyed creations and loses that cache on restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
 
 ## SQL lab
 

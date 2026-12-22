@@ -122,7 +122,7 @@ test('resume is first and contains the phenomenon, last action, next step and ar
   const archived = { ...map, resume: null, chapters: [{ ...map.chapters[0], kps: [{ ...kp, verified: true }] }] }
   const english = render(MapView, { doc: { view: archived }, t: en })
   const active = { ...archived, stats: { ...archived.stats, current: { id: kp.id, title: kp.title } } }
-  const todos = { id: 'todos', kind: 'todos', create() {}, open() {} }
+  const todos = { id: 'todos', kind: 'todos', editor: createDraftRegistry().forSession('s') }
   assert.match(render(MapView, { doc: { view: active }, todos, t: en }), /data-action="to-todos"/)
   assert.doesNotMatch(english, /data-action="to-todos"/)
   assert.match(english, /Fluent/)
@@ -173,10 +173,11 @@ test('learning records preserve sources, criteria and archives without an indepe
   assert.doesNotMatch(html, /<textarea|save-note|add-entry|remove-entry|to-notes/)
   assert.match(html, /First draft/)
   assert.match(html, /data-action="export-course"/)
-  const linked = render(NotesView, { doc: { ...doc, base: { ...doc.base, link: { workspaceId: 'old', path: 'SQL.md' } } },
-    course: map, notes: { kind: 'notes', id: 'other' } })
-  assert.match(linked, /另一个笔记库/)
-  assert.doesNotMatch(linked, /data-action="open-linked"|data-action="to-notes"/)
+  // An old response may include a file path. It must not change the save action.
+  const legacy = render(NotesView, { doc: { ...doc, base: { ...doc.base, link: { workspaceId: 'old', path: 'SQL.md' } } },
+    course: map, notes: { kind: 'notes', id: 'other', editor: createDraftRegistry().forSession('s') } })
+  assert.match(legacy, /data-action="to-notes"/)
+  assert.doesNotMatch(legacy, /SQL\.md|open-linked|choose-link|confirmLink|batch-export/)
 
   const resolvedNote = { ...note, sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' } }
   const resolvedHtml = render(NotesView, { doc: { base: { revision: 'v1' }, view: resolvedNote, pages: new Map() }, course: map })
@@ -248,6 +249,33 @@ test('panes share map drafts within a session and clear all read-only records af
   stop()
   assert.equal(warn, undefined)
   assert.equal(registry.forSession('s').snapshot().clueSeen, null)
+})
+
+test('unmodified previews can be abandoned, while edits and unconfirmed transfers survive closing the pane', () => {
+  for (const [item, protectedDraft] of [
+    [{ dirty: false }, false],
+    [{ dirty: true }, true],
+    [{ busy: true }, true],
+    [{ reason: 'unknown', blocked: true }, true],
+    [{ reason: 'unknown', blocked: false }, true],
+  ]) {
+    const registry = createDraftRegistry()
+    const target = new EventTarget()
+    const stop = registry.listen(target)
+    const blocked = () => !target.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    const editor = registry.forSession('one')
+    const close = editor.subscribe(() => {})
+    const draft = { name: 'SQL.md', markdown: 'Review this' }
+    editor.setHandoff('copy', { draft, ...item })
+    assert.equal(blocked(), protectedDraft)
+    close()
+    assert.equal(blocked(), protectedDraft)
+    const reopened = registry.forSession('one')
+    assert.equal(reopened.snapshot().handoffs.get('copy')?.draft, protectedDraft ? draft : undefined)
+    reopened.setHandoff('copy', null)
+    assert.equal(blocked(), false)
+    stop()
+  }
 })
 
 test('saves that settle after closing the last pane clear or retain only the intended draft', () => {
