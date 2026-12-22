@@ -254,5 +254,7 @@ test('client: chat card and notes button', () => {
   assert.match(dirty, /data-action="teach-apprentice"[^>]*disabled/)
   const busy = render(NotesView, { doc: doc(view), course, sessionId: 's', prompt: null, openNote() {}, goBack() {} })
   assert.match(busy, /data-action="teach-apprentice"[^>]*disabled/)
-  assert.match(t('prompt.teachApprentice', { kpId: 'k', title: 'K' }), /（k）.*learn_apprentice.*只凭我的学习记录/)
+  const prompt = t('prompt.teachApprentice', { kpId: 'internal-id', title: 'K' })
+  assert.match(prompt, /「K」.*只凭我的学习记录/)
+  assert.doesNotMatch(prompt, /internal-id|learn_apprentice/)
 })

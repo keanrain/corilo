@@ -3,8 +3,8 @@ import { Flag, X } from 'lucide-react'
 import { STATS_KEY, useTutorSession } from './api.js'
 import { useLiveStats } from './chip.jsx'
 
-export function StageGoalBar({ stage, currentTitle, onOpenMap, t }) {
-  const [dismissedStageKey, setDismissedStageKey] = useState(null)
+export function StageGoalBar({ stage, currentTitle, onOpenMap, t, sessionId, dismissals }) {
+  const [dismissedStageKey, setDismissedStageKey] = useState(() => dismissals?.get(sessionId))
   if (!stage || !(stage.total > 0)) return null
   const stageKey = `${stage.id ?? ''}:${stage.index ?? ''}:${stage.title ?? ''}`
   if (dismissedStageKey === stageKey) return null
@@ -34,7 +34,7 @@ export function StageGoalBar({ stage, currentTitle, onOpenMap, t }) {
           data-action="hide-stage-goal"
           aria-label={t('stage.hide')}
           title={t('stage.hide')}
-          onClick={() => setDismissedStageKey(stageKey)}
+          onClick={() => { dismissals?.set(sessionId, stageKey); setDismissedStageKey(stageKey) }}
         >
           <X size={13} aria-hidden="true" />
         </button>
@@ -53,11 +53,12 @@ export function StageGoalDock(props) {
       sr?.openTab?.(props.tabId, { params: { view: 'map' } })
     } catch {}
   }
-  return <StageGoalBar stage={stats.stage} currentTitle={stats.current?.title} onOpenMap={onOpenMap} t={props.t} />
+  return <StageGoalBar key={sessionId} sessionId={sessionId} dismissals={props.dismissals} stage={stats.stage} currentTitle={stats.current?.title} onOpenMap={onOpenMap} t={props.t} />
 }
 
 export function registerStageGoalDock(ctx, slot, tabId) {
+  const dismissals = new Map()
   slot('conversation.input.dock', { id: 'corilo-learn-stage-goal', order: 12 }, props => (
-    <StageGoalDock {...props} ctx={ctx} tabId={tabId} />
+    <StageGoalDock {...props} dismissals={dismissals} ctx={ctx} tabId={tabId} />
   ))
 }

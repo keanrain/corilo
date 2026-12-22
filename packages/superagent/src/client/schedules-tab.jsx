@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
   Check,
@@ -56,7 +56,24 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5]);
   const [cwd, setCwd] = useState('');
   const [topic, setTopic] = useState('');
-  const [busyId, setBusyId] = useState('');
+  // A playbook update and a manual edit of its schedule share the same lock.
+  const pending = useRef(new Set());
+  const [busyIds, setBusyIds] = useState(new Set());
+  const cleaning = busyIds.has('__clean_inactive__');
+
+  function begin(id) {
+    const ids = pending.current;
+    if (ids.has(id) || ids.has('__clean_inactive__') || (id === '__clean_inactive__' && ids.size)) return false;
+    ids.add(id);
+    setBusyIds(new Set(ids));
+    return true;
+  }
+
+  function end(id) {
+    pending.current.delete(id);
+    setBusyIds(new Set(pending.current));
+  }
+
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [confirmCleanInactive, setConfirmCleanInactive] = useState(false);
 
@@ -71,6 +88,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const [customEverySeconds, setCustomEverySeconds] = useState('3600');
 
   // Inline schedule editor state
+  const [editVersion, setEditVersion] = useState('');
   const [editingId, setEditingId] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editPrompt, setEditPrompt] = useState('');
@@ -82,6 +100,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   const [editEverySeconds, setEditEverySeconds] = useState('3600');
 
   // Delivery history viewer state
+  const historyRequest = useRef(null);
+  useEffect(() => () => historyRequest.current?.abort(), []);
   const [historyId, setHistoryId] = useState('');
   const [historyData, setHistoryData] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -135,7 +155,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   }
 
   async function enablePlaybook(pb) {
-    setBusyId(pb.id);
+    const lock = findActivePlaybookSchedule(pb)?.id || pb.id;
+    if (!begin(lock)) return;
     try {
       const res = await apiCall('schedules/playbook', {
         playbookId: pb.id,
@@ -146,20 +167,20 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         ...(cwd ? { cwd } : {}),
         ...(topic.trim() ? { topic: topic.trim() } : {}),
       });
-      setConfiguringId('');
+      setConfiguringId(current => current === pb.id ? '' : current);
       emitMutated({ kind: 'schedule_create' });
       onNotify?.(res?.updated ? t('playbookUpdated') : t('playbookEnabled'));
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      end(lock);
     }
   }
 
   async function createCustomSchedule(e) {
     e.preventDefault();
     if (!customTitle.trim() || !customPrompt.trim()) return;
-    setBusyId('__create__');
+    if (!begin('__create__')) return;
     try {
       const timing = buildTimingFromForm({
         kind: customKind,
@@ -182,7 +203,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      end('__create__');
     }
   }
 
@@ -192,6 +213,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
       return;
     }
     setEditingId(sc.id);
+    setEditVersion(sc.updatedAt);
     setEditTitle(sc.title || '');
     setEditPrompt(sc.prompt || '');
     const editable = EDITABLE_KINDS.includes(sc.kind);
@@ -205,7 +227,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
 
   async function saveEdit(sc) {
     if (!editTitle.trim() || !editPrompt.trim()) return;
-    setBusyId(sc.id);
+    if (!begin(sc.id)) return;
     try {
       const patch = {
         title: editTitle.trim(),
@@ -224,40 +246,47 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
       await apiCall('schedules/update', {
         id: sc.id,
         patch,
-        ...(sc.updatedAt ? { expectedUpdatedAt: sc.updatedAt } : {}),
+        ...(editVersion ? { expectedUpdatedAt: editVersion } : {}),
       });
-      setEditingId('');
+      setEditingId(current => current === sc.id ? '' : current);
       emitMutated({ kind: 'schedule_update', id: sc.id });
       onNotify?.(t('scheduleUpdated'));
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      end(sc.id);
     }
   }
 
-  async function toggleHistory(sc) {
-    if (historyId === sc.id) {
-      setHistoryId('');
-      setHistoryData(null);
-      return;
-    }
-    setHistoryId(sc.id);
+  function closeHistory() {
+    historyRequest.current?.abort();
+    historyRequest.current = null;
+    setHistoryId('');
     setHistoryData(null);
+    setHistoryLoading(false);
+  }
+
+  async function toggleHistory(sc) {
+    closeHistory();
+    if (historyId === sc.id) return;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setHistoryId(sc.id);
     setHistoryLoading(true);
     try {
-      const res = await apiCall('schedules/history', { id: sc.id, limit: 10 });
-      setHistoryData(res);
+      const res = await apiCall('schedules/history', { id: sc.id, limit: 10 }, controller.signal);
+      if (!controller.signal.aborted) setHistoryData(res);
     } catch (err) {
+      if (controller.signal.aborted) return;
       onError?.(err.message);
       setHistoryId('');
     } finally {
-      setHistoryLoading(false);
+      if (!controller.signal.aborted) setHistoryLoading(false);
     }
   }
 
   async function cleanInactive() {
-    setBusyId('__clean_inactive__');
+    if (!begin('__clean_inactive__')) return;
     try {
       const res = await apiCall('schedules/delete-inactive', {});
       const count = res?.deleted ?? 0;
@@ -268,12 +297,12 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
       onError?.(err.message);
       setConfirmCleanInactive(false);
     } finally {
-      setBusyId('');
+      end('__clean_inactive__');
     }
   }
 
   async function runNow(id) {
-    setBusyId(id);
+    if (!begin(id)) return;
     try {
       await apiCall('schedules/run', { id });
       emitMutated({ kind: 'schedule_run', id });
@@ -281,31 +310,30 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      end(id);
     }
   }
 
   async function toggleActive(sc) {
-    setBusyId(sc.id);
+    if (!begin(sc.id)) return;
     try {
       await apiCall('schedules/toggle', { id: sc.id, active: !sc.active });
       emitMutated({ kind: 'schedule_toggle', id: sc.id });
     } catch (err) {
       onError?.(err.message);
     } finally {
-      setBusyId('');
+      end(sc.id);
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
-    setBusyId(deleteTarget.id);
+    if (!begin(deleteTarget.id)) return;
     try {
       await apiCall('schedules/delete', { id: deleteTarget.id });
       if (editingId === deleteTarget.id) setEditingId('');
       if (historyId === deleteTarget.id) {
-        setHistoryId('');
-        setHistoryData(null);
+        closeHistory();
       }
       setDeleteTarget(null);
       emitMutated({ kind: 'schedule_delete' });
@@ -314,7 +342,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
       onError?.(err.message);
       setDeleteTarget(null);
     } finally {
-      setBusyId('');
+      end(deleteTarget.id);
     }
   }
 
@@ -341,8 +369,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
           <div className="corilo-sa-playbooks">
             {playbooks.map((pb) => {
               const expanded = configuringId === pb.id;
-              const busy = busyId === pb.id;
               const existingActive = findActivePlaybookSchedule(pb);
+              const busy = cleaning || busyIds.has(existingActive?.id || pb.id);
               const isEnabled = Boolean(pb.enabledScheduleId || existingActive);
               const displayTime = existingActive?.time ? existingActive.time.slice(0, 5) : pb.defaultTime;
               return (
@@ -441,7 +469,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
               <button
                 type="button"
                 className="sa-sm"
-                disabled={busyId === '__clean_inactive__'}
+                disabled={busyIds.size > 0}
                 onClick={() => setConfirmCleanInactive((v) => !v)}
               >
                 <Trash2 size={12} />{t('cleanInactiveSchedules')} ({endedCount})
@@ -450,6 +478,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
             <button
               type="button"
               className="sa-sm sa-primary"
+              disabled={cleaning || busyIds.has('__create__')}
               onClick={() => setCreateOpen((v) => !v)}
             >
               {createOpen ? <X size={12} /> : <Plus size={12} />}
@@ -465,7 +494,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
               <button
                 type="button"
                 className="sa-sm"
-                disabled={busyId === '__clean_inactive__'}
+                disabled={busyIds.size > 0}
                 onClick={() => setConfirmCleanInactive(false)}
               >
                 {t('cancelAction')}
@@ -473,7 +502,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
               <button
                 type="button"
                 className="sa-sm sa-danger"
-                disabled={busyId === '__clean_inactive__'}
+                disabled={busyIds.size > 0}
                 onClick={() => void cleanInactive()}
               >
                 {t('confirmAction')}
@@ -491,7 +520,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                   required
                   maxLength={120}
                   value={customTitle}
-                  disabled={busyId === '__create__'}
+                  disabled={cleaning || busyIds.has('__create__')}
                   placeholder={t('scheduleTitlePlaceholder')}
                   onChange={(e) => setCustomTitle(e.target.value)}
                 />
@@ -500,7 +529,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 {t('scheduleKindLabel')}
                 <select
                   value={customKind}
-                  disabled={busyId === '__create__'}
+                  disabled={cleaning || busyIds.has('__create__')}
                   onChange={(e) => setCustomKind(e.target.value)}
                 >
                   <option value="daily">{t('cadenceDaily')}</option>
@@ -517,7 +546,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 <input
                   type="time"
                   value={customTime}
-                  disabled={busyId === '__create__'}
+                  disabled={cleaning || busyIds.has('__create__')}
                   onChange={(e) => setCustomTime(e.target.value)}
                 />
               </label>
@@ -530,7 +559,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                     key={num}
                     type="button"
                     aria-pressed={customWeekdays.includes(num)}
-                    disabled={busyId === '__create__'}
+                    disabled={cleaning || busyIds.has('__create__')}
                     onClick={() => toggleWeekdayIn(setCustomWeekdays, num)}
                   >
                     {isZh ? zhLabel : enLabel}
@@ -545,7 +574,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 <input
                   required
                   value={customCron}
-                  disabled={busyId === '__create__'}
+                  disabled={cleaning || busyIds.has('__create__')}
                   placeholder="0 9 * * 1-5"
                   onChange={(e) => setCustomCron(e.target.value)}
                 />
@@ -561,7 +590,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                   step={60}
                   required
                   value={customEverySeconds}
-                  disabled={busyId === '__create__'}
+                  disabled={cleaning || busyIds.has('__create__')}
                   onChange={(e) => setCustomEverySeconds(e.target.value)}
                 />
               </label>
@@ -573,20 +602,20 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                 rows={3}
                 required
                 value={customPrompt}
-                disabled={busyId === '__create__'}
+                disabled={cleaning || busyIds.has('__create__')}
                 placeholder={t('schedulePromptPlaceholder')}
                 onChange={(e) => setCustomPrompt(e.target.value)}
               />
             </label>
 
             <div className="corilo-sa-actions" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="sa-sm" disabled={busyId === '__create__'} onClick={() => setCreateOpen(false)}>
+              <button type="button" className="sa-sm" disabled={cleaning || busyIds.has('__create__')} onClick={() => setCreateOpen(false)}>
                 {t('cancelAction')}
               </button>
               <button
                 type="submit"
                 className="sa-sm sa-primary"
-                disabled={busyId === '__create__' || !customTitle.trim() || !customPrompt.trim()}
+                disabled={cleaning || busyIds.has('__create__') || !customTitle.trim() || !customPrompt.trim()}
               >
                 <Plus size={12} />{t('createScheduleBtn')}
               </button>
@@ -603,7 +632,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         ) : (
           <ul className="corilo-sa-rows">
             {schedules.map((sc) => {
-              const busy = busyId === sc.id;
+              const busy = cleaning || busyIds.has(sc.id);
               const isEditing = editingId === sc.id;
               const showingHistory = historyId === sc.id;
               return (
@@ -620,7 +649,10 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                     </div>
                   </div>
                   {sc.prompt && (
-                    <p className="corilo-sa-row-summary">{sc.prompt}</p>
+                    <details className="corilo-sa-technical">
+                      <summary>{t('viewPrompt')}</summary>
+                      <p>{sc.prompt}</p>
+                    </details>
                   )}
                   <div className="corilo-sa-row-footer">
                     <div className="corilo-sa-meta">
@@ -758,7 +790,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                         <button
                           type="button"
                           className="sa-icon-btn sa-ghost sa-sm"
-                          onClick={() => { setHistoryId(''); setHistoryData(null); }}
+                          onClick={closeHistory}
                           aria-label={t('close')}
                         >
                           <X size={12} />
@@ -775,9 +807,13 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
                               <div className="corilo-sa-meta">
                                 <strong>{formatDateTime(rec.deliveredAt, dateLocale)}</strong>
                                 {rec.scheduledAt && <span>({t('scheduledAtLabel')}: {formatDateTime(rec.scheduledAt, dateLocale)})</span>}
-                                {rec.targetSessionId && <code>{rec.targetSessionId}</code>}
                               </div>
-                              {rec.prompt && <span className="corilo-sa-row-summary" style={{ paddingLeft: 0 }}>{rec.prompt}</span>}
+                              {rec.prompt && (
+                                <details className="corilo-sa-technical">
+                                  <summary>{t('viewPrompt')}</summary>
+                                  <p>{rec.prompt}</p>
+                                </details>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -797,7 +833,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         message={t('confirmDeleteScheduleDesc').replace('{title}', deleteTarget?.title || '')}
         confirmLabel={t('deleteSchedule')}
         danger
-        busy={Boolean(busyId)}
+        busy={busyIds.has(deleteTarget?.id)}
         t={t}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}

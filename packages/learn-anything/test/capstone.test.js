@@ -29,7 +29,7 @@ test('one criterion changes independently of its siblings, the notebook and veri
   env.now = () => next
   const result = await learnMap.execute({ action: 'update', expected: initial.revision,
     criterion: { id: 'c2', status: 'met', note: '核对原始退单' } }, env)
-  assert.match(result.text, /^学习地图 · 已更新「排除取消的订单」/)
+  assert.match(result.text, /^学习路线 · 已更新「排除取消的订单」/)
   assert.equal(result.stats.mastered, 0)
   const { view, revision } = await readMapSnapshot(env.cwd)
   assert.notEqual(initial.revision, revision)

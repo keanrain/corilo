@@ -10,7 +10,7 @@ let coriloNavigating = false, coriloPaused = false, coriloChatAttempt = null, co
 let coriloPendingOpen = null, coriloHandlingOpen = false;
 const coriloBlocked = new Map();
 const coriloControls = document.createElement('div');
-coriloControls.innerHTML = '<div id="corilo-empty" hidden><p>还没有笔记</p><button id="corilo-empty-new">新建笔记</button></div>';
+coriloControls.innerHTML = '<div id="corilo-empty" hidden><p>还没有笔记</p><small id="corilo-empty-example"></small><button id="corilo-empty-new">新建笔记</button></div>';
 document.body.append(...coriloControls.children);
 const coriloPanel = document.createElement('aside');
 coriloPanel.id = 'corilo-workspace-alert';
@@ -18,6 +18,7 @@ coriloPanel.innerHTML = '<div id="corilo-error" role="alert"></div><div id="cori
 const $c = id => document.getElementById(id);
 $c('editor-container').append(coriloPanel);
 const coriloLabels = {
+  'corilo-empty-example': '例如，新建一篇「阅读摘录」，把想回看的段落记在一起。',
   'corilo-empty-new': '新建笔记', 'corilo-verify': '核对文件', 'corilo-copy': '保存副本',
   'corilo-retry': '重试保存', 'corilo-adopt': '采用文件内容',
 };
@@ -279,6 +280,27 @@ document.addEventListener('pointermove', event => {
     const top = coriloDivider.getBoundingClientRect().top;
     coriloDivider.style.setProperty('--corilo-divider-y', (event.clientY - top) + 'px');
 });
+// Files.md's search and move palettes each have one input. Keep Tab in
+// that input. Arrow keys, Enter and Escape belong to Files.md.
+for (const id of ['search', 'move']) {
+    const palette = $c(id);
+    const field = $c(id + '-input');
+    palette.setAttribute('role', 'dialog');
+    palette.setAttribute('aria-modal', 'true');
+    const label = () => palette.setAttribute('aria-label', field.placeholder);
+    label();
+    new MutationObserver(label).observe(field, { attributes: true, attributeFilter: ['placeholder'] });
+    palette.addEventListener('keydown', event => {
+        if (event.isComposing || event.keyCode === 229) {
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        event.preventDefault();
+        field.focus();
+    }, true);
+}
+
 // Phones: tapping outside the file drawer, or opening a file, closes it.
 const coriloPhone=matchMedia('(max-width:670px)');
 const coriloToggleSidebar = toggleSidebar;
@@ -286,19 +308,55 @@ toggleSidebar = () => {
     coriloToggleSidebar();
     const open = document.body.classList.contains('sidebar-open');
     $c('open-sidebar').setAttribute('aria-expanded', String(open));
+    coriloSyncDrawer();
     if (open && coriloPhone.matches) $c('new-file').focus();
 };
+function coriloSyncDrawer() {
+    const modal = coriloPhone.matches && document.body.classList.contains('sidebar-open');
+    const sidebar = $c('sidebar');
+    if (modal) {
+        sidebar.setAttribute('role', 'dialog');
+        sidebar.setAttribute('aria-modal', 'true');
+        sidebar.setAttribute('aria-label', coriloNotesUI.t('笔记列表'));
+    } else {
+        sidebar.removeAttribute('role');
+        sidebar.removeAttribute('aria-modal');
+        sidebar.removeAttribute('aria-label');
+    }
+}
+coriloPhone.addEventListener('change', coriloSyncDrawer);
+coriloNotesUI.subscribe(coriloSyncDrawer);
 document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing || !coriloPhone.matches ||
-        !document.body.classList.contains('sidebar-open') || !$c('sidebar').contains(event.target) ||
-        document.querySelector('.sidebar-ctx-menu')) return;
+    if (event.isComposing || event.keyCode === 229 || event.defaultPrevented ||
+        !coriloPhone.matches || !document.body.classList.contains('sidebar-open') ||
+        document.querySelector('.sidebar-ctx-menu') || $c('search').getClientRects().length ||
+        $c('move').getClientRects().length) return;
+    const sidebar = $c('sidebar');
+    if (event.key === 'Tab') {
+        const buttons = [...sidebar.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),[tabindex]')]
+            .filter(el => el.tabIndex >= 0 && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+        const first = buttons[0], last = buttons.at(-1);
+        if (first && (!sidebar.contains(event.target) || event.target === (event.shiftKey ? first : last))) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+        }
+        return;
+    }
+    if (event.key !== 'Escape' || !sidebar.contains(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     toggleSidebar();
     $c('open-sidebar').focus();
 }, true);
 const coriloScrim=document.createElement('div');coriloScrim.id='corilo-scrim';coriloScrim.setAttribute('aria-hidden','true');document.body.append(coriloScrim);
-coriloScrim.onclick=()=>{if(document.body.classList.contains('sidebar-open'))toggleSidebar();};
+coriloScrim.onclick=()=>{
+    if (!document.body.classList.contains('sidebar-open')) return;
+    toggleSidebar();
+    $c('open-sidebar').focus();
+};
+$c('close-sidebar').addEventListener('click', () => {
+    if (coriloPhone.matches) $c('open-sidebar').focus();
+});
 async function coriloOpenFromTree(path) {
     await openFile(path);
     if (editor.path === path && coriloPhone.matches && document.body.classList.contains('sidebar-open')) toggleSidebar();

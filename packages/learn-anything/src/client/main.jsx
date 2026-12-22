@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Map as MapIcon, History, RefreshCw, Terminal } from 'lucide-react'
+import { Map as MapIcon, History, RefreshCw, Terminal } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
@@ -8,7 +8,7 @@ import questionStyle from './question.css'
 import topicsPanelStyle from './topics-panel.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
-import { STATS_KEY, createDraftRegistry, currentTopic, download, emptyRevision, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
+import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
 import { useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
@@ -33,6 +33,8 @@ function Notice({ doc, kind, t }) {
   if (doc.error) return (
     <div className="la-alert" role="alert">
       <span>{errorLabel(doc.error, t)}</span>
+      {doc.error.code === 'INVALID_REQUEST' && doc.error.message &&
+        <details><summary>{t('error.details')}</summary>{doc.error.message}</details>}
       {doc.error.latest !== undefined && <div className="la-flex">
         <button onClick={() => download(kind + '-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
           {t('error.keepCopy')}
@@ -59,10 +61,7 @@ function Desk(props) {
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
-  const emptyDraft = props.useInput(emptyRevision)
-  const correct = prompt ? title => props.inputActions.insertText(
-    t('prompt.correctRecord', { title }), { start: 0, end: 0, draftRev: emptyDraft },
-  ) : null
+  const correct = prompt && (title => prompt(t('prompt.correctRecord', { title }), false))
   const notes = useDestination(props.ctx, 'notes', editor)
   const todos = useDestination(props.ctx, 'todos', editor)
   const canOpenSource = canOpenSourcePreview(props.ctx, tab)
@@ -85,6 +84,7 @@ function Desk(props) {
   const mapButton = useRef(null)
   const [collapsed, setCollapsed] = useState(() => new Set())
   const focusAfterNavigation = useRef(null)
+  const [review, setReview] = useState(null)
   const { clueSeen } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const [tick, setTick] = useState(0)
   const refresh = () => setTick(n => n + 1)
@@ -139,10 +139,28 @@ function Desk(props) {
 
   useEffect(() => tab.actions.bindCommands({ refresh }), [tab.actions])
   useEffect(() => {
-    const { view, kpId } = tab.navigation.params ?? {}
+    const { view, kpId, review } = tab.navigation.params ?? {}
+    setReview(review ?? null)
     if (kpId || view === 'notes') openNote(kpId, false, tab.navigation.params?.preview ? tab.navigation.revision : null)
     else if (view === 'map') setView('map')
   }, [tab.navigation.revision])
+  useEffect(() => {
+    if (!review || !tab.visible || view !== 'map' || !map.view || map.draft) return
+    const chapter = map.view.chapters.find(ch => ch.kps.some(kp => kp.id === review))
+    if (chapter && collapsed.has(chapter.id)) {
+      toggleChapter(chapter.id)
+      return
+    }
+    const title = Array.from(scroll.current.querySelectorAll('[data-kp]')).find(el => el.dataset.kp === review)
+    const action = title?.parentElement.querySelector('[data-action="review"]:enabled') ?? title
+    // The slash picker restores composer focus after its selection callback.
+    const frame = requestAnimationFrame(() => {
+      action?.scrollIntoView({ block: 'center' })
+      action?.focus()
+      setReview(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [review, tab.visible, view, map.view, map.draft, collapsed])
 
   return (
     <section className="la-learning" aria-label={t('tab.title')}>
@@ -179,10 +197,10 @@ function Desk(props) {
         {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
-            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
+            ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
                 openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView notes={notes} refresh={refresh} preview={target === kpId ? preview : null}
+            : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview : null}
                 correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
                 onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={dirty} />}
       </div>
@@ -201,7 +219,7 @@ function LearningGuideEntry(props) {
   return (
     <button type="button" className="la-guide-entry" data-sidebar-right-guide-entry={props.kind} onClick={open}>
       <span className="la-guide-icon" aria-hidden="true">
-        <BookOpen size={props.description === undefined ? 22 : 26} />
+        <MapIcon size={props.description === undefined ? 22 : 26} strokeWidth={1.8} />
       </span>
       <span className="la-guide-text">
         <span className="la-guide-title">{props.title}</span>
@@ -226,20 +244,19 @@ export function apply(ctx) {
   const title = () => t('tab.title')
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: TAB, kind: TAB, title, keepMounted: true,
-    guide: [{ id: TAB, order: 60, title, icon: BookOpen, description: () => t('meta.description') }],
+    guide: [{ id: TAB, order: 60, title, icon: MapIcon, description: () => t('meta.description') }],
   }))
   function slot(name, options, component) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, ...options }, component))
   }
   slot('sidebar.right.tab.guide.entry', { key: TAB }, LearningGuideEntry)
   slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} ctx={ctx} registry={registry} locale={ctx.locale.getSnapshot().active} />)
-  slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><BookOpen size={14} /> {t('tab.title')}</>)
+  slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><MapIcon size={14} strokeWidth={1.8} /> {t('tab.title')}</>)
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)
-  slot('conversation.hero.options', { id: TAB }, ReviewChip)
   registerChat(ctx, slot)
   registerNativeIntegrations(ctx, slot, TAB)
   registerLearnActionCards(ctx, NS)
   registerLearningIsland(ctx, slot, TAB, NS)
   registerStageGoalDock(ctx, slot, TAB)
-  registerTopicsPanel(ctx, { slot, t, rightTabId: TAB })
+  registerTopicsPanel(ctx, { slot, t })
 }

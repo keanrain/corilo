@@ -97,7 +97,7 @@ function formatNoteTimestamp(date = new Date()) {
 
 async function appendQuickNote(store, rawInput, signal) {
   const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
-  if (!trimmed) return { kind: 'error', text: 'Please provide note text to append to Later.md' };
+  if (!trimmed) return { kind: 'error', text: '请输入要追加到 Later.md 的内容 / Enter a note to append to Later.md' };
   const entry = `- [${formatNoteTimestamp()}] ${trimmed}`;
   const targetPath = 'Later.md';
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -123,7 +123,7 @@ async function appendQuickNote(store, rawInput, signal) {
       return { kind: 'error', text: error?.message || 'Failed to save to Later.md' };
     }
   }
-  return { kind: 'error', text: 'Later.md changed concurrently; please try again' };
+  return { kind: 'error', text: 'Later.md 已有变动，请重试 / Later.md changed. Please try again.' };
 }
 
 function registerNoteCommand(ctx, store) {
@@ -133,8 +133,8 @@ function registerNoteCommand(ctx, store) {
       try {
         scope.effect(() => scope.commands.register({
           name: 'note',
-          description: 'Browse recent notes or append a quick note to Later.md',
-          input: { hint: 'Optional note text to append to Later.md (leave empty to browse recent notes)' },
+          description: '浏览最近笔记或追加到 Later.md / Browse recent notes or append to Later.md',
+          input: { hint: '输入内容追加到 Later.md，留空浏览 / Enter text to append to Later.md or leave blank to browse' },
           handler: invocation => appendQuickNote(store, invocation?.rawInput, invocation?.signal),
         }));
       } catch (error) { warn(error); }

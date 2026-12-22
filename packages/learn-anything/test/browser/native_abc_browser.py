@@ -6,7 +6,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from tutor_host import sign_in, web_profile
+from tutor_host import check_contrast, sign_in, web_profile
 
 
 SHOT_DIR = os.environ.get('LA_SCREENSHOT_DIR')
@@ -133,25 +133,27 @@ def check_abc(page, url, base):
     assert '"action":"learn_next"' not in page.locator('body').inner_text()
     shot(page, 'f2_card_open')
 
-    # Verify dark mode renders readable contrast on the primary learn_next button & F6 StageGoalDock.
-    page.evaluate("() => { document.documentElement.dataset.dsDarkTheme = 'dark'; document.body.dataset.dsDarkTheme = 'dark'; }")
-    page.wait_for_timeout(150)
-    dark_colors = page.evaluate("""() => {
-      const btn = document.querySelector('[data-learn-next-option][data-kind="continue"]');
-      if (!btn) return null;
-      const cs = getComputedStyle(btn);
-      return { bg: cs.backgroundColor, fg: cs.color };
-    }""")
-    assert dark_colors and dark_colors['bg'] != dark_colors['fg'], f'Dark mode primary button unreadable: {dark_colors}'
-    shot(page, 'dark_mode_f1_f2_f6')
-    page.evaluate("() => { delete document.documentElement.dataset.dsDarkTheme; delete document.body.dataset.dsDarkTheme; }")
-    page.wait_for_timeout(150)
+    # Verify text over rendered backgrounds and independent keyboard rings in both modes.
+    for dark in [True, False]:
+        page.evaluate("""dark => {
+          for (const el of [document.documentElement, document.body])
+            el.toggleAttribute('data-ds-dark-theme', dark)
+        }""", dark)
+        page.wait_for_timeout(260)
+        ratio = check_contrast(page, '.la-next-btn, .la-next-dismiss, .la-stage-badge, .la-stage-progress, .la-stage-focus')
+        print(f'Card and stage contrast (dark={dark}) {ratio:.2f}')
+        if dark:
+            shot(page, 'dark_mode_f1_f2_f6')
+    next_options.first.focus()
+    page.keyboard.press('Tab')
+    expect(next_options.last).to_be_focused()
+    assert next_options.last.evaluate("el => getComputedStyle(el).outlineStyle === 'solid'")
 
     editor = page.get_by_role('textbox', name=re.compile(r'发消息|Send', re.I))
     editor.fill('草稿不该被覆盖')
     # Wait until the host has propagated the composer revision to the tutor.
     resume_button = panel.locator('[data-action="resume"]')
-    expect(resume_button).to_be_disabled()
+    expect(panel.locator('.la-shortcut-hint')).to_contain_text('不会自动发送')
     next_options.first.click()
     expect(page.locator('.la-next-notice')).to_be_visible(timeout=5000)
     expect(editor).to_have_text('草稿不该被覆盖')
@@ -231,6 +233,9 @@ def check_abc(page, url, base):
     expect(page.get_by_role('button', name=re.compile(r'^会话面板\s+学习'))).to_have_count(0)
     expect(page.get_by_text('有内容可以保鲜', exact=True)).to_have_count(0)
 
+    page.get_by_text('SQL 进阶实验', exact=True).first.click()
+    expect(page.locator('.la-apprentice')).to_be_visible()
+    expect(page.locator('[data-stage-goal]')).to_have_count(0)
     assert not errors, 'Browser runtime errors detected:\n' + '\n'.join(errors)
 
 

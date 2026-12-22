@@ -47,8 +47,7 @@ export function resumePromptParams(stats) {
   if (!stats?.resume?.kpId) return null
   return {
     key: 'prompt.resumeContinue',
-    args: { kpId: stats.resume.kpId },
-    fallback: `[Learn] Please check where I left off on topic ${stats.resume.kpId} and pick up from there. Let me try first.`,
+    fallback: '[Learn] Please pick up where I left off. Let me try first.',
   }
 }
 
@@ -379,7 +378,7 @@ export function LearningIslandItemActions({ itemId, sessionId, dismissOverlay, c
     const res = await dispatchSessionPrompt(ctx, sessionId, text)
     if (res?.ok) return
     if (res?.reason === 'draft_busy') {
-      const msg = translate(t, 'chip.busy', undefined, 'This shortcut needs an empty composer and permission to send.')
+      const msg = translate(t, 'nextCard.draftBusy', undefined, 'Draft preserved. Preview:') + ' ' + text
       ctx?.get?.('contextMenus')?.notify?.(msg, false)
     }
     const opened = openLearnTab(ctx, sessionId, tabId, fallbackTabParams)
@@ -421,7 +420,7 @@ export function LearningIslandItemActions({ itemId, sessionId, dismissOverlay, c
         }}
       >
         <RotateCcw size={12} aria-hidden="true" />
-        {translate(t, 'island.refreshBtn', undefined, 'Refresh')}
+        {translate(t, 'island.refreshBtn', undefined, 'Review')}
       </button>
     )
   }

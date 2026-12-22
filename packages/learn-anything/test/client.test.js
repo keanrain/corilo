@@ -84,7 +84,7 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
   assert.equal(tab.id, 'corilo-learn')
   assert.equal(tab.kind, tab.id)
   assert.equal(tab.keepMounted, true)
-  assert.equal(tab.guide[0].title(), '学习')
+  assert.equal(tab.guide[0].title(), '学习路线')
   assert.equal(definition.kind, 'corilo-learn-visual')
   assert.equal(definition.target, 'chat')
   assert.equal(definitions.get('corilo-learn-sources')?.target, 'chat')
@@ -106,8 +106,8 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
     assert.match(render(row, { phase: 'call' }), /…/)
     const block = { content: [{ type: 'text', text: 'Recorded\nPrivate assessment' }] }
     const html = render(row, { phase: 'result', block })
-    assert.match(html, /Recorded/)
-    assert.doesNotMatch(html, /Private assessment/)
+    assert.match(html, /<span>[^<]+<\/span>/)
+    assert.doesNotMatch(html, /Recorded|Private assessment/)
     assert.match(render(row, { phase: 'result', block: { ...block, isError: true } }), /未能完成/)
   }
 })
@@ -121,6 +121,10 @@ test('resume is first and contains the phenomenon, last action, next step and ar
   assert.doesNotMatch(html, /Hidden hint|PRIVATE/)
   const archived = { ...map, resume: null, chapters: [{ ...map.chapters[0], kps: [{ ...kp, verified: true }] }] }
   const english = render(MapView, { doc: { view: archived }, t: en })
+  const active = { ...archived, stats: { ...archived.stats, current: { id: kp.id, title: kp.title } } }
+  const todos = { id: 'todos', kind: 'todos', create() {}, open() {} }
+  assert.match(render(MapView, { doc: { view: active }, todos, t: en }), /data-action="to-todos"/)
+  assert.doesNotMatch(english, /data-action="to-todos"/)
   assert.match(english, /Fluent/)
   assert.doesNotMatch(english, /Pick up where|Self-rated/)
   assert.match(render(MapView, { doc: { view: null }, t: en }), /What would you like to solve/)
@@ -348,7 +352,18 @@ test('the review chip appears only for due learner sessions and respects the liv
     assert.equal(emptyRevision({ ...input, ...values }), null)
   }
   input.draft = 'mine'
-  assert.match(render(Chip, props), /disabled/)
+  assert.doesNotMatch(render(Chip, props), /disabled/)
+  assert.equal(slots.has('conversation.hero.options'), false)
+  usePrompt(props)('next')
+  assert.deepEqual(sent, ['warmup', 'submit', '\nnext'])
+  input.attachmentIds = ['image']
+  input.draft = ''
+  usePrompt(props)('another')
+  assert.deepEqual(sent, ['warmup', 'submit', '\nnext', 'another'])
+  input.attachmentIds = []
+  usePrompt(props)('correct', false)
+  assert.deepEqual(sent.slice(-2), ['another', 'correct'])
+  assert.doesNotMatch(errorLabel({ code: 'INVALID_REQUEST', message: 'raw_error' }, en), /raw_error/)
 })
 
 test('topics badge, overview panel, localized error mapping and live stats refresh work end to end', async () => {
@@ -466,8 +481,10 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   const rootCleanups = []
 
   const wrapFresh = target => new Proxy(target, { get: (obj, prop) => obj[prop] })
-  const rawUi = { openSession: () => {} }
+  const navigation = []
+  const rawUi = { openSession: id => navigation.push(id) }
   const rawSidebar = {
+    openTab: () => navigation.push('forced-open'),
     mounted: {
       getSnapshot: () => 'tutor-proxy',
       subscribe: () => () => { mountedUnsubbed += 1 },
@@ -524,7 +541,8 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
     },
   }
 
-  registerTopicsPanel(ctx, { slot: () => {}, t, store })
+  const { onEnterSession } = registerTopicsPanel(ctx, { slot: () => {}, t, store })
+  onEnterSession('tutor-proxy')
   const initialLoad = store.ensureLoaded()
   await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(store.getSnapshot().loading, true)
@@ -540,6 +558,7 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   assert.ok(fetchCalls >= 2, `expected follow-up refresh during initial load, got ${fetchCalls}`)
   assert.equal(store.getSnapshot().dueTopics, 1)
 
+  assert.deepEqual(navigation, ['tutor-proxy'], 'Entering a topic must preserve the collapsed map')
   for (const cleanup of injectCleanups) cleanup()
   assert.equal(mountedUnsubbed, 1)
   assert.equal(listUnsubbed, 1)

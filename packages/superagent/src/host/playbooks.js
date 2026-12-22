@@ -10,7 +10,7 @@ export const PLAYBOOKS = [
     title: '每日晨间简报',
     titleEn: 'Daily Morning Briefing',
     description: '每天定时梳理未完成任务、待办到期项、学习复习进度、个人记忆重点与今日优先级。',
-    descriptionEn: 'Synthesize active tasks, overdue/today todos, Learn Anything review progress, memory, and top 3 priorities.',
+    descriptionEn: 'Synthesize active tasks, overdue/today todos, Tutor review progress, memory, and top 3 priorities.',
     defaultKind: 'daily',
     defaultTime: '09:00',
     defaultWeekdays: [1, 2, 3, 4, 5],
@@ -25,7 +25,7 @@ export const PLAYBOOKS = [
           '1. Call `superagent_list` and `superagent_goals(action="list")` to review active tasks, decisions waiting for me (`waiting_human`), failed tasks, and ongoing personal focus goals.',
           '2. Call `superagent_memory_read` to review lasting preferences from personal memory.',
           '3. If personal todo tools are available in this session, call `corilo_todos_list` to check overdue and due-today tasks.',
-          '4. Only inside the authorized, bound SuperAgent Main Session (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
+          '4. Only inside the authorized, bound SuperAgent Main chat (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
           '5. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities aligned with my active goals, due todos/reviews, and any decisions waiting for me.',
         ].join('\n');
       }
@@ -35,7 +35,7 @@ export const PLAYBOOKS = [
         '1. 调用 `superagent_list` 与 `superagent_goals(action="list")` 检查当前运行中、待拍板（`waiting_human`）或失败的任务，以及正在推进的「当前关注目标」。',
         '2. 调用 `superagent_memory_read` 读取个人记忆里的长期习惯与偏好。',
         '3. 若当前会话已启用待办工具，调用 `corilo_todos_list` 检查已逾期（overdue）与今日到期（today）的个人待办事项。',
-        '4. 仅在已授权且绑定的 SuperAgent 主会话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
+        '4. 仅在已授权且绑定的 SuperAgent 主对话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
         '5. 最后结合我的「当前关注目标」，给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。',
       ].join('\n');
     },
@@ -94,7 +94,7 @@ export const PLAYBOOKS = [
       const targetTopic = topic || '个人记忆中关注的重点技术与项目方向';
       return [
         '[Playbook:topic-radar]',
-        `请派发一个只读调研 Worker（\`role: "researcher"\`, \`dedupe_key: "playbook:topic-radar"\`），围绕主题「${targetTopic}」检索最新进展、关键变化与可行建议，汇总成简明简报后汇报。`,
+        `请派发一个只读调研任务（\`role: "researcher"\`, \`dedupe_key: "playbook:topic-radar"\`），围绕主题「${targetTopic}」检索最新进展、关键变化与可行建议，汇总成简明简报后汇报。`,
       ].join('\n');
     },
   },

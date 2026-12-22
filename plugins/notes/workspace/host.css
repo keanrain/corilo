@@ -10,8 +10,8 @@
   --ui-bg-active: light-dark(#ebeef2, #333438);
 
   --ui-fg: light-dark(#0f1115, #f9fafb);
-  --ui-fg-muted: light-dark(#61666b, #adb2b8);
-  --ui-fg-subtle: light-dark(#81858c, #787d85);
+  --ui-fg-muted: light-dark(#515966, #c0c5ce);
+  --ui-fg-subtle: light-dark(#606570, #b4bac4);
 
   --ui-border: light-dark(rgba(15, 17, 21, 0.09), rgba(255, 255, 255, 0.10));
   --ui-border-subtle: light-dark(rgba(15, 17, 21, 0.055), rgba(255, 255, 255, 0.06));
@@ -21,12 +21,12 @@
   --ui-primary-fg: light-dark(#ffffff, #0f1115);
   --ui-primary-hover: light-dark(#262930, #e5e7eb);
 
-  --ui-accent: light-dark(#4176e6, #7aaaff);
+  --ui-accent: light-dark(#2455b5, #97bcff);
   --ui-accent-soft: light-dark(rgba(65, 118, 230, 0.09), rgba(122, 170, 255, 0.14));
   --ui-accent-selection: light-dark(rgba(65, 118, 230, 0.18), rgba(122, 170, 255, 0.28));
 
-  --ui-amber: light-dark(#b45309, #f59e0b);
-  --ui-red: light-dark(#dc2626, #f87171);
+  --ui-amber: light-dark(#944008, #f59e0b);
+  --ui-red: light-dark(#b31b27, #ff9696);
   --ui-red-soft: light-dark(rgba(220, 38, 38, 0.09), rgba(248, 113, 113, 0.13));
 
   --ui-shadow-xs: light-dark(0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35));
@@ -77,27 +77,27 @@
   --ui-bg-hover: #2a2a2d;
   --ui-bg-active: #333438;
   --ui-fg: #f9fafb;
-  --ui-fg-muted: #adb2b8;
-  --ui-fg-subtle: #787d85;
+  --ui-fg-muted: #c0c5ce;
+  --ui-fg-subtle: #b4bac4;
   --ui-border: rgba(255, 255, 255, 0.10);
   --ui-border-subtle: rgba(255, 255, 255, 0.06);
   --ui-border-strong: rgba(255, 255, 255, 0.18);
   --ui-primary: #f9fafb;
   --ui-primary-fg: #0f1115;
   --ui-primary-hover: #e5e7eb;
-  --ui-accent: #7aaaff;
+  --ui-accent: #97bcff;
   --ui-accent-soft: rgba(122, 170, 255, 0.14);
   --ui-accent-selection: rgba(122, 170, 255, 0.28);
   --ui-amber: #f59e0b;
-  --ui-red: #f87171;
+  --ui-red: #ff9696;
   --ui-red-soft: rgba(248, 113, 113, 0.13);
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
   --ui-shadow-pop: 0 10px 30px -6px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--ui-border);
 }
 
 /* Map Files.md CSS variables cleanly without modifying vendor sources */
-:root {
-  --font: var(--forest-font);
+:root.corilo-notes-workspace {
+  --font: var(--forest-font) !important;
   --font-mono: var(--forest-mono);
   --corilo-accent: var(--ui-accent);
   --corilo-accent-soft: var(--ui-accent-soft);
@@ -298,9 +298,11 @@ body.corilo-shell-grain::before {
   font-size: 16px;
   line-height: 1;
 }
-#close-sidebar:hover {
-  background: var(--ui-bg-hover);
-  color: var(--ui-fg);
+html.corilo-notes-workspace :is(#close-sidebar, #close-editor2, #go-forward, #go-backward):hover,
+html.corilo-notes-workspace :is(#toolbar button, #go-forward, #go-backward):hover svg {
+  background-color: var(--ui-bg-hover);
+  color: var(--ui-fg) !important;
+  stroke: currentColor !important;
 }
 #close-sidebar:focus-visible { opacity: 1; }
 #sidebar .resize:hover::after,
@@ -358,7 +360,7 @@ body.dragging #sidebar .resize::after {
 .tree-container span.tree-item.tree-leaf.selected:hover {
   background-color: var(--ui-bg-active) !important;
   color: var(--ui-fg) !important;
-  font-weight: 550;
+  font-weight: 500;
 }
 .tree-container span.tree-item.tree-leaf.selected .tree-mod_icon svg {
   stroke: var(--ui-fg) !important;
@@ -389,22 +391,25 @@ body.dragging #sidebar .resize::after {
   line-height: 1.72;
   color: var(--ui-fg);
 }
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-1 {
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.35;
-}
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-2 {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.018em;
-  line-height: 1.4;
-}
-.cm-s-hypermd-light pre.HyperMD-header.HyperMD-header-3 {
-  font-size: 15.5px;
-  font-weight: 600;
+/* Size both the line and its text. HyperMD hides the Markdown prefix
+   independently, so it must not inherit an explicit text size. */
+.corilo-notes-workspace .cm-s-hypermd-light pre.HyperMD-header {
+  font: 600 16px/1.45 var(--forest-font) !important;
   letter-spacing: -0.01em;
+}
+.corilo-notes-workspace .cm-s-hypermd-light pre.HyperMD-header-1 {
+  font: 700 24px/1.35 var(--forest-font) !important;
+  letter-spacing: -0.025em;
+}
+.corilo-notes-workspace .cm-s-hypermd-light pre.HyperMD-header-2 {
+  font: 600 19px/1.4 var(--forest-font) !important;
+  letter-spacing: -0.018em;
+}
+.corilo-notes-workspace .cm-s-hypermd-light pre.HyperMD-header .cm-header:not(.cm-formatting) {
+  font: inherit !important;
+}
+.corilo-notes-workspace .cm-s-hypermd-light pre:is(.HyperMD-header-4,.HyperMD-header-5,.HyperMD-header-6) {
+  font: 600 14px/1.6 var(--forest-font) !important;
 }
 .cm-s-hypermd-light .CodeMirror-selected,
 .cm-s-hypermd-light.CodeMirror-focused .CodeMirror-selected {
@@ -470,9 +475,12 @@ body.dragging #sidebar .resize::after {
   text-decoration: line-through;
   text-decoration-color: var(--ui-border-strong);
 }
-.CodeMirror span.cm-formatting-task {
+.corilo-notes-workspace .CodeMirror.cm-s-hypermd-light span.cm-formatting-task {
   filter: none !important;
   opacity: 1 !important;
+  display: inline-block;
+  color: transparent !important;
+  text-shadow: none !important;
   position: relative;
   box-sizing: border-box;
   width: 16px !important;
@@ -481,17 +489,17 @@ body.dragging #sidebar .resize::after {
   vertical-align: -3px !important;
   border-radius: var(--ui-r-xs);
   background: var(--ui-bg) none !important;
-  box-shadow: inset 0 0 0 1.5px var(--ui-border-strong);
+  box-shadow: inset 0 0 0 1.5px var(--ui-fg-subtle);
   transition: background-color var(--forest-motion), box-shadow var(--forest-motion);
 }
-.CodeMirror span.cm-formatting-task:hover {
+.corilo-notes-workspace .CodeMirror.cm-s-hypermd-light span.cm-formatting-task:hover {
   box-shadow: inset 0 0 0 1.5px var(--ui-fg);
 }
-.CodeMirror span.cm-formatting-task.cm-property {
+.corilo-notes-workspace .CodeMirror.cm-s-hypermd-light span.cm-formatting-task.cm-property {
   background-color: var(--ui-primary) !important;
   box-shadow: none;
 }
-.CodeMirror span.cm-formatting-task.cm-property::after {
+.corilo-notes-workspace .CodeMirror.cm-s-hypermd-light span.cm-formatting-task.cm-property::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -647,14 +655,16 @@ body.dragging #sidebar .resize::after {
 #sidebar button:focus-visible,
 #nav-buttons button:focus-visible,
 #corilo-empty button:focus-visible,
-#corilo-workspace-alert :focus-visible {
+#corilo-workspace-alert :focus-visible,
+#search-input:focus-visible, #move-input:focus-visible,
+.sidebar-ctx-menu-item:focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
 #open-sidebar:focus-visible { opacity: 1; outline-offset: -2px; }
 
 /* Responsive touch targets and mobile drawer */
-@media (max-width: 670px), (pointer: coarse) {
+@media (max-width: 670px), (any-pointer: coarse), (hover: none) {
   #sidebar { min-width: 260px; }
   #toolbar {
     min-height: var(--forest-hit);
@@ -676,7 +686,10 @@ body.dragging #sidebar .resize::after {
   #corilo-workspace-alert button { min-height: var(--forest-hit); }
   #corilo-latest textarea,
   #search-input,
-  #move-input { font-size: 16px; }
+  #move-input, .CodeMirror textarea, #sidebar input { font-size: 16px !important; }
+  #open-sidebar { opacity: 1; min-height: var(--forest-hit); }
+  .sidebar-ctx-menu-item { min-height: var(--forest-hit); }
+  #sidebar .tree-mod_icon { opacity: 1; visibility: visible; }
 }
 
 /* Phones: the file list is a drawer over the note, never a column that squeezes it. */
@@ -737,3 +750,5 @@ body.dragging #sidebar .resize::after {
   }
   .sidebar-blink { animation: none; }
 }
+
+#corilo-empty-example { display: block; max-width: 32ch; margin: 0 auto 16px; color: var(--ui-fg-muted); line-height: 1.6; }

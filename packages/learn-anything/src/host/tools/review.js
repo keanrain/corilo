@@ -281,7 +281,7 @@ async function due({ limit = 5 }, env, decisions) {
   const lines = [`保鲜回访 · ${group.dueCount} 项到期`]
   if (group.primary) {
     lines.push('优先回访 ' + describe(group.primary, now))
-    for (const kp of group.interleavePartners) lines.push('交错搭档 ' + describe(kp, now))
+    for (const kp of group.interleavePartners) lines.push('可对比复习的知识点 ' + describe(kp, now))
     for (const kp of group.remaining) lines.push('其他到期 ' + describe(kp, now))
   } else {
     lines.push('暂无到期保鲜项。')

@@ -1,8 +1,10 @@
 // Corilo-owned interface copy only; never translate note contents or vendor DOM.
 (() => {
   const en = {
-  "Corilo Files.md 工作区": "Corilo Files.md workspace",
-  "Corilo 工作区": "Corilo workspace",
+  "Corilo 笔记库": "Corilo Notes library",
+  "正在打开笔记库…": "Opening the Notes library…",
+  "例如，新建一篇「阅读摘录」，把想回看的段落记在一起。": "Try creating a note called Reading highlights to collect passages you want to revisit.",
+  "笔记库面板": "Notes panel",
   "打开文件列表": "Open file list",
   "核对文件": "Check file",
   "保存副本": "Save a copy",
@@ -21,11 +23,11 @@
   "工作区身份未确认": "Workspace identity has not been confirmed",
   "连接失败，结果可能未知，当前输入仍保留，请核对文件": "Connection failed; the result may be unknown. Your input is preserved. Check the file.",
   "无效文件名": "Invalid filename",
-  "知识库": "Library",
+  "笔记库": "Library",
   "文件类型不匹配": "File type does not match",
   "写入已关闭": "Write operation is closed",
   "外部机器人服务未连接": "External bot service is not connected.",
-  "当前使用 Corilo 本机知识库；目录由启动器管理": "Using the local Corilo library. Its directory is managed by the launcher.",
+  "笔记保存在本机，目录由启动器管理": "Using the local Corilo library. Its directory is managed by the launcher.",
   "重命名笔记": "Rename note",
   "不存在": "not found",
   "已存在": "exists",

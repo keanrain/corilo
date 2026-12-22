@@ -62,7 +62,7 @@ test('course save and profile are atomic, resume updates stay separate from map 
   assert.equal(await store.backend(env.cwd), 'empty')
   const save = await learnMap.execute({ ...plan, learner }, env)
   assert.equal(save.didSaveGoal, plan.goal)
-  assert.match(save.text, /^学习地图 · 已保存「统计独立访客」（2 站）/)
+  assert.match(save.text, /^学习路线 · 已保存「统计独立访客」（2 个知识点）/)
   assert.equal(save.stats.current.id, 'nulls')
   const resume = { kpId: 'count', headline: '空表', lastAccomplished: '数清游客', nextStep: '试空表', openQuestion: '为何为零？', artifacts: [solve.artifact] }
   const before = await readMapSnapshot(env.cwd)
@@ -71,7 +71,7 @@ test('course save and profile are atomic, resume updates stay separate from map 
   assert.equal(state.revision, before.revision)
   assert.deepEqual(state.view.learner, { ...learner, strengths: ['聚合', '去重'], watchouts: ['空表'] })
   const read = await learnMap.execute({ action: 'read' }, env)
-  assert.match(read.text, /^学习地图 · 统计独立访客（0\/2 已证实）\n接着上次学 \[count\] 空表/)
+  assert.match(read.text, /^学习路线 · 统计独立访客（0\/2 已证实）\n接着上次学 \[count\] 空表/)
   for (const token of [solve.artifact, '试空表', '为何为零？', '去重', '计数']) assert.ok(read.text.includes(token))
   await assert.rejects(learnMap.execute({ action: 'update', kpId: 'count', status: 'skipped', resume: { kpId: 'other' } }, env), invalid)
   assert.equal((await kp()).status, 'unread')
@@ -412,7 +412,7 @@ test('due review includes the most overdue point, local partners, context and op
   advance(day * 7)
   const local = await learnReview.execute({ action: 'due', limit: 3 }, env)
   assert.match(local.text, /^保鲜回访 · 7 项到期\n优先回访 \[start\].*8 天前.*先看字段.*不能漏掉游客.*重复访客/)
-  assert.match(local.text, /交错搭档 \[b\].*\n交错搭档 \[z\]/)
+  assert.match(local.text, /可对比复习的知识点 \[b\].*\n可对比复习的知识点 \[z\]/)
   assert.equal(local.stats.due, 7)
   assert.doesNotMatch(local.text, /\[skip\]|\[new\]/)
   let calls = 0
@@ -424,7 +424,7 @@ test('due review includes the most overdue point, local partners, context and op
   } }
   await withDecisionConfig({ service, enabled: true }, async () => {
     const remote = await learnReview.execute({ action: 'due', limit: 2 }, env)
-    assert.match(remote.text, /交错搭档 \[j\]/)
+    assert.match(remote.text, /可对比复习的知识点 \[j\]/)
     assert.equal(remote.text.split('\n').length, 3)
     await learnMap.execute({ action: 'update', kpId: 'j', status: 'skipped', expected: (await readMapSnapshot(env.cwd)).revision }, env)
     await learnReview.execute({ action: 'due' }, env)

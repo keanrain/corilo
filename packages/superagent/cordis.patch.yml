@@ -11,8 +11,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: superagent-coordinator
-        name: Superagent 总管
-        description: 个人助理主会话：负责理解目标、把耗时调研或整理任务交给后台 Worker、管理个人记忆与定时简报。
+        name: SuperAgent 主对话
+        description: SuperAgent 主对话：负责理解目标、把耗时调研或整理任务交给后台执行、管理个人记忆与定时简报。
         order: 5
         plugins:
           - id: agent-instructions
@@ -78,8 +78,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: superagent-worker
-        name: Superagent 执行器（内部）
-        description: '[内部自动调度，无需手动选择] 通用执行 Worker（文件读取整理/脚本处理/网页检索，长命令 5 秒自动转后台）。'
+        name: SuperAgent 执行器（内部）
+        description: '[内部自动调度，无需手动选择] 通用执行（文件读取整理/脚本处理/网页检索，长命令 5 秒自动转后台）。'
         order: 90
         plugins:
           - id: persona
@@ -182,8 +182,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: superagent-researcher
-        name: Superagent 调研员（内部）
-        description: '[内部自动调度，无需手动选择] 只读调研与分析 Worker（文件读取/搜索/网页检索，无写文件与终端权限）。'
+        name: SuperAgent 调研员（内部）
+        description: '[内部自动调度，无需手动选择] 只读调研与分析（文件读取/搜索/网页检索，无写文件与终端权限）。'
         order: 91
         plugins:
           - id: persona

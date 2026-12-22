@@ -34,7 +34,7 @@ function coriloExpected(path) {
 }
 const coriloRemove = async (path, recursive = false) => coriloJSON('/api/fs/remove', { path, recursive, expected: coriloExpected(path) || (await coriloJSON('/api/fs/version', {path})).version });
 class CoriloHandle {
-    constructor(path, kind) { this.path = path; this.kind = kind; this.name = path.split('/').pop() || coriloNotesUI.t("知识库"); }
+    constructor(path, kind) { this.path = path; this.kind = kind; this.name = path.split('/').pop() || coriloNotesUI.t("笔记库"); }
     async queryPermission() { return 'granted'; }
     async requestPermission() { return 'granted'; }
     async isSameEntry(other) { return this.path === other.path && this.kind === other.kind; }
@@ -113,7 +113,7 @@ syncFilesWithServer = async () => {};
 syncLocalFileWithServer = async () => {};
 syncMediaFiles = async () => {};
 post = async () => { throw new Error(coriloNotesUI.t("外部机器人服务未连接")); };
-openDir = async () => showToast(coriloNotesUI.t("当前使用 Corilo 本机知识库；目录由启动器管理"));
+openDir = async () => showToast(coriloNotesUI.t("笔记保存在本机，目录由启动器管理"));
 rename = async (from, to) => {
     const expected = coriloExpected(from) || (await coriloJSON('/api/fs/version', {path:from})).version;
     const result = await coriloJSON('/api/fs/rename', { from, to, expected });

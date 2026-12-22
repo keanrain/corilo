@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'packages/learn-anything/test/browser'))
-from tutor_host import open_learning, sign_in, web_profile
+from tutor_host import sign_in, web_profile
 
 
 def check_panels(page, url, base):
@@ -36,9 +36,9 @@ def check_panels(page, url, base):
     expect(task).to_be_visible()
 
     # Only the bound Main Session can resume from a learning summary.
-    click('Superagent')
+    click('SuperAgent')
     sa_panel = page.locator('.corilo-sa')
-    expect(sa_panel.get_by_role('button', name='打开主 Session', exact=True)).to_be_visible()
+    expect(sa_panel.get_by_role('button', name='打开主对话', exact=True)).to_be_visible()
     expect(sa_panel.locator('.corilo-sa-quick-ask input')).to_be_visible()
     overview = page.request.post(
         url.split('/?')[0] + '/api/corilo-superagent/overview',
@@ -51,7 +51,7 @@ def check_panels(page, url, base):
         'cwd': str(base / 'coordinator'),
         'workspaces': ['Assistant'],
     }, overview['value']['masterLocation']
-    click('打开主 Session')
+    click('打开主对话')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
     expect(card).to_contain_text('已证实 0/2')
     expect(card).to_contain_text('待复习 1 项')
@@ -67,7 +67,9 @@ def check_panels(page, url, base):
     result = opened.value.json()['value']
     assert result['sessionId'] == 'tutor-flow' and not result['created'], result
     expect(page.locator('.la-chip')).to_contain_text('今日保鲜 1 项')
-    panel = open_learning(page)
+    panel = page.locator('[data-sidebar-right-session="tutor-flow"] .la-learning')
+    expect(panel.locator('.la-map')).to_be_visible(timeout=15000)
+    expect(panel.locator('.la-resume')).to_contain_text('Two visitors and three orders')
     expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
     # Only the visible next step flows into Planner, never the hidden clue or work paths.
     writes = []
@@ -195,10 +197,47 @@ def check_panels(page, url, base):
     expect(panel.locator('.la-handoff-result')).to_contain_text(recovered.name)
     assert recovered.read_text() == 'User edit after the lost response'
     assert list(recovered.parent.glob('Visitor study recovered*')) == [recovered]
+    # Batch export is opt-in, keeps source and target intact on cancel, and
+    # ignores the linked record on subsequent passes.
+    api = url.split('/?')[0] + '/api/learn-anything/'
+    def record_request(method, **args):
+        reply = page.request.post(api + 'note/' + method, data={
+            'sessionId': 'tutor-flow', 'kpId': 'empty', **args,
+        }).json()
+        assert reply['ok']
+        return reply['value']
+    before = record_request('read')
+    record_request('save', expected=before['revision'], intuition='Test an empty table.')
+    batch_name = '学习 · Empty tables.md'
+    batch_file = base / 'notes' / batch_name
+    def batch(action):
+        return panel.locator(f'[data-action="batch-{action}"]')
+    batch('preview').click()
+    expect(panel.locator('[data-batch-status="linked"]')).to_have_count(1)
+    row = panel.locator('[data-batch-status="ready"]')
+    row.locator('summary').click()
+    expect(row.locator('pre')).to_contain_text('Test an empty table.')
+    batch('close').click()
+    assert not batch_file.exists() and not record_request('read').get('link')
+    batch('preview').click()
+    batch('confirm').click()
+    expect(panel.locator('[data-batch-status="saved"]')).to_have_count(1)
+    assert record_request('read')['link']['path'] == batch_name
+    assert record_request('read')['view']['intuition'] == 'Test an empty table.'
+    assert 'Test an empty table.' in batch_file.read_text()
+    assert recovered.read_text() == 'User edit after the lost response'
+    with page.expect_download() as report:
+        batch('report').click()
+    assert 'Test an empty table.' not in report.value.path().read_text()
+    batch('close').click()
+    batch('preview').click()
+    expect(panel.locator('[data-batch-status="linked"]')).to_have_count(2)
+    expect(batch('confirm')).to_have_count(0)
+    batch('close').click()
     opened.click()
     expect(page.locator('iframe').content_frame.locator('#sidebar')).to_contain_text('Visitor study')
-    click('Superagent')
-    click('打开主 Session')
+    click('SuperAgent')
+    click('打开主对话')
     expect(card).to_be_visible()
     # A lost receipt after a committed write must not trigger a second task.
     card.get_by_role('button', name='进入学习', exact=True).click()
@@ -232,6 +271,25 @@ def check_panels(page, url, base):
     panel.locator('[data-action="createTask"]').click()
     expect(panel.locator('.la-handoff-result')).to_contain_text('已放入收集箱')
     assert writes[1].post_data_json['requestId'] == writes[2].post_data_json['requestId']
+    # /note opens a real preview. The Tutor action only appends to the current
+    # draft, without replacing it or sending the note to a model.
+    composer = page.locator('[contenteditable="true"]:visible').first
+    composer.fill('/note')
+    composer.press('Enter')
+    search = page.get_by_placeholder('搜索最近笔记…')
+    expect(search).to_be_visible()
+    search.fill('Empty tables')
+    expect(page.get_by_text(batch_name, exact=True).first).to_be_visible()
+    search.press('Enter')
+    expect(search).to_have_count(0)
+    study = page.locator('.corilo-notes-preview-study')
+    expect(study).to_be_visible()
+    composer.fill('Draft to keep')
+    study.click()
+    expect(composer).to_contain_text('Draft to keep')
+    expect(composer).to_contain_text('Test an empty table.')
+    composer.fill('')
+    page.locator('[role="tab"]').filter(has_text='学习').first.click()
     panel.locator('[data-action="open-destination"]').click()
     page.locator('button[data-view="inbox"]').click()
     expect(page.locator('.planner-task-title').filter(has_text='Inbox lesson')).to_have_count(1)

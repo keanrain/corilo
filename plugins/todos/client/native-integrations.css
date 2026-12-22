@@ -26,20 +26,12 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--dsw-alias-label-danger, var(--corilo-danger, #c64b3b));
-  color: #fff;
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-}
-
-.corilo-todos-nav-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--dsw-alias-label-danger, var(--corilo-danger, #c64b3b));
 }
 
 .corilo-todos-activity-actions {
@@ -53,27 +45,27 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 24px;
-  height: 24px;
-  margin: -4px;
+  width: var(--ui-h-md);
+  height: var(--ui-h-md);
+  margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-xs, 6px);
+  border-radius: var(--ui-r-md);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary, inherit);
+  color: var(--ui-fg-muted);
   cursor: pointer;
   transition: color 120ms ease, background-color 120ms ease;
 }
 
 .corilo-todos-activity-actions .corilo-todos-activity-icon-btn:focus-visible {
   outline-offset: -2px;
-  color: var(--dsw-alias-brand-primary, var(--corilo-accent, #2f7d5b));
+  color: var(--ui-accent);
   background: var(--dsw-alias-button-floating-hover, rgba(128, 128, 128, 0.12));
 }
 
 @media (hover: hover) {
   .corilo-todos-activity-actions .corilo-todos-activity-icon-btn:hover:not(:disabled) {
-    color: var(--dsw-alias-brand-primary, var(--corilo-accent, #2f7d5b));
+    color: var(--ui-accent);
     background: var(--dsw-alias-button-floating-hover, rgba(128, 128, 128, 0.12));
   }
 }
@@ -85,9 +77,8 @@
 
 @media (pointer: coarse) {
   .corilo-todos-activity-actions .corilo-todos-activity-icon-btn {
-    width: 28px;
-    height: 28px;
-    margin: -4px -2px;
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -95,9 +86,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 28px;
+  min-height: var(--ui-h-md);
   padding: 0 9px;
-  border-radius: 6px;
+  border-radius: var(--ui-r-md);
   border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.25));
   background: transparent;
   color: var(--dsw-alias-label-primary, inherit);
@@ -109,7 +100,7 @@
 
 @media (pointer: coarse) {
   .corilo-todos-activity-btn {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 12px;
   }
 }
@@ -125,13 +116,13 @@
 
 .corilo-todos-activity-btn-primary {
   border-color: transparent;
-  background: var(--dsw-alias-brand-primary, var(--corilo-accent, #2f7d5b));
-  color: #fff;
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
 }
 
 .corilo-todos-activity-btn-primary:hover:not(:disabled) {
   opacity: 0.9;
-  background: var(--dsw-alias-brand-primary, var(--corilo-accent, #2f7d5b));
+  background: var(--ui-primary-hover);
 }
 
 .corilo-todos-activity-content {
@@ -141,7 +132,7 @@
   padding: 6px 8px 8px;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
 }
 
 .corilo-todos-activity-meta {
@@ -163,7 +154,7 @@
 
 .corilo-todos-activity-body {
   margin: 0;
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
   white-space: pre-wrap;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -263,7 +254,8 @@
 }
 
 .corilo-todos-ac-row.is-unchecked {
-  opacity: 0.65;
+  background: var(--ui-bg);
+  border-style: dashed;
 }
 
 .corilo-todos-ac-item {
@@ -426,6 +418,7 @@
 
 .corilo-todos-ac-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -436,9 +429,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: var(--ui-h-sm, 28px);
+  min-height: var(--ui-h-md);
   padding: 0 12px;
-  border-radius: var(--ui-r-sm, 6px);
+  border-radius: var(--ui-r-md);
   border: 1px solid transparent;
   font-size: 12.5px;
   font-weight: 500;
@@ -555,12 +548,12 @@
   margin: 4px 0 0;
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+  color: var(--ui-fg-muted);
   overflow-wrap: anywhere;
 }
 
 .corilo-todos-settings-row-desc.is-error {
-  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+  color: var(--ui-red);
 }
 
 .corilo-todos-settings-row-controls {
@@ -583,7 +576,7 @@
   line-height: 1;
   white-space: nowrap;
   background: var(--dsw-alias-fill-secondary, var(--ui-bg-muted, rgba(128, 128, 128, 0.12)));
-  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+  color: var(--ui-fg-muted);
 }
 
 .corilo-todos-settings-pill-dot {
@@ -601,7 +594,7 @@
 
 .corilo-todos-settings-pill.is-error {
   background: var(--ui-red-soft, rgba(220, 38, 38, 0.12));
-  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+  color: var(--ui-red);
 }
 
 .corilo-todos-settings-stats {
@@ -631,13 +624,13 @@
 }
 
 .corilo-todos-settings-stat-value.is-alert {
-  color: var(--dsw-alias-label-danger, var(--ui-red, #dc2626));
+  color: var(--ui-red);
 }
 
 .corilo-todos-settings-stat-label {
   font-size: 11.5px;
   line-height: 16px;
-  color: var(--dsw-alias-label-secondary, var(--ui-fg-muted, inherit));
+  color: var(--ui-fg-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -673,12 +666,12 @@
 
 .corilo-todos-settings-btn-primary {
   border-color: transparent;
-  background: var(--dsw-alias-brand-primary, var(--ui-primary, #0f1115));
-  color: var(--dsw-alias-label-primary-foreground, var(--ui-primary-fg, #ffffff));
+  background: var(--ui-primary);
+  color: var(--ui-primary-fg);
 }
 
 .corilo-todos-settings-btn-primary:hover:not(:disabled) {
-  background: var(--dsw-alias-brand-primary, var(--ui-primary-hover, #262930));
+  background: var(--ui-primary-hover);
   opacity: 0.92;
 }
 
@@ -693,5 +686,21 @@
     width: 100%;
     justify-content: flex-start;
     flex-wrap: wrap;
+  }
+}
+
+:is(.corilo-todos, .corilo-todos-activity-actions, .corilo-todos-activity-content) :is(button, input):focus-visible,
+.corilo-todos-selection-action:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .corilo-todos-ac-btn,
+  .corilo-todos-ac-link,
+  .corilo-todos-ac-item,
+  .corilo-todos-settings-btn,
+  .corilo-todos-selection-action {
+    min-height: 44px;
   }
 }

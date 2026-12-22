@@ -92,8 +92,8 @@ def check_visuals(page):
     expect(page.locator('[data-action="preview-record"]')).to_have_text('查看记录')
     rows = page.locator('.la-row:not(:has([data-action="preview-record"]))')
     expect(rows).to_have_count(8)
-    expect(rows.nth(1)).to_have_text('学习记录 · 已记入「Counting visitors」')
-    expect(rows.nth(2)).to_have_text('学习记录 · 已保存「Counting visitors」')
+    expect(rows.nth(1)).to_have_text('学习记录')
+    expect(rows.nth(2)).to_have_text('复习记录')
     simulation.get_by_role('switch').click()
     simulation.locator('[data-action="step"]').click()
     expect(simulation.locator('mark')).to_have_text('1 row remains')
@@ -142,6 +142,20 @@ def reopen_draft(page, panel):
         page.locator('[data-sidebar-right-guide-entry="corilo-learn"]').click()
     assert loaded.value.status == 200
     expect(panel.locator('.la-map')).to_be_visible()
+
+
+def check_review_picker(page, panel):
+    editor = page.locator('[contenteditable="true"]:visible').first
+    editor.fill('/review')
+    editor.press('Enter')
+    search = page.get_by_placeholder('按知识点名称搜索…')
+    expect(search).to_be_visible()
+    search.fill('Counting visitors')
+    search.press('Enter')
+    expect(search).to_have_count(0)
+    due = panel.locator('.la-node:has([data-kp="count"]) [data-action="review"]')
+    expect(due).to_be_focused()
+    expect(editor).to_have_text('')
 
 
 def check_map(page, panel, post, base):
@@ -255,7 +269,7 @@ def check_route_edits(page, panel, base):
     title = 'Joins ' + '连接' * 25 + 'LongWord' * 7
     panel.locator('[name="chapter"]').last.fill(title)
     panel.locator('[name="topic"]').last.fill('Count unmatched rows')
-    panel.get_by_role('button', name='添加节点').last.click()
+    panel.get_by_role('button', name='添加知识点').last.click()
     panel.locator('[name="topic"]').last.fill('Join keys')
     row = panel.locator('.la-edit-kp').last
     row.get_by_role('button', name='上移').click()
@@ -362,13 +376,16 @@ def check_chip_and_locale(page, panel, base, post):
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(chip).to_be_enabled()
     editor.fill('Do not submit my draft.')
-    expect(chip).to_be_disabled()
+    expect(chip).to_be_enabled()
     panel.locator('[data-view="map"]').click()
     resume = panel.locator('[data-action="resume"]')
-    expect(resume).to_be_disabled()
-    expect(panel.locator('[data-action="review"]')).to_be_disabled()
-    expect(panel.locator('.la-shortcut-hint')).to_contain_text('草稿或附件')
+    expect(resume).to_be_enabled()
+    expect(panel.locator('[data-action="review"]')).to_be_enabled()
+    expect(panel.locator('.la-shortcut-hint')).to_contain_text('不会自动发送')
+    resume.click()
     expect(editor).to_contain_text('Do not submit my draft.')
+    expect(editor).to_contain_text('上次停下的地方')
+    expect(editor).not_to_contain_text('count')
     # Exercise the host editor's keyboard deletion path after focus moved to the map.
     editor.press('ControlOrMeta+a')
     editor.press('Backspace')
@@ -401,7 +418,7 @@ def check_chip_and_locale(page, panel, base, post):
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()
     expect(page.get_by_text('Resuming the visitor example.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('Please check where I left off on topic count')).last).to_be_visible()
+    expect(page.get_by_text(re.compile('Please pick up where I left off')).last).to_be_visible()
     expect(page.get_by_text('I have already seen the clue from last time.', exact=False).last).to_be_visible()
     print('Composer draft safety, warm-up and resume prompts, due chip refresh and live locale change passed.')
 
@@ -431,6 +448,7 @@ def run():
         expect(page.locator('.la-chip')).to_have_text('今日保鲜 1 项')
         check_visuals(page)
         panel = open_learning(page)
+        check_review_picker(page, panel)
         check_map(page, panel, post, base)
         check_route_edits(page, panel, base)
         check_notes(page, panel, post, base)

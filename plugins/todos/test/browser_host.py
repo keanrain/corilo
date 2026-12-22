@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def planner_page(*, english=False, missing_identity=False):
+def planner_page(*, english=False, missing_identity=False, touch=False):
     with tempfile.TemporaryDirectory(prefix='corilo-planner-') as tmp:
         base = Path(tmp)
         patch = base / 'patch.yml'
@@ -40,7 +40,7 @@ def planner_page(*, english=False, missing_identity=False):
                 assert match, 'DSH startup timed out'
                 with sync_playwright() as driver:
                     browser = driver.chromium.launch(headless=True, executable_path=shutil.which('chromium'))
-                    page = browser.new_page(locale='en-US' if english else 'zh-CN',
+                    page = browser.new_page(locale='en-US' if english else 'zh-CN', has_touch=touch,
                                             viewport={'width': 1480, 'height': 940})
                     errors, requests = [], []
                     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -50,7 +50,7 @@ def planner_page(*, english=False, missing_identity=False):
                         page.route('**/api/corilo-todos/v2/identity', lambda route: route.fulfill(status=404))
                     page.set_default_timeout(12000)
                     page.goto(match[1])
-                    proceed, close, tasks = ('Continue', 'Close', 'Tasks') if english else ('继续', '关闭', '待办')
+                    proceed, close, tasks = ('Continue', 'Close', 'Todos') if english else ('继续', '关闭', '待办')
                     welcome = page.get_by_role('button', name=proceed, exact=True)
                     dismiss = page.get_by_role('button', name=close, exact=True)
                     welcome.or_(dismiss).first.wait_for()

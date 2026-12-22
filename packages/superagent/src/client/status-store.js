@@ -3,6 +3,11 @@ import { apiCall, onMutated } from './api.js';
 
 const ACTIVE_POLL_MS = 5000;
 const IDLE_POLL_MS = 15000;
+
+// Waiting and failed tasks stay visible but only change after a user action.
+export function pollDelay(active) {
+  return Number(active) > 0 ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+}
 const LIVE_STATUSES = new Set(['queued', 'running', 'waiting_human']);
 
 // Decision-inbox membership mirrors store.getDecisionInbox(): waiting_human and failed.
@@ -202,7 +207,7 @@ export function createStatusStore({ fetchStatus = (signal) => apiCall('status', 
   function scheduleNext() {
     clearTimer();
     if (panelActive || listeners.size === 0 || !isDocumentVisible()) return;
-    const delay = (snapshot.active > 0 || snapshot.inbox > 0) ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+    const delay = pollDelay(snapshot.active);
     timer = setTimeout(() => {
       timer = null;
       void refresh();

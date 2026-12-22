@@ -20,6 +20,7 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
   const [data, setData] = useState(null);
   const [caps, setCaps] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -76,6 +77,8 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
   }, [close, openPanel]);
 
   const handleOpenMaster = useCallback(async () => {
+    if (opening) return;
+    setOpening(true);
     try {
       const res = await apiCall('master/ensure', {});
       try { close?.(); } catch {}
@@ -83,13 +86,15 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
       emitMutated({ kind: 'master' });
     } catch (err) {
       setError(err?.message || String(err));
+    } finally {
+      setOpening(false);
     }
-  }, [close, openSession]);
+  }, [close, openSession, opening]);
 
   const handleNotify = useCallback((msg) => {
-    setNotice(msg);
-    notifyToast?.(msg, { onOpen: openPanel });
-  }, [notifyToast, openPanel]);
+    setError('');
+    if (!notifyToast?.(msg)) setNotice(msg);
+  }, [notifyToast]);
 
   return (
     <div className="corilo-sa-native-settings">
@@ -134,6 +139,7 @@ function NativeSuperagentSettingsSection({ t, close, openSession, openPanel, not
           initialLoaded={loaded}
           headingLevel={3}
           t={t}
+          opening={opening}
           onOpenMaster={() => void handleOpenMaster()}
           onNotify={handleNotify}
           onError={setError}
@@ -209,7 +215,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
         emitMutated({ kind: 'dispatch' });
         void statusStore.refresh();
         const rawText = typeof result?.text === 'string' ? result.text.trim() : '';
-        const match = /^Dispatched\s+\[[^\]]+\]\s*(.+)$/.exec(rawText);
+        const match = /^(?:已派发 \/ Dispatched · |Dispatched \[[^\]]+\] )(.+)$/.exec(rawText);
         const toastMsg = match?.[1]
           ? t('taskDispatchedToast').replace('{title}', match[1].trim())
           : t('cmdDispatchStatusToast');
@@ -274,9 +280,9 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
             const isAttention = task.status === 'waiting_human' || task.status === 'failed';
             return {
               id: `task:${task.id}`,
-              label: task.title || task.id,
+              label: task.title || t('taskDetails'),
               badge: sMeta.label,
-              detail: task.humanAction || task.summary || task.id,
+              detail: task.humanAction || task.summary || sMeta.label,
               group: {
                 name: isAttention ? 'attention' : 'active',
                 label: isAttention ? t('cmdDispatchGroupAttention') : t('cmdDispatchGroupActive'),
@@ -349,6 +355,8 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
           let fn = stopCache.get(taskId);
           if (!fn) {
             fn = async () => {
+              const task = statusStore.getSnapshot().tasks.find(item => item.id === taskId);
+              if (!task || !window.confirm(t('confirmCancelTask').replace('{title}', task.title))) return;
               await apiCall('tasks/cancel', { id: taskId });
               emitMutated({ kind: 'cancel', id: taskId });
             };
@@ -386,12 +394,12 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
                 next.push({
                   id: task.id,
                   status: itemStatus,
-                  text: task.title || task.id,
+                  text: task.title || t('taskDetails'),
                   time: Number.isFinite(ts) ? ts : undefined,
                   action,
                   ...(isRunning || isQueued ? { onStop: getOnStop(task.id) } : {}),
                   details: {
-                    title: task.title || task.id,
+                    title: task.title || t('taskDetails'),
                     statusText: statusMeta(task.status, t).label,
                     description: detailText ? [detailText] : undefined,
                   },

@@ -26,9 +26,11 @@ Restart that DSH instance. Open **Learn** in the left sidebar to create, filter,
 ## Working with the tutor
 
 - **Try it yourself.** Say “Let me write the query. Give me one hint if I get stuck.” For a full solution, ask for a demonstration. For a quick question, try “Just explain this. Skip the course and notes.”
-- **Pause.** Ask the tutor to save what you tried, the file path and the next experiment. Open **Learn → Map → Pick up where you left off** to resume. Try the task before expanding the clue. If you expand it and then use the continue button, the message tells the tutor you saw it.
+- **Pause.** Ask the tutor to save what you tried, the file path and the next experiment. Open **Learning map → Pick up where you left off** to resume. Try the task before expanding the clue. If you expand it and then use the continue button, the message tells the tutor you saw it.
 - **Keep useful discoveries.** Pick a concept on the map to see its learning record and sources. **Correct in chat** inserts a draft for you to complete and send. Apprentice verification uses the saved explanation. Copy or download Markdown for a concept or course even without Notes. The map and each notebook have separate revisions and a limit of 180,000 UTF-8 bytes each.
-- **Revisit a topic.** When a review is due, the shortcut near the composer asks for a 30-second scenario. Finish or clear your draft and attachments first. You can skip a review.
+- **Revisit a topic.** When a review is due, the shortcut near the composer asks for a 30-second scenario. You can also use `/review` to find a concept by name and start a review from the map. Hosts without a picker show the review summary. You can skip a review.
+
+If you have a draft or attachment, the review and resume shortcuts append text for you to check and send. Action cards preview the message. Switching learning topics leaves a collapsed map closed. Hiding the stage bar only affects this conversation and lasts until the page reloads.
 
 Closing the DSH learning tab keeps drafts in memory for the same tutor session on this page. Save or download before reloading or leaving. If another window saves changes, compare the versions before continuing.
 
@@ -58,8 +60,10 @@ Import a workspace PDF, EPUB, TXT, Markdown file, repository directory or creden
 
 Install the corresponding plugin in the same DSH Web profile to see each action. Both actions require confirmation.
 
-- On the resume card, choose **Add to Todos**. Edit the title and date, then choose **Create task**. The default is an all-day task for tomorrow in your local calendar. Choose **Inbox** or clear the date to leave it unscheduled. Set reminders separately in Todos. The task includes the course and point. The clue stays in the tutor.
+- On the resume card or current concept card, choose **Add to Todos**. Edit the title and date, then choose **Create task**. The default is an all-day task for tomorrow in your local calendar. Choose **Inbox** or clear the date to leave it unscheduled. Set reminders separately in Todos. The task includes the course and point. The clue stays in the tutor.
 - Choose **View and save** in chat or **Save to Notes** from a learning record. Check the preview and filename, then choose **Create and link**. Only this concept’s record and sources are copied. Evidence and archives stay in the tutor. Or choose **Link existing note** and enter a path relative to your Notes library. Use **Open in Notes** for subsequent edits. Changes do not sync back to the learning record. After moving or renaming a file, use **Manage link** to change the path. Unlinking preserves the file.
+
+For earlier courses, choose **Save course records to Notes**. Expand filenames to preview the current map’s records. Nothing is written until you confirm. Empty records, linked concepts, duplicate names and pending single-note drafts are skipped. Each file is checked again before creation. Download the report to inspect skips and failures. If a file was created but its link was not confirmed, check it and use **Link existing note**. Original records, archives and evidence remain in Tutor. Single-concept and course Markdown downloads still include archives and evidence.
 
 If a receipt is missing, check the destination before returning to the draft. Link an existing file if creation succeeded. The same unedited task reuses its request ID on supported versions. Deduplication is temporary, so check again after a restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
 

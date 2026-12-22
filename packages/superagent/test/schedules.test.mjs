@@ -9,7 +9,7 @@ import { SuperagentStore } from '../src/host/store.js';
 import { SuperagentRuntime } from '../src/host/runtime.js';
 import { registerSuperagentApi } from '../src/host/api.js';
 
-test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with Todos & Learn Anything even with cwd', () => {
+test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with Todos & Tutor even with cwd', () => {
   const radar = PLAYBOOKS.find((p) => p.id === 'topic-radar');
   assert.ok(radar);
   assert.equal(radar.defaultKind, 'weekly');
@@ -25,7 +25,7 @@ test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with 
   assert.equal(radarReq.timing.weekly.time, '20:00:00');
   assert.match(radarReq.prompt, /\[Playbook:topic-radar\]/);
 
-  // daily-briefing must include Todos AND Learn Anything guidance regardless of cwd
+  // daily-briefing must include Todos AND Tutor guidance regardless of cwd
   for (const cwd of ['', '/tmp/my-repo']) {
     const briefReq = buildPlaybookScheduleRequest('daily-briefing', {
       cwd,
@@ -35,7 +35,7 @@ test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with 
     assert.match(briefReq.prompt, /corilo_todos_list/);
     assert.match(briefReq.prompt, /learning_topics_list/);
     assert.match(briefReq.prompt, /learning_summary/);
-    assert.match(briefReq.prompt, /主会话/);
+    assert.match(briefReq.prompt, /主对话/);
   }
 });
 

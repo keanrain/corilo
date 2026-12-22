@@ -1,3 +1,4 @@
+import { claimReminderBatch, OPEN_REMINDERS } from './reminder-batch.mjs';
 import { uiText } from './i18n.mjs';
 import { loadPlannerTasks } from "./planner-queries.mjs";
 import { useSyncExternalStore, useEffect, useRef, useMemo, useCallback } from "react";
@@ -174,34 +175,33 @@ export function usePlanner(identity, controller = null) {
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
-  const notify = useCallback(async () => {
-    if (controller) {
-      await controller.claimNow();
+  const openRequested = useCallback(async (target) => {
+    if (!target) return;
+    if (target === OPEN_REMINDERS) {
+      const alreadyOpen = get().view === "reminders";
+      set({ view: "reminders", drawer: false, query: "", priority: "", listId: "", listName: "" });
+      if (alreadyOpen) await refresh();
       return;
     }
-    if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      let more = true;
-      while (more && mounted.current) {
-        const p = await rawCall("reminders/claim");
-        for (const n of p.items) {
-          const notif = new Notification(n.source.title, {
-            tag: n.id,
-            body: uiText("可里站内提醒，请打开页面查看"),
-          });
-          notif.onclick = () => {
-            try { window.focus(); } catch {}
-            void rawCall("tasks/read", { id: n.source.id })
-              .then((task) => editorRef.current.open("task", task))
-              .catch(() => {});
-          };
-        }
-        more = p.hasMore;
-      }
-    } catch (e) {
-      set({ error: e.message });
+      const task = typeof target === "string" ? await rawCall("tasks/read", { id: target }) : target;
+      await editorRef.current.open("task", task);
+    } catch {
+      set({ error: "打开失败" });
     }
-  }, [controller, rawCall, set]);
+  }, [get, rawCall, set, refresh]);
+
+  const claiming = useRef(null);
+  const notify = useCallback(async () => {
+    if (controller) return controller.claimNow();
+    claiming.current ??= claimReminderBatch(rawCall, {
+      active: () => mounted.current,
+      open: openRequested,
+      toast: (text, onAction) => showToast({ text, actionLabel: uiText("查看"), onAction }),
+      onError: (error) => set({ error: error.message }),
+    }).finally(() => { claiming.current = null; });
+    return claiming.current;
+  }, [controller, rawCall, set, showToast, openRequested]);
 
   useEffect(() => {
     mounted.current = true;
@@ -221,16 +221,6 @@ export function usePlanner(identity, controller = null) {
 
   useEffect(() => {
     if (!controller) return;
-    const openRequested = (taskOrId) => {
-      if (!taskOrId) return;
-      if (typeof taskOrId === "string") {
-        void rawCall("tasks/read", { id: taskOrId })
-          .then((task) => editorRef.current.open("task", task))
-          .catch(() => {});
-      } else {
-        void editorRef.current.open("task", taskOrId);
-      }
-    };
     const pending = controller.consumePendingOpenTask?.();
     if (pending) openRequested(pending);
     const offOpen = controller.subscribeOpenTask?.((taskOrId) => {
@@ -244,7 +234,7 @@ export function usePlanner(identity, controller = null) {
       offOpen?.();
       offExternal?.();
     };
-  }, [controller, get, rawCall, refresh]);
+  }, [controller, get, openRequested, refresh]);
 
   useEffect(() => {
     void refresh();

@@ -155,9 +155,10 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.equal(dueResult.kind, 'success')
   assert.match(dueResult.text, /6 due/)
   assert.match(dueResult.text, /\.\.\. and 1 more due/)
-  assert.ok(dueResult.text.indexOf('[kp2]') < dueResult.text.indexOf('[kp4]'))
-  assert.ok(dueResult.text.indexOf('[kp4]') < dueResult.text.indexOf('[kp3]'))
-  assert.ok(!dueResult.text.includes('[kp1]'), '6th due item should be truncated behind top 5')
+  assert.ok(dueResult.text.indexOf('Concept 2') < dueResult.text.indexOf('Concept 4'))
+  assert.ok(dueResult.text.indexOf('Concept 4') < dueResult.text.indexOf('Concept 3'))
+  assert.doesNotMatch(dueResult.text, /kp[0-9]/)
+  assert.ok(!dueResult.text.includes('Concept 1'), '6th due item should be truncated behind top 5')
   assert.ok(!dueResult.text.includes(cwd))
   // Aborted signal returns cancellation error without leaking cwd
   const aborted = new AbortController()
@@ -181,7 +182,7 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.ok(!corruptResult.text.includes(cwd))
 })
 
-test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', () => {
+test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', async () => {
   const bundle = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
   let mod
   const slots = new Map()
@@ -192,7 +193,16 @@ test('client bundle listens to command/executed for /review without shadowing ho
   const documentStub = { head: { append() {} }, createElement: () => ({ dataset: {}, remove() {} }) }
   const windowStub = new EventTarget()
   windowStub.__ModuleLoader__ = { load: ({ factory }) => { mod = factory(require) } }
-  runInNewContext(bundle, { window: windowStub, document: documentStub })
+  const fetch = async (url, init) => {
+    assert.equal(url, '/api/learn-anything/map/read')
+    assert.equal(JSON.parse(init.body).sessionId, 'tutor-live')
+    return { ok: true, json: async () => ({ ok: true, value: { view: { chapters: [{ title: 'SQL', kps: [
+      { id: 'internal-a', title: 'COUNT' },
+      { id: 'internal-b', title: 'AVG', freshness: 'due' },
+      { id: 'internal-c', title: 'SUM', status: 'skipped' },
+    ] }] } } }) }
+  }
+  runInNewContext(bundle, { window: windowStub, document: documentStub, fetch })
 
   const sessions = {
     binding(id) {
@@ -288,8 +298,24 @@ test('client bundle listens to command/executed for /review without shadowing ho
 
   mod.apply(ctx)
 
-  // Host /review must NOT be shadowed by a client commandUi action decoration
-  assert.equal(decorations.has('review'), false, 'client must not shadow host /review via commandUi.decorate')
+  const decoration = decorations.get('review')
+  assert.equal(decoration.ui.kind, 'popupSelect')
+  assert.equal(decoration.available({ sessionId: 'tutor-live' }), true)
+  assert.equal(decoration.available({ sessionId: 'std-live' }), false)
+  assert.match(decoration.ui.searchLabels().placeholder, /知识点/)
+  const session = { sessionId: 'tutor-live' }
+  assert.equal((await decoration.ui.options({ sessionId: 'std-live' })).length, 0)
+  assert.equal((await decoration.ui.options(session, AbortSignal.abort())).length, 0)
+  const options = await decoration.ui.options(session)
+  assert.deepEqual(Array.from(options, item => item.label), ['AVG', 'COUNT'])
+  assert.equal(options[0].detail, 'SQL')
+  assert.equal(options[0].badge, '待复习')
+  decoration.ui.onSelect(options[0], session)
+  assert.equal(openedTabs.pop().opts.params.review, 'internal-b')
+  mountedSession = 'std-live'
+  decoration.ui.onSelect(options[0], session)
+  assert.equal(openedTabs.length, 0)
+  mountedSession = 'tutor-live'
   const execListeners = listeners.get('command/executed')
   assert.ok(execListeners && execListeners.size === 1, 'client must listen to command/executed')
   const emitExecuted = (sessionId, name, result) => {
@@ -340,7 +366,7 @@ test('client bundle listens to command/executed for /review without shadowing ho
     t: zh,
   })
   selectionEl.type(selectionEl.props).props.onClick()
-  assert.deepEqual(notifications.at(-1), { text: '已填入输入框', ok: true })
+  assert.deepEqual(notifications.at(-1), { text: '已填入草稿，尚未发送', ok: true })
   const documentSlot = slots.get('sidebar.right.tab.document.actions')
   const documentEl = documentSlot({
     absolutePath: '/workspace/notes/calc.md',
@@ -425,6 +451,10 @@ test('SelectionProbeAction calls useAccess unconditionally across null/tutor tra
   assert.deepEqual(notifications.at(-1), { text: en('prompt.insertFailed'), ok: false })
 
   assert.equal(formatSelectionExcerpt('a'.repeat(500)).length, 401)
+  assert.equal(insertIntoComposer({
+    captureInsertion: () => ({ start: 3, end: 8, draftRev: 9 }),
+    insertText: (_, span) => assert.deepEqual(span, { start: 8, end: 8, draftRev: 9 }) ?? true,
+  }, 'hi'), true)
   assert.equal(insertIntoComposer({ captureInsertion: () => ({}), insertText: () => false, setDraft: () => { throw new Error('must not fallback when locked') } }, 'hi'), false)
 })
 
@@ -522,14 +552,15 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
   assert.match(render(PlanStep, { destination: dummyDest, goal: 'SQL', topic: 'Joins', step: 'Try left join' }), /data-action="to-todos"/)
   assert.match(render(CopyNote, { destination: { ...dummyDest, kind: 'notes' }, sessionId: 's', kpId: 'a', revision: 'r' }), /data-action="to-notes"/)
 
-  // Verify native action CSS uses real DSH tokens without undefined --forest-font or --ui-accent
+  // Verify native actions use shared scoped tokens alongside DSH typography.
   const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8')
   const nativeCss = css.slice(css.indexOf('.la-selection-action'))
-  assert.doesNotMatch(nativeCss, /--forest-font|--ui-accent/)
+  assert.match(nativeCss, /--ui-accent/)
   assert.match(nativeCss, /--dsw-font-xs-13/)
   assert.match(nativeCss, /--dsw-alias-border-l4/)
   assert.match(nativeCss, /--dsw-alias-brand-primary/)
-  assert.match(nativeCss, /height:\s*24px/)
+  assert.match(nativeCss, /height:\s*var\(--ui-h-md\)/)
+  assert.match(nativeCss, /min-height:\s*44px/)
 
   // Verify cross-page toast & CopyNote corilo-notes:open deep-link ordering
   const order = []

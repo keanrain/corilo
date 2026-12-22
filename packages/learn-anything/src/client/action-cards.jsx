@@ -69,7 +69,7 @@ export function isComposerBusy(ctx, sessionId) {
   // Fail closed: an unobservable composer may hold a draft we must not bypass.
   if (!inputSnap) return true
   return Boolean(
-    (typeof inputSnap.draft === 'string' && inputSnap.draft.trim().length > 0) ||
+    (typeof inputSnap.draft === 'string' && inputSnap.draft.length > 0) ||
     (Array.isArray(inputSnap.attachmentIds) && inputSnap.attachmentIds.length > 0) ||
     (Array.isArray(inputSnap.occurrences) && inputSnap.occurrences.length > 0) ||
     (inputSnap.phase !== undefined && inputSnap.phase !== 'plain')
@@ -143,9 +143,9 @@ export function LearnNextCardBody({ proposal, decision, sessionId, summary, fall
           t,
           'nextCard.draftBusy',
           undefined,
-          'Finish or clear your composer draft before sending this next step.',
+          'Draft preserved. Nothing sent. Preview:',
         )
-        setNotice(msg)
+        setNotice(msg + ' ' + buildOptionPrompt(opt, t))
         return
       }
       const res = await act?.('choose', { optionId: opt.id })
@@ -171,9 +171,9 @@ export function LearnNextCardBody({ proposal, decision, sessionId, summary, fall
               t,
               'nextCard.draftBusy',
               undefined,
-              'Finish or clear your composer draft before sending this next step.',
+              'Draft preserved. Nothing sent. Preview:',
             )
-            setNotice(msg)
+            setNotice(msg + ' ' + promptText)
           } else {
             const msg = translate(
               t,
@@ -186,10 +186,8 @@ export function LearnNextCardBody({ proposal, decision, sessionId, summary, fall
           }
         }
       }
-    } catch (err) {
-      const msg = err instanceof Error && err.message
-        ? err.message
-        : translate(t, 'nextCard.failed', undefined, 'Could not confirm this step. Try again.')
+    } catch {
+      const msg = translate(t, 'nextCard.failed', undefined, 'Could not confirm this step. Try again.')
       setError(msg)
       notify(msg, false)
     } finally {
@@ -215,10 +213,8 @@ export function LearnNextCardBody({ proposal, decision, sessionId, summary, fall
         setError(msg)
         notify(msg, false)
       }
-    } catch (err) {
-      const msg = err instanceof Error && err.message
-        ? err.message
-        : translate(t, 'nextCard.failed', undefined, 'Could not confirm this step. Try again.')
+    } catch {
+      const msg = translate(t, 'nextCard.failed', undefined, 'Could not confirm this step. Try again.')
       setError(msg)
       notify(msg, false)
     } finally {
@@ -231,7 +227,7 @@ export function LearnNextCardBody({ proposal, decision, sessionId, summary, fall
   const chosenLabel =
     (typeof decision?.data?.label === 'string' && decision.data.label.trim()) ||
     options.find(opt => opt.id === chosenOptionId)?.label ||
-    chosenOptionId
+    translate(t, 'nextCard.selected', undefined, 'Next step')
 
   return (
     <div className="la-next-card" data-phase={phase || 'open'}>

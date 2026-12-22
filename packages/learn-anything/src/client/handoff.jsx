@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CalendarPlus, ExternalLink, FilePlus2 } from 'lucide-react'
 import { request } from './api.js'
+import { noteName } from './batch-export.js'
 
 const services = {
   notes: { base: 'api/corilo-notes/', header: 'x-corilo-workspace-id', create: 'workspace/fs' },
@@ -201,7 +202,7 @@ async function verifyTarget(destination, path) {
   if (file?.kind !== 'file') throw Object.assign(new Error(), { code: 'missing' })
 }
 
-export function CopyNote({ destination, sessionId, kpId, revision, link, disabled, t, refresh, previewKey }) {
+export function CopyNote({ destination, locale, sessionId, kpId, revision, link, disabled, t, refresh, previewKey }) {
   const [path, setPath] = useState(null)
   const [choices, setChoices] = useState([])
   const [checking, setChecking] = useState(false)
@@ -252,11 +253,10 @@ export function CopyNote({ destination, sessionId, kpId, revision, link, disable
     setLoading(true)
     setProblem(null)
     try {
-      const data = await request('note/export', sessionId, { kpId, notebookOnly: true }, controller.signal)
+      const data = await request('note/export', sessionId, { kpId, notebookOnly: true, locale }, controller.signal)
       if (controller.signal.aborted) return
       if (data.scope !== 'notebook' || data.revision !== revision) { setProblem('send.stale'); return }
-      const title = data.title.replace(/[\\/<>:"|?*\u0000-\u001f]/gu, ' ').replace(/\s+/gu, ' ').trim()
-      setDraft({ name: t('send.prefix') + ' · ' + [...title].slice(0, 50).join('') + '.md', markdown: data.markdown, revision })
+      setDraft({ name: noteName(data.title, t('send.prefix')), markdown: data.markdown, revision })
     } catch {
       if (!controller.signal.aborted) setProblem('error.unavailable')
     } finally {

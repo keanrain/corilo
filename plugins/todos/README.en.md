@@ -37,13 +37,14 @@ Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths f
 ./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
 ```
 
-Open the private authenticated URL printed by Harness and select Tasks in the sidebar. For a persistent service keep the working directory, port, `DSH_HOME` and `DSH_AGENTS_HOME` stable.
+Open the private authenticated URL printed by Harness and select Todos in the sidebar. For a persistent service keep the working directory, port, `DSH_HOME` and `DSH_AGENTS_HOME` stable.
 
 ## Planner v3
 
-- Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list.
+- Type `/todo` in chat to browse today’s and overdue tasks. Type `/todo tomorrow 3pm Submit report` to add a scheduled task.
+- Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list. The interface asks for confirmation before deleting a list, permanently deleting an individual task or emptying Trash.
 - Month, week, day and agenda views display tasks with a start. Rescheduling on the calendar updates the same task. All-day entries use dates and timed entries use explicit instants. Ends are exclusive.
-- Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. In-app notifications remain available after closing the page.
+- Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. Reminders claimed together produce one in-app alert and at most one browser notification. Open the summary to view each reminder individually.
 - Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 removed the old write-version checks and request receipts. Check existing records when a write outcome is uncertain.
 
 ## Export and backup

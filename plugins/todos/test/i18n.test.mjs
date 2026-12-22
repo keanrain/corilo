@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectLocale, dictionaries, uiText } from '../client/i18n.mjs';
+import { connectLocale, dictionaries, uiError, uiText } from '../client/i18n.mjs';
 
 test('both locales cover the same UI keys and preserve interpolation parameters', () => {
   assert.deepEqual(Object.keys(dictionaries.en).sort(), Object.keys(dictionaries.zh).sort());
@@ -17,6 +17,11 @@ test('language switches translate stored UI keys while retaining user text verba
     bind() { return (key, params) => registered[active][key].replace(/\{(\w+)\}/g, (whole, name) => params?.[name] ?? whole); },
   };
   const dispose = connectLocale(service);
+  assert.equal(uiText('待办'), 'Todos');
+  assert.equal(uiText('回收站'), 'Trash');
+  assert.equal(uiError('清单内仍有任务，请先移出后再删除'), 'This list still has tasks. Move them out before deleting.');
+  assert.equal(uiError('internal-task-45: missing', '打开失败'), dictionaries.en['打开失败']);
+  assert.equal(uiText('{count} 条待办提醒已到期', { count: 5 }), '5 task reminders are due');
   const notice = '任务连接失败，请刷新';
   assert.equal(uiText(notice), 'Could not connect to tasks. Refresh the page.');
   assert.equal(uiText('完成：{title}', { title: '保存' }), 'Complete: 保存');

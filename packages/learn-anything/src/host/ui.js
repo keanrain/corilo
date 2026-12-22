@@ -103,10 +103,10 @@ const actions = {
     latest: noteRead,
   },
   'note/export': {
-    fields: ['kpId', 'notebookOnly'],
-    valid: ({ kpId, notebookOnly }) => (kpId === undefined || nonempty(kpId)) &&
+    fields: ['kpId', 'notebookOnly', 'locale'],
+    valid: ({ kpId, notebookOnly, locale }) => (locale === undefined || ['zh', 'en'].includes(locale)) && (kpId === undefined || nonempty(kpId)) &&
       (notebookOnly === undefined || (notebookOnly === true && nonempty(kpId))),
-    run: (cwd, { kpId, notebookOnly }) => exportNoteMarkdown(cwd, kpId, { notebookOnly }),
+    run: (cwd, { kpId, notebookOnly, locale }) => exportNoteMarkdown(cwd, kpId, { notebookOnly, locale }),
   },
 }
 

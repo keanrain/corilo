@@ -1,6 +1,6 @@
 import React from 'react'
 import { BookOpen, Lightbulb } from 'lucide-react'
-import { useTutorSession } from './api.js'
+import { request, useTutorSession } from './api.js'
 
 const MAX_EXCERPT_CHARS = 400
 
@@ -31,11 +31,10 @@ export function isTutorSessionId(ctx, sessionId) {
 export function insertIntoComposer(inputActions, text) {
   if (!inputActions || typeof text !== 'string' || !text) return false
   if (typeof inputActions.captureInsertion === 'function' && typeof inputActions.insertText === 'function') {
-    return Boolean(inputActions.insertText(text, inputActions.captureInsertion()))
-  }
-  if (typeof inputActions.setDraft === 'function') {
-    inputActions.setDraft(text)
-    return true
+    const span = inputActions.captureInsertion()
+    if (!span) return false
+    // Preserve a selection in the learner's draft, including reference chips.
+    return Boolean(inputActions.insertText(text, { ...span, start: span.end }))
   }
   return false
 }
@@ -105,6 +104,35 @@ export function DocumentStudyAction(props) {
 }
 
 export function registerNativeIntegrations(ctx, slot, tabId) {
+  // Decorate only a bare /review. Hosts without commandUi keep the text command.
+  const t = ctx.locale.bind('coriloLearn')
+  ctx.inject?.(['commandUi'], scope => scope.effect(() => scope.commandUi.decorate({
+    name: 'review',
+    available: session => isTutorSessionId(ctx, session?.sessionId),
+    ui: {
+      kind: 'popupSelect',
+      searchLabels: () => ({
+        placeholder: t('review.search'), empty: t('review.empty'), noResults: t('review.none'),
+      }),
+      async options({ sessionId }, signal) {
+        if (!isTutorSessionId(ctx, sessionId)) return []
+        const snapshot = await request('map/read', sessionId, {}, signal)
+        if (signal?.aborted || !isTutorSessionId(ctx, sessionId)) return []
+        return (snapshot?.view?.chapters ?? []).flatMap(chapter => chapter.kps
+          .filter(kp => kp.status !== 'skipped')
+          .map(kp => ({
+            id: kp.id, label: kp.title, detail: chapter.title,
+            badge: kp.freshness === 'due' ? t('map.freshDue') : undefined,
+          }))).sort((a, b) => Number(!!b.badge) - Number(!!a.badge))
+      },
+      onSelect(option, { sessionId }) {
+        if (!isTutorSessionId(ctx, sessionId)) return
+        const sidebar = ctx.get?.('sidebarRight')
+        if (sidebar?.mounted?.getSnapshot?.() !== sessionId) return
+        sidebar.openTab?.(tabId, { params: { view: 'map', review: option.id } })
+      },
+    },
+  })))
   ctx.effect(() => ctx.on?.('command/executed', (sessionId, name, result) => {
     if (name !== 'review' || result?.kind !== 'success' || !isTutorSessionId(ctx, sessionId)) return
     try {

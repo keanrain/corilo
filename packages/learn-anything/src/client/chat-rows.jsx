@@ -114,8 +114,8 @@ function RecordAction(props) {
 function CompactRow({ tool, t, phase, block }) {
   const label = t(tools[tool])
   const running = phase !== 'result'
-  const firstLine = block?.content?.find(part => part.type === 'text')?.text?.split(/[\r\n]/, 1)[0]
-  const text = running ? label + '…' : block?.isError ? label + ' · ' + t('tool.failed') : firstLine || label
+  // The model's tool result can include private evidence, file IDs and unlocalized instructions.
+  const text = running ? label + '…' : block?.isError ? label + ' · ' + t('tool.failed') : label
   const Icon = running ? Clock3 : block?.isError ? BookOpen : Check
   return <div className="la-row"><Icon size={13} /><span>{text}</span></div>
 }

@@ -1,7 +1,7 @@
 """Verify the left-sidebar Learning Topics overview panel in real DSH Web + Chromium."""
 from playwright.sync_api import expect
 
-from tutor_host import sign_in, web_profile
+from tutor_host import check_contrast, sign_in, web_profile
 
 
 def check_composition_keys(field, draft):
@@ -137,18 +137,46 @@ def check_topics_panel(page, url, base):
     expect(all_tab).to_be_focused()
     expect(renamed_row).to_be_visible()
 
-    # Dark-mode primary button contrast check via shared .la-overview tokens.
-    page.evaluate("() => { document.documentElement.dataset.dsDarkTheme = 'dark'; document.body.dataset.dsDarkTheme = 'dark'; }")
-    page.wait_for_timeout(120)
-    dark_colors = page.evaluate("""() => {
-      const btn = document.querySelector('.la-topics-panel button.la-primary');
-      if (!btn) return null;
-      const cs = getComputedStyle(btn);
-      return { bg: cs.backgroundColor, fg: cs.color };
-    }""")
-    assert dark_colors and dark_colors['bg'] != dark_colors['fg'], f'Dark mode primary button unreadable: {dark_colors}'
-    page.evaluate("() => { delete document.documentElement.dataset.dsDarkTheme; delete document.body.dataset.dsDarkTheme; }")
-    page.wait_for_timeout(120)
+    # Explicit host themes, translucent status badges, title bar overlay and stale responses.
+    for dark in [True, False]:
+        page.evaluate("""dark => {
+          for (const el of [document.documentElement, document.body])
+            el.toggleAttribute('data-ds-dark-theme', dark)
+        }""", dark)
+        page.wait_for_timeout(260)
+        ratio = check_contrast(page, '.la-topics-panel button.la-primary, .la-topic-badge, .la-topic-hint, .la-topic-chip')
+        icon = check_contrast(page, '.la-topics-panel .la-icon svg', 3)
+        print(f'Contrast (dark={dark}) text {ratio:.2f}, icon {icon:.2f}')
+    for clearance, top in [(52, 52), (0, 24)]:
+        padding = panel.evaluate("""(el, clearance) => {
+          el.style.setProperty('--dsh-frame-top-clearance', clearance+'px')
+          return getComputedStyle(el).paddingTop
+        }""", clearance)
+        assert padding == f'{top}px', padding
+    panel.evaluate("el => el.style.removeProperty('--dsh-frame-top-clearance')")
+
+    pending = []
+    pattern = '**/api/learn-anything/topics/open'
+    page.route(pattern, lambda route: pending.append(route))
+    open_sql = sql_row.locator('[data-action="open-topic"]')
+    open_rust = renamed_row.locator('[data-action="open-topic"]')
+    with page.expect_request(pattern):
+        open_sql.click()
+    expect(open_sql).to_be_disabled()
+    expect(open_rust).to_be_enabled()
+    with page.expect_request(pattern):
+        open_rust.click()
+    expect(open_sql).to_be_disabled()
+    expect(open_rust).to_be_disabled()
+    assert len(pending) == 2
+    pending[1].fulfill(json={'ok': False, 'error': {'code': 'UNKNOWN'}})
+    expect(open_rust).to_be_enabled()
+    expect(open_sql).to_be_disabled()
+    alert = panel.locator('[role="alert"]').inner_text()
+    pending[0].fulfill(json={'ok': True, 'value': {'sessionId': 'tutor-flow'}})
+    expect(open_sql).to_be_enabled()
+    expect(panel.locator('[role="alert"]')).to_have_text(alert)
+    page.unroute(pattern)
 
     # 6. Fresh chat on 'Rust 并发', then resume original 'tutor-flow' session on 'SQL' ('30 秒回访').
     renamed_row.locator('[data-action="fresh-topic"]').click()

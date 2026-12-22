@@ -16,16 +16,9 @@
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: var(--ui-accent-soft);
-  color: var(--ui-accent);
+  background: var(--ui-amber-soft);
+  color: var(--ui-amber);
   pointer-events: none;
-}
-
-.la-nav-badge[data-compact="true"] {
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  font-size: 9.5px;
 }
 
 .la-nav-badge .sr-only,
@@ -55,7 +48,7 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 24px max(24px, calc((100% - 832px) / 2)) 40px;
+  padding: max(24px, var(--dsh-frame-top-clearance, 0px)) max(24px, calc((100% - 832px) / 2)) 40px;
   background: var(--ui-bg);
   color: var(--ui-fg);
   font: 400 13.5px/1.55 var(--forest-font);
@@ -452,7 +445,7 @@
 /* Viewport & coarse-pointer accessibility / zero horizontal overflow down to 320px */
 @media (max-width: 640px) {
   .la-topics-panel {
-    padding: 16px 12px max(28px, env(safe-area-inset-bottom));
+    padding: max(16px, var(--dsh-frame-top-clearance, 0px)) 12px max(28px, env(safe-area-inset-bottom));
     gap: 12px;
   }
   .la-topic-row {

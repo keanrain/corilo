@@ -1,4 +1,4 @@
-import { uiText, useTodosLocale } from './i18n.mjs';
+import { uiError, uiText, useTodosLocale } from './i18n.mjs';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, CalendarDays, Check, Flag, Inbox, ListTodo, Plus, X } from 'lucide-react';
 import { closePropertyPanel, isTaskOverdue, plannerRelativeDateLabel, resolveListColor } from './planner-present.mjs';
@@ -68,7 +68,7 @@ export function TaskProperties({
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [ownPanel]);
 
-  const control = (name, label, iconNode, caption, { iconOnly = false, activeValue = '', overdue = false, suffix = null, style } = {}) => (
+  const control = (name, label, iconNode, caption, { iconOnly = false, activeValue = '', overdue = false, suffix = null } = {}) => (
     <button
       type="button"
       aria-label={uiText(label)}
@@ -78,7 +78,6 @@ export function TaskProperties({
       data-value={activeValue || undefined}
       data-overdue={overdue || undefined}
       data-icon-only={iconOnly || undefined}
-      style={style}
       aria-expanded={panel === name}
       onClick={(e) => show(name, e)}
     >
@@ -151,7 +150,6 @@ export function TaskProperties({
         {showList && control('list', '选择清单', listIcon, currentListName || uiText('收集箱'), {
           iconOnly: compact,
           activeValue: value.listId ? 'set' : '',
-          style: currentListName ? { '--planner-list-color': resolveListColor(currentListName, currentList?.color) } : undefined,
         })}
         {extraTools}
       </div>
@@ -246,7 +244,7 @@ export function TaskProperties({
                   </button>
                 </div>
               )}
-              {ui.listError && <p className="planner-alert" role="alert">{uiText(ui.listError)}</p>}
+              {ui.listError && <p className="planner-alert" role="alert">{uiError(ui.listError)}</p>}
             </div>
           )}
         </div>

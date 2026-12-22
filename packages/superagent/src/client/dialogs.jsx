@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { decisionLabel, isCancelDecision } from '../decision.js';
+import { artifactTarget } from './artifact.js';
 import {
   ExternalLink,
   RotateCcw,
@@ -16,10 +18,28 @@ import {
   statusMeta,
 } from './api.js';
 
+const REPORT_LABELS = {
+  progress: 'reportProgress', ready: 'statusDone', blocked: 'statusWaiting',
+  failed: 'statusFailed', dropped: 'statusCancelled', system: 'reportSystem',
+};
+
 // Native modal stacking keeps Tab and Escape inside the topmost dialog.
 // Closing in layout cleanup lets the browser restore the opener before unmount.
 function Modal({ children, label, role = 'dialog', busy, onDismiss }) {
   const ref = useRef(null);
+  const startedOutside = useRef(false);
+  function wrapTab(event) {
+    if (event.key !== 'Tab' || event.target.closest('dialog') !== ref.current) return;
+    const controls = [...ref.current.querySelectorAll(
+      'button:enabled, input:enabled, textarea:enabled, select:enabled, summary, a[href], [tabindex="0"]',
+    )].filter(control => control.getClientRects().length && control.closest('dialog') === ref.current);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!first || event.target === ref.current || event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
   useLayoutEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement;
@@ -35,8 +55,17 @@ function Modal({ children, label, role = 'dialog', busy, onDismiss }) {
   }, []);
   return (
     <dialog className="corilo-sa-backdrop" ref={ref} role={role} aria-modal="true" aria-label={label}
-      onCancel={event => { event.preventDefault(); if (!busy) onDismiss(); }}
-      onClick={event => { if (event.target === event.currentTarget && !busy) onDismiss(); }}>
+      onKeyDown={wrapTab}
+      onCancel={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onDismiss();
+      }}
+      onPointerDown={event => { startedOutside.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (startedOutside.current && event.target === event.currentTarget && !busy) onDismiss();
+        startedOutside.current = false;
+      }}>
       {children}
     </dialog>
   );
@@ -56,7 +85,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger = fal
         </div>
         <p style={{ margin: 0, color: 'var(--ui-fg-muted)' }}>{message}</p>
         <div className="corilo-sa-modal-footer">
-          <button type="button" onClick={onCancel} disabled={busy}>{t('cancelAction')}</button>
+          <button type="button" data-initial-focus onClick={onCancel} disabled={busy}>{t('cancelAction')}</button>
           <button type="button" className={danger ? 'sa-danger' : 'sa-primary'} disabled={busy} onClick={onConfirm}>
             {confirmLabel || t('confirmAction')}
           </button>
@@ -66,7 +95,28 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger = fal
   );
 }
 
-export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onClose, onNotify }) {
+export function useCancellation(t) {
+  const [pending, setPending] = useState(null);
+  function confirm(title, run) {
+    setPending({ title, run });
+  }
+  const dialog = (
+    <ConfirmDialog
+      open={Boolean(pending)}
+      title={t('cancelTask')}
+      message={t('confirmCancelTask').replace('{title}', pending?.title || '')}
+      confirmLabel={t('cancelTask')}
+      danger
+      t={t}
+      onConfirm={() => { setPending(null); void pending.run(); }}
+      onCancel={() => setPending(null)}
+    />
+  );
+  return [confirm, dialog];
+}
+
+export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, openArtifact, masterSessionId, onClose, onNotify }) {
+  const [confirmCancel, cancelDialog] = useCancellation(t);
   const [task, setTask] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,6 +124,7 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
 
   const load = useCallback(async () => {
     if (!taskId) return;
+    setError('');
     try {
       const detail = await apiCall('tasks/read', { id: taskId });
       setTask(detail);
@@ -157,16 +208,22 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
   const canCancel = task && ['queued', 'running', 'waiting_human'].includes(task.status);
 
   return (
-    <Modal label={task?.title || taskId} busy={busy} onDismiss={onClose}>
+    <Modal label={task?.title || t('taskDetails')} busy={busy} onDismiss={onClose}>
+      {cancelDialog}
       <div className="corilo-sa-modal">
         <div className="corilo-sa-modal-head">
-          <h2>{task?.title || taskId}</h2>
+          <h2>{task?.title || t('taskDetails')}</h2>
           <button type="button" className="sa-icon-btn sa-ghost" onClick={onClose} disabled={busy} aria-label={t('close')}>
             <X size={15} />
           </button>
         </div>
 
-        {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
+        {error && (
+          <div className="corilo-sa-alert" role="alert">
+            <span>{error}</span>
+            {!task && <button type="button" onClick={() => void load()}>{t('retry')}</button>}
+          </div>
+        )}
 
         {task && (
           <>
@@ -192,7 +249,7 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
                 </button>
               )}
               {canCancel && (
-                <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => void doCancel()}>
+                <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => confirmCancel(task.title, doCancel)}>
                   <XCircle size={12} />{t('cancel')}
                 </button>
               )}
@@ -204,12 +261,26 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
               <div>
                 <h3 className="corilo-sa-detail-label">{t('artifactsLabel')}</h3>
                 <div className="corilo-sa-artifacts" style={{ paddingLeft: 0 }}>
-                  {task.artifacts.map((art, i) => (
-                    <span key={`${art.label}-${i}`} className="corilo-sa-artifact">
-                      <strong>{art.label}</strong>
-                      <code>{art.path}</code>
-                    </span>
-                  ))}
+                  {task.artifacts.map((art, i) => {
+                    const target = artifactTarget(art.path, task, masterSessionId);
+                    return (
+                      <div key={i} className="corilo-sa-artifact">
+                        <strong>{art.label}</strong>
+                        <code>{art.path}</code>
+                        {target?.href && (
+                          <a href={target.href} target="_blank" rel="noopener noreferrer">{t('openLink')}</a>
+                        )}
+                        {target?.address && (
+                          <button type="button" className="sa-sm" onClick={() => {
+                            try { openArtifact(target.sessionId, target.address); }
+                            catch { setError(t('artifactUnavailable')); }
+                          }}>
+                            <ExternalLink size={12} />{t('openFile')}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -227,11 +298,13 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
                       <button
                         key={choice}
                         type="button"
-                        className={`sa-sm corilo-sa-choice-btn${choice === '取消任务' ? ' sa-danger' : ''}`}
+                        className={`sa-sm corilo-sa-choice-btn${isCancelDecision(choice) ? ' sa-danger' : ''}`}
                         disabled={busy}
-                        onClick={() => void pickChoice(choice)}
+                        onClick={() => isCancelDecision(choice)
+                          ? confirmCancel(task.title, () => pickChoice(choice))
+                          : void pickChoice(choice)}
                       >
-                        {choice}
+                        {decisionLabel(choice, t)}
                       </button>
                     ))}
                   </div>
@@ -248,7 +321,7 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
                   {task.reports.map((rep) => (
                     <li key={rep.id}>
                       <div className="corilo-sa-meta">
-                        <strong style={{ color: 'var(--ui-fg)' }}>{rep.kind}</strong>
+                        <strong style={{ color: 'var(--ui-fg)' }}>{t(REPORT_LABELS[rep.kind] || 'reports')}</strong>
                         <span>{formatDateTime(rep.createdAt)}</span>
                       </div>
                       <span style={{ whiteSpace: 'pre-wrap' }}>{rep.summary}</span>
@@ -276,11 +349,14 @@ export function TaskDetailDialog({ taskId, workspaces = {}, t, openSession, onCl
               </form>
             )}
 
-            <div className="corilo-sa-meta corilo-sa-detail-footer">
-              <span>{task.id}</span>
-              <span>{t('usageTokens')}: {formatTokens(task.totalTokens)} ({t('usageInOut').replace('{in}', formatTokens(task.inputTokens)).replace('{out}', formatTokens(task.outputTokens))})</span>
-              <span>{t('usageTurns').replace('{turns}', String(task.turns || 0)).replace('{steps}', String(task.steps || 0))}</span>
-            </div>
+            <details className="corilo-sa-technical">
+              <summary>{t('technicalDetails')}</summary>
+              <div className="corilo-sa-meta corilo-sa-detail-footer">
+                <span>{task.id}</span>
+                <span>{t('usageTokens')}: {formatTokens(task.totalTokens)} ({t('usageInOut').replace('{in}', formatTokens(task.inputTokens)).replace('{out}', formatTokens(task.outputTokens))})</span>
+                <span>{t('usageTurns').replace('{turns}', String(task.turns || 0)).replace('{steps}', String(task.steps || 0))}</span>
+              </div>
+            </details>
           </>
         )}
       </div>

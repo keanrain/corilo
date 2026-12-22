@@ -39,11 +39,18 @@ export function emptyRevision(input) {
 }
 
 export function usePrompt({ useInput, inputActions, useAccess }) {
-  const draftRev = useInput(emptyRevision)
-  if (useAccess('session/prompt') === false || draftRev == null || !inputActions) return null
-  return text => {
-    if (inputActions.insertText(text, { start: 0, end: 0, draftRev })) inputActions.submit()
+  const input = useInput(state => state)
+  if (useAccess('session/prompt') === false || input.phase !== 'plain' || input.draftRev == null || !inputActions) return null
+  const { draftRev } = input
+  const append = emptyRevision(input) == null
+  const end = input.draft.length
+  function prompt(text, send = true) {
+    // Use a zero-width insertion at the end, never replace a text selection.
+    const applied = inputActions.insertText(end ? '\n' + text : text, { start: end, end, draftRev })
+    if (applied && send && !append) inputActions.submit()
   }
+  prompt.append = append
+  return prompt
 }
 
 export function currentTopic(course, selected) {
@@ -71,8 +78,8 @@ export function errorLabel(error, t) {
     PAYLOAD_TOO_LARGE: 'error.payload',
     FORBIDDEN_SESSION: 'error.preset',
     EMPTY_TITLE: 'error.emptyTitle',
+    INVALID_REQUEST: 'error.invalid',
   }[error.code]
-  if (error.code === 'INVALID_REQUEST' && error.message) return error.message
   return t(label ?? 'error.unavailable')
 }
 
@@ -165,7 +172,7 @@ export function createDraftRegistry() {
   function warn(event) {
     for (const session of sessions.values()) {
       const { map, note, handoffs } = session.snapshot()
-      if (handoffs.size || [...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
+      if ([...handoffs.values()].some(item => !item.report) || [...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
         event.preventDefault()
         event.returnValue = true
         return

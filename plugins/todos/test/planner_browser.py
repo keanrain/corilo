@@ -73,6 +73,48 @@ def exercise(page):
     expect(page.locator('.fc')).to_be_visible()
 
 
+def check_contrast(page):
+    # Let Chromium composite translucent foregrounds/backgrounds before measuring WCAG luminance.
+    for scheme in ['light', 'dark']:
+        page.emulate_media(color_scheme=scheme)
+        page.wait_for_timeout(300)
+        ratios = page.locator('.corilo-planner').evaluate("""root => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const paint = color => { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); };
+            const luminance = () => {
+                const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, x => {
+                    const n = x / 255;
+                    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+                });
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+            const ratio = (selector, pseudo = null, prop = 'color') => {
+                const el = root.querySelector(selector);
+                const ancestors = [];
+                for (let node = el; node; node = node.parentElement) ancestors.unshift(node);
+                for (const node of ancestors) paint(getComputedStyle(node).backgroundColor);
+                const bg = luminance();
+                paint(getComputedStyle(el, pseudo)[prop]);
+                const fg = luminance();
+                return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+            };
+            return {
+                title: ratio('.planner-heading h1'),
+                sidebar: ratio('.planner-side-heading'),
+                active: ratio('.planner-side-nav button[aria-pressed=true]'),
+                placeholder: ratio('.planner-quick-add input', '::placeholder'),
+                overdue: ratio('.planner-task-time[data-overdue]'),
+                checkbox: ratio('li[data-priority=normal] .planner-task-check', '::before', 'borderTopColor')
+            };
+        }""")
+        print(scheme, {key: round(value, 2) for key, value in ratios.items()})
+        for key, value in ratios.items():
+            assert value >= (3 if key == 'checkbox' else 4.5), (key, value)
+    page.emulate_media(color_scheme='light')
+
+
 def exercise_interactions(page):
     api = urljoin(page.url, '/api/corilo-todos/v2/')
     identity = page.request.post(api + 'identity', data={}).json()['value']
@@ -129,6 +171,7 @@ def exercise_interactions(page):
             assert info['height'] < 23, info
 
     geometry(False)
+    check_contrast(page)
     quick_date = page.locator('.planner-quick-date-btn')
     quick_date.press('Enter')
     expect(page.locator('.planner-quick-popover')).to_have_css('animation-name', 'none')
@@ -223,7 +266,7 @@ def exercise_interactions(page):
     menu.get_by_text('删除任务', exact=True).click()
     expect(trigger).to_have_count(0)
     page.locator('.planner-brand-actions summary').click()
-    page.locator('.planner-brand-menu').get_by_text('最近删除', exact=True).click()
+    page.locator('.planner-brand-menu').get_by_text('回收站', exact=True).click()
     trash = page.locator('.planner-trash-rows li').filter(has_text=title)
     expect(trash).to_be_visible()
     trash.get_by_role('button', name='恢复', exact=True).click()
@@ -236,6 +279,121 @@ def exercise_interactions(page):
     day = page.locator('.fc-daygrid-day.fc-day-today')
     task.drag_to(day)
     expect(day.locator('.fc-event').filter(has_text='一').first).to_be_visible()
+
+
+def exercise_accessibility(page):
+    def button(name):
+        return page.get_by_role('button', name=name, exact=True)
+
+    def resize(width):
+        page.set_viewport_size({'width': width, 'height': 840})
+
+    # Dialog navigation stays within the current modal and returns to the invoker.
+    summary = page.locator('.planner-brand-actions summary')
+    summary.click()
+    button('快捷键').click()
+    shortcuts = page.locator('.planner-shortcuts-dialog')
+    expect(shortcuts.locator('button')).to_be_focused()
+    page.keyboard.press('Tab')
+    expect(shortcuts.locator('button')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(summary).to_be_focused()
+
+    create = button('新建清单')
+    create.click()
+    dialog = page.locator('.planner-list-modal')
+    name = dialog.get_by_label('清单名称')
+    expect(name).to_be_focused()
+    name.fill('例行写作练习')
+    dialog.locator('button').first.press('Shift+Tab')
+    expect(dialog.get_by_role('button', name='添加')).to_be_focused()
+    page.keyboard.press('Tab')
+    expect(dialog.locator('button').first).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(create).to_be_focused()
+    create.click()
+    name.fill('例行写作练习')
+    dialog.get_by_role('button', name='添加').click()
+    heading = page.locator('.planner-heading')
+    title = heading.locator('h1')
+    expect(title).to_have_text('例行写作练习')
+
+    more = page.locator('.planner-side-list-row .planner-list-more-btn').first
+    more.press('Enter')
+    button('删除清单').click()
+    confirm = page.locator('.planner-confirm-dialog')
+    expect(confirm).to_contain_text('例行写作练习')
+    expect(confirm.get_by_role('button', name='取消')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(more).to_be_focused()
+
+    quick = page.locator('.planner-quick-add input')
+    quick.fill('练习文章')
+    quick.press('Enter')
+    editor = page.locator('.planner-editor')
+    editor.locator('.planner-editor-close').click()
+
+    # A wide touch device never needs hover to reveal item or list actions.
+    assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+    actions = page.locator('.planner-row-actions').first
+    expect(actions).to_have_css('opacity', '1')
+    expect(quick).to_have_css('font-size', '16px')
+    for target in [actions.locator('button').last, more]:
+        expect(target).to_be_in_viewport(ratio=1)
+        assert target.evaluate('el => el.offsetWidth >= 44 && el.offsetHeight >= 44')
+    actions.locator('button').last.tap()
+    expect(page.locator('.planner-context-menu')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.locator('.planner-search-toggle').click()
+    search = page.locator('.planner-search input')
+    search.fill('练习文章')
+    search.press('Enter')
+    expect(page.locator('.planner-filter-chip')).to_be_visible()
+    for scheme in ['light', 'dark']:
+        page.emulate_media(color_scheme=scheme)
+        for width in [320, 360, 390]:
+            resize(width)
+            expect(page.locator('.planner-fab')).to_be_visible()
+            assert title.evaluate('el => el.clientWidth >= el.scrollWidth && el.clientWidth > 70')
+            assert heading.evaluate('el => el.clientWidth >= el.scrollWidth')
+            assert heading.locator('button').evaluate_all("""els => els.every(el =>
+                el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0)""")
+    resize(320)
+    page.locator('.planner-fab').click()
+    expect(editor).to_be_visible()
+    for field in editor.locator('textarea').all():
+        expect(field).to_have_css('font-size', '16px')
+    editor.locator('[data-property=dates]').click()
+    date = editor.locator('.planner-date-popover')
+    date.locator('[role=tab]').last.click()
+    select = date.locator('select').first
+    expect(select).to_have_css('font-size', '16px')
+    select.press('Escape')
+    expect(date).to_be_visible()
+    date.locator('[role=tab]').last.press('Escape')
+    expect(date).to_have_count(0)
+    expect(editor.locator('[data-property=dates]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(editor).to_have_count(0)
+    resize(1480)
+    page.emulate_media(color_scheme='light')
+
+    # Nonempty lists remain protected by the server after confirmation.
+    more.press('Enter')
+    button('删除清单').click()
+    button('确认删除').click()
+    expect(confirm.get_by_role('alert')).to_contain_text('清单内仍有任务')
+    button('取消').click()
+    create.click()
+    name.fill('临时空清单')
+    dialog.get_by_role('button', name='添加').click()
+    expect(title).to_have_text('临时空清单')
+    temporary = page.locator('.planner-side-list-row').filter(has_text='临时空清单')
+    temporary.locator('.planner-list-more-btn').press('Enter')
+    button('删除清单').click()
+    button('确认删除').click()
+    expect(temporary).to_have_count(0)
+    expect(confirm).to_have_count(0)
 
 
 def exercise_write_guards(page):
@@ -292,7 +450,17 @@ def exercise_write_guards(page):
     assert page.request.post(api + 'tasks/update', headers=headers,
                              data={'id': tasks[0]['id'], 'patch': patch}).json()['ok']
     page.locator('.planner-brand-actions summary').click()
-    page.locator('.planner-brand-menu').get_by_text('最近删除', exact=True).click()
+    page.locator('.planner-brand-menu').get_by_text('回收站', exact=True).click()
+    purge = page.locator('.planner-trash-rows .planner-overflow-danger').first
+    purge.click()
+    single = page.get_by_role('dialog', name='彻底删除')
+    expect(single).to_contain_text(tasks[0]['title'])
+    expect(single.get_by_role('button', name='取消')).to_be_focused()
+    single.locator('button').last.press('Tab')
+    expect(single.locator('button').first).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(purge).to_be_focused()
+    assert len(page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks']) == 2
     page.get_by_role('button', name='清空回收站', exact=True).click()
     dialog = page.get_by_role('dialog', name='清空回收站')
     confirm = dialog.get_by_role('button', name='确认清空')
@@ -316,14 +484,26 @@ def exercise_write_guards(page):
     remaining = page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks']
     assert [t['id'] for t in remaining] == [tasks[1]['id']]
 
+    assert page.request.post(api + 'tasks/update', headers=headers,
+                             data={'id': tasks[1]['id'], 'patch': patch}).json()['ok']
+    page.locator('.planner-brand-actions summary').click()
+    page.locator('.planner-brand-menu').get_by_text('回收站', exact=True).click()
+    purge.click()
+    single.get_by_role('button', name='确认删除').click()
+    expect(single).to_have_count(0)
+    assert page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks'] == []
+
+
 
 with planner_page() as page:
     exercise(page)
     exercise_interactions(page)
+with planner_page(touch=True) as page:
+    exercise_accessibility(page)
 with planner_page() as page:
     exercise_write_guards(page)
 with planner_page(missing_identity=True) as page:
     expect(page.get_by_role('alert').filter(has_text='任务连接失败')).to_be_visible()
     expect(page.get_by_role('textbox', name='快速新增待办')).to_have_count(0)
 
-print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard, undo, trash, calendar drag, write guards and retry, identity failure')
+print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard focus, narrow screens, tablet touch, undo, delete confirmations, trash, calendar drag, write guards and retry, identity failure')

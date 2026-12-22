@@ -9,12 +9,12 @@ import { groupAndSortTasks, sortTasks } from './planner-task-order.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
 
 const EMPTY_COPY = {
-  today: ['今天还没有任务', '专注眼前，一件一件完成。'],
-  future: ['未来还没有安排', '给接下来的日子留出空间。'],
-  inbox: ['收集箱是空的', '先记下来，稍后再安排。'],
+  today: ['今天还没有任务', '试试输入「今天下午3点 交报告」。'],
+  future: ['未来还没有安排', '试试输入「明天上午10点 开会」。'],
+  inbox: ['收集箱是空的', '试试添加「买咖啡豆」，稍后再安排时间。'],
   done: ['还没有已完成任务', '回看已经完成的事。'],
   trash: ['回收站是空的', '已删除的任务会暂留在这里。'],
-  default: ['这里还没有任务', '记下一件要做的事，慢慢来。'],
+  default: ['这里还没有任务', '试试输入「明天下午3点 取快递」。'],
 };
 
 function TaskRows({
@@ -178,11 +178,11 @@ function TaskRows({
   );
 }
 
-function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
+function TrashRows({ items, s, restoreDeletedTask, onRequestPurge }) {
   const language = useTodosLocale();
   const listById = new Map((s.summary?.lists ?? []).map((l) => [l.id, l]));
   return (
-    <ul className="planner-task-rows planner-trash-rows" aria-label={uiText('最近删除')}>
+    <ul className="planner-task-rows planner-trash-rows" aria-label={uiText('回收站')}>
       {items.map((task) => {
         const listObj = task.listId ? listById.get(task.listId) : null;
         return (
@@ -209,7 +209,7 @@ function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
                 <RotateCcw size={13} aria-hidden="true" />
                 {uiText('恢复')}
               </button>
-              <button type="button" className="planner-overflow-danger" onClick={() => void purgeDeletedTask?.(task)}>
+              <button type="button" className="planner-overflow-danger" onClick={() => void onRequestPurge?.(task)}>
                 <Trash2 size={13} aria-hidden="true" />
                 {uiText('彻底删除')}
               </button>
@@ -243,7 +243,7 @@ export function PlannerTaskList({
   duplicateTask,
   reorderVisibleTasks,
   rescheduleAllOverdue,
-  purgeDeletedTask,
+  onRequestPurge,
   narrow = false,
   sortBy = 'default',
   collapsed: externalCollapsed = null,
@@ -625,7 +625,7 @@ export function PlannerTaskList({
         )}
 
         {isTrash ? (
-          s.items.length > 0 && <TrashRows items={s.items} s={s} restoreDeletedTask={restoreDeletedTask} purgeDeletedTask={purgeDeletedTask} />
+          s.items.length > 0 && <TrashRows items={s.items} s={s} restoreDeletedTask={restoreDeletedTask} onRequestPurge={onRequestPurge} />
         ) : (
           [...groups].map(([group, items]) => {
             const expanded = !collapsed.has(group);

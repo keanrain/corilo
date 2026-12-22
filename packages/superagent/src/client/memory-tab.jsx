@@ -3,7 +3,7 @@ import { BookOpen, Edit3, Eye, Save } from 'lucide-react';
 import { apiCall, emitMutated, formatBytes, formatDateTime } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
-const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
+const STARTER_TEMPLATE_ZH = `# SuperAgent 个人记忆
 
 ## 长期偏好
 - 回复尽量简洁，先给结论再列依据或参考来源。
@@ -13,7 +13,7 @@ const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
 - 在这里记录当前在读的书、研究专题、常用笔记目录或每日简报偏好。
 `;
 
-const STARTER_TEMPLATE_EN = `# Superagent Personal Memory
+const STARTER_TEMPLATE_EN = `# SuperAgent Personal Memory
 
 ## Preferences
 - Keep replies concise: lead with the takeaway, then cite key sources.

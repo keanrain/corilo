@@ -13,6 +13,31 @@ export function emitMutated(detail = {}) {
   }
 }
 
+function isChinese() {
+  const language = activeClientLocale || globalThis.document?.documentElement?.lang || globalThis.navigator?.language;
+  return /^zh/i.test(language || '');
+}
+
+// Keep the server's stable error code (including version conflicts) while
+// avoiding raw service diagnostics and untranslated responses on English UI.
+export function userError(error, method = '') {
+  const message = typeof error?.message === 'string' ? error.message : '';
+  if (isChinese()) return message || '请求失败，请稍后重试。';
+  if (message && !/\p{Script=Han}/u.test(message)) return message;
+  switch (error?.code) {
+    case 'superagent/400': return 'Check the supplied values and try again.';
+    case 'superagent/403': return 'You do not have permission to perform this action.';
+    case 'superagent/404': return 'This item is no longer available. Refresh and try again.';
+    case 'superagent/409': return 'This item has changed. Refresh before trying again.';
+    case 'superagent/413': return 'This item exceeds the size limit.';
+    case 'superagent/429': return 'Too many requests. Wait a moment and try again.';
+    default:
+      if (method.startsWith('master/')) return 'Could not open Main chat. Check your connection and try again.';
+      if (method.startsWith('schedules/')) return 'Schedule request failed. Check the schedule and try again.';
+      return 'Request failed. Please try again.';
+  }
+}
+
 export async function apiCall(method, body = {}, signal) {
   const res = await fetch(`api/corilo-superagent/${method}`, {
     method: 'POST',
@@ -22,12 +47,8 @@ export async function apiCall(method, body = {}, signal) {
     ...(signal ? { signal } : {}),
   });
   if (res.status === 401 || res.status === 403) {
-    const lang = (typeof document !== 'undefined' && document.documentElement?.lang)
-      || (typeof navigator !== 'undefined' && navigator.language)
-      || '';
-    const isZh = /^zh/i.test(lang);
     throw new Error(
-      isZh
+      isChinese()
         ? `权限校验未通过（HTTP ${res.status}），请确认从宿主当前启动地址访问并刷新页面。`
         : `Authentication failed (HTTP ${res.status}). Open from the active host URL and reload.`,
     );
@@ -35,7 +56,7 @@ export async function apiCall(method, body = {}, signal) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (!data?.ok) {
-    const error = new Error(data?.error?.message || '请求失败');
+    const error = new Error(userError(data?.error, method));
     error.code = data?.error?.code;
     throw error;
   }

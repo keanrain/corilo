@@ -274,7 +274,16 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const [creatingBusy, setCreatingBusy] = useState(false)
   const [renamingId, setRenamingId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
-  const [busyId, setBusyId] = useState(null)
+  // Keep each row locked for its own request and honor the latest navigation intent.
+  const pendingRows = useRef(new Set())
+  const [busyRows, setBusyRows] = useState(() => new Set())
+  const lastOpen = useRef(0)
+  function setRowBusy(id, pending) {
+    if (pending) pendingRows.current.add(id)
+    else pendingRows.current.delete(id)
+    setBusyRows(new Set(pendingRows.current))
+  }
+  useEffect(() => () => { lastOpen.current++ }, [])
   const [actionError, setActionError] = useState('')
   const [localData, setLocalData] = useState(null)
   const [localLoading, setLocalLoading] = useState(false)
@@ -296,7 +305,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const data = storeData ?? localData ?? initialData ?? null
   const loading = Boolean(snap?.loading) || localLoading || (Boolean(store) && !data && !snap?.loaded && !snap?.error)
   const topics = Array.isArray(data?.topics) ? data.topics : EMPTY_TOPICS
-  const busy = creatingBusy || Boolean(busyId)
+  const busy = creatingBusy || busyRows.size > 0
   const alertMessage = actionError || (snap?.error ? formatTopicError(snap.error, t) : '')
 
   const counts = {
@@ -386,7 +395,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   }
 
   function cancelRename() {
-    if (busyId && busyId === renamingId) return
+    if (pendingRows.current.has(renamingId)) return
     setRenamingId(null)
     setRenameValue('')
     setActionError('')
@@ -395,27 +404,27 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   async function handleRenameSubmit(event, topic) {
     event.preventDefault()
     const trimmed = renameValue.trim()
-    if (!trimmed || busyId === topic.topicId) return
-    setBusyId(topic.topicId)
+    if (!trimmed || pendingRows.current.has(topic.topicId)) return
+    setRowBusy(topic.topicId, true)
     setActionError('')
     try {
       await topicsRequest('topics/rename', {
         topicId: topic.topicId,
         name: trimmed,
       })
-      setRenamingId(null)
-      setRenameValue('')
+      setRenamingId(current => current === topic.topicId ? null : current)
       await reloadTopics()
     } catch (err) {
       setActionError(formatTopicError(err, t))
     } finally {
-      setBusyId(null)
+      setRowBusy(topic.topicId, false)
     }
   }
 
   async function handleOpenTopic(topic, mode) {
-    if (busyId === topic.topicId || topic.error) return
-    setBusyId(topic.topicId)
+    if (pendingRows.current.has(topic.topicId) || topic.error || creatingBusy) return
+    const intent = ++lastOpen.current
+    setRowBusy(topic.topicId, true)
     setActionError('')
     const reqKey = `${topic.topicId}:${mode}`
     const requestId = openReqMapRef.current.get(reqKey) ?? nextRequestId()
@@ -427,6 +436,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         requestId,
       })
       openReqMapRef.current.delete(reqKey)
+      if (intent !== lastOpen.current) return
       if (res?.sessionId) {
         onEnterSession?.(res.sessionId, { topicId: topic.topicId, mode })
         void reloadTopics().catch(() => {})
@@ -435,9 +445,9 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
       }
     } catch (err) {
       if (err?.status >= 400 && err?.status < 500) openReqMapRef.current.delete(reqKey)
-      setActionError(formatTopicError(err, t))
+      if (intent === lastOpen.current) setActionError(formatTopicError(err, t))
     } finally {
-      setBusyId(null)
+      setRowBusy(topic.topicId, false)
     }
   }
 
@@ -473,6 +483,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
             type="button"
             className="la-primary"
             data-action="new-topic"
+            disabled={creatingBusy}
             onClick={openCreateForm}
           >
             <Plus size={15} aria-hidden="true" />
@@ -502,6 +513,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
             ref={newInputRef}
             type="text"
             data-testid="new-topic-input"
+            disabled={creatingBusy}
             value={newName}
             onChange={e => {
               createReqRef.current = null
@@ -523,6 +535,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
           <button
             type="button"
             data-action="cancel-new-topic"
+            disabled={creatingBusy}
             onClick={cancelCreate}
           >
             {t('send.cancel')}
@@ -571,7 +584,6 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
               !creating && (
                 <button
                   type="button"
-                  className="la-primary"
                   data-action="empty-new-topic"
                   onClick={openCreateForm}
                 >
@@ -616,6 +628,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                         type="text"
                         data-testid="rename-topic-input"
                         value={renameValue}
+                        disabled={busyRows.has(topic.topicId)}
                         onChange={e => setRenameValue(e.target.value)}
                         aria-label={t('topics.renameLabel')}
                         maxLength={120}
@@ -625,13 +638,14 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                         type="submit"
                         className="la-primary"
                         data-action="save-rename"
-                        disabled={busyId === topic.topicId || !renameValue.trim()}
+                        disabled={busyRows.has(topic.topicId) || !renameValue.trim()}
                       >
                         {t('notes.saveBtn')}
                       </button>
                       <button
                         type="button"
                         data-action="cancel-rename"
+                        disabled={busyRows.has(topic.topicId)}
                         onClick={cancelRename}
                       >
                         {t('send.cancel')}
@@ -675,9 +689,8 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                 <div className="la-topic-actions">
                   <button
                     type="button"
-                    className="la-primary"
                     data-action="open-topic"
-                    disabled={busyId === topic.topicId || Boolean(topic.error)}
+                    disabled={creatingBusy || busyRows.has(topic.topicId) || Boolean(topic.error)}
                     onClick={() => void handleOpenTopic(topic, 'resume')}
                   >
                     {topic.next?.kind === 'review' ? t('map.reviewNowBtn') : t('topics.enterBtn')}
@@ -685,7 +698,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                   <button
                     type="button"
                     data-action="fresh-topic"
-                    disabled={busyId === topic.topicId || Boolean(topic.error)}
+                    disabled={creatingBusy || busyRows.has(topic.topicId) || Boolean(topic.error)}
                     onClick={() => void handleOpenTopic(topic, 'fresh')}
                   >
                     {t('topics.freshBtn')}
@@ -693,7 +706,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                   <button
                     type="button"
                     data-action="rename-topic"
-                    disabled={busyId === topic.topicId}
+                    disabled={creatingBusy || busyRows.has(topic.topicId)}
                     onClick={() => startRename(topic)}
                   >
                     {t('topics.renameBtn')}
@@ -724,12 +737,11 @@ function listStatsSignature(sessionsService) {
   return parts.join('|')
 }
 
-export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn', store: customStore } = {}) {
+export function registerTopicsPanel(ctx, { slot, t, store: customStore } = {}) {
   const store = customStore ?? createTopicsStore()
   let uiWorkspaceRef = null
   let sidebarRightRef = null
   let sessionsRef = null
-  let cancelPendingOpen = () => {}
   let refreshTimer = null
   let disposed = false
 
@@ -837,8 +849,6 @@ export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn',
       if (hasDoc) document.removeEventListener('visibilitychange', onVisibility)
       if (hasWin) window.removeEventListener('focus', onFocus)
       detachSessionWatchers()
-      cancelPendingOpen()
-      cancelPendingOpen = () => {}
       if (!customStore) store.dispose?.()
     }
   })
@@ -886,52 +896,8 @@ export function registerTopicsPanel(ctx, { slot, t, rightTabId = 'corilo-learn',
   }
 
   function onEnterSession(sessionId) {
-    if (!sessionId) return
-    cancelPendingOpen()
-    cancelPendingOpen = () => {}
-    getUiWorkspace()?.openSession?.(sessionId)
-
-    if (!rightTabId) return
-    const tryOpenMap = () => {
-      const sidebarRight = getSidebarRight()
-      if (!sidebarRight) return false
-      if (sidebarRight.mounted?.getSnapshot?.() === sessionId) {
-        sidebarRight.openTab?.(rightTabId, { params: { view: 'map' } })
-        return true
-      }
-      return false
-    }
-    if (tryOpenMap()) return
-
-    let attempts = 0
-    let timer = null
-    const finish = () => {
-      if (timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
-    }
-    const tick = () => {
-      timer = null
-      if (tryOpenMap()) {
-        finish()
-        return
-      }
-      attempts += 1
-      if (attempts >= 20) {
-        const sidebarRight = getSidebarRight()
-        if (typeof sidebarRight?.openTabIn === 'function') {
-          try {
-            sidebarRight.openTabIn(sessionId, rightTabId, { params: { view: 'map' } })
-          } catch {}
-        }
-        finish()
-        return
-      }
-      timer = setTimeout(tick, 40)
-    }
-    timer = setTimeout(tick, 40)
-    cancelPendingOpen = finish
+    // Let the host restore this session’s sidebar, including its collapsed state.
+    if (sessionId && !disposed) getUiWorkspace()?.openSession?.(sessionId)
   }
 
   slot(

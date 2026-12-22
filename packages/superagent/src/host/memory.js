@@ -127,7 +127,7 @@ export function appendMemorySection(currentContent, { section = 'Notes', entry }
   const bullet = cleanEntry.startsWith('- ') ? cleanEntry : `- [${dateTag}] ${cleanEntry}`;
 
   const heading = `## ${cleanSection}`;
-  const lines = base ? base.split('\n') : ['# Superagent Personal Memory'];
+  const lines = base ? base.split('\n') : ['# SuperAgent Personal Memory'];
   const idx = lines.findIndex((line) => line.trim() === heading);
 
   if (idx === -1) {

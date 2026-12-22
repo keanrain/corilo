@@ -293,8 +293,9 @@ export function PlannerDatePicker({
       aria-label={uiText('日期设置')}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
-          e.preventDefault();
           e.stopPropagation();
+          if (e.target.tagName === 'SELECT' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+          e.preventDefault();
           onCancel?.();
         }
       }}

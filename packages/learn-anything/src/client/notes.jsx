@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, GraduationCap, BookOpenCheck } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
+import { BatchExport } from './batch-export.jsx'
 import { download, request } from './api.js'
 
 const kinds = { aha: 'notes.kindAha', pitfall: 'notes.kindPitfall', work: 'notes.kindWork' }
@@ -36,12 +37,12 @@ function LegacyArchive({ archive, sourceLabels, t }) {
   )
 }
 
-function Export({ sessionId, kpId, t, dirty, anyDraft }) {
+function Export({ sessionId, kpId, t, dirty, anyDraft, locale }) {
   const [result, setResult] = useState({})
   async function run(action) {
     setResult({ busy: true })
     try {
-      const { filename, markdown } = await request('note/export', sessionId, action === 'course' ? {} : { kpId })
+      const { filename, markdown } = await request('note/export', sessionId, action === 'course' ? { locale } : { kpId, locale })
       if (action === 'copy') {
         try { await navigator.clipboard.writeText(markdown) }
         catch { setResult({ markdown }); return }
@@ -87,7 +88,7 @@ function TeachApprentice({ t, prompt, kpId, title, empty, dirty, busy }) {
   )
 }
 
-export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, anyDraft, onOpenSource, prompt, correct, refresh, preview }) {
+export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, goBack, anyDraft, onOpenSource, prompt, correct, refresh, preview }) {
   const { view } = doc
   if (!view) return (
     <div className="la-empty la-notes">
@@ -96,6 +97,7 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
     </div>
   )
 
+  const batch = notes?.editor?.snapshot().handoffs.get(JSON.stringify(['batch', notes.id]))
   const dirty = Boolean(doc.draft)
   const criteria = course?.capstone?.criteria.filter(c => view.servesCriteria.includes(c.id)) ?? []
   const sourceLabels = view.sourceLabels ?? {}
@@ -140,16 +142,18 @@ export function NotesView({ notes, doc, t, sessionId, course, openNote, goBack, 
               </button>
             : <small className="la-muted la-source-hint">{sourceLabels[entry.source] ?? entry.source}</small>)}
         </div>)}
-        {notes && <CopyNote key={JSON.stringify([notes.id, view.kpId])} destination={notes}
+        {notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
           sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} link={doc.base.link}
-          disabled={dirty || doc.busy || !!doc.error} t={t} refresh={refresh} previewKey={preview} />}
+          disabled={dirty || doc.busy || !!doc.error || batch?.busy} t={t} refresh={refresh} previewKey={preview} />}
         <div className="la-note-actions">
           <TeachApprentice t={t} prompt={prompt} kpId={view.kpId} title={view.title}
             empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} dirty={dirty} busy={doc.busy} />
           {correct && <button type="button" data-action="correct-record" onClick={() => correct(view.title)}>{t('notes.correct')}</button>}
         </div>
-        <Export key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
+        <Export locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
       </section>
+      {notes?.editor && course && <BatchExport locale={locale} key={notes.id} destination={notes} sessionId={sessionId}
+        course={course} disabled={anyDraft || doc.busy || !!doc.error} refresh={refresh} t={t} />}
       <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />
     </div>
   )

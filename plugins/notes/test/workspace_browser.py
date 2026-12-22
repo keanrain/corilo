@@ -30,7 +30,7 @@ def run():
      context=browser.new_context(locale='zh-CN', viewport={'width':1440,'height':1000});page=context.new_page();errors=[];external=[]
      page.on('pageerror',lambda e:errors.append(str(e)))
      context.on('request',lambda r:external.append(r.url.split('?')[0]) if r.url.startswith('http') and not r.url.startswith(origin+'/') else None)
-     page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开工作区/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
+     page.add_init_script("window.__coriloPending=0;new MutationObserver(r=>{for(const m of r)for(const n of m.addedNodes)if((n.nodeType===1&&(n.matches('.corilo-todos-pending,.corilo-notes-pending')||n.querySelector('.corilo-todos-pending,.corilo-notes-pending'))||/正在连接任务服务|正在打开笔记库/.test(n.textContent||'')))window.__coriloPending++;}).observe(document,{subtree:true,childList:true})")
      deferred=[]
      reads=[];media_requests=[]
      def observe_reads(request):
@@ -47,18 +47,28 @@ def run():
        route.continue_()
      page.route(workspace_fs,hold_first_read)
      page.goto(url);page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click();page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click();page.get_by_role('button',name='笔记',exact=True).click()
-     pending=page.get_by_text('正在打开工作区…',exact=True)
+     pending=page.get_by_text('正在打开笔记库…',exact=True)
      expect(pending).to_be_visible()
      deadline=time.monotonic()+15
      while not deferred and time.monotonic()<deadline:page.wait_for_timeout(50)
      assert deferred,'The iframe never requested the workspace files'
-     iframe=page.locator('iframe[title="Corilo Files.md 工作区"]')
+     iframe=page.locator('iframe[title="Corilo 笔记库"]')
      expect(iframe).to_be_hidden()
      deferred[0].continue_()
      page.unroute(workspace_fs,hold_first_read)
      expect(pending).to_be_hidden()
      expect(iframe).to_be_visible()
      frame=iframe.content_frame
+     panel=page.get_by_role('region',name='笔记库面板',exact=True)
+     for inset,width in [(0,1440),(37,1440),(37,1240),(0,1440)]:
+      page.set_viewport_size({'width':width,'height':1000})
+      panel.evaluate("(el,n)=>el.style.setProperty('--dsh-frame-top-clearance',n+'px')",inset)
+      page.wait_for_function("""n=>{
+       const p=document.querySelector('section[aria-label="笔记库面板"]').getBoundingClientRect()
+       const frame=document.querySelector('iframe').getBoundingClientRect()
+       return Math.abs(frame.top-p.top-n)<1 && Math.abs(frame.bottom-p.bottom)<1 && Math.abs(frame.left-p.left)<1
+      }""",arg=inset,timeout=6000)
+     panel.evaluate("el=>el.style.removeProperty('--dsh-frame-top-clearance')")
      expect(frame.locator('#content')).to_have_css('border-radius','0px')
      expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
@@ -113,6 +123,29 @@ def run():
      # All native entry points remain present, with no second model settings UI.
      for selector in ['#new-file','#new-folder','#open-folder-btn','#random-file','#tree']:
       expect(frame.locator(selector)).to_be_visible()
+     # Test the real CodeMirror theme in both modes without persisting a
+     # temporary heading into the user's note (the save loop is paused).
+     actual.evaluate("""()=>{clearInterval(window.saver);window.originalDoc=editor.getValue();
+       editor.setValue('# One\\n## Two\\n### Three\\n- [ ] Todo\\n- [x] Done\\nEnd');editor.focus()}""")
+     for mode in ['dark','light']:
+      page.emulate_media(color_scheme=mode)
+      for active in (5,3,4):
+       actual.evaluate('n=>editor.setCursor(n,0)',active)
+       for level,size in enumerate(['24px','19px','16px'],1):
+        title=frame.locator(f'#editor-container .CodeMirror-code .cm-header-{level}:not(.cm-formatting)').first
+        expect(title).to_have_css('font-size',size)
+        assert 'BlinkMacSystemFont' in title.evaluate('el=>getComputedStyle(el).fontFamily')
+       boxes=frame.locator('#editor-container .CodeMirror-code span.cm-formatting-task')
+       expect(boxes).to_have_count(2)
+       for i in range(2):
+        expect(boxes.nth(i)).to_have_css('background-image','none')
+        expect(boxes.nth(i)).to_have_css('width','16px')
+        expect(boxes.nth(i)).to_have_css('color','rgba(0, 0, 0, 0)')
+        assert boxes.nth(i).evaluate("el=>getComputedStyle(el,'::after').content") == ('""' if i else 'none')
+      frame.locator('#close-sidebar').hover()
+      expect(frame.locator('#close-sidebar')).to_have_css('color','rgb(249, 250, 251)' if mode=='dark' else 'rgb(15, 17, 21)')
+     actual.evaluate("""()=>{editor.setValue(window.originalDoc); editor.markClean();editor.clearHistory();
+       window.saver=setInterval(()=>{if(!coriloBlocked.size)syncCurrentFile().catch(coriloError);},1000)}""")
      # The icon-only toolbar and single-pane reading layout match Notes 0.15.0.
      expect(frame.locator('#new-file')).to_have_text('')
      expect(frame.locator('#new-file')).to_have_css('width','32px')
@@ -182,7 +215,7 @@ def run():
       return .2126*r+.7152*g+.0722*b
      # CodeMirror can replace spans on theme changes. Let Playwright resolve the
      # current item for each check, then measure contrast for the verified pair.
-     for theme,ink,paper in [('dark',(173,178,184),(21,21,23)),('light',(97,102,107),(255,255,255))]:
+     for theme,ink,paper in [('dark',(192,197,206),(21,21,23)),('light',(81,89,102),(255,255,255))]:
       page.emulate_media(color_scheme=theme)
       expect(frame.locator('#editor2-container')).to_have_css('background-color',f'rgb{paper}')
       expect(done).to_have_css('color',f'rgb{ink}')
@@ -243,7 +276,11 @@ def run():
      expect(frame.locator('#search')).to_be_visible()
      frame.locator('#search-input').fill('Hello')
      expect(frame.locator('#search-results')).to_contain_text('Hello')
+     for key in ['Tab','Shift+Tab']:
+      frame.locator('#search-input').press(key)
+      expect(frame.locator('#search-input')).to_be_focused()
      frame.locator('#search-input').press('Escape')
+     expect(frame.locator('#search')).to_be_hidden()
      # Upstream capture triggers (idle timer, shortcuts) keep the open note.
      assert actual.evaluate("async()=>{const before=editor.path;await openChat();return editor.path===before&&!isChat}")
      frame.locator('body').press('Control+Enter')
@@ -334,6 +371,10 @@ def run():
      open_files=frame.get_by_role('button',name='打开文件列表',exact=True)
      open_files.click();expect(frame.locator('#sidebar')).to_be_visible()
      expect(frame.locator('#new-file')).to_be_focused()
+     expect(frame.locator('#sidebar')).to_have_attribute('aria-modal','true')
+     for key in ['Shift+Tab']*3 + ['Tab']*10:
+      page.keyboard.press(key)
+      assert actual.evaluate("document.querySelector('#sidebar').contains(document.activeElement)")
      for width,drawer_width in [(320,'272px'),(390,'320px')]:
       page.set_viewport_size({'width':width,'height':844})
       # The embedded document can resize a frame after the parent page.

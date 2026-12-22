@@ -26,13 +26,13 @@ export async function apply(ctx, config) {
   ctx.inject(['commands'], (scope) => {
     scope.effect(() => scope.commands.register({
       name: 'todo',
-      description: 'Browse today’s tasks or quickly add a task with optional smart date/time',
-      input: { hint: 'Task title to add to Inbox' },
+      description: '查看今日及逾期待办，或添加任务 / Browse today’s and overdue tasks or add a task with smart dates',
+      input: { hint: '任务标题，可带日期和时间 / Task title, optional date and time' },
       async handler({ rawInput, signal }) {
         signal?.throwIfAborted();
         const raw = typeof rawInput === 'string' ? rawInput.trim() : '';
         if (!raw) {
-          return { kind: 'error', text: 'Task title is required. Usage: /todo <title>' };
+          return { kind: 'error', text: '请输入任务标题 / Enter a task title, e.g. /todo tomorrow 3pm Review' };
         }
         try {
           const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -52,12 +52,12 @@ export async function apply(ctx, config) {
               parsed.matchedText && parsed.matchedText !== parsed.plannedDate
                 ? `${parsed.matchedText} (${parsed.plannedDate})`
                 : parsed.plannedDate;
-            return { kind: 'success', text: `Added task: ${task.title} [${schedule}]` };
+            return { kind: 'success', text: `已添加任务 / Added task · ${task.title} [${schedule}]` };
           }
-          return { kind: 'success', text: `Added to Inbox: ${task.title}` };
+          return { kind: 'success', text: `已加入收集箱 / Added to Inbox · ${task.title}` };
         } catch (error) {
           if (signal?.aborted) throw error;
-          return { kind: 'error', text: error?.message || 'Failed to add task' };
+          return { kind: 'error', text: '添加待办失败，请检查标题和日期 / Could not add task. Check the title and date.' };
         }
       },
     }));
