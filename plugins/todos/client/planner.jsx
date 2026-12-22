@@ -154,28 +154,17 @@ function ShortcutsDialog({ open, onClose }) {
   );
 }
 
-function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
+function ListDialog({ mode, list, onSubmit, onClose }) {
   const inputRef = useRef(null);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState(LIST_COLORS[0]);
+  const [name, setName] = useState(list?.name || '');
+  const [color, setColor] = useState(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    setName(list?.name || '');
-    setColor(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
-    setBusy(false);
-    setError('');
-    if (mode === 'rename') {
-      const frame = requestAnimationFrame(() => inputRef.current?.select());
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [open, mode, list?.id, list?.name, list?.color]);
-
-  useModalFocus(open, inputRef, onClose, busy);
-
-  if (!open) return null;
+  useModalFocus(true, inputRef, onClose, busy);
+  useLayoutEffect(() => {
+    if (mode === 'rename') inputRef.current?.select();
+  }, [mode]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -762,22 +751,23 @@ export function Planner({ identity, controller = null }) {
           {s.editor && <PlannerEditor key={s.editor.item?.id ?? 'new'} {...planner} narrow={narrow} />}
         </div>
       </div>
-      <ListDialog
-        open={Boolean(listDialog)}
-        mode={listDialog?.mode || 'create'}
-        list={listDialog?.entry || null}
-        onSubmit={async (name, color) => {
-          if (listDialog?.mode === 'rename' && listDialog.entry) {
-            await updateList(listDialog.entry.id, {
-              name,
-              ...(color && color !== listDialog.entry.color ? { color } : {}),
-            });
-          } else {
-            await createList(name, color);
-          }
-        }}
-        onClose={() => setListDialog(null)}
-      />
+      {listDialog && (
+        <ListDialog
+          mode={listDialog.mode}
+          list={listDialog.entry}
+          onSubmit={async (name, color) => {
+            if (listDialog.mode === 'rename' && listDialog.entry) {
+              await updateList(listDialog.entry.id, {
+                name,
+                ...(color && color !== listDialog.entry.color ? { color } : {}),
+              });
+            } else {
+              await createList(name, color);
+            }
+          }}
+          onClose={() => setListDialog(null)}
+        />
+      )}
       {deleteTarget && (
         <ConfirmDeleteDialog
           target={deleteTarget}

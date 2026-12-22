@@ -316,8 +316,18 @@ def exercise_accessibility(page):
     expect(dialog.locator('button').first).to_be_focused()
     page.keyboard.press('Escape')
     expect(create).to_be_focused()
+    # A reopened form must be empty at first focus, before any deferred effects run.
+    page.evaluate('''() => {
+        document.addEventListener('focusin', function capture(event) {
+            if (!event.target.matches('.planner-list-modal input')) return
+            event.target.dataset.initialName = event.target.value
+            document.removeEventListener('focusin', capture)
+        })
+    }''')
     create.click()
+    expect(name).to_have_attribute('data-initial-name', '')
     name.fill('例行写作练习')
+    expect(name).to_have_value('例行写作练习')
     dialog.get_by_role('button', name='添加').click()
     heading = page.locator('.planner-heading')
     title = heading.locator('h1')
