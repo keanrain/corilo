@@ -23,7 +23,8 @@ export async function previewBatch(course, destination, read, prefix, signal) {
     rows.push(row)
     try {
       if (pending(destination, id)) { row.status = 'pending'; continue }
-      const { link, view, revision } = await read('note/read', { kpId: id }, signal)
+      const { link, view, revision, detached } = await read('note/read', { kpId: id }, signal)
+      if (detached) { row.status = 'changed'; continue }
       if (link) { row.status = 'linked'; continue }
       if (!view.intuition?.trim() && !view.entries.some(entry => entry.text.trim())) {
         row.status = 'empty'
@@ -45,6 +46,17 @@ export async function previewBatch(course, destination, read, prefix, signal) {
   return rows
 }
 
+// A notebook revision excludes source references and their display labels.
+// Re-render the export before both single and batch creates. A null result
+// means the record can no longer be copied with the reviewed revision.
+export async function currentMarkdown(read, kpId, revision) {
+  const latest = await read('note/read', { kpId })
+  if (latest.detached || latest.link || latest.revision !== revision) return null
+  const copy = await read('note/export', { kpId, notebookOnly: true })
+  if (copy.scope !== 'notebook' || copy.revision !== revision || typeof copy.markdown !== 'string') return null
+  return copy.markdown || null
+}
+
 export async function exportBatch(rows, destination, read, progress) {
   const current = await read('map/read', {})
   const members = new Set(points(current.view).map(kp => kp.id))
@@ -56,10 +68,7 @@ export async function exportBatch(rows, destination, read, progress) {
     progress(name)
     if (!members.has(id) || pending(destination, id)) { result.status = 'changed'; continue }
     try {
-      const latest = await read('note/read', { kpId: id })
-      if (latest.link || latest.revision !== revision) { result.status = 'changed'; continue }
-      const copy = await read('note/export', { kpId: id, notebookOnly: true })
-      if (copy.scope !== 'notebook' || copy.revision !== revision || copy.markdown !== markdown) {
+      if (await currentMarkdown(read, id, revision) !== markdown) {
         result.status = 'changed'
         continue
       }

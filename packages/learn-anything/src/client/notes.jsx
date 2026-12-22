@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, GraduationCap, BookOpenCheck } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
 import { BatchExport } from './batch-export.jsx'
-import { download, request } from './api.js'
+import { conceptNames, download, request } from './api.js'
 
 const kinds = { aha: 'notes.kindAha', pitfall: 'notes.kindPitfall', work: 'notes.kindWork' }
 const literal = value => typeof value === 'string' ? value : JSON.stringify(value)
@@ -37,7 +37,7 @@ function LegacyArchive({ archive, sourceLabels, t }) {
   )
 }
 
-function Export({ sessionId, kpId, t, dirty, anyDraft, locale }) {
+function Export({ sessionId, kpId, t, dirty, anyDraft, locale, detached }) {
   const [result, setResult] = useState({})
   async function run(action) {
     setResult({ busy: true })
@@ -64,8 +64,8 @@ function Export({ sessionId, kpId, t, dirty, anyDraft, locale }) {
         <button data-action="export" disabled={result.busy || dirty} onClick={() => run('export')}>
           <Download size={14} />{t('notes.exportMd')}
         </button>
-        <button data-action="export-course" disabled={result.busy || anyDraft} title={t('notes.exportCourse')}
-          aria-label={t('notes.exportCourse')} onClick={() => run('course')}><FileText size={15} /></button>
+        {!detached && <button data-action="export-course" disabled={result.busy || anyDraft} title={t('notes.exportCourse')}
+          aria-label={t('notes.exportCourse')} onClick={() => run('course')}><FileText size={15} /></button>}
       </div>
       {dirty ? <small>{t('notes.saveFirst')}</small> : <>
         {result.copied && <small role="status">{t('notes.copiedMd')}</small>}
@@ -77,12 +77,12 @@ function Export({ sessionId, kpId, t, dirty, anyDraft, locale }) {
   )
 }
 
-function TeachApprentice({ t, prompt, kpId, title, empty, dirty, busy }) {
+function TeachApprentice({ t, prompt, title, empty, dirty, busy }) {
   const reason = empty ? 'apprentice.teachEmpty' : dirty ? 'apprentice.teachUnsaved' : !prompt ? 'chip.busy' : null
   return (
     <button type="button" data-action="teach-apprentice" disabled={Boolean(reason) || busy}
       title={t(reason ?? 'apprentice.teachHint')} aria-description={reason ? t(reason) : undefined}
-      onClick={() => prompt?.(t('prompt.teachApprentice', { kpId, title }))}>
+      onClick={() => prompt?.(t('prompt.teachApprentice', { title }))}>
       <GraduationCap size={14} aria-hidden="true" />{t('apprentice.teachBtn')}
     </button>
   )
@@ -99,21 +99,25 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
 
   const batch = notes?.editor?.snapshot().handoffs.get(JSON.stringify(['batch', notes.id]))
   const dirty = Boolean(doc.draft)
-  const criteria = course?.capstone?.criteria.filter(c => view.servesCriteria.includes(c.id)) ?? []
+  const names = conceptNames(course, t)
+  const detached = doc.base?.detached || !names.has(view.kpId)
+  const title = detached ? view.title : names.get(view.kpId)
+  const criteria = detached ? [] : course?.capstone?.criteria.filter(c => view.servesCriteria.includes(c.id)) ?? []
   const sourceLabels = view.sourceLabels ?? {}
   const sourceTargets = view.sourceTargets ?? {}
   return (
     <div className="la-notes">
       <div className="la-flex la-toolbar">
         <button data-action="back-map" onClick={goBack} title={t('notes.backToMap')} aria-label={t('notes.backToMap')}><ArrowLeft size={15} /></button>
-        <select aria-label={t('notes.topic')} value={view.kpId} onChange={e => openNote(e.target.value)}>
-          {course?.chapters.map(ch => <optgroup label={ch.title} key={ch.id}>
-            {ch.kps.map(kp => <option key={kp.id} value={kp.id}>{doc.pages.get(kp.id)?.draft && '• '}{kp.title}</option>)}
-          </optgroup>)}
-        </select>
+        {detached ? <span role="status" data-record="detached">{t('notes.offMap')}</span> :
+          <select aria-label={t('notes.topic')} value={view.kpId} onChange={e => openNote(e.target.value)}>
+            {course.chapters.map(ch => <optgroup label={ch.title} key={ch.id}>
+              {ch.kps.map(kp => <option key={kp.id} value={kp.id}>{doc.pages.get(kp.id)?.draft && '• '}{names.get(kp.id)}</option>)}
+            </optgroup>)}
+          </select>}
       </div>
       <section className="la-sheet">
-        <h2>{view.title}</h2>
+        <h2>{title}</h2>
         {view.sources.length > 0 && <div className="la-flex" role="group" aria-label={t('notes.sourceLabel')}>
           {view.sources.map((source, i) => {
             const label = sourceLabels[source]
@@ -142,17 +146,17 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
               </button>
             : <small className="la-muted la-source-hint">{sourceLabels[entry.source] ?? entry.source}</small>)}
         </div>)}
-        {notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
+        {!detached && notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
           sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision} link={doc.base.link}
           disabled={dirty || doc.busy || !!doc.error || batch?.busy} t={t} refresh={refresh} previewKey={preview} />}
-        <div className="la-note-actions">
-          <TeachApprentice t={t} prompt={prompt} kpId={view.kpId} title={view.title}
+        {!detached && <div className="la-note-actions">
+          <TeachApprentice t={t} prompt={prompt} title={title}
             empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} dirty={dirty} busy={doc.busy} />
-          {correct && <button type="button" data-action="correct-record" onClick={() => correct(view.title)}>{t('notes.correct')}</button>}
-        </div>
-        <Export locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
+          {correct && <button type="button" data-action="correct-record" onClick={() => correct(title)}>{t('notes.correct')}</button>}
+        </div>}
+        <Export detached={detached} locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} dirty={dirty} anyDraft={anyDraft} />
       </section>
-      {notes?.editor && course && <BatchExport locale={locale} key={notes.id} destination={notes} sessionId={sessionId}
+      {!detached && notes?.editor && course && <BatchExport locale={locale} key={notes.id} destination={notes} sessionId={sessionId}
         course={course} disabled={anyDraft || doc.busy || !!doc.error} refresh={refresh} t={t} />}
       <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />
     </div>

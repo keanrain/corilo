@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { previewBatch, exportBatch, noteName } from '../src/client/batch-export.js'
+import { currentMarkdown, previewBatch, exportBatch, noteName } from '../src/client/batch-export.js'
 
 function fixture(...titles) {
   const kps = titles.map((title, id) => ({ id: String(id), title }))
@@ -60,6 +60,21 @@ test('confirmation checks current course, revision, source and link before writi
   assert.equal(f.links.length, 1)
   assert.equal((await f.preview())[0].status, 'linked')
   assert.ok(report.every(row => !Object.hasOwn(row, 'markdown')))
+})
+
+test('a detached record or a change during the final render invalidates an approved preview', async () => {
+  const f = fixture('Detached', 'Edited during render')
+  const preview = await f.preview()
+  f.notes[0].detached = true
+  const read = async (action, args) => {
+    const result = await f.read(action, args)
+    return action === 'note/export' ? { ...result, revision: 'new' } : result
+  }
+  assert.equal(await currentMarkdown(read, '0', 'r'), null)
+  assert.equal(await currentMarkdown(read, '1', 'r'), null)
+  assert.deepEqual((await exportBatch(preview, f.target, read, () => {})).map(row => row.status), ['changed', 'changed'])
+  assert.equal(f.writes.length + f.links.length, 0)
+  assert.equal((await f.preview())[0].status, 'changed')
 })
 
 test('partial failures are accounted for individually and a lost reply is never retried automatically', async () => {

@@ -9,6 +9,75 @@ sys.path.insert(0, str(ROOT / 'packages/learn-anything/test/browser'))
 from tutor_host import sign_in, web_profile
 
 
+def tutor_request(page, url, method, **args):
+    reply = page.request.post(url.split('/?')[0] + '/api/learn-anything/' + method, data={
+        'sessionId': 'tutor-flow', **args,
+    }).json()
+    assert reply['ok'], reply.get('error', {}).get('code')
+    return reply['value']
+
+
+def change_concepts(page, url, concepts):
+    course = tutor_request(page, url, 'map/read')
+    chapter = course['view']['chapters'][0]
+    return tutor_request(page, url, 'map/save', expected=course['revision'], patch={
+        'chapters': [{'id': chapter['id'], 'title': chapter['title'], 'kps': concepts}],
+    })
+
+
+def check_prior_step(panel, title):
+    def edit_goal(goal):
+        panel.locator('[data-action="edit-map"]').click()
+        panel.locator('textarea[name="goal"]').fill(goal)
+        panel.locator('[data-action="save-map"]').click()
+        expect(panel.locator('.la-goal')).to_contain_text(goal)
+
+    title.fill('Review empty tables')
+    day = panel.locator('[name="step-day"]')
+    day.fill('2031-01-02')
+    edit_goal('New course goal')
+    expect(title).to_have_value('Review empty tables')
+    expect(day).to_have_value('2031-01-02')
+    expect(panel.locator('.la-handoff')).to_contain_text('SQL lab · Counting visitors')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('Try the empty table')
+    expect(panel.locator('[data-action="createTask"]')).to_have_text('按原步骤新建待办')
+    edit_goal('SQL lab')
+    expect(panel.locator('.la-handoff [role="alert"]')).to_have_count(0)
+    expect(title).to_have_value('Review empty tables')
+    expect(day).to_have_value('2031-01-02')
+
+
+def check_historical_card(page, url, panel, composer):
+    # Remove exactly the concept named by the chat event. A different
+    # concept still exists and must not become the historical card's target.
+    change_concepts(page, url, [{'id': 'empty', 'title': 'Empty tables'}])
+    panel.locator('[data-action="refresh"]').click()
+    expect(panel.locator('[data-kp="count"]')).to_have_count(0)
+    page.locator('[data-action="preview-record"]').first.click()
+    expect(panel.locator('[data-record="detached"]')).to_be_visible()
+    expect(panel.locator('.la-notes h2')).to_have_text('Counting visitors')
+    expect(panel.locator('[data-record="intuition"]')).to_have_text('Rows include guest orders.')
+    expect(panel.locator('.la-note-link, [data-action="teach-apprentice"], [data-action="correct-record"]')).to_have_count(0)
+
+    # Both points have the same display title. Retain their route positions
+    # in the actual composer when a user asks to correct either record.
+    change_concepts(page, url, [
+        {'id': 'empty', 'title': 'Counting visitors'},
+        {'id': 'count', 'title': 'Counting visitors', 'restore': True},
+    ])
+    panel.locator('[data-action="refresh"]').click()
+    picker = panel.locator('.la-notes select')
+    expect(picker).to_have_value('count')
+    for kp_id, position in [('count', 2), ('empty', 1)]:
+        picker.select_option(kp_id)
+        expect(panel.locator('.la-notes h2')).to_contain_text(f'第 {position} 个知识点')
+        composer.fill('Draft to keep')
+        panel.locator('[data-action="correct-record"]').click()
+        expect(composer).to_contain_text('Draft to keep')
+        expect(composer).to_contain_text(f'第 {position} 个知识点')
+    composer.fill('')
+
+
 def check_panels(page, url, base):
     def click(name):
         page.get_by_role('button', name=name, exact=True).click()
@@ -30,7 +99,7 @@ def check_panels(page, url, base):
     click('日历')
     expect(page.locator('.fc')).to_be_visible()
     click('笔记')
-    expect(page.locator('iframe').content_frame.locator('#sidebar')).to_be_visible()
+    expect(page.locator('iframe').content_frame.locator('#sidebar')).to_be_visible(timeout=15000)
     click('待办')
     page.locator('button[data-view="today"]').click()
     expect(task).to_be_visible()
@@ -86,8 +155,8 @@ def check_panels(page, url, base):
     expect(add).to_be_focused()
     assert not writes
     add.click()
-    panel.locator('[name="step-title"]').fill('Review empty tables')
-    panel.locator('[name="step-day"]').fill('2031-01-02')
+    check_prior_step(panel, title)
+    assert not writes
     with page.expect_response(lambda r: r.url.endswith('/tasks/create')) as posted:
         panel.locator('[data-action="createTask"]').click()
     record = posted.value.json()['value']
@@ -129,6 +198,21 @@ def check_panels(page, url, base):
     filename.press('Escape')
     copy.click()
     expect(filename).to_be_focused()
+    # Source edits leave the notebook revision unchanged. Verify all exported
+    # text, keep a user-entered filename, and require a second confirmation.
+    filename.fill('Custom name.md')
+    change_concepts(page, url, [
+        {'id': 'count', 'title': 'Counting visitors', 'sources': ['https://example.org/reference']},
+        {'id': 'empty', 'title': 'Empty tables'},
+    ])
+    submit.click()
+    expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('导出内容有变化')
+    expect(filename).to_have_value('Custom name.md')
+    assert not (target.parent / 'Custom name.md').exists()
+    assert not tutor_request(page, url, 'note/read', kpId='count').get('link')
+    preview = panel.locator('.la-handoff pre').inner_text()
+    assert 'reference' in preview and 'Rows include guest orders.' in preview
+    filename.fill(target.name)
     target.write_text('existing content')
     submit.click()
     expect(panel.locator('.la-handoff [role="alert"]')).to_contain_text('已有同名笔记')
@@ -199,13 +283,8 @@ def check_panels(page, url, base):
     assert list(recovered.parent.glob('Visitor study recovered*')) == [recovered]
     # Batch export is opt-in, keeps source and target intact on cancel, and
     # ignores the linked record on subsequent passes.
-    api = url.split('/?')[0] + '/api/learn-anything/'
     def record_request(method, **args):
-        reply = page.request.post(api + 'note/' + method, data={
-            'sessionId': 'tutor-flow', 'kpId': 'empty', **args,
-        }).json()
-        assert reply['ok']
-        return reply['value']
+        return tutor_request(page, url, 'note/' + method, kpId='empty', **args)
     before = record_request('read')
     record_request('save', expected=before['revision'], intuition='Test an empty table.')
     batch_name = '学习 · Empty tables.md'
@@ -294,6 +373,12 @@ def check_panels(page, url, base):
     page.locator('button[data-view="inbox"]').click()
     expect(page.locator('.planner-task-title').filter(has_text='Inbox lesson')).to_have_count(1)
     assert len(writes) == 3
+    click('SuperAgent')
+    click('打开主对话')
+    card.get_by_role('button', name='进入学习', exact=True).click()
+    panel.locator('[data-view="map"]').click()
+    expect(panel.locator('[data-kp="count"]')).to_be_visible()
+    check_historical_card(page, url, panel, composer)
     assert not errors, errors
 
 

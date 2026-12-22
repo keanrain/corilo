@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CalendarPlus, ExternalLink, FilePlus2 } from 'lucide-react'
-import { request } from './api.js'
-import { noteName } from './batch-export.js'
+import { download, request } from './api.js'
+import { currentMarkdown, noteName } from './batch-export.js'
 
 const services = {
   notes: { base: 'api/corilo-notes/', header: 'x-corilo-workspace-id', create: 'workspace/fs' },
@@ -135,8 +135,8 @@ function useSave(destination, source, t, afterSave) {
       // Recheck the record just before creating a file. A concurrent change
       // during creation is still guarded by the versioned link write.
       if (verify) {
-        const reason = await verify().catch(() => 'verifyFailed')
-        if (reason) { update({ busy: false, reason }); return }
+        const problem = await verify().catch(() => ({ reason: 'verifyFailed' }))
+        if (problem) { update({ busy: false, ...problem }); return }
       }
       const { savedPath } = await commitHandoff(destination, body, label, t)
       let linked = true
@@ -183,11 +183,11 @@ function dismiss(event, cancel) {
   cancel()
 }
 
-function Controls({ t, cancel, busy, disabled, action }) {
+function Controls({ t, cancel, busy, disabled, action, label = action }) {
   return <div className="la-flex">
     <button type="button" onClick={cancel} disabled={busy}>{t('send.cancel')}</button>
     <button type="submit" data-action={action} className="la-primary" disabled={busy || disabled}>
-      {t(busy ? 'send.saving' : 'send.' + action)}
+      {t(busy ? 'send.saving' : 'send.' + label)}
     </button>
   </div>
 }
@@ -200,6 +200,26 @@ async function verifyTarget(destination, path) {
   }
   const file = await destination.stat(path)
   if (file?.kind !== 'file') throw Object.assign(new Error(), { code: 'missing' })
+}
+
+// A detached concept has no transfer form. A preview that was already open
+// must still be recoverable or dismissible without writing to the library.
+export function DetachedCopies({ destination, course, t }) {
+  const { editor } = destination
+  const items = []
+  for (const [key, { draft, busy, blocked }] of editor.snapshot().handoffs) {
+    if (busy || draft?.workspaceId !== destination.id ||
+        course.chapters.some(ch => ch.kps.some(kp => kp.id === draft.kpId))) continue
+    items.push(<div key={key} className="la-sheet" data-draft="detached-copy">
+      <p>{t('notes.detached', { title: draft.name })}</p>
+      {blocked && <small role="alert">{t('send.unknown')}</small>}
+      <div className="la-flex">
+        <button onClick={() => download(draft.kpId + '.md', draft.markdown)}>{t('error.keepCopy')}</button>
+        <button onClick={() => editor.setHandoff(key, null)}>{t('notes.discard')}</button>
+      </div>
+    </div>)
+  }
+  return items
 }
 
 export function CopyNote({ destination, locale, sessionId, kpId, revision, link, disabled, t, refresh, previewKey }) {
@@ -217,8 +237,10 @@ export function CopyNote({ destination, locale, sessionId, kpId, revision, link,
   }
   const { save, busy, warning, result, trigger, cancel, draft, setDraft, receipt } = useSave(destination, kpId, t, bind)
   async function verifyRecord() {
-    const latest = await request('note/read', sessionId, { kpId })
-    return latest.revision !== draft.revision || latest.link ? 'stale' : null
+    const read = (action, body) => request(action, sessionId, action === 'note/export' ? { ...body, locale } : body)
+    const markdown = await currentMarkdown(read, kpId, draft.revision)
+    if (!markdown) return { reason: 'stale' }
+    if (markdown !== draft.markdown) return { reason: 'previewChanged', draft: { ...draft, markdown } }
   }
   const mismatch = link && link.workspaceId !== destination.id
   async function manage(target, open = false) {
@@ -256,7 +278,7 @@ export function CopyNote({ destination, locale, sessionId, kpId, revision, link,
       const data = await request('note/export', sessionId, { kpId, notebookOnly: true, locale }, controller.signal)
       if (controller.signal.aborted) return
       if (data.scope !== 'notebook' || data.revision !== revision) { setProblem('send.stale'); return }
-      setDraft({ name: noteName(data.title, t('send.prefix')), markdown: data.markdown, revision })
+      setDraft({ name: noteName(data.title, t('send.prefix')), markdown: data.markdown, revision, kpId, workspaceId: destination.id })
     } catch {
       if (!controller.signal.aborted) setProblem('error.unavailable')
     } finally {
@@ -333,15 +355,29 @@ export function buildPlanTaskBody(draft, requestId) {
   }
 }
 
+// The next step can move to a different concept while the draft is open.
+// Keep the old form reachable in the same session and destination only.
+export function OtherPlanDrafts({ destination, activeId, t }) {
+  const forms = []
+  for (const { draft } of destination.editor?.snapshot().handoffs.values() ?? []) {
+    const origin = draft?.origin
+    if (origin?.destinationId === destination.id && origin.kpId !== activeId) {
+      forms.push(<PlanStep key={origin.kpId} destination={destination} kpId={origin.kpId} t={t} />)
+    }
+  }
+  return forms
+}
+
 export function PlanStep({ destination, kpId, goal, topic, step, t }) {
   const { save, busy, warning, result, trigger, cancel: close, draft, setDraft } =
-    useSave(destination, [kpId, goal, topic, step], t)
+    useSave(destination, kpId, t)
   if (result) return result
   function prepare() {
     const title = [...step].length <= 200 ? step : [...(topic || step)].slice(0, 200).join('')
     const source = [goal, topic].filter(Boolean).join(' · ')
     const body = [t('send.source', { source }), step !== title ? step : ''].filter(Boolean).join('\n')
-    setDraft({ title, day: localDay(1), body, requestId: createRequestId() })
+    setDraft({ title, day: localDay(1), body, requestId: createRequestId(),
+      origin: { destinationId: destination.id, kpId, goal, topic, step } })
   }
   function editDraft(patch) {
     setDraft(editPlanDraft(draft, patch))
@@ -349,6 +385,8 @@ export function PlanStep({ destination, kpId, goal, topic, step, t }) {
   if (!draft) return <button ref={trigger} type="button" data-action="to-todos" onClick={prepare}>
     <CalendarPlus size={14} />{t('send.toTodos')}
   </button>
+  const { origin } = draft
+  const changed = origin.goal !== goal || origin.topic !== topic || origin.step !== step
   const title = draft.title.trim()
   return <form className="la-handoff" onKeyDown={e => dismiss(e, close)} onSubmit={e => {
     e.preventDefault()
@@ -358,8 +396,9 @@ export function PlanStep({ destination, kpId, goal, topic, step, t }) {
       t(draft.day ? 'send.scheduled' : 'send.collected', { title, date: draft.day }),
     )
   }}>
+    {changed && <small role="alert">{t('send.previousStep', { step: origin.step })}</small>}
     <label>{t('send.taskTitle')}
-      <input name="step-title" autoFocus required maxLength={200} disabled={busy} value={draft.title} onChange={e => editDraft({ title: e.target.value })} />
+      <input name="step-title" autoFocus={!changed} required maxLength={200} disabled={busy} value={draft.title} onChange={e => editDraft({ title: e.target.value })} />
     </label>
     <p className="la-muted">{draft.body}</p>
     <label>{t('send.day')}
@@ -374,6 +413,6 @@ export function PlanStep({ destination, kpId, goal, topic, step, t }) {
     </div>
     <small>{t(draft.day ? 'send.taskHint' : 'send.inboxHint')}</small>
     {warning}
-    <Controls t={t} cancel={close} busy={busy} disabled={!title} action="createTask" />
+    <Controls t={t} cancel={close} busy={busy} disabled={!title} action="createTask" label={changed ? 'createPrevious' : 'createTask'} />
   </form>
 }

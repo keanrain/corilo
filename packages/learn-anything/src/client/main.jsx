@@ -9,7 +9,7 @@ import topicsPanelStyle from './topics-panel.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
 import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
-import { useDestination } from './handoff.jsx'
+import { DetachedCopies, useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
@@ -90,14 +90,18 @@ function Desk(props) {
   const refresh = () => setTick(n => n + 1)
   const map = useDocument(editor, 'map', sessionId, 'map', tab.visible, projection, tick)
   const stats = map.base === undefined && !map.error ? projection : map.view?.stats
-  const kpId = currentTopic(map.view, target)
+  const explicit = view === 'notes' && (preview != null || map.view != null)
+  const kpId = currentTopic(map.view, target, explicit)
   const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
   const drafts = [...note.pages].filter(([, page]) => page.draft)
   const dirty = drafts.length > 0
 
   function openNote(id, fromMap = false, preview = null) {
-    setPreview(preview)
+    // A chat card can outlive both the cached note and the course it came from.
+    // Wait for a new authorized read before starting any handoff preview.
+    if (preview != null) refresh()
+    setPreview(preview == null ? null : { key: preview, previous: note.pages.get(id)?.base })
     if (view === 'map') mapPosition.current = scroll.current?.scrollTop ?? 0
     focusAfterNavigation.current = fromMap ? 'notes' : null
     setTarget(id)
@@ -185,6 +189,8 @@ function Desk(props) {
       </header>
       <Notice t={t} kind={view} doc={doc} />
       <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
+        {view === 'map' && notes && map.view && !map.error && !map.draft &&
+          <DetachedCopies destination={notes} course={map.view} t={t} />}
         {view === 'notes' && drafts.map(([id, page]) => <div key={id} className="la-sheet">
           {t('notes.detached', { title: page.base.view?.title ?? page.title })}
           <div className="la-flex">
@@ -194,13 +200,14 @@ function Desk(props) {
             <button onClick={() => note.dismiss(id)}>{t('notes.discard')}</button>
           </div>
         </div>)}
-        {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
+        {(doc.base === undefined || (doc.draft && !doc.base?.view) ||
+          (view === 'notes' && preview && doc.base === preview.previous)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
             ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
                 openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview : null}
+            : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
                 correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
                 onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={dirty} />}
       </div>

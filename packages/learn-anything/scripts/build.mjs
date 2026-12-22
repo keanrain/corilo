@@ -1,5 +1,5 @@
 // Build the committed DSH client. The page supplies React through its module loader.
-import { build } from 'esbuild'
+import { build, transform } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -12,7 +12,19 @@ const result = await build({
   entryPoints: ['src/client/main.jsx'],
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
   minify: true, legalComments: 'none', charset: 'utf8',
-  loader: { '.css': 'text' },
+  // DSH loads these styles from the client string. The text loader alone
+  // would keep the full source formatting in the shipped bundle.
+  plugins: [{
+    name: 'inline-styles',
+    setup(builder) {
+      builder.onLoad({ filter: /\.css$/ }, async ({ path }) => {
+        const { code, warnings } = await transform(readFileSync(path, 'utf8'), {
+          loader: 'css', sourcefile: path, minifyWhitespace: true, charset: 'utf8', legalComments: 'inline',
+        })
+        return { contents: code, loader: 'text', warnings }
+      })
+    },
+  }],
   define: { 'process.env.NODE_ENV': '"production"' },
   external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
   metafile: true,

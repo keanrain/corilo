@@ -3,8 +3,8 @@ import {
   ArrowDown, ArrowRight, ArrowUp, BookOpen, Bookmark, Check, ChevronRight, Circle, FileText, Flag,
   Map as MapIcon, Pencil, Plus, RotateCcw, Trash2,
 } from 'lucide-react'
-import { PlanStep } from './handoff.jsx'
-import { mapDraft, mapPatch } from './api.js'
+import { OtherPlanDrafts, PlanStep } from './handoff.jsx'
+import { conceptNames, mapDraft, mapPatch } from './api.js'
 
 const statuses = {
   unread: 'map.statusUnread', exploring: 'map.statusExploring', fluent: 'map.statusFluent', skipped: 'map.statusSkipped',
@@ -128,6 +128,7 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
   </div>
   if (doc.draft) return <MapEditor doc={doc} t={t} />
 
+  const names = conceptNames(view, t)
   const current = !view.resume && view.stats.current
   function setStatus(id, status) {
     const draft = mapDraft(view)
@@ -144,6 +145,7 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
         <small className="la-shortcut-hint">{t('chip.busy')}</small>}
       {todos && current?.title && <PlanStep key={JSON.stringify([todos.id, current.id])} destination={todos}
         kpId={current.id} goal={view.goal} topic={current.title} step={current.title} t={t} />}
+      {todos && <OtherPlanDrafts destination={todos} activeId={view.resume?.kpId ?? current?.id} t={t} />}
       <Goal view={view} t={t} prompt={prompt} onOpenSource={onOpenSource} />
       <div className="la-route">
         <div className="la-flex la-map-head">
@@ -162,23 +164,24 @@ export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote,
               <b>{String(i + 1).padStart(2, '0')}</b><span>{chapter.title}</span><ChevronRight className="la-disclosure" size={15} />
             </summary>
             {chapter.kps.map(kp => {
+              const title = names.get(kp.id)
               const current = view.stats.current?.id === kp.id
               const draft = Boolean(notePages?.get(kp.id)?.draft)
               const review = (reviewTarget === kp.id || kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
               return (
                 <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified}>
                   <button className="la-title" data-kp={kp.id} data-draft={draft} aria-current={current ? 'step' : undefined}
-                    title={t('notes.openNote', { title: kp.title })} aria-description={draft ? t('tab.unsaved') : undefined}
+                    title={t('notes.openNote', { title })} aria-description={draft ? t('tab.unsaved') : undefined}
                     onClick={() => openNote(kp.id)}>
-                    <span>{kp.title}</span>
+                    <span>{title}</span>
                     {current && <small>{t('map.current')}</small>}
                     {kp.verified && <small><Check size={12} />{t('map.verified')}</small>}
                   </button>
                   <Status kp={kp} t={t} disabled={doc.busy} onChange={status => setStatus(kp.id, status)} />
                   {review && <div className="la-flex la-review">
                     <button disabled={!prompt} data-action="review"
-                      title={!prompt ? t('chip.busy') : kp.title}
-                      onClick={() => prompt?.(t('prompt.reviewSingleKp', { title: kp.title }))}>
+                      title={!prompt ? t('chip.busy') : title}
+                      onClick={() => prompt?.(t('prompt.reviewSingleKp', { title }))}>
                       <RotateCcw size={13} />
                       {kp.freshness === 'due' || kp.freshness === 'fading'
                         ? t(kp.freshness === 'due' ? 'map.freshDue' : 'map.freshFading') + ' · ' : ''}

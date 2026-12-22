@@ -146,6 +146,9 @@ test('map writes are restricted to the edited fields and never echo tutor-owned 
 test('notes fall back to an active topic after the selected or resumed node was removed', () => {
   const course = { ...map, chapters: [{ kps: [{ id: 'skip', status: 'skipped' }, { id: 'new' }, { id: 'other' }] }] }
   assert.equal(currentTopic(course, 'a'), 'new')
+  assert.equal(currentTopic(course, 'a', true), 'a')
+  assert.equal(currentTopic(undefined, 'a', true), 'a')
+  assert.equal(currentTopic(course, undefined, true), 'new')
   assert.equal(currentTopic(course, 'other'), 'other')
   assert.equal(currentTopic({ ...course, chapters: [] }, 'a'), undefined)
   assert.equal(currentTopic({ ...course, stats: { current: { id: 'other' } } }, 'a'), 'other')

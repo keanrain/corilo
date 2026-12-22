@@ -7,12 +7,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
-import { createElement } from 'react'
+import React, { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Context } from '@deepseek-ai/cordis'
 import * as learnHost from '../src/host/index.js'
 import { apply, Config, executeReviewCommand } from '../src/host/index.js'
 import { paths, writeJson } from '../src/host/store.js'
+import { readMapSnapshot, readNoteSnapshot } from '../src/host/model.js'
+import { conceptNames, currentTopic } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
 const jsx = registerHooks({
@@ -23,11 +25,13 @@ const jsx = registerHooks({
   },
 })
 const {
-  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId,
+  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, editPlanDraft, openDestination, resolveServiceUrl,
+  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, editPlanDraft, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
+const { MapView } = await import('../src/client/map.jsx')
+const { NotesView } = await import('../src/client/notes.jsx')
 jsx.deregister()
 
 const zhDict = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
@@ -71,6 +75,89 @@ async function hostFixture(t) {
   })
   return { cwd, session, commands, callTool, disposeAll }
 }
+
+test('a historical chat card reads its original record even after removal and cannot start a handoff', async t => {
+  const { cwd, callTool } = await hostFixture(t)
+  const point = { id: 'internal-old', title: 'Counting visitors' }
+  const remaining = { id: 'internal-other', title: 'Empty tables' }
+  const course = kps => ({ action: 'save', goal: 'SQL', chapters: [{ title: 'Counts', kps }] })
+  await callTool('learn_map', course([point, remaining]))
+  await callTool('learn_note', { action: 'save', kpId: point.id, intuition: 'Include guest orders.' })
+  const previous = await readMapSnapshot(cwd)
+  const cached = await readNoteSnapshot(cwd, point.id)
+  await callTool('learn_map', { ...course([remaining]), expected: previous.revision })
+  const current = await readMapSnapshot(cwd)
+  const id = currentTopic(current.view, point.id, true)
+  assert.equal(id, point.id)
+  const original = await readNoteSnapshot(cwd, id)
+  assert.equal(original.detached, true)
+  // Either the note or the map can finish reloading first.
+  for (const [snapshot, map] of [[original, previous], [cached, current], [original, current]]) {
+    const html = render(NotesView, {
+      course: map.view, doc: { base: snapshot, view: snapshot.view, pages: new Map() },
+      notes: { kind: 'notes', id: 'library' }, correct() {}, prompt() {}, preview: 1,
+    })
+    assert.match(html, /data-record="detached"/)
+    assert.match(html, /<h2>Counting visitors<\/h2>/)
+    assert.match(html, /Include guest orders\./)
+    assert.match(html, /data-action="export"/)
+    assert.doesNotMatch(html, /Empty tables|<select|internal-|to-notes|teach-apprentice|correct-record|export-course/)
+  }
+})
+
+test('duplicate concept names retain chapter and position through selection, prompts and record lookup', async t => {
+  const { cwd, callTool } = await hostFixture(t)
+  const concept = id => ({ id, title: 'Counting' })
+  await callTool('learn_map', { action: 'save', goal: 'SQL', chapters: [
+    { title: 'Queries', kps: [concept('internal-a'), concept('internal-b')] },
+    { title: 'Queries', kps: [concept('internal-c'), { id: 'internal-d', title: 'Sorting' }] },
+  ] })
+  const { view } = await readMapSnapshot(cwd)
+  for (const [i, id] of ['internal-a', 'internal-b', 'internal-c'].entries()) {
+    await callTool('learn_note', { action: 'save', kpId: id, intuition: 'Record ' + i })
+  }
+  // Capture the actual button callbacks during server render; no model is involved.
+  const actions = new Map()
+  const create = React.createElement
+  t.mock.method(React, 'createElement', (type, props, ...children) => {
+    if (props?.['data-action']) actions.set(props['data-action'], props.onClick)
+    return create(type, props, ...children)
+  })
+  for (const translate of [zh, en]) {
+    view.chapters[0].kps[1].freshness = 'due'
+    const labels = conceptNames(view, translate)
+    const options = reviewOptions(view, translate)
+    assert.equal(options[0].id, 'internal-b')
+    assert.equal(labels.get('internal-d'), 'Sorting')
+    const expected = translate === zh
+      ? ['第 1 章 Queries，第 1 个知识点', '第 1 章 Queries，第 2 个知识点', '第 2 章 Queries，第 1 个知识点']
+      : ['Chapter 1 – Queries, concept 1', 'Chapter 1 – Queries, concept 2', 'Chapter 2 – Queries, concept 1']
+    view.chapters[0].kps[1].freshness = 'fresh'
+    for (const [index, position] of expected.entries()) {
+      const option = options.find(item => item.label.includes(position))
+      const messages = []
+      const prompt = text => messages.push(text)
+      actions.clear()
+      const map = render(MapView, { doc: { view }, t: translate, prompt, reviewTarget: option.id })
+      assert.ok(map.includes(option.label))
+      actions.get('review')()
+      const snapshot = await readNoteSnapshot(cwd, option.id)
+      const record = render(NotesView, { t: translate, course: view, prompt,
+        correct: title => prompt(translate('prompt.correctRecord', { title })),
+        doc: { view: snapshot.view, base: snapshot, pages: new Map() },
+      })
+      assert.ok(record.includes('<h2>' + option.label + '</h2>'))
+      assert.ok(record.includes('Record ' + index))
+      actions.get('teach-apprentice')()
+      actions.get('correct-record')()
+      assert.equal(messages.length, 3)
+      for (const message of messages) {
+        assert.ok(message.includes('Counting') && message.includes(position))
+        assert.doesNotMatch(message, /internal-|learn_apprentice/)
+      }
+    }
+  }
+})
 
 test('host /review registers dynamically without input schema and rejects subagents or missing stores', async t => {
   const { cwd, session, commands, disposeAll } = await hostFixture(t)
@@ -524,6 +611,43 @@ test('handoff resolveServiceUrl resolves Notes and Todos endpoints against docum
     if (origDocument === undefined) delete globalThis.document
     else globalThis.document = origDocument
   }
+})
+
+test('a renamed goal, topic or step preserves the original task and only offers it in its own library', () => {
+  const origin = { kpId: 'join', destinationId: 'one', topic: 'Join', goal: 'SQL', step: 'Compare two tables' }
+  const draft = { origin, title: 'Custom title', body: 'SQL · Join', day: '2031-02-01', requestId: 'stable' }
+  const handoffs = new Map([[JSON.stringify(['todos', 'one', 'join']), { draft }]])
+  const destination = { kind: 'todos', id: 'one', editor: { snapshot: () => ({ handoffs }) } }
+  const props = { ...origin, destination, t: en }
+  assert.doesNotMatch(render(PlanStep, props), /original step/)
+  for (const field of ['goal', 'topic', 'step']) {
+    const markup = render(PlanStep, { ...props, [field]: 'Unrelated step' })
+    assert.match(markup, /Custom title/)
+    assert.match(markup, /2031-02-01/)
+    assert.match(markup, /Create task for original step/)
+    assert.doesNotMatch(markup, /Unrelated step/)
+  }
+  assert.equal(render(OtherPlanDrafts, { destination, activeId: 'join' }), '')
+  assert.match(render(OtherPlanDrafts, { destination, activeId: 'different' }), /Custom title/)
+  assert.match(render(OtherPlanDrafts, { destination }), /Custom title/)
+  assert.equal(render(OtherPlanDrafts, { destination: { ...destination, id: 'two' } }), '')
+  assert.deepEqual(buildPlanTaskBody(draft, draft.requestId), {
+    requestId: 'stable', value: { title: 'Custom title', body: 'SQL · Join', startAt: '2031-02-01', allDay: true },
+  })
+})
+
+test('a pending copy for a removed concept has a backup and discard path without disclosing the text', () => {
+  const draft = { workspaceId: 'notes', kpId: 'old', name: 'custom.md', markdown: 'Private preview' }
+  const handoffs = new Map([['key', { draft }]])
+  const destination = { id: 'notes', editor: { snapshot: () => ({ handoffs }) } }
+  const course = { chapters: [] }
+  const markup = render(DetachedCopies, { destination, course, t: en })
+  assert.match(markup, /custom.md/)
+  assert.match(markup, /Discard draft/)
+  assert.doesNotMatch(markup, /Private preview|createNote/)
+  assert.equal(render(DetachedCopies, { destination: { ...destination, id: 'another' }, course }), '')
+  course.chapters.push({ kps: [{ id: 'old' }] })
+  assert.equal(render(DetachedCopies, { destination, course }), '')
 })
 
 test('PlanStep requestId stays stable across identical retries, rotates on edit, omits when falsy, and handoff fires cross-page toast + notes deep-link', async () => {

@@ -805,7 +805,12 @@ function noteSnapshot(raw) {
 }
 
 export function readNoteSnapshot(cwd, kpId) {
-  return store.withWorkspaceRead(cwd, async () => withNoteSourceLabels(cwd, noteSnapshot(await loadKp(cwd, kpId))))
+  return store.withWorkspaceRead(cwd, async () => {
+    const snapshot = noteSnapshot(await loadKp(cwd, kpId))
+    const course = await store.readJson(store.paths(cwd).course, null)
+    if (course && !route(course).has(kpId)) snapshot.detached = true
+    return withNoteSourceLabels(cwd, snapshot)
+  })
 }
 
 function editEntries(previous, args, stamp, refs) {

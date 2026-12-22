@@ -53,11 +53,31 @@ export function usePrompt({ useInput, inputActions, useAccess }) {
   return prompt
 }
 
-export function currentTopic(course, selected) {
+// Only a remembered selection may fall back to a different record. An explicit
+// request (including a historical chat card) retains its identity off the map.
+export function currentTopic(course, selected, explicit = false) {
+  if (explicit && selected) return selected
   const topics = course?.chapters.flatMap(chapter => chapter.kps) ?? []
   const ids = new Set(topics.map(kp => kp.id))
   const preferred = [selected, course?.resume?.kpId, course?.stats?.current?.id]
   return preferred.find(id => ids.has(id)) ?? topics.find(kp => kp.status !== 'skipped')?.id ?? topics[0]?.id
+}
+
+// Composer prompts carry plain text. Number before filtering or sorting so
+// even two concepts with identical titles in the same chapter are distinct.
+export function conceptNames(course, t) {
+  const chapters = course?.chapters ?? []
+  const repeated = new Map()
+  for (const chapter of chapters) for (const { title } of chapter.kps) {
+    repeated.set(title, repeated.has(title))
+  }
+  const names = new Map()
+  chapters.forEach(({ title: name, kps }, i) => kps.forEach(({ id, title }, j) => {
+    names.set(id, repeated.get(title)
+      ? t('map.locatedConcept', { title, name, chapter: i + 1, position: j + 1 })
+      : title)
+  }))
+  return names
 }
 
 export function download(filename, content, type = 'text/markdown') {

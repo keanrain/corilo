@@ -1,6 +1,6 @@
 import React from 'react'
 import { BookOpen, Lightbulb } from 'lucide-react'
-import { request, useTutorSession } from './api.js'
+import { conceptNames, request, useTutorSession } from './api.js'
 
 const MAX_EXCERPT_CHARS = 400
 
@@ -103,6 +103,16 @@ export function DocumentStudyAction(props) {
   )
 }
 
+export function reviewOptions(course, t) {
+  const names = conceptNames(course, t)
+  return (course?.chapters ?? []).flatMap(chapter => chapter.kps
+    .filter(kp => kp.status !== 'skipped')
+    .map(kp => ({
+      id: kp.id, label: names.get(kp.id), detail: chapter.title,
+      badge: kp.freshness === 'due' ? t('map.freshDue') : undefined,
+    }))).sort((a, b) => Number(!!b.badge) - Number(!!a.badge))
+}
+
 export function registerNativeIntegrations(ctx, slot, tabId) {
   // Decorate only a bare /review. Hosts without commandUi keep the text command.
   const t = ctx.locale.bind('coriloLearn')
@@ -118,12 +128,7 @@ export function registerNativeIntegrations(ctx, slot, tabId) {
         if (!isTutorSessionId(ctx, sessionId)) return []
         const snapshot = await request('map/read', sessionId, {}, signal)
         if (signal?.aborted || !isTutorSessionId(ctx, sessionId)) return []
-        return (snapshot?.view?.chapters ?? []).flatMap(chapter => chapter.kps
-          .filter(kp => kp.status !== 'skipped')
-          .map(kp => ({
-            id: kp.id, label: kp.title, detail: chapter.title,
-            badge: kp.freshness === 'due' ? t('map.freshDue') : undefined,
-          }))).sort((a, b) => Number(!!b.badge) - Number(!!a.badge))
+        return reviewOptions(snapshot?.view, t)
       },
       onSelect(option, { sessionId }) {
         if (!isTutorSessionId(ctx, sessionId)) return
