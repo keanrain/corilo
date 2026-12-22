@@ -349,7 +349,7 @@ def check_notes(page, panel, post, base):
 
 def check_chip_and_locale(page, panel, base, post):
     chip = page.locator('.la-chip')
-    expect(chip).to_have_text('今天有 1 个待复习')
+    expect(chip).to_have_text('今日待复习 1 项')
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(chip).to_be_enabled()
     editor.fill('Do not submit my draft.')
@@ -422,7 +422,7 @@ def run():
         with page.expect_response(lambda r: r.url.endswith(API + 'status/read')) as live:
             page.get_by_text('Visitor lab', exact=True).first.click()
         assert live.value.json()['value']['due'] == 1
-        expect(page.locator('.la-chip')).to_have_text('今天有 1 个待复习')
+        expect(page.locator('.la-chip')).to_have_text('今日待复习 1 项')
         check_visuals(page)
         panel = open_learning(page)
         check_review_picker(page, panel)

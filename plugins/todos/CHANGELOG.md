@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.14.1
+
+- 移除左侧栏待办角标，会话面板仍可查看逾期任务和未读提醒。修正提醒样式使用的主题颜色。
+  Remove the Todos sidebar badge while keeping overdue tasks and unread reminders in the session panel. Correct the theme colors used for reminders.
+
 ## 0.14.0
 
 - 修复取消后立即重开新建清单时，旧名称短暂出现或新输入被清空的问题。

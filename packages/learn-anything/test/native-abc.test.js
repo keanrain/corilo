@@ -303,7 +303,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
   const serialized = JSON.stringify(items)
   assert.doesNotMatch(serialized, /SECRET_CLUE_DO_NOT_LEAK/)
   assert.doesNotMatch(serialized, /"due"|4/, 'must never expose numeric due count in refresh item')
-  assert.equal(items[1].text, '有几个点该温习一下了')
+  assert.equal(items[1].text, '有待复习内容')
   assert.equal(items[1].status, 'waiting', 'due reviews are passive, not active work')
   assert.ok(!items[1].details.description[0].includes('词法作用域'))
 
@@ -328,7 +328,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
     sessionId: 'tut',
     controller: { statsFor: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ due: 1 }) }) },
   })
-  assert.match(actionHtml, />去复习</)
+  assert.match(actionHtml, />复习</)
 
   // Clean degradation without sessionPanelActivities.
   registerLearningIsland({ inject() {} }, null, 'corilo-learn', 'coriloLearn')

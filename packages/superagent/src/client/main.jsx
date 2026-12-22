@@ -774,6 +774,8 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
             <MemoryTab
               key={data.memory?.path}
               editor={memoryEditor}
+              configuredPath={data.memory?.path || ''}
+              hostError={data.memory?.error || ''}
               isZh={isZh}
               t={t}
               onNotify={notify}

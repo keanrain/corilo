@@ -85,7 +85,7 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
   assert.equal(tab.id, 'corilo-learn')
   assert.equal(tab.kind, tab.id)
   assert.equal(tab.keepMounted, true)
-  assert.equal(tab.guide[0].title(), '学习路线')
+  assert.equal(tab.guide[0].title(), 'Tutor')
   assert.equal(definition.kind, 'corilo-learn-visual')
   assert.equal(definition.target, 'chat')
   assert.equal(definitions.get('corilo-learn-sources')?.target, 'chat')
@@ -116,7 +116,7 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
 test('resume is first and contains the phenomenon, last action, next step and artifact without exposing the hint', () => {
   const html = render(MapView, { doc: { view: map }, locale: 'zh' })
   assert.ok(html.indexOf('接着上次学') < html.indexOf('我的目标'))
-  for (const value of [resume.headline, resume.lastAccomplished, resume.nextStep, resume.artifacts[0], '上次留的线索', '用得顺 · 自评', '快速复习']) {
+  for (const value of [resume.headline, resume.lastAccomplished, resume.nextStep, resume.artifacts[0], '上次留的线索', '用得顺 · 自评', '30 秒复习']) {
     assert.ok(html.includes(value), value)
   }
   assert.doesNotMatch(html, /Hidden hint|PRIVATE/)
@@ -372,7 +372,7 @@ test('the review chip appears only for due learner sessions and respects the liv
     inputActions: { insertText: (text, span) => span.draftRev === input.draftRev && sent.push(text), submit: () => sent.push('submit') },
   }
   const Chip = slots.get('conversation.composer.dock')
-  assert.match(render(Chip, props), /今天有 2 个待复习/)
+  assert.match(render(Chip, props), /今日待复习 2 项/)
   assert.equal(render(Chip, { ...props, useProjection: k => k === 'agentPreset' ? 'learn-tutor' : { due: 0 } }), '')
   assert.equal(render(Chip, { ...props, useProjection: () => 'standard' }), '')
   assert.match(render(Chip, { ...props, useAccess: () => false }), /disabled/)
@@ -662,7 +662,7 @@ test('MapView renders verified stale state when verified and needsRefresh are tr
   }
   const html = render(MapView, { doc: { view: staleMap }, t: batch2T })
   assert.match(html, /class="[^"]*\bla-stale\b[^"]*"/)
-  assert.match(html, /已掌握 · 需巩固/)
+  assert.match(html, /已掌握 · 待复习/)
 })
 
 test('NotesView renders learning evidence section with activeDifficulty and recent summaries', () => {

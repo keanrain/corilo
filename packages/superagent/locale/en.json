@@ -1,6 +1,6 @@
 {
   "learningEnter": "Enter learning",
-  "learningMastered": "Verified {mastered}/{total}",
+  "learningMastered": "Mastered {mastered}/{total}",
   "learningDue": "{due} due for review",
   "panel": "SuperAgent",
   "running": "Active",
@@ -85,6 +85,7 @@
   "memoryTitle": "Personal Markdown Memory",
   "memoryLoading": "Reading memory…",
   "memoryReadFailed": "Could not read memory. Check the file path and permissions, then retry.",
+  "memoryHostOutdated": "The plugin host has not restarted to the latest version. Restart the host and try again.",
   "memoryTooLarge": "Memory exceeds 128 KB. Back up the file and shorten it on disk before retrying.",
   "memorySaveFailed": "Could not confirm the save. Your draft is still here. Check the connection and file size before retrying.",
   "memoryConflict": "The memory file or its location changed. Copy your draft before loading the latest version to compare.",

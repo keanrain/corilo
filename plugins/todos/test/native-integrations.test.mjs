@@ -1026,11 +1026,11 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     const settingsHtml = renderToStaticMarkup(React.createElement(section.Component, { controller }));
     assert.match(settingsHtml, /任务和提醒保存在本机/);
     assert.doesNotMatch(settingsHtml, /SQLite|Planner v3|id-v3-te/);
-    const badge = registeredSlots.find((slot) => slot.options.name === "sidebar.panellist.trailing");
-    for (const wide of [true, false]) {
-      const html = renderToStaticMarkup(React.createElement(badge.Component, { controller, wide }));
-      assert.match(html, /corilo-todos-nav-pill" aria-hidden="true">2</);
-    }
+    assert.equal(
+      registeredSlots.filter((slot) => slot.options.name === "sidebar.panellist.trailing").length,
+      0,
+      "Todos client must not register sidebar.panellist.trailing badge",
+    );
     const actionHtml = renderToStaticMarkup(
       React.createElement(actionsSlot.Component, {
         itemId: "task-1",

@@ -24,7 +24,7 @@ export const Config = z.object({
 export function storagePaths(config = {}, instance = process.env.CORILO_INSTANCE_ROOT) {
   const custom = config.root?.trim();
   if (custom || !instance) {
-    const dataRoot = custom || join(homedir(), '.dsh', 'corilo-superagent');
+    const dataRoot = custom ? (custom === ':memory:' ? ':memory:' : resolve(custom)) : join(homedir(), '.dsh', 'corilo-superagent');
     if (dataRoot !== ':memory:' && lstatSync(join(dataRoot, 'superagent.sqlite'), { throwIfNoEntry: false })) {
       throw new Error('Managed SuperAgent database requires its original Corilo instance');
     }

@@ -29,7 +29,7 @@ function assertSafeTargetPath(filePath) {
   if (lst) {
     if (lst.isSymbolicLink()) throw fail('安全限制：记忆文件不能是符号链接');
     if (lst.isDirectory()) throw fail('记忆文件路径不能指向目录');
-    if (!lst.isFile() || lst.nlink !== 1) throw fail('记忆文件必须是独立的普通文件');
+    if (!lst.isFile() || lst.nlink > 1) throw fail('记忆文件必须是独立的普通文件');
   }
   return resolved;
 }

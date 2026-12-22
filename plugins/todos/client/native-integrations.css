@@ -10,30 +10,6 @@
   border: 0;
 }
 
-.corilo-todos-nav-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  pointer-events: none;
-}
-
-.corilo-todos-nav-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--ui-amber-soft);
-  color: var(--ui-amber);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 .corilo-todos-activity-actions {
   display: inline-flex;
   align-items: center;
@@ -148,7 +124,7 @@
   align-items: center;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--dsw-alias-fill-secondary, rgba(128, 128, 128, 0.12));
+  background: var(--ui-bg-muted, rgba(128, 128, 128, 0.12));
   color: var(--dsw-alias-label-primary, inherit);
 }
 
@@ -317,13 +293,13 @@
   border-radius: 999px;
   font-size: 11px;
   line-height: 1.5;
-  background: var(--ui-bg-muted, var(--dsw-alias-fill-secondary, rgba(128, 128, 128, 0.12)));
+  background: var(--ui-bg-muted, rgba(128, 128, 128, 0.12));
   color: var(--ui-fg-muted, var(--dsw-alias-label-secondary, inherit));
 }
 
 .corilo-todos-ac-badge-urgent {
   background: var(--ui-red-soft, rgba(220, 38, 38, 0.12));
-  color: var(--ui-red, var(--dsw-alias-label-danger, #dc2626));
+  color: var(--ui-red, var(--dsw-alias-state-error-primary, #dc2626));
   font-weight: 500;
 }
 
@@ -338,7 +314,7 @@
   padding: 8px 10px;
   border-radius: var(--ui-r-sm, 6px);
   background: var(--ui-red-soft, rgba(220, 38, 38, 0.1));
-  color: var(--ui-red, var(--dsw-alias-label-danger, #dc2626));
+  color: var(--ui-red, var(--dsw-alias-state-error-primary, #dc2626));
   font-size: 12px;
   line-height: 1.45;
 }
@@ -388,7 +364,7 @@
 
 .corilo-todos-ac-settled-failed {
   font-weight: 500;
-  color: var(--ui-red, var(--dsw-alias-label-danger, #dc2626));
+  color: var(--ui-red, var(--dsw-alias-state-error-primary, #dc2626));
 }
 
 .corilo-todos-ac-warning {
@@ -575,7 +551,7 @@
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  background: var(--dsw-alias-fill-secondary, var(--ui-bg-muted, rgba(128, 128, 128, 0.12)));
+  background: var(--ui-bg-muted, rgba(128, 128, 128, 0.12));
   color: var(--ui-fg-muted);
 }
 

@@ -1,6 +1,6 @@
 {
   "learningEnter": "进入学习",
-  "learningMastered": "已证实 {mastered}/{total}",
+  "learningMastered": "已掌握 {mastered}/{total}",
   "learningDue": "待复习 {due} 项",
   "panel": "SuperAgent",
   "running": "运行中",
@@ -85,6 +85,7 @@
   "memoryTitle": "个人 Markdown 记忆",
   "memoryLoading": "正在读取记忆…",
   "memoryReadFailed": "未能读取记忆文件。请检查文件路径和权限后重试。",
+  "memoryHostOutdated": "插件服务端尚未更新到最新版本，请重启宿主后重试。",
   "memoryTooLarge": "记忆文件超过 128 KB。请先在磁盘上备份并精简文件，再重试。",
   "memorySaveFailed": "未能确认保存结果，草稿已保留。请检查连接和文件大小后重试。",
   "memoryConflict": "记忆内容或文件路径已更改。请先复制草稿，再加载最新内容进行核对。",

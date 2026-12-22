@@ -144,8 +144,19 @@
 .la-alert { margin: 10px 14px 0; padding: 10px 12px; color: var(--ui-red); background: var(--ui-red-soft); border: 1px solid color-mix(in srgb, var(--ui-red) 24%, transparent); border-radius: var(--ui-r-md); max-height: 40%; overflow: auto; }
 .la-alert .la-flex { justify-content: flex-start; margin-top: 6px; }
 .la-saved { margin: 8px 16px 0; font-size: 12px; color: var(--ui-accent); }
-.la-toolbar { position: sticky; top: 0; z-index: 2; background: var(--ui-bg); padding: 4px 0 8px; }
-.la-toolbar select { flex: 1; }
+.la-toolbar { position: sticky; top: 0; z-index: 2; background: var(--ui-bg); padding: 2px 0 10px; gap: 8px; }
+.la-toolbar button[data-action="back-map"] {
+  min-width: var(--forest-control); width: var(--forest-control); min-height: var(--forest-control); height: var(--forest-control); padding: 0;
+  border: 1px solid var(--ui-border); background: var(--ui-bg-subtle); color: var(--ui-fg-muted);
+}
+.la-toolbar button[data-action="back-map"]:not(:disabled):hover {
+  background: var(--ui-bg-hover); border-color: var(--ui-border-strong); color: var(--ui-fg);
+}
+.la-toolbar select {
+  flex: 1; min-height: var(--forest-control); padding: 0 10px;
+  font-size: 12.5px; font-weight: 500; color: var(--ui-fg-muted);
+  background: var(--ui-bg-subtle); border-color: var(--ui-border);
+}
 
 /* Map */
 .la-learning .la-map { gap: 16px; }
@@ -264,20 +275,112 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
 .la-edit-kp { padding: 6px 0 6px 12px; gap: 5px; }
 .la-links { max-height: 150px; overflow: auto; }
 .la-links label, .la-checkbox { display: flex; align-items: center; gap: 7px; }
-.la-note-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.la-notes .la-export { justify-content: flex-start; }
-.la-notes .la-export button {
-  padding-inline: 10px;
+.la-record-card {
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  padding: 16px;
+  gap: 12px;
+}
+.la-record-card > h2 { font-size: 15.5px; font-weight: 600; line-height: 1.45; letter-spacing: -.015em; }
+.la-record-text { font-size: 13.5px; line-height: 1.7; color: var(--ui-fg); overflow-wrap: anywhere; white-space: pre-wrap; }
+.la-record-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.la-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.la-handoff-trigger { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.la-handoff-status { flex-basis: 100%; }
+.la-note-actions button.la-btn-accent {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 28%, transparent);
+  min-height: var(--forest-control);
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.la-note-actions button.la-btn-accent:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ui-accent) 42%, transparent);
+}
+.la-note-actions button.la-btn-secondary,
+.la-note-actions [data-action="to-notes"] {
+  background: var(--ui-bg);
   color: var(--ui-fg);
   border: 1px solid var(--ui-border);
-  background: var(--ui-bg);
   box-shadow: var(--ui-shadow-xs);
+  min-height: var(--forest-control);
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+.la-note-actions button.la-btn-secondary:not(:disabled):hover,
+.la-note-actions [data-action="to-notes"]:not(:disabled):hover {
+  background: var(--ui-bg-hover);
+  border-color: var(--ui-border-strong);
+}
+.la-note-actions .la-handoff,
+.la-note-actions .la-handoff-result {
+  flex: 1 0 100%;
+  width: 100%;
+}
+.la-notes .la-export {
+  justify-content: flex-start;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.la-notes .la-export button {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--ui-fg-muted);
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.la-notes .la-export button:not(:disabled):hover {
+  color: var(--ui-fg);
+  background: var(--ui-bg-hover);
+  border-color: transparent;
 }
 .la-notes textarea { font-size: 13.5px; line-height: 1.65; }
-.la-entry { --tag: var(--ui-accent); border-inline-start: 2px solid var(--tag); padding-inline-start: 10px; }
+.la-entry {
+  --tag: var(--ui-accent);
+  display: grid;
+  gap: 6px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border-subtle);
+  border-inline-start: 2.5px solid var(--tag);
+  border-radius: var(--ui-r-md);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .la-entry[data-kind="work"] { --tag: var(--ui-green); }
 .la-entry[data-kind="pitfall"] { --tag: var(--ui-amber); }
-.la-record-text, .la-entry { overflow-wrap: anywhere; white-space: pre-wrap; }
+.la-entry-tag {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 1px 7px;
+  border-radius: var(--ui-r-xs);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 12%, transparent);
+}
+.la-evidence, .la-archive {
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-r-lg);
+  padding: 10px 14px;
+}
+.la-evidence summary, .la-archive summary { font-size: 13px; font-weight: 550; }
+.la-evidence ul { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ui-fg-muted); }
 .la-row [data-action="preview-record"] { color: var(--dsw-alias-brand-primary, var(--ui-accent)); flex: none; background: none; border: 0; cursor: pointer; font: inherit; }
 .la-handoff-result span { overflow-wrap: anywhere; }
 .la-archive summary svg { margin-right: 6px; }
@@ -336,7 +439,7 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
   :is(.la-learning, .la-card) { --forest-control: var(--forest-hit); }
   .la-learning :is(input:not([type="checkbox"]),textarea,select) { font-size: 16px; }
   .la-scroll { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
-  .la-learning :is(summary,.la-checkbox,.la-links label,.la-bar nav button,.la-bar .la-icon,.la-route .la-map-head button,.la-review button), button.la-chip {
+  .la-learning :is(summary,.la-checkbox,.la-links label,.la-bar nav button,.la-bar .la-icon,.la-route .la-map-head button,.la-review button,.la-notes .la-export button), button.la-chip {
     min-height: var(--forest-hit);
     min-width: var(--forest-hit);
   }

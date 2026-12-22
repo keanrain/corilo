@@ -49,7 +49,7 @@ def check_topics_panel(page, url, base):
     sql_row = panel.locator('[data-topic-status="review"]').filter(has_text='SQL')
     expect(sql_row).to_be_visible(timeout=15000)
     expect(sql_row).to_contain_text('已掌握 0/2')
-    expect(sql_row).to_contain_text('今天有 1 个待复习')
+    expect(sql_row).to_contain_text('今日待复习 1 项')
     expect(panel.get_by_text('Which rows have an ID?')).to_have_count(0)
     assert 'Which rows have an ID?' not in panel.inner_text()
 
@@ -218,7 +218,7 @@ def check_topics_panel(page, url, base):
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
-    expect(panel.locator('h1')).to_have_text('Learning Topics')
+    expect(panel.locator('h1')).to_have_text('Learn anything')
     expect(panel.locator('[data-action="new-topic"]')).to_contain_text('New topic')
 
     for width, height in [(390, 844), (320, 680)]:

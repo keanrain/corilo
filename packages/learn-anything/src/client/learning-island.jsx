@@ -441,7 +441,7 @@ export function registerLearningIsland(ctx, slot, tabId = 'corilo-learn', locale
           typeof ctx?.locale?.bind === 'function' ? ctx.locale.bind(localeNs) : null,
           'island.title',
           undefined,
-          'Learn',
+          'Tutor',
         ),
         order: 160,
         // Review and resume entries stay available in the panel without a running indicator.

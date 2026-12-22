@@ -241,13 +241,13 @@ export function CopyNote({ destination, locale, sessionId, kpId, revision, disab
   }, [previewKey])
 
   if (result) return result
-  if (!draft) return <div className="la-flex">
-    <button ref={trigger} type="button" data-action="to-notes" aria-busy={status === 'loading'}
+  if (!draft) return <span className="la-handoff-trigger">
+    <button ref={trigger} type="button" className="la-btn-secondary" data-action="to-notes" aria-busy={status === 'loading'}
       disabled={disabled || status === 'loading'} onClick={preview}>
-      <FilePlus2 size={14} />{t('send.toNotes')}
+      <FilePlus2 size={14} aria-hidden="true" />{t('send.toNotes')}
     </button>
-    {status && status !== 'loading' && <small role="alert">{t(status)}</small>}
-  </div>
+    {status && status !== 'loading' && <small className="la-handoff-status" role="alert">{t(status)}</small>}
+  </span>
 
   const name = draft.name.trim()
   const stale = draft.revision !== revision

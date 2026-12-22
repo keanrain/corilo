@@ -5,7 +5,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: learn-tutor
-        name: 学习导师
+        name: Tutor
         description: 从真实任务开始学习，动手验证想法，记录有用的发现，下次接着上次的进度继续。
         order: 0
         plugins:
