@@ -8,6 +8,16 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 学习记录、转存与会话提醒
+
+分支 `feat/focus-and-linked-learning-notes` 基于 `d925359`。SuperAgent 的记忆保护和会话活动见 `0713ff2`，Todos 的提交与清空保护见 `0aa37f7`，Tutor 的学习记录、笔记关联、提醒与输入法处理见 `74721e7`，四插件联测见 `62b513c`。
+
+- 在 Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 下，`check:dsh` 通过。SuperAgent、Todos 和 Tutor 分别通过 42、76 和 291 项测试。Notes 的 plugin、workspace、storage、rename、create 五组测试通过 30 项，仓库工具和启动测试分别通过 20 和 9 项。
+- 用临时工作区、合成数据和本机模拟模型验证真实 Cordis 与 DSH Web。SuperAgent 启动和概览、Todos 打包安装与启动、Planner 和语言切换通过。Tutor 两种 `useDecisions` 配置各完成 18 次工具调用，六组 Chromium 脚本全部通过。旧应用的 `browser_smoke.py`、`browser_review.py`、`browser_sync.py` 也通过。
+- `python3 launcher/test/plugins_browser.py` 通过。覆盖预览后版本变化、同名保护、跨面板恢复草稿、文件更名后重新关联和解除关联保留文件。模拟写入成功后响应丢失，Notes 关联已有文件保留后续编辑，Todos 使用原请求编号重试只生成一条任务。
+- 升级前先保存旧编辑页中的内容。草稿只保存在当前页面内存中。学习记录和 Notes 文档独立保存，打开时按笔记库标识和相对路径查找，不会双向同步。已有复习提醒保持原状。
+- 输入法使用合成键盘事件，窄屏使用 Chromium 模拟。没有验证系统输入法、实体手机或线上模型。宿主拒绝无隔离执行，未验证沙箱内 SQL 运行。
+
 ## Learn Anything `0.4.0-alpha.12` 左侧学习主题总览收尾与独立安装验证
 
 衔接 PR #60（`23568a45f56cc989f343b6f9a256727cdb214315`，新增左侧栏「学习」主题总览面板、待复习角标与 `/api/learn-anything/topics/*` 路由），分支 `release/learn-anything-0.4.0-alpha.12` 的发布提交 `37206589c6bbaaf0a86b751643bba335566b3161` 完成五项收尾修复并升版为 `@corilo/learn-anything@0.4.0-alpha.12`，随后合入对抗审查修复提交 `a7dd4eeff096765aead949c3a2414c1419428539`（`standaloneTopicsRoot` 权限与受管实例回退、Cordis 代理引用清理、4xx 清除幂等 `requestId`、首次加载期间变更补刷、修饰键放行、`requestId` 预校验、`TOPIC_NOT_FOUND` 错误码及 `\p{Cf}` 字符拦截）与回归单测修复提交 `0446f1205ababc775cab43dfbc66d3b695115ab9`（导师市场索引已重新固定到 `0446f1205ababc775cab43dfbc66d3b695115ab9`，合并时请使用 `--merge` 保留此提交）：① 独立安装未设置 `CORILO_INSTANCE_ROOT` 或 `topicsRoot` 且不存在 `/var/lib/deepseek-harness/corilo/instance/learning` 时回退至 `$DSH_HOME/corilo-learn-anything/topics`（或 `~/.dsh/corilo-learn-anything/topics`），保留已有实例目录兼容且不自动迁移；② 改名冲突返回 `409 DUPLICATE_TOPIC` 并统一本地化 `topics.duplicateName` / `topics.invalidName`，消除中文界面的英文原始错误泄漏；③ 根级监听 `onMapSaved`、`learn-anything/stats` 会话投影与页面可见性，在导师记录回访或改图后实时更新左侧栏待复习角标（仅通过 `ctx.get` 访问 Cordis 可选服务，避免未声明 `inject` 触发 Proxy 异常）；④ 新建与打开主题在重试时保持幂等 `requestId` 并不再被全量 `topics/list` 阻塞会话跳转；⑤ 补齐筛选栏 ARIA `tablist`/`tabpanel` 键盘导航、复用共享 `.la-overview` 令牌层，并同步双语文档（`packages/learn-anything/README*.md`、`PROMPT.md`、`CHANGELOG.md`、`docs/DESIGN*.md`、`docs/TECHNICAL_DESIGN*.md`、`docs/RELEASING*.md`）。
