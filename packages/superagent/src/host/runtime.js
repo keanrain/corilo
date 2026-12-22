@@ -248,7 +248,9 @@ export class SuperagentRuntime {
   }
 
   get learningTopics() {
-    return this.ctx.get?.('learningTopics') ?? null;
+    const topics = this.ctx.get?.('learningTopics');
+    return typeof topics?.allowsCoordinatorSession === 'function' &&
+      typeof topics.allowsCoordinator === 'function' ? topics : null;
   }
 
   isLearningCoordinator(agent) {
@@ -494,11 +496,11 @@ export class SuperagentRuntime {
           try {
             const topics = this.learningTopics;
             if (!topics || !this.isLearningCoordinator(agent)) return;
-            if (check.shared !== undefined && topics.allowsCoordinatorSession) {
+            if (check.shared !== undefined) {
               if (topics.allowsCoordinatorSession(agent.session) === true) registry.set(agent, names);
               return;
             }
-            // On late attachment or with older tutors, observe the whole turn.
+            // On late attachment, observe the whole turn before exposing tools.
             await this.authorizeLearning(agent, this.abort.signal);
             if (current === generation) registry.set(agent, names);
           } catch {

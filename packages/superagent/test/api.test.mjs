@@ -9,7 +9,7 @@ import { MAX_MEMORY_BYTES } from '../src/host/memory.js';
 import { SuperagentStore } from '../src/host/store.js';
 import { SuperagentRuntime } from '../src/host/runtime.js';
 
-test('memory editor requires a matching file and complete read before replacement', (t) => {
+test('memory editor requires a complete read of the same target before creation or replacement', (t) => {
   const dataRoot = mkdtempSync(join(tmpdir(), 'corilo-sa-revision-'));
   const store = new SuperagentStore(':memory:');
   const runtime = new SuperagentRuntime({}, store, { dataRoot });
@@ -22,6 +22,9 @@ test('memory editor requires a matching file and complete read before replacemen
   const read = api['memory/read'][1];
   const write = api['memory/write'][1];
   const original = read();
+  assert.equal(original.exists, false);
+  assert.throws(() => write({ content: 'Unversioned' }), { status: 409 });
+  assert.deepEqual(read(), original);
   const saved = write({ content: 'Original', expectedRevision: original.revision });
   assert.equal(read().revision, saved.revision);
   assert.throws(() => write({ content: '' }), { status: 409 });
@@ -114,7 +117,11 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   assert.equal(badPause.ok, false);
 
   // Memory round-trip via API
-  const memWrite = await callRoute('memory/write', { content: '# Memory\n- item 1\n' });
+  const before = (await callRoute('memory/read')).value;
+  const rejected = await callRoute('memory/write', { content: 'Unversioned' });
+  assert.equal(rejected.error.code, 'superagent/409');
+  assert.deepEqual((await callRoute('memory/read')).value, before);
+  const memWrite = await callRoute('memory/write', { content: '# Memory\n- item 1\n', expectedRevision: before.revision });
   assert.equal(memWrite.ok, true);
   assert.equal((await callRoute('memory/read')).value.content, '# Memory\n- item 1\n');
 

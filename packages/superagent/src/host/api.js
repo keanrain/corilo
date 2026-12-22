@@ -136,8 +136,7 @@ export function superagentMethods(runtime) {
       ['content', 'expectedRevision'],
       ({ content, expectedRevision }) => withMemoryRevision(runtime.updateMemory(snapshot => {
         const current = withMemoryRevision(snapshot);
-        // Legacy callers may create a missing file, but cannot overwrite one.
-        if (expectedRevision !== current.revision && (current.exists || expectedRevision !== undefined)) {
+        if (expectedRevision !== current.revision) {
           throw fail('记忆文件或路径已更改，请核对最新内容后再保存。', 409);
         }
         return content;

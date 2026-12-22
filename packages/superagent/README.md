@@ -30,7 +30,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 
 若其他窗口或工具改动了文件，保存会停止。先复制草稿，再加载最新记忆并合并修改。加载失败时仍保留草稿。若更换了记忆文件，可选择「保留草稿并打开新文件」。在「查看其他文件的未保存草稿」里可找回原稿。要保存到原文件，请先在设置中切回原路径并核对版本。
 
-通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。省略版本只允许新建缺失的文件。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。超过上限时，网页和 `superagent_memory_update` 的追加、替换操作都会拒绝写入。请先备份并在磁盘上精简文件。
+通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。首次创建也要先读取目标。缺失或过期的版本号都会返回 `superagent/409`，文件保持原状。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。超过上限时，网页和 `superagent_memory_update` 的追加、替换操作都会拒绝写入。请先备份并在磁盘上精简文件。
 
 ### 更换或归档主对话
 
@@ -42,7 +42,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 
 ## 接续学习
 
-在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.9` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。旧版 Tutor 包请按各自的 DSH 版本要求安装。
+在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.12` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
 
 ## 调度与数据
 
@@ -80,11 +80,11 @@ The Memory tab requires a complete read before editing. Drafts and their origina
 
 If another editor changed the file, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. After changing the configured path, choose **Keep draft and open new file**. Use **Review unsaved draft for another file** to recover your edits. Restore the original path in Settings to save them to that file.
 
-HTTP clients should send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Unversioned writes can only create a missing file. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
+HTTP clients must send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Read the target even before creating a file. A missing or stale revision returns `superagent/409` and leaves the target unchanged. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
 
 Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 
-Install Tutor `0.4.0-alpha.9` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main chat. For older tutor packages, check their DSH requirements.
+Install Tutor `0.4.0-alpha.12` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main chat. Learning tools require Tutor to authorize both the session and the current turn.
 
 With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main chat workspace behavior is unchanged.
 

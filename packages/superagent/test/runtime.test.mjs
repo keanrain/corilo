@@ -415,7 +415,8 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
   const other = { id: 'other', ctx, session: { id: 'other' } };
   ctx.provide('agents', { list: () => [main], get: () => main });
   let allowed = true;
-  ctx.provide('learningTopics', { allowsCoordinator: async () => allowed });
+  const topics = { allowsCoordinator: async () => allowed, allowsCoordinatorSession: () => allowed };
+  ctx.provide('learningTopics', topics);
   const store = new superagent.SuperagentStore(':memory:');
   store.setMasterSessionId(main.id);
   const runtime = new superagent.SuperagentRuntime(ctx, store);
@@ -426,6 +427,13 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
   const tool = ctx.tools.get('learning_topics_list', main);
   assert.ok(tool);
   assert.equal(ctx.tools.get(tool.name, other), undefined);
+  const checkSession = topics.allowsCoordinatorSession;
+  delete topics.allowsCoordinatorSession;
+  runtime.handleSessionEvent(main.session, { type: 'turn/start' });
+  await settle();
+  assert.equal(ctx.tools.get(tool.name, main), undefined);
+  await assert.rejects(runtime.authorizeLearning(main), { status: 403 });
+  topics.allowsCoordinatorSession = checkSession;
   allowed = false;
   runtime.handleSessionEvent(main.session, { type: 'user/message' });
   await settle();
