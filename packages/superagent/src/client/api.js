@@ -34,7 +34,11 @@ export async function apiCall(method, body = {}, signal) {
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
-  if (!data?.ok) throw new Error(data?.error?.message || '请求失败');
+  if (!data?.ok) {
+    const error = new Error(data?.error?.message || '请求失败');
+    error.code = data?.error?.code;
+    throw error;
+  }
   return data.value;
 }
 

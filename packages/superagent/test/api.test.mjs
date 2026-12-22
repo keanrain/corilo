@@ -1,12 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { registerSuperagentApi } from '../src/host/api.js';
+import { registerSuperagentApi, superagentMethods } from '../src/host/api.js';
+import { MAX_MEMORY_BYTES } from '../src/host/memory.js';
 import { SuperagentStore } from '../src/host/store.js';
 import { SuperagentRuntime } from '../src/host/runtime.js';
+
+test('memory editor requires a matching file and complete read before replacement', (t) => {
+  const dataRoot = mkdtempSync(join(tmpdir(), 'corilo-sa-revision-'));
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({}, store, { dataRoot });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(dataRoot, { recursive: true, force: true });
+  });
+  const api = superagentMethods(runtime);
+  const read = api['memory/read'][1];
+  const write = api['memory/write'][1];
+  const original = read();
+  const saved = write({ content: 'Original', expectedRevision: original.revision });
+  assert.equal(read().revision, saved.revision);
+  assert.throws(() => write({ content: '' }), { status: 409 });
+  assert.throws(() => write({ content: 'Duplicate', expectedRevision: original.revision }), { status: 409 });
+
+  const other = join(dataRoot, 'other.md');
+  writeFileSync(other, 'Original');
+  store.updateSettings({ memoryPath: other });
+  assert.throws(() => write({ content: 'Wrong path', expectedRevision: saved.revision }), { status: 409 });
+  const second = read();
+  const edited = write({ content: 'Edited', expectedRevision: second.revision });
+  runtime.appendMemory({ entry: 'New preference' });
+  assert.throws(() => write({ content: 'Stale draft', expectedRevision: edited.revision }), { status: 409 });
+  assert.match(readFileSync(other, 'utf8'), /New preference/);
+
+  writeFileSync(other, 'x'.repeat(MAX_MEMORY_BYTES + 1));
+  assert.throws(read, { status: 413 });
+  assert.throws(() => write({ content: '', expectedRevision: edited.revision }), { status: 413 });
+  assert.equal(readFileSync(other).length, MAX_MEMORY_BYTES + 1);
+});
 
 test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.3 routes', async (t) => {
   const tempDir = mkdtempSync(join(tmpdir(), 'corilo-sa-api-'));

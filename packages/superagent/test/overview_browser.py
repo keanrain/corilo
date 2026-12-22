@@ -1,5 +1,6 @@
 """Exercise SuperAgent in the same disposable DSH Web used by the integration suite."""
 from pathlib import Path
+import re
 import sys
 
 from playwright.sync_api import expect
@@ -102,18 +103,92 @@ def check(page, url, base):
     assert inbox.bounding_box()['y'] < active_group.bounding_box()['y']
     check_layout(page, panel)
 
+    # A failed read cannot turn a pre-existing memory file into an empty editor.
+    memory = base / 'assistant' / 'memory.md'
+    memory.write_text('Original memory', encoding='utf-8')
+    read_url = '**/api/corilo-superagent/memory/read'
+    page.route(read_url, lambda route: route.fulfill(status=503), times=1)
     tabs = panel.get_by_role('tab')
     tabs.first.press('End')
     expect(tabs.last).to_be_focused()
     expect(panel.locator('.corilo-sa-memory-card')).to_be_visible()
     expect(tabs.last).to_have_attribute('aria-selected', 'true')
+    card = panel.locator('.corilo-sa-memory-card')
+    editor = card.get_by_role('textbox')
+    expect(card.get_by_role('alert')).to_contain_text('未能读取')
+    expect(editor).to_have_count(0)
+    expect(card.get_by_role('button')).to_have_count(1)
+    card.get_by_role('button', name='重试').click()
+    expect(editor).to_have_value('Original memory')
+    editor.fill('Draft in progress')
     tabs.last.press('ArrowLeft')
     expect(tabs.nth(1)).to_be_focused()
     expect(panel.locator('.corilo-sa-playbooks')).to_be_visible()
     tabs.nth(1).press('Home')
     expect(tabs.first).to_be_focused()
+    tabs.last.click()
+    expect(editor).to_have_value('Draft in progress')
+
+    # A concurrent change must survive even when a tab still has the old draft.
+    memory.write_text('Updated elsewhere', encoding='utf-8')
+    button('保存记忆').click()
+    expect(card.get_by_role('alert')).to_contain_text('路径已更改')
+    expect(button('保存记忆')).to_be_disabled()
+    expect(editor).to_have_value('Draft in progress')
+    assert memory.read_text(encoding='utf-8') == 'Updated elsewhere'
+    page.route(read_url, lambda route: route.fulfill(status=503), times=1)
+    button('加载最新记忆').click()
+    button('放弃草稿并加载').click()
+    expect(card.get_by_role('alert')).to_contain_text('未能读取')
+    expect(editor).to_have_value('Draft in progress')
+    button('加载最新记忆').click()
+    button('放弃草稿并加载').click()
+    expect(editor).to_have_value('Updated elsewhere')
+    editor.fill('Merged memory')
+    button('保存记忆').click()
+    expect(card.get_by_text('未保存', exact=True)).to_have_count(0)
+    assert memory.read_text(encoding='utf-8') == 'Merged memory'
 
     check_touch(page, url)
+    check_session_activity(page)
+
+
+def check_session_activity(page):
+    # Render a known mixture through the real session-panel plugin. A failed task
+    # or a decision used to count toward the island in every conversation.
+    def activities(route):
+        response = route.fetch()
+        payload = response.json()
+        data = payload['value']
+        template = data['tasks'][0]
+        tasks = [dict(template, id=status, status=status, title='Worker ' + status,
+                      workerSessionId='session-' + status, workerParentSessionId='bound-main')
+                 for status in ('waiting_human', 'failed', 'running')]
+        data.update(paused=False, tasks=tasks)
+        if 'stats' in data:
+            data['stats'].update(inbox=2, active=1, running=1, queued=0)
+            data['inbox'] = tasks[:2]
+        else:
+            data.update(inbox=2, active=1, running=1, queued=0)
+        route.fulfill(response=response, json=payload)
+
+    page.route('**/api/corilo-superagent/overview', activities)
+    page.route('**/api/corilo-superagent/status', activities)
+    page.set_viewport_size({'width': 1250, 'height': 800})
+    page.reload()
+    page.get_by_role('button', name='Superagent', exact=True).click()
+    page.get_by_role('button', name='打开主 Session', exact=True).click()
+    toggle = page.locator('#dsh-session-panel-toggle-bound-main')
+    expect(toggle).to_have_accessible_name(re.compile(r'SuperAgent 后台任务 1'))
+    toggle.click()
+    main = page.locator('#dsh-session-panel-bound-main')
+    for status in ('running', 'waiting_human', 'failed'):
+        expect(main).to_contain_text('Worker ' + status)
+    toggle.click()
+    page.locator('.corilo-sa-chat-row').get_by_role('button', name='进入学习', exact=True).click()
+    tutor = page.locator('#dsh-session-panel-toggle-tutor-flow')
+    expect(tutor).to_be_visible()
+    expect(tutor).not_to_have_accessible_name(re.compile('SuperAgent 后台任务'))
 
 
 def unbound_overview(route):

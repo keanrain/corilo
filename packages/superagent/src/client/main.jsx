@@ -292,6 +292,10 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
   const panelId = useId();
   const askInputRef = useRef(null);
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    bodyRef.current.scrollTop = 0;
+  }, [tab]);
   const overviewSeq = useRef(0);
   const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
   const activeLocale = useSyncExternalStore(
@@ -597,7 +601,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
         </div>
       </nav>
 
-      <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} key={tab}>
+      <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} ref={bodyRef}>
         <div className="corilo-sa-rail corilo-sa-wrap">
           {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
           {notice && (
@@ -747,12 +751,12 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
             />
           )}
 
-          {data && tab === 'memory' && (
+          {data && (
             <MemoryTab
+              active={tab === 'memory'}
               isZh={isZh}
               t={t}
               onNotify={notify}
-              onError={setError}
             />
           )}
         </div>

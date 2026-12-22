@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { apiCall, emitMutated, onMutated, statusMeta } from './api.js';
-import { statusStore, useStatusStore } from './status-store.js';
+import { sessionActivityStatus, statusStore, useStatusStore } from './status-store.js';
 import { registerSuperagentActionCardClient } from './action-cards.jsx';
 import { SettingsTab } from './settings-tab.jsx';
 
@@ -319,7 +319,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
       order: 210,
       title: () => t('islandTitle'),
       showOnIsland: true,
-      observe: () => {
+      observe: (sessionId) => {
         let cachedSnap = null;
         let cachedRevision = -1;
         let cachedItems = [];
@@ -369,22 +369,12 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
               const liveStopIds = new Set();
               const next = [];
               for (const task of tasks) {
-                if (
-                  task.status !== 'running'
-                  && task.status !== 'waiting_human'
-                  && task.status !== 'queued'
-                  && task.status !== 'failed'
-                ) {
-                  continue;
-                }
+                const itemStatus = sessionActivityStatus(task, sessionId, snap.masterSessionId);
+                if (!itemStatus) continue;
                 const { cacheKey, action } = getAction(task);
                 liveKeys.add(cacheKey);
                 const isRunning = task.status === 'running';
                 const isQueued = task.status === 'queued';
-                const isAttention = task.status === 'waiting_human' || task.status === 'failed';
-                const itemStatus = isAttention
-                  ? 'attention'
-                  : (isQueued ? 'waiting' : 'running');
                 const timeSource = isRunning
                   ? (task.startedAt || task.createdAt || task.updatedAt)
                   : (isQueued
@@ -402,6 +392,7 @@ export function registerNativeIntegrations(ctx, { PANEL_ID, NS, t, openSession, 
                   ...(isRunning || isQueued ? { onStop: getOnStop(task.id) } : {}),
                   details: {
                     title: task.title || task.id,
+                    statusText: statusMeta(task.status, t).label,
                     description: detailText ? [detailText] : undefined,
                   },
                 });

@@ -10,6 +10,18 @@ export function isInboxTask(task) {
   return Boolean(task) && (task.status === 'waiting_human' || task.status === 'failed');
 }
 
+// DSH animates both running and attention. Keep human decisions in the
+// session panel with a static state and the full label in the hover card.
+export function sessionActivityStatus(task, sessionId, masterSessionId) {
+  if (!sessionId || !isTrackedTask(task)) return null;
+  const ownWorker = sessionId === task.workerSessionId;
+  const ownMain = sessionId === masterSessionId
+    && (!task.workerParentSessionId || task.workerParentSessionId === sessionId);
+  if (!ownWorker && !ownMain) return null;
+  if (task.status === 'running' || task.status === 'failed') return task.status;
+  return 'waiting';
+}
+
 function isTrackedTask(task) {
   return Boolean(task) && (LIVE_STATUSES.has(task.status) || isInboxTask(task));
 }

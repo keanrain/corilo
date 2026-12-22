@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { SuperagentError, fail } from './store.js';
 
 const json = (value, status = 200) =>
@@ -11,6 +12,14 @@ function allowedFields(args, allowed) {
     if (!allowed.includes(key)) throw fail(`未知参数：${key}`);
   }
   return args;
+}
+
+// A file excerpt can be used in prompts, but must never be edited as a complete file.
+function editableMemory(snapshot) {
+  if (snapshot.truncated) throw fail('记忆文件超过编辑上限，请先在磁盘上精简。', 413);
+  const { path, exists, content } = snapshot;
+  const revision = createHash('sha256').update(JSON.stringify([path, exists, content])).digest('hex');
+  return { ...snapshot, revision };
 }
 
 export function superagentMethods(runtime) {
@@ -123,11 +132,18 @@ export function superagentMethods(runtime) {
     ],
     'memory/read': [
       [],
-      () => runtime.readMemory(),
+      () => editableMemory(runtime.readMemory()),
     ],
     'memory/write': [
-      ['content'],
-      (args) => runtime.writeMemory(args.content),
+      ['content', 'expectedRevision'],
+      ({ content, expectedRevision }) => {
+        const current = editableMemory(runtime.readMemory());
+        // Legacy callers may create a missing file, but cannot overwrite one.
+        if (expectedRevision !== current.revision && (current.exists || expectedRevision !== undefined)) {
+          throw fail('记忆文件或路径已更改，请核对最新内容后再保存。', 409);
+        }
+        return editableMemory(runtime.writeMemory(content));
+      },
     ],
     pause: [
       ['paused'],

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { isUtf8 } from 'node:buffer';
+import { lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fail } from './store.js';
 
 export const MAX_MEMORY_BYTES = 131_072; // 128 KB
 
-function truncateUtf8Bytes(input, maxBytes) {
-  const buf = Buffer.from(String(input ?? ''), 'utf8');
+function truncateUtf8Bytes(buf, maxBytes) {
   if (buf.length <= maxBytes) return buf.toString('utf8');
   let end = maxBytes;
   // Walk back past UTF-8 continuation bytes (0b10xxxxxx) so we never split a code point.
@@ -25,10 +25,11 @@ function assertSafeTargetPath(filePath) {
   if (!/\.(md|markdown)$/i.test(resolved)) {
     throw fail('记忆文件必须是 Markdown（.md 或 .markdown）文件');
   }
-  if (existsSync(resolved)) {
-    const lst = lstatSync(resolved);
+  const lst = lstatSync(resolved, { throwIfNoEntry: false });
+  if (lst) {
     if (lst.isSymbolicLink()) throw fail('安全限制：记忆文件不能是符号链接');
     if (lst.isDirectory()) throw fail('记忆文件路径不能指向目录');
+    if (!lst.isFile() || lst.nlink !== 1) throw fail('记忆文件必须是独立的普通文件');
   }
   return resolved;
 }
@@ -57,7 +58,8 @@ export function readMemoryFile(filePath, memoryBuffer = '') {
   }
 
   const resolved = assertSafeTargetPath(filePath);
-  if (!existsSync(resolved)) {
+  const st = statSync(resolved, { throwIfNoEntry: false });
+  if (!st) {
     return {
       path: resolved,
       exists: false,
@@ -67,16 +69,17 @@ export function readMemoryFile(filePath, memoryBuffer = '') {
     };
   }
 
-  const st = statSync(resolved);
   if (st.size > MAX_MEMORY_BYTES * 2) {
-    throw fail('记忆文件体积过大（超过 256 KB 上限）');
+    throw fail('记忆文件体积过大（超过 256 KB 上限）', 413);
   }
-  const raw = readFileSync(resolved, 'utf8');
+  const raw = readFileSync(resolved);
+  if (!isUtf8(raw)) throw fail('记忆文件需要使用 UTF-8 编码');
   const content = truncateUtf8Bytes(raw, MAX_MEMORY_BYTES);
   return {
     path: resolved,
     exists: true,
     content,
+    truncated: raw.length > MAX_MEMORY_BYTES,
     bytes: Buffer.byteLength(content, 'utf8'),
     updatedAt: st.mtime.toISOString(),
   };
@@ -92,7 +95,7 @@ export function writeMemoryFile(filePath, content) {
   if (filePath === ':memory:') {
     return {
       path: ':memory:',
-      exists: true,
+      exists: Boolean(content),
       content,
       bytes,
       updatedAt: new Date().toISOString(),

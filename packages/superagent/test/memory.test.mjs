@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -29,6 +29,15 @@ test('memory resolves default/custom paths and rejects relative paths, non-markd
   writeFileSync(realTarget, '# real\n');
   symlinkSync(realTarget, linkTarget);
   assert.throws(() => resolveMemoryPath(dir, linkTarget), /符号链接/);
+  const broken = join(dir, 'broken.md');
+  symlinkSync(join(dir, 'missing.md'), broken);
+  assert.throws(() => writeMemoryFile(broken, 'new file'), /符号链接/);
+  const hardLink = join(dir, 'hard.md');
+  linkSync(realTarget, hardLink);
+  assert.throws(() => readMemoryFile(hardLink), /普通文件/);
+  const invalid = join(dir, 'invalid.md');
+  writeFileSync(invalid, Buffer.from([0xff]));
+  assert.throws(() => readMemoryFile(invalid), /UTF-8/);
 });
 
 test('memory reads, atomically writes, appends sections cleanly, and truncates prompt excerpts', (t) => {

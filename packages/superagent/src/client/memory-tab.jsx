@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Edit3, Eye, Save } from 'lucide-react';
 import { apiCall, emitMutated, formatBytes, formatDateTime } from './api.js';
+import { ConfirmDialog } from './dialogs.jsx';
 
 const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
 
@@ -78,41 +79,81 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-export function MemoryTab({ isZh = true, t, onNotify, onError }) {
+function validateMemory(snapshot) {
+  if (typeof snapshot?.content !== 'string' || typeof snapshot.revision !== 'string' || !snapshot.revision || snapshot.truncated) {
+    throw new Error('Invalid memory snapshot');
+  }
+  return snapshot;
+}
+
+export function MemoryTab({ active, isZh = true, t, onNotify }) {
   const [mem, setMem] = useState(null);
   const [draft, setDraft] = useState('');
-  const [savedText, setSavedText] = useState('');
   const [mode, setMode] = useState('edit'); // 'edit' | 'preview'
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmReload, setConfirmReload] = useState(false);
+  const inFlight = useRef(false);
+  const dirty = mem !== null && draft !== mem.content;
 
   const load = useCallback(async () => {
-    try {
-      const res = await apiCall('memory/read', {});
-      setMem(res);
-      setDraft(res.content || '');
-      setSavedText(res.content || '');
-    } catch (err) {
-      onError?.(err.message);
-    }
-  }, [onError]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const dirty = draft !== savedText;
-
-  async function save() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
-      const res = await apiCall('memory/write', { content: draft });
+      const res = validateMemory(await apiCall('memory/read', {}));
       setMem(res);
-      setSavedText(res.content);
+      setDraft(res.content);
+      setError('');
+    } catch (err) {
+      setError(err.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }, []);
+
+  // Keep unsaved text and pending writes in this panel only. Re-read clean
+  // snapshots on the next visit in case the coordinator updated the file.
+  useEffect(() => {
+    if (busy || dirty) return;
+    if (!active) {
+      setMem(null);
+      setDraft('');
+      setError('');
+    } else if (!mem && !error) {
+      void load();
+    }
+  }, [active, busy, dirty, mem, error, load]);
+
+  if (!active) return null;
+  if (!mem) return (
+    <div className="corilo-sa-memory-card">
+      {error ? (
+        <>
+          <p role="alert" className="corilo-sa-alert">{t(error)}</p>
+          <button type="button" disabled={busy} onClick={() => void load()}>{t('retry')}</button>
+        </>
+      ) : <p role="status">{t('memoryLoading')}</p>}
+    </div>
+  );
+
+  const mustReload = Boolean(error && error !== 'memorySaveFailed');
+
+  async function save() {
+    if (!dirty || inFlight.current || mustReload) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const res = validateMemory(await apiCall('memory/write', { content: draft, expectedRevision: mem.revision }));
+      setMem(res);
+      setError('');
       emitMutated({ kind: 'memory' });
       onNotify?.(t('memorySaved'));
     } catch (err) {
-      onError?.(err.message);
+      setError(err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed');
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -143,26 +184,38 @@ export function MemoryTab({ isZh = true, t, onNotify, onError }) {
                 <Eye size={12} />{t('memoryPreview')}
               </button>
             </div>
-            {!draft.trim() && (
+            {!draft.trim() && !mustReload && (
               <button
                 type="button"
                 className="sa-sm"
+                disabled={busy}
                 onClick={() => setDraft(isZh ? STARTER_TEMPLATE_ZH : STARTER_TEMPLATE_EN)}
               >
                 {t('insertTemplate')}
               </button>
             )}
-            <button type="button" className="sa-primary" disabled={busy || !dirty} onClick={() => void save()}>
+            <button type="button" className="sa-primary" disabled={busy || !dirty || mustReload} onClick={() => void save()}>
               <Save size={13} />{t('saveMemory')}
             </button>
           </div>
         </div>
 
         <p style={{ margin: 0, fontSize: 12, color: 'var(--forest-muted)' }}>{t('memoryHint')}</p>
+        {error && <p className="corilo-sa-alert" role="alert">{t(error)}</p>}
+        {mustReload && (
+          <div className="corilo-sa-actions">
+            <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>{t('memoryReload')}</button>
+            <ConfirmDialog open={confirmReload} title={t('memoryReload')} message={t('memoryDiscardWarning')}
+              danger confirmLabel={t('memoryDiscard')} busy={busy} t={t}
+              onCancel={() => setConfirmReload(false)}
+              onConfirm={() => { setConfirmReload(false); void load(); }} />
+          </div>
+        )}
 
         {mode === 'edit' ? (
           <textarea
             className="corilo-sa-memory-editor"
+            aria-label={t('memoryTitle')}
             value={draft}
             placeholder={t('memoryPlaceholder')}
             disabled={busy}

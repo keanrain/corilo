@@ -18,6 +18,14 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 
 会话可用的文件、网络、Notes 和 Todos 工具受 DSH 预设与权限约束。分派的工作不会自动写成个人待办。
 
+只有与当前主会话或当前 Worker 关联的运行中任务会点亮顶栏。排队、待确认和失败的任务仍可在关联会话面板中查看。可以从概览处理所有待确认和失败项。
+
+### 编辑个人记忆
+
+「记忆」页成功读取完整文件后才会开放编辑。切换本面板的标签页会保留未保存草稿，刷新或关闭页面前请先保存。若文件或路径已更改，保存会停止。先复制草稿，再加载最新记忆并合并修改。加载失败时仍保留草稿。
+
+通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。省略版本只允许新建缺失的文件。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。
+
 ### 更换或归档主会话
 
 先等运行中的 Worker 结束，再归档主会话。DSH 会拦截归档会话及其子代理的模型请求。新开总管会话不会替换仍可用的绑定。
@@ -57,6 +65,10 @@ Startup refuses older database schemas. Stop the service and back up the entire 
 Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets.
 
 Choose **Create Main Session** on first use and **Open Main Session** once bound, or send a request straight from the top Quick Ask bar. The panel keeps three tabs (**Overview**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Track stage-bound focus items under **Ongoing Goals**, while background delegations are grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
+
+Only running tasks associated with the current Main Session or Worker activate the header indicator. Queued, blocked and failed tasks remain in the relevant session panel.
+
+The Memory tab requires a complete read before editing. Unsaved drafts survive tab changes in this panel. Save before closing or refreshing. If the file or its path changes, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. HTTP clients should send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Unversioned writes can only create a missing file. Use a standalone UTF-8 Markdown file up to 128 KB.
 
 Let running workers finish before archiving their Main Session. If the panel shows **Main Session archived**, choose **Switch Main Session**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 
