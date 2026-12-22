@@ -397,19 +397,17 @@ export class ScheduleService extends SQLiteStore {
   }
 
   async emptyTrash(snapshot) {
-    // Preserve the original no-argument API for older clients. Planner always supplies a snapshot.
-    if (snapshot !== undefined && (typeof snapshot !== "string" || !/^[0-9a-f]{64}$/.test(snapshot))) {
-      throw fail("回收站快照无效");
+    // A filtered list or a stale client cannot confirm a full deletion.
+    if (typeof snapshot !== "string" || !/^[0-9a-f]{64}$/.test(snapshot)) {
+      throw fail("请刷新页面，核对全部回收站任务后再清空。");
     }
     await this.check();
     return this.transaction(() => {
-      if (snapshot !== undefined) {
-        const current = this.db.prepare(
-          "SELECT id, deleted_at AS deletedAt, updated_at AS updatedAt FROM tasks WHERE deleted_at IS NOT NULL",
-        ).all();
-        if (trashSnapshot(current) !== snapshot) {
-          throw fail("回收站内容已变化，请关闭弹窗并重新确认。", 409);
-        }
+      const current = this.db.prepare(
+        "SELECT id, deleted_at AS deletedAt, updated_at AS updatedAt FROM tasks WHERE deleted_at IS NOT NULL",
+      ).all();
+      if (trashSnapshot(current) !== snapshot) {
+        throw fail("回收站内容已变化，请关闭弹窗并重新确认。", 409);
       }
       const res = this.db
         .prepare("DELETE FROM tasks WHERE deleted_at IS NOT NULL")

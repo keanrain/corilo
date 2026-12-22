@@ -53,7 +53,7 @@ Open the private authenticated URL printed by Harness and select Todos in the si
 
 Quick entry and the new task editor keep a `requestId` with each draft. Retrying the same submission reuses the ID. Changing the submitted content or starting another creation after success generates a new ID. The service caches only the last 500 keyed creations in memory. If a reply is lost, check the task list first. Retries after a page reload, service restart or cache eviction can create duplicates.
 
-Unfiltered Trash results from `tasks/list` include `trashSnapshot`. The page sends this value as `snapshot` to `tasks/empty-trash`. The server verifies the snapshot and empties Trash in one write transaction. A changed snapshot returns `schedule/409`. Older clients can still empty all of Trash with no argument, without snapshot protection.
+Unfiltered Trash results from `tasks/list` include `trashSnapshot`. Pass this value as the required `snapshot` argument to `tasks/empty-trash`. The server verifies the snapshot and empties Trash in one write transaction. A changed snapshot returns `schedule/409`. A missing or invalid snapshot returns `schedule/400`. Both errors leave every task intact. Save drafts and reload older pages after upgrading.
 
 ## Export and backup
 

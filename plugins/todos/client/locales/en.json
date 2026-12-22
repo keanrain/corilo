@@ -149,6 +149,7 @@
   "彻底删除": "Delete permanently",
   "确认清空": "Confirm empty",
   "回收站内容已变化，请关闭弹窗并重新确认。": "Trash has changed. Close this dialog and review it again before emptying Trash.",
+  "请刷新页面，核对全部回收站任务后再清空。": "Reload the page and review all tasks in Trash before emptying it.",
   "清空回收站": "Empty trash",
   "顺延到今天": "Move all to Today",
   "已导出数据": "Data exported",

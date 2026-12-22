@@ -334,7 +334,7 @@ test("rescheduleOverdue moves single-day, multi-day, and timed overdue items to 
   }
 });
 
-test("empty trash requires an unchanged unfiltered snapshot when supplied", async (t) => {
+test("empty trash requires an unchanged unfiltered snapshot", async (t) => {
   const { store } = await fixture(t);
   const { scheduleMethods } = await import("../schedule-api.mjs");
   const methods = scheduleMethods(store);
@@ -350,9 +350,11 @@ test("empty trash requires an unchanged unfiltered snapshot when supplied", asyn
   for (const filter of [{ query: "first" }, { priority: "urgent" }, { listId: "missing" }]) {
     assert.equal((await list(filter)).trashSnapshot, undefined);
   }
-  for (const invalid of [null, "", 2, {}]) {
+  for (const invalid of [undefined, null, "", 2, {}]) {
     await assert.rejects(empty(invalid), { status: 400 });
   }
+  await assert.rejects(store.emptyTrash(), { status: 400 });
+  assert.equal((await list()).trashSnapshot, trash.trashSnapshot);
 
   const c = await store.createTask({ title: "added after confirmation", deletedAt });
   await assert.rejects(empty(trash.trashSnapshot), { status: 409 });
@@ -398,9 +400,10 @@ test("trash view, purgeTask, emptyTrash, markAllNotificationsRead, and summary c
 
   await assert.rejects(store.purgeTask(active.id), { status: 404 });
   await store.purgeTask(del1.id);
-  assert.equal((await store.tasks({ view: "trash" })).total, 1);
+  const afterPurge = await store.tasks({ view: "trash" });
+  assert.equal(afterPurge.total, 1);
 
-  const cleared = await store.emptyTrash();
+  const cleared = await store.emptyTrash(afterPurge.trashSnapshot);
   assert.equal(cleared.count, 1);
   assert.equal((await store.tasks({ view: "trash" })).total, 0);
 

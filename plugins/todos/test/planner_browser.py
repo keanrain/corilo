@@ -508,6 +508,10 @@ def exercise_snapshot_guard(page):
     first, second = [post('tasks/create', {'value': {
         'title': name, 'priority': priority, 'deletedAt': deleted,
     }}) for name, priority in [('第一条', 'urgent'), ('第二条', 'normal')]]
+    # An older page can send an empty body. It has not confirmed this set of tasks.
+    legacy = page.request.post(api + 'tasks/empty-trash', headers=headers, data={}).json()
+    assert legacy['error']['code'] == 'schedule/400'
+    assert {task['id'] for task in post('tasks/list', {'view': 'trash'})['items']} == {first['id'], second['id']}
     page.locator('.planner-brand-actions summary').click()
     page.locator('.planner-brand-menu').get_by_text('回收站', exact=True).click()
     empty = page.get_by_role('button', name='清空回收站', exact=True)

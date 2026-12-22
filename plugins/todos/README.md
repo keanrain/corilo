@@ -53,7 +53,7 @@ npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.13.4.tgz
 
 快速添加和新建编辑器会为当前草稿保留 `requestId`。原样重试沿用同一个编号，修改提交内容或成功后重新创建会生成新编号。服务进程仅缓存最近 500 次带编号的创建结果。回包丢失时先核对任务列表，刷新页面、服务重启或缓存淘汰后重试仍可能重复创建。
 
-未筛选的 `tasks/list` 回收站结果带有 `trashSnapshot`。页面向 `tasks/empty-trash` 提交该值作为 `snapshot`，服务在同一写事务内校验和清空。内容变化返回 `schedule/409`。旧客户端仍可调用无参接口清空全部回收站，这种调用没有快照保护。
+未筛选的 `tasks/list` 回收站结果带有 `trashSnapshot`。调用 `tasks/empty-trash` 时必须将该值作为 `snapshot` 提交，服务在同一写事务内校验和清空。内容变化返回 `schedule/409`，缺少或传入无效快照返回 `schedule/400`，两种情况均保留全部任务。升级后请先保存草稿并刷新旧页面。
 
 ## 导出与备份
 
