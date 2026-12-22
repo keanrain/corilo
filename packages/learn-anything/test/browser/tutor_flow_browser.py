@@ -37,7 +37,7 @@ def api_client(page, url):
 
 def check_access(page, url, base, post):
     prefix = url.split('/?')[0] + API
-    for action in ['map/read', 'map/save', 'note/read', 'note/save', 'note/export', 'status/read']:
+    for action in ['map/read', 'map/save', 'note/read', 'note/link', 'note/save', 'note/export', 'status/read']:
         assert page.request.post(prefix + action, data={'sessionId': TUTOR}).status == 401
     sign_in(page, url)
     assert page.request.post(prefix + 'map/read', data={'sessionId': TUTOR},
@@ -89,9 +89,10 @@ def check_access(page, url, base, post):
 def check_visuals(page):
     simulation = page.locator('.la-simulate')
     expect(simulation).to_contain_text('3 rows remain')
-    rows = page.locator('.la-row')
+    expect(page.locator('[data-action="preview-record"]')).to_have_text('查看记录')
+    rows = page.locator('.la-row:not(:has([data-action="preview-record"]))')
     expect(rows).to_have_count(8)
-    expect(rows.nth(1)).to_have_text('活笔记 · 已记入「Counting visitors」')
+    expect(rows.nth(1)).to_have_text('学习记录 · 已记入「Counting visitors」')
     expect(rows.nth(2)).to_have_text('学习记录 · 已保存「Counting visitors」')
     simulation.get_by_role('switch').click()
     simulation.locator('[data-action="step"]').click()
@@ -297,23 +298,21 @@ def check_route_edits(page, panel, base):
 def check_notes(page, panel, post, base):
     expect(panel.locator('[data-action="to-notes"]')).to_have_count(0)
     panel.locator('[data-kp="count"]').click()
-    intuition = panel.locator('textarea[name="intuition"]')
-    expect(intuition).to_have_value('Other tab changed this note.')
+    expect(panel.locator('[data-view="notes"]')).to_have_text('学习记录')
+    expect(panel.locator('[name="intuition"], [name="entry"], [data-action="save-note"], [data-action="to-notes"]')).to_have_count(0)
+    intuition = panel.locator('[data-record="intuition"]')
+    expect(intuition).to_have_text('Other tab changed this note.')
     archive = panel.locator('.la-archive')
     expect(archive.locator('h3')).to_be_hidden()
     archive.locator('summary').click()
     expect(archive.locator('h3')).to_have_text('Visitor counts')
     expect(archive).to_contain_text('Legacy observation about missing IDs.')
     expect(archive).to_contain_text('NULL values')
-    panel.locator('[data-action="add-entry"]').click()
-    expect(panel.locator('textarea[name="entry"]').last).to_be_focused()
-    panel.locator('select[name="kind"]').last.select_option('pitfall')
-    panel.locator('textarea[name="entry"]').last.fill('A missing ID is still a row.')
-    expect(panel.locator('[data-action="export"]')).to_be_disabled()
-    response = click_save(page, panel, 'note')
-    body = response.request.post_data_json
-    assert 'intuition' not in body and 'entries' not in body
-    assert body['upsertEntries'] == [{'kind': 'pitfall', 'text': 'A missing ID is still a row.'}]
+    before = post('note/read', kpId='count')
+    saved = post('note/save', kpId='count', expected=before['revision'],
+                 upsertEntries=[{'kind': 'pitfall', 'text': 'A missing ID is still a row.'}])
+    panel.locator('[data-action="refresh"]').click()
+    expect(panel.locator('.la-entry[data-kind="pitfall"]')).to_contain_text('A missing ID is still a row.')
     kp = read_document(base, 'kp/count')
     assert len(kp['notebook']['entries']) == 2 and kp['models'][0]['id'] == 'old'
     assert kp['facts'][0]['answer'] == 'NULL values'
@@ -330,55 +329,31 @@ def check_notes(page, panel, post, base):
     panel.locator('[data-action="copy"]').click()
     expect(panel).to_contain_text('已复制 Markdown')
     assert 'A missing ID is still a row.' in page.evaluate('navigator.clipboard.readText()')
-    panel.locator('[data-action="remove-entry"]').last.click()
-    removed = click_save(page, panel, 'note').request.post_data_json
-    assert removed['removeEntryIds'] == [kp['notebook']['entries'][-1]['id']]
-    assert 'upsertEntries' not in removed
-    intuition.fill('Never overwrite this draft')
-    panel.locator('.la-toolbar select').select_option('empty')
-    expect(intuition).to_have_value('')
-    with page.expect_response(lambda r: r.url.endswith(API + 'note/read')):
-        panel.locator('.la-toolbar select').select_option('count')
-    expect(intuition).to_have_value('Never overwrite this draft')
-    reopen_draft(page, panel)
-    expect(panel.locator('[data-view="notes"]')).to_have_attribute('data-draft', 'true')
-    expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-description', '有未保存的草稿')
-    panel.locator('[data-kp="empty"]').click()
-    expect(intuition).to_have_value('')
-    panel.locator('.la-toolbar select').select_option('count')
-    expect(intuition).to_have_value('Never overwrite this draft')
-    latest = post('note/save', kpId='count', expected=post('note/read', kpId='count')['revision'],
-                  intuition='Another tab saved a newer note.')
-    conflict = click_save(page, panel, 'note', 409)
-    assert conflict.json()['error']['latest'] == latest
-    expect(intuition).to_have_value('Never overwrite this draft')
-    assert read_document(base, 'kp/count')['notebook']['intuition'] == latest['view']['intuition']
-    reopen_draft(page, panel)
-    panel.locator('[data-kp="count"]').click()
-    expect(intuition).to_have_value('Never overwrite this draft')
-    expect(panel.locator('[data-action="save-note"]')).to_be_disabled()
-    panel.locator('[data-action="reload"]').click()
-    expect(intuition).to_have_value('Another tab saved a newer note.')
-
-    # Seed a large saved notebook, then submit a small incremental UI patch.
+    # Preserve compatibility with edits from another tutor or pre-upgrade client.
+    removed = post('note/save', kpId='count', expected=saved['revision'],
+                   removeEntryIds=[kp['notebook']['entries'][-1]['id']])
+    conflict = post('note/save', 409, kpId='count', expected=saved['revision'], intuition='stale edit')
+    assert conflict['latest'] == removed
+    panel.locator('[data-action="refresh"]').click()
+    expect(panel.locator('.la-entry')).to_have_count(1)
+    panel.locator('[data-action="correct-record"]').click()
+    editor = page.locator('[contenteditable="true"]:visible').first
+    expect(editor).to_contain_text('Counting visitors')
+    editor.fill('')
     # This hits the cumulative 180000-byte cap, below the HTTP transport limit.
     data = post('note/read', kpId='empty')
     large = post('note/save', kpId='empty', expected=data['revision'],
                  upsertEntries=[{'text': '参' * 1500, 'kind': 'aha'} for _ in range(38)])
     panel.locator('.la-toolbar select').select_option('empty')
-    expect(panel.locator('textarea[name="entry"]')).to_have_count(38)
-    draft = '问' * 4000
-    intuition.fill(draft)
-    blocked = click_save(page, panel, 'note', 413)
-    assert blocked.json()['error']['code'] == 'NOTE_LIMIT_EXCEEDED'
-    assert len(blocked.request.post_data_buffer) < 13000
-    expect(panel.locator('[role="alert"]')).to_contain_text('180 KB')
-    expect(intuition).to_have_value(draft)
+    expect(panel.locator('.la-entry')).to_have_count(38)
+    blocked = post('note/save', 413, kpId='empty', expected=large['revision'], intuition='问' * 4000)
+    assert blocked['code'] == 'NOTE_LIMIT_EXCEEDED'
     assert post('note/read', kpId='empty')['revision'] == large['revision']
-    intuition.fill('Try with zero orders.')
-    click_save(page, panel, 'note')
+    post('note/save', kpId='empty', expected=large['revision'], intuition='Try with zero orders.')
+    panel.locator('[data-action="refresh"]').click()
+    expect(intuition).to_have_text('Try with zero orders.')
     assert len(read_document(base, 'kp/empty')['notebook']['entries']) == 38
-    print('Incremental notes, archive, Markdown downloads, 409 and the 180 KB notebook limit passed.')
+    print('Learning records, archive, Markdown downloads, 409 and the 180 KB notebook limit passed.')
 
 
 def check_chip_and_locale(page, panel, base, post):
@@ -413,16 +388,15 @@ def check_chip_and_locale(page, panel, base, post):
     assert read_document(base, 'kp/count')['evidence'][-1]['recall'] == 'good'
 
     panel.locator('[data-view="notes"]').click()
-    field = panel.locator('[name="intuition"]')
-    field.fill('This draft survives a language switch.')
+    field = panel.locator('[data-record="intuition"]')
+    expect(field).to_have_text('Try with zero orders.')
     page.get_by_role('button', name='账号菜单', exact=True).click()
     page.get_by_role('menuitem', name='设置', exact=True).click()
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
-    expect(panel.locator('[data-view="notes"]')).to_have_text('Notes')
-    expect(field).to_have_value('This draft survives a language switch.')
-    click_save(page, panel, 'note')
+    expect(panel.locator('[data-view="notes"]')).to_have_text('Learning record')
+    expect(field).to_have_text('Try with zero orders.')
     panel.get_by_role('button', name='Map', exact=True).click()
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()

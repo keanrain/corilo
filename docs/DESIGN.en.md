@@ -30,11 +30,11 @@ Compact lists move metadata below the title. Leave a 44px target around the chec
 
 ## Learn Anything
 
-Open **Learn** in the left sidebar to browse registered learning topics (with a live due-topic badge, status filters, inline creation, rename, session resume or a fresh chat), select the tutor preset directly in a workspace, or choose **Enter learning** from the bound SuperAgent Main Session. In tutor sessions, the right-sidebar Learning pane shows the route and notes. A resume card leads with the next action and keeps its clue collapsed. Review links sit beside due topics. Show self-assessments separately from verified work. Conflicts preserve drafts. Notes export as Markdown. In chat, try a simulation or compare two to four items.
+Open **Learn** in the left sidebar to browse registered learning topics (with a live due-topic badge, status filters, inline creation, rename, session resume or a fresh chat), select the tutor preset directly in a workspace, or choose **Enter learning** from the bound SuperAgent Main Session. In tutor sessions, the right-sidebar Learning pane shows the route and learning records. A resume card leads with the next action and keeps its clue collapsed. Review links sit beside due topics. Show self-assessments separately from verified work. Conflicts preserve drafts. Learning records export as Markdown. In chat, try a simulation or compare two to four items.
 
 Use a single exercise card for choices and free responses. Let learners change their answer, request a clue, skip or ask for a demonstration. Keep the original response available alongside feedback. Use native DSH questions for direction choices and when the custom panel is unavailable. Direct requests for answers get a direct reply.
 
-**Add to Todos** on the resume card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **Save to Notes** shows the filename and Markdown preview. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
+**Add to Todos** on the resume card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **View and save** in chat and **Save to Notes** in the learning record show a preview before creating and linking a note. You can also link an existing note and edit it in Notes. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
 
 ## Verification
 

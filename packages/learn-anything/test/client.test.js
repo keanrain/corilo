@@ -9,7 +9,7 @@ import { transformSync } from 'esbuild'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  changeDocument, createDraftRegistry, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, notePatch, request, usePrompt,
+  changeDocument, createDraftRegistry, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, request, usePrompt,
 } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
@@ -88,6 +88,11 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
   assert.equal(definition.kind, 'corilo-learn-visual')
   assert.equal(definition.target, 'chat')
   assert.equal(definitions.get('corilo-learn-sources')?.target, 'chat')
+  const record = definitions.get('corilo-learn-record')
+  const saved = { type: 'tool/result', surfaceOp: 'append', seq: 9, data: { meta: { learnRecord: { kpId: 'a' } } } }
+  assert.equal(record.match(saved).id, '9')
+  assert.equal(record.match({ ...saved, data: { ...saved.data, message: { isError: true } } }), null)
+  assert.deepEqual({ ...record.start({}, { event: saved }) }, { anchorSeq: 9, kpId: 'a' })
   const event = { type: 'tool/result', surfaceOp: 'append', seq: 8, data: { meta: { learnVisual: { kind: 'simulate' } } } }
   assert.equal(definition.match(event).id, '8')
   assert.equal(definition.match({ ...event, surfaceOp: 'replace' }), null)
@@ -153,20 +158,18 @@ const note = {
     facts: [{ prompt: 'Question', answer: 'Historic fact' }],
   },
 }
-test('notes show sources, linked criteria and collapsed historical records, and only submit changed fields', () => {
+test('learning records preserve sources, criteria and archives without an independent editor', () => {
   const doc = { base: { revision: 'v1' }, view: note, pages: new Map() }
   const html = render(NotesView, { doc, course: map })
   assert.match(html, /<details class="la-sheet la-archive">/)
   for (const value of ['Count guests', 'm-ab12#3', 'Earlier words', 'A → B', 'Historic fact', '导出 .md']) assert.ok(html.includes(value), value)
-  assert.deepEqual(notePatch(note, note), {})
-  const draft = { ...note, entries: [
-    { ...note.entries[0], source: '' }, note.entries[1], { key: 'local', kind: 'pitfall', text: 'Four' },
-  ] }
-  assert.deepEqual(notePatch(note, draft), {
-    upsertEntries: [{ id: '1', kind: 'aha', text: 'One', source: '' }, { kind: 'pitfall', text: 'Four' }],
-    removeEntryIds: ['3'],
-  })
-  assert.deepEqual(notePatch(note, { ...note, intuition: '' }), { intuition: '' })
+  assert.doesNotMatch(html, /<textarea|save-note|add-entry|remove-entry|to-notes/)
+  assert.match(html, /First draft/)
+  assert.match(html, /data-action="export-course"/)
+  const linked = render(NotesView, { doc: { ...doc, base: { ...doc.base, link: { workspaceId: 'old', path: 'SQL.md' } } },
+    course: map, notes: { kind: 'notes', id: 'other' } })
+  assert.match(linked, /另一个笔记库/)
+  assert.doesNotMatch(linked, /data-action="open-linked"|data-action="to-notes"/)
 
   const resolvedNote = { ...note, sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' } }
   const resolvedHtml = render(NotesView, { doc: { base: { revision: 'v1' }, view: resolvedNote, pages: new Map() }, course: map })

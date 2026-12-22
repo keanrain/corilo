@@ -242,7 +242,7 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => () => { titles = null }, 'learn-anything.titles')
   })
   ctx.inject(['schedule'], scope => {
-    reminders = createReminders(scope.schedule, { time: '20:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    reminders = createReminders(scope.schedule, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     scope.effect(() => () => { reminders = null }, 'learn-anything.reminders')
   })
   ctx.inject(['commands'], scope => {
@@ -259,7 +259,14 @@ export async function apply(ctx, config = {}) {
   ctx.tools.guard(exec => protectLearningData(ctx, exec))
   for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS, ...PREREAD_TOOLS, ...APPRENTICE_TOOLS]) {
     ctx.tools.register(defineTool({
-      name: tool.name, description: tool.description, parameters: tool.parameters, output,
+      name: tool.name, description: tool.description, parameters: tool.parameters,
+      output: tool.name === 'learn_note' ? {
+        ...output,
+        presentationMeta: (args, value) => ({
+          ...output.presentationMeta(args, value),
+          ...(args.action === 'save' && args.kpId ? { learnRecord: { kpId: args.kpId } } : {}),
+        }),
+      } : output,
       isConcurrencySafe: args => tool.isReadOnly?.(args) ?? Boolean(tool.readOnly),
       async execute(args, exec) {
         const { signal, callId } = exec
@@ -299,10 +306,6 @@ export async function apply(ctx, config = {}) {
         if (result.didSaveGoal && titles) {
           try { titleAfterGoal(titles, session, result.didSaveGoal) }
           catch (error) { logger.warn(`Session title unavailable: ${error.message}`) }
-        }
-        if (result.ensureReminder && reminders && !signal?.aborted) {
-          try { await reminders.ensure(cwd, session.id, undefined, signal) }
-          catch (error) { logger.warn(`Review reminder unavailable: ${error.message}`) }
         }
         return {
           text: result.text,

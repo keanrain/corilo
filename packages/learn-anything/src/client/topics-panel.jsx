@@ -35,6 +35,18 @@ const KNOWN_API_ERRORS = new Set([
   'EMPTY_TITLE',
 ])
 
+function handleTopicFormKey(event, cancel) {
+  if (event.nativeEvent.isComposing || event.keyCode === 229) {
+    // Safari can report compositionend before the candidate-confirming Enter.
+    if (event.key === 'Enter') event.preventDefault()
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancel()
+  }
+}
+
 function nextRequestId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -484,12 +496,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
         <form
           className="la-topics-create"
           onSubmit={e => void handleCreateSubmit(e)}
-          onKeyDown={e => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelCreate()
-            }
-          }}
+          onKeyDown={e => handleTopicFormKey(e, cancelCreate)}
         >
           <input
             ref={newInputRef}
@@ -603,12 +610,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
                     <form
                       className="la-topic-rename"
                       onSubmit={e => void handleRenameSubmit(e, topic)}
-                      onKeyDown={e => {
-                        if (e.key === 'Escape') {
-                          e.preventDefault()
-                          cancelRename()
-                        }
-                      }}
+                      onKeyDown={e => handleTopicFormKey(e, cancelRename)}
                     >
                       <input
                         type="text"

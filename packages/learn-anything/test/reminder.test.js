@@ -45,7 +45,9 @@ test('one reminder per workspace, movable from any session through the Host task
   try {
     const schedule = fakeSchedule()
     const reminders = createReminders(schedule, { time: '20:00', timeZone: 'Asia/Shanghai' })
-    const first = await reminders.ensure(cwd, 'sess-a')
+    assert.equal(await reminders.ensure(cwd, 'sess-a'), null, 'a legacy default time does not opt in')
+    assert.equal(schedule.rows.length, 0)
+    const first = await reminders.ensure(cwd, 'sess-a', '20:00')
     assert.equal(first.title, REMINDER_TITLE)
     assert.equal(first.time, '20:00:00.000')
     await reminders.ensure(cwd, 'sess-a')
@@ -58,12 +60,12 @@ test('one reminder per workspace, movable from any session through the Host task
   } finally { await rm(cwd, { recursive: true, force: true }) }
 })
 
-test('automatic checks preserve paused, ended, and deleted reminders; an explicit time can restore them', async () => {
+test('lookups preserve paused, ended, and deleted reminders; an explicit time can restore them', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'learn-'))
   try {
     const schedule = fakeSchedule()
     const reminders = createReminders(schedule, { time: '20:00', timeZone: 'Asia/Shanghai' })
-    const first = await reminders.ensure(cwd, 'sess-a')
+    const first = await reminders.ensure(cwd, 'sess-a', '20:00')
     for (const status of ['paused', 'ended']) {
       schedule.rows[0].status = status
       const retained = await reminders.ensure(cwd, 'sess-b')
@@ -87,7 +89,7 @@ test('a concurrent reminder edit fails without overwriting the task', async () =
   try {
     const schedule = fakeSchedule()
     const reminders = createReminders(schedule, { time: '20:00', timeZone: 'UTC' })
-    await reminders.ensure(cwd, 'sess-a')
+    await reminders.ensure(cwd, 'sess-a', '20:00')
     schedule.edit = async () => ({ code: 'schedule_conflict' })
     await assert.rejects(reminders.ensure(cwd, 'sess-b', '07:30'), /schedule_conflict/)
     assert.equal(schedule.rows[0].time, '20:00:00.000')
@@ -121,10 +123,10 @@ test('separate agent helpers share a workspace queue even with distinct service 
   const create = schedule.create.bind(schedule)
   let creates = 0
   schedule.create = async (...args) => { creates++; entered.resolve(); await release.promise; return create(...args) }
-  const first = createReminders({ ...schedule }, defaults).ensure(cwd, 'session-a')
+  const first = createReminders({ ...schedule }, defaults).ensure(cwd, 'session-a', defaults.time)
   await entered.promise
   // Harness may expose a different scoped service object to each Agent.
-  const second = createReminders({ ...schedule }, defaults).ensure(join(cwd, '.'), 'session-b')
+  const second = createReminders({ ...schedule }, defaults).ensure(join(cwd, '.'), 'session-b', defaults.time)
   await nextTurn()
   const createsBeforeRelease = creates
   release.resolve()
@@ -144,10 +146,10 @@ test('a failed helper operation releases the shared queue for another agent', as
     if (++creates === 1) { entered.resolve(); await release.promise; throw new Error('native schedule unavailable') }
     return create(...args)
   }
-  const failed = createReminders(schedule, defaults).ensure(cwd, 'session-a')
+  const failed = createReminders(schedule, defaults).ensure(cwd, 'session-a', defaults.time)
   const rejected = assert.rejects(failed, /native schedule unavailable/)
   await entered.promise
-  const after = createReminders({ ...schedule }, defaults).ensure(cwd, 'session-b')
+  const after = createReminders({ ...schedule }, defaults).ensure(cwd, 'session-b', defaults.time)
   release.resolve()
   await rejected
   const record = await after
@@ -161,10 +163,10 @@ test('a blocked workspace does not block reminder creation for another workspace
   const firstSchedule = fakeSchedule(), entered = deferred(), release = deferred()
   const create = firstSchedule.create.bind(firstSchedule)
   firstSchedule.create = async (...args) => { entered.resolve(); await release.promise; return create(...args) }
-  const first = createReminders(firstSchedule, defaults).ensure(firstWorkspace, 'session-a')
+  const first = createReminders(firstSchedule, defaults).ensure(firstWorkspace, 'session-a', defaults.time)
   await entered.promise
   const secondSchedule = fakeSchedule()
-  const second = createReminders(secondSchedule, defaults).ensure(secondWorkspace, 'session-b')
+  const second = createReminders(secondSchedule, defaults).ensure(secondWorkspace, 'session-b', defaults.time)
   let timeout
   try {
     const record = await Promise.race([
@@ -188,9 +190,9 @@ test('physical workspace and symlink alias share the queue and one persisted bin
   const create = schedule.create.bind(schedule)
   let creates = 0
   schedule.create = async (...args) => { creates++; entered.resolve(); await release.promise; return create(...args) }
-  const first = createReminders(schedule, defaults).ensure(cwd, 'session-a')
+  const first = createReminders(schedule, defaults).ensure(cwd, 'session-a', defaults.time)
   await entered.promise
-  const second = createReminders({ ...schedule }, defaults).ensure(alias, 'session-b')
+  const second = createReminders({ ...schedule }, defaults).ensure(alias, 'session-b', defaults.time)
   await nextTurn()
   release.resolve()
   const [a, b] = await Promise.all([first, second])
@@ -210,7 +212,7 @@ test('retargeting a workspace alias during creation does not move its saved bind
   const schedule = fakeSchedule(), entered = deferred(), release = deferred()
   const create = schedule.create.bind(schedule)
   schedule.create = async (...args) => { entered.resolve(); await release.promise; return create(...args) }
-  const pending = createReminders(schedule, defaults).ensure(alias, 'session-a')
+  const pending = createReminders(schedule, defaults).ensure(alias, 'session-a', defaults.time)
   await entered.promise
   await unlink(alias)
   await symlink(secondWorkspace, alias, 'dir')
@@ -225,16 +227,16 @@ test('unavailable or non-directory workspace fails before native reminder creati
   t.after(() => rm(parent, { recursive: true, force: true }))
   const schedule = fakeSchedule(), reminders = createReminders(schedule, defaults)
   const missing = join(parent, 'not-created')
-  await assert.rejects(reminders.ensure(missing, 'session-a'), { code: 'ENOENT' })
+  await assert.rejects(reminders.ensure(missing, 'session-a', defaults.time), { code: 'ENOENT' })
   const file = join(parent, 'file')
   await writeFile(file, 'not a workspace')
-  await assert.rejects(reminders.ensure(file, 'session-a'), /must be a directory/)
+  await assert.rejects(reminders.ensure(file, 'session-a', defaults.time), /must be a directory/)
   const broken = join(parent, 'broken')
   await symlink(missing, broken, 'dir')
-  await assert.rejects(reminders.ensure(broken, 'session-a'), { code: 'ENOENT' })
+  await assert.rejects(reminders.ensure(broken, 'session-a', defaults.time), { code: 'ENOENT' })
   assert.equal(schedule.rows.length, 0)
   await mkdir(missing)
-  const record = await reminders.ensure(missing, 'session-a')
+  const record = await reminders.ensure(missing, 'session-a', defaults.time)
   assert.equal(schedule.rows.length, 1, 'a later valid directory is not blocked by the failed lookup')
   assert.deepEqual(await store.readJson(store.paths(missing).reminder, null), { sessionId: 'session-a', id: record.id })
 })
@@ -288,7 +290,7 @@ test('retarget edits one native task without changing paused, deleted or in-flig
 test('only explicit scheduling upgrades an untouched legacy prompt', async (t) => {
   const cwd = await sqlWorkspace(t)
   const schedule = fakeSchedule(), reminders = createReminders(schedule, defaults)
-  const task = await reminders.ensure(cwd, 'original')
+  const task = await reminders.ensure(cwd, 'original', defaults.time)
   task.prompt = LEGACY_REMINDER_PROMPT
   await reminders.ensure(cwd, 'second')
   assert.equal(task.prompt, LEGACY_REMINDER_PROMPT)

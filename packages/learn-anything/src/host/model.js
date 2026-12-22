@@ -767,9 +767,38 @@ async function loadKp(cwd, kpId) {
   return raw
 }
 
+// A link is a locator, never a path to read from the tutor workspace.
+// Notes validates and opens it through its own authenticated workspace API.
+function validNoteLink(link) {
+  return object(link) && Object.keys(link).length === 2 &&
+    typeof link.workspaceId === 'string' && /^[a-f0-9]{64}$/.test(link.workspaceId) &&
+    typeof link.path === 'string' && link.path.isWellFormed() && link.path.trim() === link.path &&
+    Buffer.byteLength(link.path) <= 1024 && /\.(md|markdown)$/i.test(link.path) &&
+    !/[\\<>:"|?*\x00-\x1f]/.test(link.path) && link.path.split('/').length <= 20 &&
+    link.path.split('/').every(part => part && !part.startsWith('.') && !/[. ]$/.test(part) && Buffer.byteLength(part) <= 240)
+}
+
+export function saveNoteLink(cwd, { kpId, expected, previous, link }) {
+  check(link === null || validNoteLink(link), 'Invalid Notes destination')
+  check(previous === null || validNoteLink(previous), 'Invalid previous Notes destination')
+  return writeSnapshot(cwd, async () => {
+    const raw = await loadKp(cwd, kpId)
+    const latest = noteSnapshot(raw)
+    // An edit and a relink are separate operations. Check both without
+    // invalidating the notebook revision used by existing tools.
+    if (expected !== latest.revision || previous?.workspaceId !== latest.link?.workspaceId ||
+        previous?.path !== latest.link?.path) throw conflict(await withNoteSourceLabels(cwd, latest))
+    if (link === null) delete raw.noteLink
+    else raw.noteLink = link
+    await store.writeJson(store.paths(cwd).kp(kpId), raw)
+    return withNoteSourceLabels(cwd, noteSnapshot(raw))
+  }, () => readNoteSnapshot(cwd, kpId))
+}
+
 function noteSnapshot(raw) {
   const { id: kpId, title, status, statusSource, sources, servesCriteria, capability, evidence, notebook, legacyArchive } = normalizeKp(raw)
   return {
+    ...(validNoteLink(raw.noteLink) ? { link: raw.noteLink } : {}),
     revision: notebookHash(kpId, title, notebook),
     view: { kpId, title, status, statusSource, verified: capability.verified, sources, servesCriteria, capability, evidence, ...notebook, legacyArchive },
   }

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw, Terminal } from 'lucide-react'
+import { BookOpen, Map as MapIcon, History, RefreshCw, Terminal } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
@@ -8,7 +8,7 @@ import questionStyle from './question.css'
 import topicsPanelStyle from './topics-panel.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
-import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
+import { STATS_KEY, createDraftRegistry, currentTopic, download, emptyRevision, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
 import { useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
@@ -59,8 +59,12 @@ function Desk(props) {
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
-  const notes = useDestination(props.ctx, 'notes')
-  const todos = useDestination(props.ctx, 'todos')
+  const emptyDraft = props.useInput(emptyRevision)
+  const correct = prompt ? title => props.inputActions.insertText(
+    t('prompt.correctRecord', { title }), { start: 0, end: 0, draftRev: emptyDraft },
+  ) : null
+  const notes = useDestination(props.ctx, 'notes', editor)
+  const todos = useDestination(props.ctx, 'todos', editor)
   const canOpenSource = canOpenSourcePreview(props.ctx, tab)
   const onOpenSource = canOpenSource ? (ref, target) => {
     void openMaterialSource({
@@ -74,6 +78,7 @@ function Desk(props) {
     else props.ctx?.get?.('sidebarRight')?.openTab?.('terminal')
   }
   const [view, setView] = useState('map')
+  const [preview, setPreview] = useState(null)
   const [target, setTarget] = useState('')
   const scroll = useRef(null)
   const mapPosition = useRef(0)
@@ -89,11 +94,10 @@ function Desk(props) {
   const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
   const drafts = [...note.pages].filter(([, page]) => page.draft)
-  const topicIds = new Set(map.view?.chapters.flatMap(ch => ch.kps.map(kp => kp.id)))
-  const detached = map.view ? drafts.filter(([id]) => !topicIds.has(id)) : []
   const dirty = drafts.length > 0
 
-  function openNote(id, fromMap = false) {
+  function openNote(id, fromMap = false, preview = null) {
+    setPreview(preview)
     if (view === 'map') mapPosition.current = scroll.current?.scrollTop ?? 0
     focusAfterNavigation.current = fromMap ? 'notes' : null
     setTarget(id)
@@ -136,7 +140,7 @@ function Desk(props) {
   useEffect(() => tab.actions.bindCommands({ refresh }), [tab.actions])
   useEffect(() => {
     const { view, kpId } = tab.navigation.params ?? {}
-    if (kpId || view === 'notes') openNote(kpId)
+    if (kpId || view === 'notes') openNote(kpId, false, tab.navigation.params?.preview ? tab.navigation.revision : null)
     else if (view === 'map') setView('map')
   }, [tab.navigation.revision])
 
@@ -150,7 +154,7 @@ function Desk(props) {
           </button>
           <button data-view="notes" aria-pressed={view === 'notes'} data-draft={dirty}
             aria-description={dirty ? t('tab.unsaved') : undefined} onClick={() => openNote(kpId)}>
-            <NotebookPen size={15} />{t('tab.notes')}
+            <History size={15} />{t('tab.notes')}
           </button>
         </nav>
         {stats?.total > 0 && <span className="la-progress" role="status" title={t('tab.verifiedHint')}>
@@ -163,7 +167,7 @@ function Desk(props) {
       </header>
       <Notice t={t} kind={view} doc={doc} />
       <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
-        {view === 'notes' && detached.map(([id, page]) => <div key={id} className="la-sheet">
+        {view === 'notes' && drafts.map(([id, page]) => <div key={id} className="la-sheet">
           {t('notes.detached', { title: page.base.view?.title ?? page.title })}
           <div className="la-flex">
             <button onClick={() => download(id + '.json', JSON.stringify(page.draft, null, 2), 'application/json')}>
@@ -178,8 +182,9 @@ function Desk(props) {
             ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
                 openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={drafts.length > detached.length} />}
+            : <NotesView notes={notes} refresh={refresh} preview={target === kpId ? preview : null}
+                correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
+                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={dirty} />}
       </div>
     </section>
   )

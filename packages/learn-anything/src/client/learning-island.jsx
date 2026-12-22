@@ -22,7 +22,7 @@ function translate(t, key, vars, fallbackText) {
   return formatFallback(fallbackText, vars)
 }
 
-function openLearnTab(ctx, sessionId, tabId, params = { view: 'map' }) {
+export function openLearnTab(ctx, sessionId, tabId, params = { view: 'map' }) {
   if (!tabId) return false
   try {
     const sidebarRight = ctx?.get?.('sidebarRight')
@@ -80,7 +80,7 @@ export function buildLearningIslandItems({ stats, t, onOpenMap, onReview }) {
     const refreshHint = translate(t, 'island.refreshHint', undefined, 'Revisit similar ideas in 30 seconds')
     items.push({
       id: 'refresh-due',
-      status: 'attention',
+      status: 'waiting',
       text: refreshTitle,
       time: null,
       action: onReview ? { kind: 'goto', onClick: onReview } : undefined,
@@ -444,7 +444,8 @@ export function registerLearningIsland(ctx, slot, tabId = 'corilo-learn', locale
           'Learn',
         ),
         order: 160,
-        showOnIsland: true,
+        // Review and resume entries stay available in the panel without a running indicator.
+        showOnIsland: false,
         uncounted: true,
         observe: sessionId => controller.observable(sessionId),
       }), 'learn-anything.session-panel-activity')

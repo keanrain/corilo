@@ -60,7 +60,8 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
           onClick={() => prompt?.(t('prompt.resumeContinue', { kpId: resume.kpId }) + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
           {t('resume.continueBtn')}<ArrowRight size={15} />
         </button>
-        {todos && <PlanStep key={todos.id} destination={todos} goal={course.goal} topic={topic?.title} step={next} t={t} />}
+        {todos && <PlanStep key={JSON.stringify([todos.id, resume.kpId, next])} destination={todos}
+          kpId={resume.kpId} goal={course.goal} topic={topic?.title} step={next} t={t} />}
       </div>
     </section>
   )

@@ -109,7 +109,7 @@ export function createDraftRegistry() {
   function forSession(sessionId, cwd) {
     const key = JSON.stringify([sessionId, cwd])
     if (sessions.has(key)) return sessions.get(key)
-    let state = { map: new Map(), note: new Map(), clueSeen: null }
+    let state = { map: new Map(), note: new Map(), handoffs: new Map(), clueSeen: null }
     const listeners = new Set()
     function publish(patch) {
       state = { ...state, ...patch }
@@ -128,7 +128,7 @@ export function createDraftRegistry() {
         }
         state = { ...state, [kind]: pending }
       }
-      if (!state.map.size && !state.note.size && !state.clueSeen) sessions.delete(key)
+      if (!state.map.size && !state.note.size && !state.handoffs.size && !state.clueSeen) sessions.delete(key)
     }
     const editor = {
       key,
@@ -149,6 +149,13 @@ export function createDraftRegistry() {
         publish({ [kind]: pages })
         if (!listeners.size) release() // a save settled after the last tab closed
       },
+      setHandoff(id, value) {
+        const handoffs = new Map(state.handoffs)
+        if (value) handoffs.set(id, value)
+        else handoffs.delete(id)
+        publish({ handoffs })
+        if (!listeners.size) release()
+      },
       setClueSeen: clueSeen => publish({ clueSeen }),
     }
     sessions.set(key, editor)
@@ -157,8 +164,8 @@ export function createDraftRegistry() {
 
   function warn(event) {
     for (const session of sessions.values()) {
-      const { map, note } = session.snapshot()
-      if ([...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
+      const { map, note, handoffs } = session.snapshot()
+      if (handoffs.size || [...map.values(), ...note.values()].some(doc => doc.draft || doc.busy)) {
         event.preventDefault()
         event.returnValue = true
         return
@@ -242,23 +249,4 @@ export function mapPatch(view, draft) {
   return Object.fromEntries(Object.keys(before)
     .filter(key => JSON.stringify(before[key]) !== JSON.stringify(draft[key]))
     .map(key => [key, draft[key]]))
-}
-
-export function notePatch(view, draft) {
-  const patch = {}
-  if (view.intuition !== draft.intuition) patch.intuition = draft.intuition
-  const old = new Map(view.entries.map(e => [e.id, e]))
-  const upsert = []
-  for (const { id, kind, text, source = '' } of draft.entries) {
-    const previous = old.get(id)
-    old.delete(id)
-    if (previous?.kind === kind && previous.text === text && (previous.source ?? '') === source) continue
-    const entry = { kind, text }
-    if (id) entry.id = id
-    if (source || previous?.source) entry.source = source
-    upsert.push(entry)
-  }
-  if (upsert.length) patch.upsertEntries = upsert
-  if (old.size) patch.removeEntryIds = [...old.keys()]
-  return patch
 }

@@ -185,7 +185,6 @@ async function commitRecord(input, env, snapshot, honesty) {
   const reviews = await store.readJson(paths.reviews, emptyReviews())
   // A skipped point is hidden from due lists but retains its scheduling history.
   const prior = kpFreshnessMap(reviews, course, [{ id: kp.id }], now).get(kp.id)?.card
-  const firstCard = Object.keys(reviews.cards).length === 0
   let graded = false
   for (const event of observations(kp, input.event, env, history, honesty)) {
     const independent = appendEvidence(kp, event, now, input.activeDifficulty, history)
@@ -205,7 +204,7 @@ async function commitRecord(input, env, snapshot, honesty) {
   const stats = await computeLearnStats(cwd, now, env)
   signal?.throwIfAborted()
   const text = saved(kp) + (honesty?.downgrade ? `\n${honesty.reason}，按有提示的表现记录。` : '')
-  return { text, stats, ...(graded && firstCard ? { ensureReminder: true } : {}) }
+  return { text, stats }
 }
 
 async function record(args, env, decisions) {
@@ -293,7 +292,7 @@ async function due({ limit = 5 }, env, decisions) {
 
 export const learnReview = {
   name: 'learn_review',
-  description: 'Get due review suggestions, record one observed learning event, or set the daily reminder on request. Record requires kpId, kind and summary. Distinguish assistance from recall. A first failed retrieval stays forgot even if hints helped later.',
+  description: 'Get due review suggestions or record one observed learning event. Use remind only when the learner explicitly requests a daily reminder and specifies a time. Record requires kpId, kind and summary. Distinguish assistance from recall. A first failed retrieval stays forgot even if hints helped later.',
   managesTransaction: true,
   parameters: {
     action: { type: 'string', required: true, enum: ['due', 'record', 'remind'] },

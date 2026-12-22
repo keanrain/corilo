@@ -149,6 +149,9 @@ def check_abc(page, url, base):
 
     editor = page.get_by_role('textbox', name=re.compile(r'发消息|Send', re.I))
     editor.fill('草稿不该被覆盖')
+    # Wait until the host has propagated the composer revision to the tutor.
+    resume_button = panel.locator('[data-action="resume"]')
+    expect(resume_button).to_be_disabled()
     next_options.first.click()
     expect(page.locator('.la-next-notice')).to_be_visible(timeout=5000)
     expect(editor).to_have_text('草稿不该被覆盖')
@@ -156,15 +159,17 @@ def check_abc(page, url, base):
     expect(next_options).to_have_count(2)
 
     editor.fill('')
+    expect(resume_button).to_be_enabled()
     next_options.first.click()
     expect(page.locator('[data-learn-next-settled="chosen"]')).to_be_visible(timeout=15000)
     expect(next_options).to_have_count(0)
     expect(page.get_by_text('已按你的选择继续下一小步。', exact=True)).to_be_visible(timeout=20000)
     shot(page, 'f2_card_chosen')
 
-    # F3: Session Panel Learning Island renders spoiler-free resume & due refresh CTA without numbers or KP names.
-    toggle = page.get_by_role('button', name=re.compile(r'^会话面板\s+学习')).first
+    # F3: due reviews remain actionable in the panel without lighting the running indicator.
+    toggle = page.get_by_role('button', name='会话面板', exact=True).first
     expect(toggle).to_be_visible(timeout=15000)
+    expect(toggle).not_to_have_attribute('data-running', '')
     assert not re.search(r'\d', toggle.inner_text()), f'Uncounted island leaked digits: {toggle.inner_text()}'
     if toggle.get_attribute('aria-expanded') != 'true':
         toggle.click()
@@ -186,7 +191,7 @@ def check_abc(page, url, base):
     refresh_cta.click()
     expect(page.get_by_text('开始 30 秒保鲜回访。', exact=True)).to_be_visible(timeout=20000)
 
-    # M2: Notes "教给学徒" sends the teach-back prompt; learn_apprentice runs two real DSH spawn children
+    # M2: Learning record "教给学徒" sends the teach-back prompt; learn_apprentice runs two real DSH spawn children
     # and the chat card shows the apprentice attempt + gaps, never the tutor-only expert answer.
     panel = switch_to_learning(page, meta['tutorSessionId'])
     panel.locator('[data-kp="where"]').click()

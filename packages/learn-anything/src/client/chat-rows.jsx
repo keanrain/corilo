@@ -1,6 +1,8 @@
 import React from 'react'
 import { BookOpen, Check, Clock3 } from 'lucide-react'
-import { request } from './api.js'
+import { request, useTutorSession } from './api.js'
+import { hasPanel } from './handoff.jsx'
+import { openLearnTab } from './learning-island.jsx'
 import { canOpenSourcePreview, openMaterialSource } from './source-reader.js'
 import { VisualCard } from './visual.jsx'
 import { ApprenticeCard, apprenticeCardDefinition } from './apprentice.jsx'
@@ -75,6 +77,40 @@ function ChatSourceChips({ sources, ctx, useSession, useSessions, t }) {
   )
 }
 
+// DSH folds completed tool calls. Give a saved record its own visible
+// chat action without copying the learner's text into presentation metadata.
+const recordDefinition = {
+  kind: 'corilo-learn-record',
+  target: 'chat',
+  match(event) {
+    return event.type === 'tool/result' && event.surfaceOp === 'append' && !event.data?.message?.isError &&
+      typeof event.data?.meta?.learnRecord?.kpId === 'string'
+      ? { id: String(event.seq), role: 'start' } : null
+  },
+  start: (_, { event }) => ({ anchorSeq: event.seq, kpId: event.data.meta.learnRecord.kpId }),
+  buildViewNode(context) {
+    return {
+      key: context.key, id: context.id, kind: 'corilo-learn-record', target: 'chat',
+      anchorSeq: context.state.anchorSeq, location: context.start?.location ?? { kind: 'unresolved' },
+      groupTree: 'turn', visibility: 'visible', data: context.state,
+    }
+  },
+}
+
+function RecordAction(props) {
+  const { ctx, node, t } = props
+  const sessionId = useTutorSession(props)
+  if (!sessionId) return null
+  const showRecord = () => openLearnTab(ctx, sessionId, 'corilo-learn', {
+    view: 'notes', kpId: node.data.kpId, preview: true,
+  })
+  return <div className="la-row"><Check size={13} /><span>{t('notes.recorded')}</span>
+    <button type="button" data-action="preview-record" onClick={showRecord}>
+      {t(hasPanel(ctx, 'notes') ? 'notes.previewRecord' : 'notes.viewRecord')}
+    </button>
+  </div>
+}
+
 function CompactRow({ tool, t, phase, block }) {
   const label = t(tools[tool])
   const running = phase !== 'result'
@@ -88,6 +124,8 @@ export function registerChat(ctx, slot) {
   ctx.effect(() => ctx.uiConversation.events.register(visualCardDefinition))
   ctx.effect(() => ctx.uiConversation.events.register(sourceChipsDefinition))
   ctx.effect(() => ctx.uiConversation.events.register(apprenticeCardDefinition))
+  ctx.effect(() => ctx.uiConversation.events.register(recordDefinition))
+  slot('conversation.chat.node', { key: recordDefinition.kind }, props => <RecordAction {...props} ctx={ctx} />)
   const drafts = createQuestionDrafts()
   for (const key of ['learn_question', 'learn_feedback']) {
     slot('tool.call.toolview', { key }, props => <PracticeTool {...props} drafts={drafts} />)

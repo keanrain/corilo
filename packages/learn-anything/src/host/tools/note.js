@@ -10,7 +10,7 @@ function describeNote(view, saved, revision) {
   const labels = view.sourceLabels ?? {}
   const cite = (ref) => labels[ref] ? `${labels[ref]} [${ref}]` : ref
   const title = view.title.replace(/[\r\n]+/g, ' ')
-  const lines = [saved ? `活笔记 · 已记入「${title}」` : `活笔记 · 「${title}」（${entries.length} 条记录）`]
+  const lines = [saved ? `学习记录 · 已记入「${title}」` : `学习记录 · 「${title}」（${entries.length} 条记录）`]
   lines.push('expected=' + revision)
   if (intuition) lines.push(`核心直觉 ${intuition}`)
   if (sources.length) lines.push(`材料 ${sources.map(cite).join('、')}`)
@@ -53,7 +53,7 @@ export const learnNote = {
     let text, revision
     if (action === 'export') {
       const { filename, markdown } = await exportNoteMarkdown(cwd, kpId)
-      text = `活笔记 · 已导出 Markdown（${filename}）\n${markdown}`
+      text = `学习记录 · 已导出 Markdown（${filename}）\n${markdown}`
     } else {
       if (!kpId || !['read', 'save'].includes(action)) invalid('learn_note(read/save) 需要 kpId。')
       const current = await readNoteSnapshot(cwd, kpId)

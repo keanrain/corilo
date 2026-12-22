@@ -106,14 +106,14 @@ test('notes allow free edits and individual removals, with escaped Markdown and 
   const save = patch => learnNote.execute({ action: 'save', kpId: 'count', ...patch }, env)
   const entries = [{ kind: 'aha', text: 'NULL 不计数' }, { kind: 'work', text: '<b>草稿</b>' }]
   const added = await save({ intuition: '解释来自导师整理', addEntries: entries })
-  assert.match(added.text, /^活笔记 · 已记入「计数」/)
+  assert.match(added.text, /^学习记录 · 已记入「计数」/)
   const first = (await kp()).notebook.entries[0]
   const read = await learnNote.execute({ action: 'read', kpId: 'count' }, env)
-  assert.match(read.text, /^活笔记 · 「计数」（2 条记录）/)
+  assert.match(read.text, /^学习记录 · 「计数」（2 条记录）/)
   assert.ok(read.text.includes(first.id))
   await save({ expected: read.revision, removeEntryIds: [first.id], intuition: '' })
   const single = await learnNote.execute({ action: 'export', kpId: 'count' }, env)
-  assert.match(single.text, /^活笔记 · 已导出 Markdown（count.md）\n# 计数/)
+  assert.match(single.text, /^学习记录 · 已导出 Markdown（count.md）\n# 计数/)
   assert.doesNotMatch(single.text, /NULL 不计数|<b>|解释来自导师/)
   assert.ok(single.text.includes('\\<b\\>'))
   assert.match((await learnNote.execute({ action: 'export' }, env)).text, /learn-notes\.md[\s\S]+空值/)
@@ -182,14 +182,14 @@ test('neutral first scheduling, attempted retrieval and verified capability prog
   const scheduler = fsrs({ enable_short_term: false })
   const baseline = scheduler.next(createEmptyCard(env.now()), env.now(), Rating.Good).card
   const initial = await record()
-  assert.equal(initial.ensureReminder, true)
+  assert.equal(initial.ensureReminder, undefined)
   assert.equal(initial.stats.mastered, 0)
   assert.equal((await kp()).capability.lastLevel, 2)
   const baselineTime = env.now().toISOString()
   const toJSON = obj => JSON.parse(JSON.stringify(obj))
   const card = async () => (await reviews()).cards.count.card
   assert.deepEqual(await card(), toJSON(baseline))
-  assert.equal((await record({ kpId: 'nulls', summary: '独立区分空值' })).ensureReminder, undefined, 'only the first card requests a reminder')
+  assert.equal((await record({ kpId: 'nulls', summary: '独立区分空值' })).ensureReminder, undefined)
   advance(5000)
   await record({ summary: '再处理一个样本' })
   assert.deepEqual(await card(), toJSON(baseline))
@@ -339,7 +339,7 @@ test('a delayed decision runs outside the workspace queue and both dedupe checks
     }
     const results = await pending
     assert.equal(results.filter(r => r.idempotent).length, 2)
-    assert.equal(results.filter(r => r.ensureReminder).length, 1)
+    assert.equal(results.filter(r => r.ensureReminder).length, 0)
     assert.equal((await record(first)).idempotent, true)
   })
   assert.equal(calls, 3, 'preflight duplicates never invoke a decision')

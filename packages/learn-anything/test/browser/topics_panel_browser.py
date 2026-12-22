@@ -4,6 +4,20 @@ from playwright.sync_api import expect
 from tutor_host import sign_in, web_profile
 
 
+def check_composition_keys(field, draft):
+    # Synthetic IME events cover the composition flag and the Safari 229 fallback.
+    for flags in ({"isComposing": True}, {"keyCode": 229}):
+        prevented = field.evaluate("""(input, flags) => {
+          const dispatch = key => input.dispatchEvent(new KeyboardEvent('keydown', {
+            key, bubbles: true, cancelable: true, ...flags
+          }))
+          dispatch('Escape')
+          return !dispatch('Enter')
+        }""", flags)
+        expect(field).to_have_value(draft)
+        assert prevented, "Confirming a candidate must not submit the form"
+
+
 def check_topics_panel(page, url, base):
     errors = []
     allow_409 = False
@@ -57,6 +71,7 @@ def check_topics_panel(page, url, base):
     new_input = page.locator('[data-testid="new-topic-input"]')
     expect(new_input).to_be_visible()
     new_input.fill('Rust 异步')
+    check_composition_keys(new_input, 'Rust 异步')
     page.locator('[data-action="create-topic"]').click()
 
     expect(panel).to_have_count(0, timeout=15000)
@@ -87,6 +102,7 @@ def check_topics_panel(page, url, base):
     rename_input = page.locator('[data-testid="rename-topic-input"]')
     expect(rename_input).to_be_visible()
     rename_input.fill('Rust 并发')
+    check_composition_keys(rename_input, 'Rust 并发')
     page.locator('[data-action="save-rename"]').click()
 
     renamed_row = panel.locator('[data-topic-status="plan"]').filter(has_text='Rust 并发')

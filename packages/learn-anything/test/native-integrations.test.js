@@ -26,7 +26,7 @@ const {
   DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, createRequestIdTracker, openDestination, resolveServiceUrl,
+  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, editPlanDraft, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
 jsx.deregister()
 
@@ -497,19 +497,12 @@ test('handoff resolveServiceUrl resolves Notes and Todos endpoints against docum
 })
 
 test('PlanStep requestId stays stable across identical retries, rotates on edit, omits when falsy, and handoff fires cross-page toast + notes deep-link', async () => {
-  let seq = 0
-  const tracker = createRequestIdTracker(() => `req-${++seq}`)
-  const firstId = tracker.reset()
-  assert.equal(firstId, 'req-1')
-  // Identical retries without editing preserve requestId
-  assert.equal(tracker.current(), 'req-1')
-  assert.equal(tracker.current(), 'req-1')
-  // Editing the draft rotates requestId immediately so mutated content never hits a 409 fingerprint mismatch
-  assert.equal(tracker.onEdit(), 'req-2')
-  assert.equal(tracker.current(), 'req-2')
-
-  const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17' }
-  const payload = buildPlanTaskBody(draft, tracker.current())
+  const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17', requestId: 'req-2' }
+  assert.equal(editPlanDraft(draft, { day: draft.day }), draft)
+  const changed = editPlanDraft(draft, { day: '' })
+  assert.notEqual(changed.requestId, draft.requestId)
+  assert.equal(changed.day, '')
+  const payload = buildPlanTaskBody(draft, draft.requestId)
   assert.deepEqual(payload, {
     value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
     requestId: 'req-2',
@@ -522,10 +515,6 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
       value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
     })
   }
-  // After confirmed save, next current() or onEdit() produces a fresh requestId
-  tracker.markConfirmed()
-  assert.equal(tracker.current(), 'req-3')
-  assert.equal(tracker.onEdit(), 'req-4')
   assert.ok(createRequestId().length >= 8)
 
   // Verify PlanStep & CopyNote static renders
@@ -559,6 +548,8 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
         return { path: '学习 · 聚合.md' }
       },
     }
+    await assert.rejects(commitHandoff({ ...notesDest, create: async () => ({ id: 'no-path' }) }, {}, 'Saved', en))
+    assert.equal(notifications.length, 0)
     const committed = await commitHandoff(notesDest, { method: 'namedCopy', name: '学习 · 聚合.md', text: '# Hi' }, 'Saved', en)
     assert.equal(committed.savedPath, '学习 · 聚合.md')
     assert.equal(notifications.length, 1)

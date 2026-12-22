@@ -155,7 +155,7 @@ test('the guard resolves changed working directories, absolute paths and symlink
   assert.equal(check('read', { file_path: '../.learn/x' }), undefined)
 })
 
-test('host call identity deduplicates retries and both native side effects follow durable commits', async (t) => {
+test('first review, replay and due lookup leave scheduling untouched until an explicit request', async (t) => {
   const titles = [], jobs = []
   const { call, cwd, warnings } = await workspace(t, {}, {
     sessionTitle: {
@@ -182,12 +182,16 @@ test('host call identity deduplicates retries and both native side effects follo
   const exec = { callId: 'same-call' }
   await call('learn_review', record, exec)
   await call('learn_review', { ...record, summary: 'A changed summary on replay' }, exec)
+  await call('learn_review', { action: 'due' })
   assert.deepEqual(warnings, [])
   assert.equal((await requireKp(cwd, 'buyers')).evidence.length, 1)
+  assert.deepEqual(jobs, [])
+  assert.equal(await readJson(paths(cwd).reminder, null), null)
+  await call('learn_review', { action: 'remind', time: '19:15' })
   assert.equal(jobs.length, 1)
   assert.equal(jobs[0].committed, true)
   assert.equal(jobs[0].actor, 'tutor')
-  assert.equal(jobs[0].request.timing.daily.time, '20:00:00')
+  assert.equal(jobs[0].request.timing.daily.time, '19:15:00')
   assert.deepEqual(await readJson(paths(cwd).reminder, null), { sessionId: 'tutor', id: 'reminder-1' })
 })
 
@@ -233,9 +237,9 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only twelve authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
+test('only thirteen authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
-  const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'note/save', 'question/interact', 'status/read']
+  const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/link', 'note/read', 'note/save', 'question/interact', 'status/read']
   const topicNames = ['topics/create', 'topics/list', 'topics/open', 'topics/rename']
   assert.deepEqual([...routes.keys()].sort(), [...sessionNames, ...topicNames].sort().map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
@@ -335,6 +339,33 @@ test('map edits exclude profile and resume, distinguish self-assessment and reje
   const error = await request('map/save', { expected, patch: { goal: 'Stale' } }, conflict)
   assert.deepEqual(error.latest, { revision: saved.revision, view: saved.view })
   assert.equal((await request('map/read')).view.goal, plan.goal)
+})
+
+test('note links are scoped to a point and workspace, with independent conflict and export protection', async t => {
+  const { request, call } = await workspace(t)
+  await call('learn_map', plan)
+  const read = () => request('note/read', noteId)
+  const before = await read()
+  const link = { workspaceId: 'a'.repeat(64), path: 'SQL/私人.md' }
+  const args = { ...noteId, expected: before.revision, previous: null, link }
+  for (const path of ['../a.md', '/home/a.md', 'foo/../a.md', 'x\\y.md', '.hidden.md', 'a.pdf', 'x//a.md']) {
+    await request('note/link', { ...args, link: { ...link, path } }, invalid)
+  }
+  await request('note/link', { ...args, link: { ...link, workspaceId: '' } }, invalid)
+  await request('note/link', { ...args, link: { ...link, content: 'unsafe' } }, invalid)
+  assert.deepEqual(await request('note/link', args), { ...before, link })
+  const stale = await request('note/link', { ...args, link: null }, conflict)
+  assert.deepEqual(stale.latest.link, link)
+  await call('learn_review', record)
+  const updated = await request('note/save', { ...noteId, expected: before.revision, intuition: 'Own explanation' })
+  assert.deepEqual((await read()).link, link)
+  assert.equal(updated.view.evidence.length, 1)
+  assert.doesNotMatch((await request('note/export', noteId)).markdown, /私人\.md/)
+  await request('note/link', { ...args, previous: link, link: null }, conflict)
+  const unlinked = await request('note/link', { ...args, expected: updated.revision, previous: link, link: null })
+  assert.equal(unlinked.link, undefined)
+  assert.deepEqual(unlinked.view, updated.view)
+  assert.deepEqual(await read(), unlinked)
 })
 
 test('incremental note edits preserve unmodified entries, evidence and independent map changes', async (t) => {
@@ -440,9 +471,11 @@ test('unavailable native title and schedule services leave committed records int
   await call('learn_map', plan)
   const response = await call('learn_review', record)
   assert.equal(response.stats.mastered, 1)
+  await assert.rejects(call('learn_review', { action: 'remind', time: '19:15' }), /schedule offline/)
   assert.equal((await requireKp(cwd, 'buyers')).capability.verified, true)
   assert.equal(await readJson(paths(cwd).reminder, null), null)
-  assert.equal(warnings.length, 2)
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /title offline/)
 })
 
 function editToken(result) {

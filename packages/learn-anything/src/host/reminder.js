@@ -45,25 +45,25 @@ async function queue(cwd, operation) {
 
 /**
  * @param schedule - the dsh-schedule service (`create`, `catalog`, `edit`)
- * @param defaults - `{ time, timeZone }` for a reminder created implicitly
+ * @param defaults - `{ timeZone }` for a new reminder
  */
 export function createReminders(schedule, defaults) {
   // Keep native service calls outside learner transactions: host timers must
   // not inherit a completed learner snapshot's async context.
   return {
     /**
-     * Create the workspace's first reminder automatically. An explicit time sets or
-     * restores it; automatic checks respect tasks paused, ended, or deleted by the user.
+     * Without a time, only look up the existing reminder. Creating or
+     * restoring a schedule requires an explicit time from the learner.
      */
     ensure(cwd, sessionId, time, signal) {
       return queue(cwd, async (workspace) => {
         signal?.throwIfAborted()
         const saved = await store.withWorkspaceRead(workspace, () => store.readJson(store.paths(workspace).reminder, null))
         const existing = saved ? (await schedule.catalog()).find((e) => e.id === saved.id) : null
-        if (!time && saved) return existing ?? null
+        if (!time) return existing ?? null
         if (!existing) {
           const record = await schedule.create({ title: REMINDER_TITLE, prompt: REMINDER_PROMPT,
-            timing: { kind: 'daily', daily: dailyAt(time ?? defaults.time, defaults.timeZone) },
+            timing: { kind: 'daily', daily: dailyAt(time, defaults.timeZone) },
             target: { kind: 'session', sessionId } }, sessionId, signal)
           await store.withWorkspaceWrite(workspace, () => store.writeJson(store.paths(workspace).reminder, { sessionId, id: record.id }))
           return record

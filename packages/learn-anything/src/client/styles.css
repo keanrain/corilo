@@ -265,9 +265,8 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
 .la-links { max-height: 150px; overflow: auto; }
 .la-links label, .la-checkbox { display: flex; align-items: center; gap: 7px; }
 .la-note-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.la-note-actions .la-export { display: contents; }
-.la-note-actions > :is(small,textarea) { width: 100%; }
-.la-note-actions .la-export button {
+.la-notes .la-export { justify-content: flex-start; }
+.la-notes .la-export button {
   padding-inline: 10px;
   color: var(--ui-fg);
   border: 1px solid var(--ui-border);
@@ -275,10 +274,14 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
   box-shadow: var(--ui-shadow-xs);
 }
 .la-notes textarea { font-size: 13.5px; line-height: 1.65; }
-.la-entry { --tag: var(--ui-accent); }
+.la-entry { --tag: var(--ui-accent); border-inline-start: 2px solid var(--tag); padding-inline-start: 10px; }
 .la-entry[data-kind="work"] { --tag: var(--ui-green); }
 .la-entry[data-kind="pitfall"] { --tag: var(--ui-amber); }
-.la-entry select[name="kind"] { color: var(--tag); background: transparent; border: none; padding-left: 0; }
+.la-record-text, .la-entry { overflow-wrap: anywhere; white-space: pre-wrap; }
+.la-row [data-action="preview-record"] { color: var(--dsw-alias-brand-primary, var(--ui-accent)); flex: none; background: none; border: 0; cursor: pointer; font: inherit; }
+.la-handoff-result span { overflow-wrap: anywhere; }
+.la-note-link { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.la-note-link .la-flex { justify-content: flex-start; }
 .la-archive summary svg { margin-right: 6px; }
 .la-archive section { display: grid; gap: 8px; padding-block: 12px; }
 .la-archive blockquote { border-left: 2px solid var(--ui-border-strong); padding-left: 10px; color: var(--ui-fg-muted); }

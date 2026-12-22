@@ -27,7 +27,7 @@ Restart that DSH instance. Open **Learn** in the left sidebar to create, filter,
 
 - **Try it yourself.** Say “Let me write the query. Give me one hint if I get stuck.” For a full solution, ask for a demonstration. For a quick question, try “Just explain this. Skip the course and notes.”
 - **Pause.** Ask the tutor to save what you tried, the file path and the next experiment. Open **Learn → Map → Pick up where you left off** to resume. Try the task before expanding the clue. If you expand it and then use the continue button, the message tells the tutor you saw it.
-- **Keep useful discoveries.** In **Notes**, edit your explanation, pitfalls and work samples. Save to copy or download Markdown. The map and each topic notebook have separate revisions. On a conflict, download your draft before loading the latest version to compare. The map and each notebook have a limit of 180,000 UTF-8 bytes each.
+- **Keep useful discoveries.** Pick a concept on the map to see its learning record and sources. **Correct in chat** inserts a draft for you to complete and send. Apprentice verification uses the saved explanation. Copy or download Markdown for a concept or course even without Notes. The map and each notebook have separate revisions and a limit of 180,000 UTF-8 bytes each.
 - **Revisit a topic.** When a review is due, the shortcut near the composer asks for a 30-second scenario. Finish or clear your draft and attachments first. You can skip a review.
 
 Closing the DSH learning tab keeps drafts in memory for the same tutor session on this page. Save or download before reloading or leaving. If another window saves changes, compare the versions before continuing.
@@ -41,7 +41,7 @@ The tutor provides 10 core learning tools, plus 4 optional tools (14 total) when
 | Tool | Purpose |
 |---|---|
 | `learn_map` | Read or update the route, final project and resume point |
-| `learn_note` | Read or save notes and export Markdown |
+| `learn_note` | Read or save a concept’s learning record and export Markdown |
 | `learn_review` | Find due topics, record observations or set a reminder |
 | `learn_question` | Ask a single choice, multiple choice or open question. Wait for the actual response |
 | `learn_feedback` | Explain the latest response and offer an optional worked solution. Neither tool writes progress |
@@ -59,9 +59,9 @@ Import a workspace PDF, EPUB, TXT, Markdown file, repository directory or creden
 Install the corresponding plugin in the same DSH Web profile to see each action. Both actions require confirmation.
 
 - On the resume card, choose **Add to Todos**. Edit the title and date, then choose **Create task**. The default is an all-day task for tomorrow in your local calendar. Choose **Inbox** or clear the date to leave it unscheduled. Set reminders separately in Todos. The task includes the course and point. The clue stays in the tutor.
-- Save your edits to a point, then choose **Save to Notes**. Check the filename and Markdown preview, then choose **Create note**. Notes 0.15.1 creates an independent file in its root and asks for a new name if the file exists. The copy includes the current notebook and sources. Evidence and archives stay in the tutor. Future edits stay in each copy.
+- Choose **View and save** in chat or **Save to Notes** from a learning record. Check the preview and filename, then choose **Create and link**. Only this concept’s record and sources are copied. Evidence and archives stay in the tutor. Or choose **Link existing note** and enter a path relative to your Notes library. Use **Open in Notes** for subsequent edits. Changes do not sync back to the learning record. After moving or renaming a file, use **Manage link** to change the path. Unlinking preserves the file.
 
-Open the destination panel after saving. If confirmation is missing, check the destination before trying again.
+If a receipt is missing, check the destination before returning to the draft. Link an existing file if creation succeeded. The same unedited task reuses its request ID on supported versions. Deduplication is temporary, so check again after a restart. Save any pending edits before upgrading. Reloading the page clears in-memory drafts.
 
 ## SQL lab
 
@@ -95,7 +95,7 @@ You can mark a topic fluent yourself. SuperAgent counts only active topics where
 
 - Solving a substantively different problem independently can verify transfer immediately. Verification through delayed retrieval requires a prior independent success at least 24 hours earlier, no recent assistance or lapse, and a new independent success.
 - Self-reports, hints and demonstrations cannot establish independent success. Later help preserves earlier achievements. A full demonstration never grades recall. If you first try and forget, that separate lapse counts for spaced review (FSRS).
-- The first independent solution or transfer normally creates a review card. **The first card may start a daily reminder at 20:00 in the host's time zone if DSH Schedule is available.** Pause or delete it in DSH. Routine practice respects that choice. Explicitly setting a time can create or resume a reminder. Scheduling runs after the learning record commits, so a saved record does not guarantee delivery.
+- The first independent solution or transfer normally creates a review card. Due reviews appear in the learning panel without triggering the running indicator. **To start or resume a daily reminder, ask for one and specify a time.** For example, “Remind me to review every day at 19:15.” New reminders use the host’s local time zone and require DSH Schedule. Pause or delete reminders in DSH. Routine practice leaves existing schedules alone.
 
 Each topic retains up to 30 visible observations. For evicted observations the plugin also stores up to 256 request ID hashes and up to 256 content hashes from the past five minutes. Reuse the original request ID for retries. Deduplication cannot be guaranteed beyond those limits.
 
@@ -128,7 +128,7 @@ Moving an existing daily reminder to the Main Session requires an explicit reque
 
 The Corilo launcher sets `CORILO_INSTANCE_ROOT` for new instances. It keeps the registry in `data/learning/topics.sqlite`, each database in `data/learning/topics/<id>/learner.sqlite` and exercises and materials in `learning/<id>/`. Keep both matching `.corilo-topic` files. Use the same variable and original workspace with the offline tools below. Stop services and [back up both directories](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md) first. Keep existing standalone topic roots on their original configuration.
 
-For standalone installations, the first learning write in a new workspace creates `.learn/learner.sqlite`. The v0.3 SQLite schema stays at version 1. Startup performs no schema upgrade. Earlier models and flashcards remain in their original records and appear in a read-only archive under Notes. Legacy proficiency maps to compatible progress. Current records use the stored verification flag.
+For standalone installations, the first learning write in a new workspace creates `.learn/learner.sqlite`. The v0.3 SQLite schema stays at version 1. Startup performs no schema upgrade. Earlier models and flashcards remain in their original records and appear in a read-only archive under Learning record. Legacy proficiency maps to compatible progress. Current records use the stored verification flag.
 
 Learning records require SQLite. Both the plugin and evaluation tools refuse JSON/JSONL workspaces until you preview and explicitly migrate them as described below. `.learn/.backend.json` identifies the SQLite instance. A missing, mismatched, corrupt or incompatible database stops access. SQLite checks revisions and commits the learning record and review schedule together.
 

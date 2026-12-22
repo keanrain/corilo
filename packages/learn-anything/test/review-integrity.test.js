@@ -196,7 +196,7 @@ test('JSON requires explicit migration, then a failed SQLite commit rolls back t
   db.exec('DROP TRIGGER fail_review')
   const results = await Promise.all([attempt(), attempt(), attempt()])
   assert.equal(results.filter(r => r.idempotent).length, 2)
-  assert.equal(results.filter(r => r.ensureReminder).length, 1)
+  assert.equal(results.filter(r => r.ensureReminder).length, 0)
   assert.equal((await reviews()).cards.count.card.reps, 1)
   assert.equal((await point()).evidence.length, 1)
   assert.deepEqual((await store.requireCourse(cwd)).learner.watchouts, ['Empty groups'])
