@@ -20,7 +20,7 @@ function PlannerPanel({ probe, controller }) {
   if (!identity) return <Pending text={uiText("正在连接任务服务…")}/>;
   return <Planner identity={identity} controller={controller}/>;
 }
-function TodoIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg>; }
+function TodoIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg>; }
 export const inject = ['slots', 'connection', 'locale'];
 export function apply(ctx) {
   ctx.effect(() => connectLocale(ctx.locale));

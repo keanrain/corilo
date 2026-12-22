@@ -14,6 +14,10 @@ export function uiText(key, params) {
   if (translate) return translate(key, params);
   return key.replace(/\{(\w+)\}/g, (whole, name) => params?.[name] ?? whole);
 }
+// Surface translated validation messages. Unexpected host errors can include internal IDs.
+export function uiError(message, fallback = '操作失败', tr = uiText) {
+  return tr(typeof message === 'string' && Object.hasOwn(zh, message) ? message : fallback);
+}
 export function connectLocale(service) {
   const dispose = service.register('corilo-todos', dictionaries);
   locale = service;

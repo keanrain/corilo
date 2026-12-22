@@ -1,8 +1,11 @@
+import { decisionLabel, isCancelDecision } from '../decision.js';
+import { useCancellation } from './dialogs.jsx';
 import React, { useState } from 'react';
 import { BellRing, ExternalLink, RotateCcw, Send, X } from 'lucide-react';
-import { apiCall, emitMutated, formatRelativeTime } from './api.js';
+import { apiCall, emitMutated, formatRelativeTime, userError } from './api.js';
 
 export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNotify, onError }) {
+  const [confirmCancel, cancelDialog] = useCancellation(t);
   const [replyDrafts, setReplyDrafts] = useState({});
   const [busyIds, setBusyIds] = useState(() => new Set());
 
@@ -86,6 +89,7 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
         </h2>
       </div>
 
+      {cancelDialog}
       {inbox.map((task) => {
         const isWaiting = task.status === 'waiting_human';
         const isFailed = task.status === 'failed';
@@ -103,7 +107,7 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
                     type="button"
                     className="sa-task-link"
                     aria-haspopup="dialog"
-                    title={`${task.title} (${task.id})`}
+                    title={task.title}
                     onClick={() => onSelectTask(task.id)}
                   >
                     {task.title}
@@ -142,11 +146,13 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
                       <button
                         key={choice}
                         type="button"
-                        className={`sa-sm corilo-sa-choice-btn${choice === '取消任务' ? ' sa-danger' : ''}`}
+                        className={`sa-sm corilo-sa-choice-btn${isCancelDecision(choice) ? ' sa-danger' : ''}`}
                         disabled={busy}
-                        onClick={() => void decide(task.id, choice)}
+                        onClick={() => isCancelDecision(choice)
+                          ? confirmCancel(task.title, () => decide(task.id, choice))
+                          : void decide(task.id, choice)}
                       >
-                        {choice}
+                        {decisionLabel(choice, t)}
                       </button>
                     ))}
                   </div>
@@ -169,7 +175,7 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
             {isFailed && (
               <>
                 {(task.error || task.lastSummary) && (
-                  <p className="corilo-sa-inbox-error">{task.error || task.lastSummary}</p>
+                  <p className="corilo-sa-inbox-error">{task.error ? userError({ message: task.error }) : task.lastSummary}</p>
                 )}
                 <div className="corilo-sa-actions">
                   <button type="button" className="sa-sm sa-primary" disabled={busy} onClick={() => void doRetry(task.id)}>
@@ -178,7 +184,7 @@ export function DecisionInbox({ inbox = [], t, openSession, onSelectTask, onNoti
                   <button type="button" className="sa-sm" onClick={() => onSelectTask(task.id)}>
                     {t('viewDetails')}
                   </button>
-                  <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => void doDismiss(task.id)}>
+                  <button type="button" className="sa-sm sa-danger" disabled={busy} onClick={() => confirmCancel(task.title, () => doDismiss(task.id))}>
                     <X size={12} />{t('dismissFailed')}
                   </button>
                 </div>

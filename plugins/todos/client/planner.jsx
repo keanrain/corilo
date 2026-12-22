@@ -1,4 +1,4 @@
-import { uiText, useTodosLocale } from './i18n.mjs';
+import { uiError, uiText, useTodosLocale } from './i18n.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpDown, Check, Keyboard, Menu, Plus, Search, Trash2, X } from 'lucide-react';
 import { usePlannerKeyboardInset } from './use-planner-keyboard-inset.mjs';
@@ -71,21 +71,58 @@ function PlannerToast({ toast, onDismiss }) {
   );
 }
 
-function ShortcutsDialog({ open, onClose }) {
-  const closeBtn = useRef(null);
-  useEffect(() => {
+// Keep focus in the active modal even while a request disables all its controls.
+function useModalFocus(open, initial, onClose, busy = false) {
+  useLayoutEffect(() => {
     if (!open) return;
-    closeBtn.current?.focus({ preventScroll: true });
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
+    const previous = document.activeElement;
+    const dialog = initial.current.closest('[role="dialog"]');
+    const shell = dialog.closest('.corilo-planner');
+    dialog.tabIndex = -1;
+    const containFocus = (e) => {
+      if (!dialog.contains(e.target)) {
+        (initial.current?.disabled ? dialog : initial.current)?.focus({ preventScroll: true });
       }
     };
+    initial.current.focus({ preventScroll: true });
+    document.addEventListener('focusin', containFocus);
+    return () => {
+      document.removeEventListener('focusin', containFocus);
+      const trigger = previous?.isConnected && previous !== document.body && !previous.disabled
+        ? previous : shell?.querySelector('.planner-drawer-toggle');
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [open, initial]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const dialog = initial.current.closest('[role="dialog"]');
+    if (!dialog.contains(document.activeElement)) {
+      (busy ? dialog : initial.current).focus({ preventScroll: true });
+    }
+    function onKeyDown(e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape' && e.target.tagName !== 'SELECT') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!busy) onClose();
+      }
+      if (e.key !== 'Tab') return;
+      const controls = dialog.querySelectorAll('button:enabled, input:enabled, textarea:enabled, select:enabled');
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!first || !dialog.contains(e.target) || e.target === dialog || e.target === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        ((e.shiftKey ? last : first) ?? dialog).focus({ preventScroll: true });
+      }
+    }
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
+  }, [open, initial, busy, onClose]);
+}
+
+function ShortcutsDialog({ open, onClose }) {
+  const closeBtn = useRef(null);
+  useModalFocus(open, closeBtn, onClose);
 
   if (!open) return null;
   const rows = [
@@ -130,27 +167,13 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
     setColor(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
     setBusy(false);
     setError('');
-    requestAnimationFrame(() => {
-      const el = inputRef.current;
-      if (!el) return;
-      el.focus({ preventScroll: true });
-      if (mode === 'rename') el.select();
-    });
+    if (mode === 'rename') {
+      const frame = requestAnimationFrame(() => inputRef.current?.select());
+      return () => cancelAnimationFrame(frame);
+    }
   }, [open, mode, list?.id, list?.name, list?.color]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape' && !busy) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [open, busy, onClose]);
+  useModalFocus(open, inputRef, onClose, busy);
 
   if (!open) return null;
 
@@ -215,7 +238,7 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
               ))}
             </div>
           </div>
-          {error && <p className="planner-alert" role="alert">{uiText(error)}</p>}
+          {error && <p className="planner-alert" role="alert">{uiError(error)}</p>}
           <div className="planner-modal-footer">
             <button type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
             <button type="submit" className="planner-primary" disabled={busy || !name.trim()}>
@@ -228,53 +251,51 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
   );
 }
 
-function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
+function ConfirmDeleteDialog({ target, trashSnapshot, error, onConfirm, onClose }) {
   const cancelBtn = useRef(null);
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
+  useModalFocus(true, cancelBtn, onClose, busy);
 
-  useEffect(() => {
-    if (!open) return;
-    setBusy(false);
-    cancelBtn.current?.focus({ preventScroll: true });
-    const onKeyDown = (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape' && !busy) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [open, busy, onClose]);
-
-  if (!open) return null;
+  const empty = target.kind === 'empty';
+  const stale = empty && target.snapshot !== trashSnapshot;
+  const list = target.kind === 'list';
+  const title = uiText(empty ? '清空回收站' : list ? '删除清单' : '彻底删除');
+  const message = empty
+    ? uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count: target.count })
+    : list
+      ? uiText('删除清单「{name}」？此操作无法撤销。', { name: target.entry.name })
+      : uiText('彻底删除任务「{title}」？此操作无法撤销。', { title: target.task.title });
 
   async function handleConfirm() {
-    if (busy) return;
+    if (pending.current || stale) return;
+    pending.current = true;
     setBusy(true);
     try {
-      await onConfirm?.();
-      onClose();
+      if (await onConfirm()) onClose();
     } finally {
       setBusy(false);
+      pending.current = false;
     }
   }
 
   return (
     <div className="planner-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div className="planner-modal-dialog planner-confirm-dialog" role="dialog" aria-modal="true" aria-label={uiText('清空回收站')}>
+      <div className="planner-modal-dialog planner-confirm-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="planner-modal-head">
-          <span className="planner-modal-title">{uiText('清空回收站')}</span>
+          <span className="planner-modal-title">{title}</span>
           <button type="button" className="planner-icon-button" aria-label={uiText('关闭')} disabled={busy} onClick={onClose}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        <p className="planner-modal-copy">{uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count })}</p>
+        <p className="planner-modal-copy">{message}</p>
+        {(error || (stale && !busy)) && (
+          <p className="planner-alert" role="alert">{uiError(error || '回收站内容已变化，请关闭弹窗并重新确认。')}</p>
+        )}
         <div className="planner-modal-footer">
           <button ref={cancelBtn} type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
-          <button type="button" className="planner-danger-button" disabled={busy} onClick={() => void handleConfirm()}>
-            {uiText('确认清空')}
+          <button type="button" className="planner-danger-button" disabled={busy || stale} onClick={() => void handleConfirm()}>
+            {uiText(empty ? '确认清空' : '确认删除')}
           </button>
         </div>
       </div>
@@ -303,7 +324,11 @@ export function Planner({ identity, controller = null }) {
   const [sortOpen, setSortOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [listDialog, setListDialog] = useState(null); // null | { mode: 'create' } | { mode: 'rename', entry }
-  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  function requestDelete(target) {
+    set({ error: '' });
+    setDeleteTarget(target);
+  }
   const [collapsed, setCollapsed] = useState(() => new Set());
 
   useLayoutEffect(() => {
@@ -363,11 +388,12 @@ export function Planner({ identity, controller = null }) {
   }, [searchOpen]);
 
   async function navigate(change) {
+    if (s.emptyingTrash) return false;
     if (s.editor && !(await planner.closeEditor({ focus: false }))) return false;
     const sameView = s.view === change.view && s.listId === (change.listId ?? '') && !s.query && !s.priority && !s.completedExpanded;
     setSearchOpen(false);
     setSortOpen(false);
-    setEmptyTrashOpen(false);
+    setDeleteTarget(null);
     setCollapsed(new Set());
     set({
       query: '',
@@ -384,7 +410,7 @@ export function Planner({ identity, controller = null }) {
   useEffect(() => {
     function handleKey(event) {
       if (event.target !== document.body && !shell.current?.contains(event.target)) return;
-      if (shortcutsOpen || listDialog || emptyTrashOpen) return;
+      if (shortcutsOpen || listDialog || deleteTarget) return;
       const typing = event.target.closest('input,textarea,select,[contenteditable="true"]');
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !event.altKey && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
@@ -442,7 +468,7 @@ export function Planner({ identity, controller = null }) {
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [open, s.editor, s.drawer, s.items, s.view, s.zone, sortBy, sortOpen, searchOpen, collapsed, narrow, taskView, shortcutsOpen, listDialog, emptyTrashOpen]);
+  }, [open, s.editor, s.drawer, s.items, s.view, s.zone, sortBy, sortOpen, searchOpen, collapsed, narrow, taskView, shortcutsOpen, listDialog, deleteTarget]);
 
   async function createList(name, color = '') {
     const list = await call('lists/create', { name, ...(color ? { color } : {}) });
@@ -516,7 +542,7 @@ export function Planner({ identity, controller = null }) {
           onOpenCreateList={() => setListDialog({ mode: 'create' })}
           onOpenRenameList={(entry) => setListDialog({ mode: 'rename', entry })}
           onUpdateList={updateList}
-          onDeleteList={deleteList}
+          onDeleteList={(entry) => requestDelete({ kind: 'list', entry })}
           onDropTask={handleDropTask}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           s={s}
@@ -537,13 +563,14 @@ export function Planner({ identity, controller = null }) {
                 </div>
                 {taskView && (
                   <div className="planner-heading-tools">
-                    {s.view === 'trash' && s.items.length > 0 && (
+                    {s.view === 'trash' && !filtered && !s.listId && s.trashSnapshot && s.items.length > 0 && (
                       <button
                         type="button"
                         className="planner-heading-danger-btn"
                         aria-label={uiText('清空回收站')}
                         title={uiText('清空回收站')}
-                        onClick={() => setEmptyTrashOpen(true)}
+                        disabled={s.loading || s.emptyingTrash}
+                        onClick={() => requestDelete({ kind: 'empty', snapshot: s.trashSnapshot, count: s.items.length })}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         <span>{uiText('清空回收站')}</span>
@@ -693,9 +720,9 @@ export function Planner({ identity, controller = null }) {
                   </button>
                 )}
               </header>
-              {!s.editor && s.error && (
+              {!s.editor && !deleteTarget && s.error && (
                 <div className="planner-floating-alert" role="alert">
-                  <span>{uiText(s.error)}</span>
+                  <span>{uiError(s.error)}</span>
                   <button type="button" className="planner-icon-button planner-floating-alert-close" aria-label={uiText('关闭')} onClick={() => set({ error: '' })}>
                     <X size={14} aria-hidden="true" />
                   </button>
@@ -705,6 +732,7 @@ export function Planner({ identity, controller = null }) {
                 <div className="planner-card-scroll">
                   <PlannerTaskList
                     {...planner}
+                    onRequestPurge={(task) => requestDelete({ kind: 'task', task })}
                     narrow={narrow}
                     sortBy={sortBy}
                     collapsed={collapsed}
@@ -745,12 +773,25 @@ export function Planner({ identity, controller = null }) {
         }}
         onClose={() => setListDialog(null)}
       />
-      <ConfirmEmptyTrashDialog
-        open={emptyTrashOpen}
-        count={s.items.length}
-        onConfirm={emptyAllTrash}
-        onClose={() => setEmptyTrashOpen(false)}
-      />
+      {deleteTarget && (
+        <ConfirmDeleteDialog
+          target={deleteTarget}
+          trashSnapshot={s.trashSnapshot}
+          error={s.error}
+          onConfirm={async () => {
+            try {
+              if (deleteTarget.kind === 'empty') return await emptyAllTrash(deleteTarget.snapshot);
+              if (deleteTarget.kind === 'task') return await planner.purgeDeletedTask(deleteTarget.task);
+              await deleteList(deleteTarget.entry.id);
+              return true;
+            } catch (err) {
+              set({ error: err.message });
+              return false;
+            }
+          }}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </section>
   );

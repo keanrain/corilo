@@ -17,9 +17,9 @@ function invalid(message) {
 }
 
 function describeMap(view, revision, receipt) {
-  if (!view) return { text: '学习地图 · 尚无课程。临时提问可以直接解答。', stats: null }
+  if (!view) return { text: '学习路线 · 尚无课程。临时提问可以直接解答。', stats: null }
   const { goal, resume, learner, stats, capstone, chapters, domain } = view
-  const lines = [receipt ?? `学习地图 · ${line(goal)}（${stats.mastered}/${stats.total} 已证实）`]
+  const lines = [receipt ?? `学习路线 · ${line(goal)}（${stats.mastered}/${stats.total} 已证实）`]
   if (resume) {
     lines.push(`接着上次学 [${resume.kpId}] ${resume.headline}`)
     if (resume.lastAccomplished) lines.push(`上次完成了${resume.lastAccomplished}`)
@@ -32,7 +32,7 @@ function describeMap(view, revision, receipt) {
   if (revision) lines.push('expected=' + revision)
   const current = stats.current
   const finished = stats.total > 0 && stats.mastered === stats.total
-  const next = current ? `建议从 [${current.id}] ${current.title} 开始` : (finished ? '路线已证实' : '暂无待学习节点')
+  const next = current ? `建议从 [${current.id}] ${current.title} 开始` : (finished ? '路线已证实' : '暂无待学习的知识点')
   lines.push(`${domain} · ${next} · ${stats.due} 项到期`)
   if (capstone) {
     lines.push(`终局任务 ${capstone.task}`)
@@ -120,7 +120,7 @@ async function update(args, cwd, now, options) {
   if (label === undefined) invalid('更新时请提供节点状态、criterion、learnerPatch 或 resume。')
   // An unversioned bookmark/profile receipt omits the outline. It cannot
   // authorize a full replacement of a route the tutor may not have seen.
-  return describeMap(view, args.expected ? revision : undefined, `学习地图 · 已更新「${line(label)}」`)
+  return describeMap(view, args.expected ? revision : undefined, `学习路线 · 已更新「${line(label)}」`)
 }
 
 export const learnMap = {
@@ -185,7 +185,7 @@ export const learnMap = {
     }
     const { view, revision } = await saveMapSnapshot(cwd, { patch, expected: args.expected }, now, options)
     if (args.learner !== undefined) view.learner = await patchLearnerProfile(cwd, args.learner, now)
-    const receipt = `学习地图 · 已保存「${line(view.goal)}」（${view.stats.total} 站）`
+    const receipt = `学习路线 · 已保存「${line(view.goal)}」（${view.stats.total} 个知识点）`
     return { ...describeMap(view, revision, receipt), didSaveGoal: view.goal }
   },
 }

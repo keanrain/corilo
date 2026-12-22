@@ -415,7 +415,8 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
   const other = { id: 'other', ctx, session: { id: 'other' } };
   ctx.provide('agents', { list: () => [main], get: () => main });
   let allowed = true;
-  ctx.provide('learningTopics', { allowsCoordinator: async () => allowed });
+  const topics = { allowsCoordinator: async () => allowed, allowsCoordinatorSession: () => allowed };
+  ctx.provide('learningTopics', topics);
   const store = new superagent.SuperagentStore(':memory:');
   store.setMasterSessionId(main.id);
   const runtime = new superagent.SuperagentRuntime(ctx, store);
@@ -426,6 +427,13 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
   const tool = ctx.tools.get('learning_topics_list', main);
   assert.ok(tool);
   assert.equal(ctx.tools.get(tool.name, other), undefined);
+  const checkSession = topics.allowsCoordinatorSession;
+  delete topics.allowsCoordinatorSession;
+  runtime.handleSessionEvent(main.session, { type: 'turn/start' });
+  await settle();
+  assert.equal(ctx.tools.get(tool.name, main), undefined);
+  await assert.rejects(runtime.authorizeLearning(main), { status: 403 });
+  topics.allowsCoordinatorSession = checkSession;
   allowed = false;
   runtime.handleSessionEvent(main.session, { type: 'user/message' });
   await settle();
@@ -599,7 +607,7 @@ test('DSH blocks an archived parent mid-turn, then explicit retry replaces the c
   await t.waitFor(() => assert.ok(!runtime.pumping));
   const failed = runtime.getTaskWithReports(task.id);
   assert.equal(failed.status, 'failed');
-  assert.match(failed.reports[0].summary, /blocked.*主 Session 已归档.*old/);
+  assert.match(failed.reports[0].summary, /blocked.*主对话已归档.*old/);
   assert.equal(failed.idleNudges + failed.steps + failed.turns + failed.totalTokens, 0);
   assert.equal(store.getMasterSessionId(), active.id);
   assert.equal(runtime.getStatusSummary().masterArchived, false);
@@ -671,7 +679,7 @@ test('recovery prefers the dispatching coordinator, never chooses by list order 
   const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
   t.after(() => { runtime.stop(); store.close(); });
   runtime.setMasterSession('old');
-  await assert.rejects(runtime.ensureMasterSession(), /多个.*master\/bind/);
+  await assert.rejects(runtime.ensureMasterSession(), /多个.*重新绑定主对话/);
   assert.equal(store.getMasterSessionId(), 'old');
   store.setPaused(true);
   const dispatch = superagent.createMasterTools(runtime).find(tool => tool.name === 'superagent_dispatch');
@@ -994,7 +1002,7 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
     signal: new AbortController().signal,
   });
   assert.equal(bareRes.kind, 'success');
-  assert.match(bareRes.text, /0 running, 0 queued/);
+  assert.match(bareRes.text, /运行中 0 running .*排队 0 queued .*待处理 0 pending/);
 
   // Argued invocation dispatches a worker task with 0 LLM tokens
   const runRes = await dispatchCmd.handler({
@@ -1004,7 +1012,9 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
     signal: new AbortController().signal,
   });
   assert.equal(runRes.kind, 'success');
-  assert.match(runRes.text, /Dispatched \[sa-[a-f0-9]+\] Refactor auth middleware/);
+  assert.equal(runRes.text, '已派发 / Dispatched · Refactor auth middleware');
+  assert.match(dispatchCmd.description, /查看任务状态/);
+  assert.match(dispatchCmd.input.hint, /任务描述 .*task brief/);
 
   const statusRoute = routes.get('/api/corilo-superagent/status');
   const statusJson = await (await statusRoute.fetch(new Request('http://localhost/api/corilo-superagent/status', {
@@ -1308,13 +1318,15 @@ test('idle escalation pauses task with plain Chinese copy and decideTask cancels
   emitTurnEnd('worker-idle-1', 2);
   const afterSecond = store.getTask(task.id);
   assert.equal(afterSecond.status, 'waiting_human');
-  assert.equal(afterSecond.lastSummary, 'Worker 停止了回复但没有提交任务结果，已暂停并释放并发名额。');
-  assert.equal(afterSecond.humanAction, '你可以让 Worker 整理目前进展并提交结果、继续执行原任务，或直接取消。');
+  assert.equal(afterSecond.lastSummary, '任务停止回复，尚未提交结果，已暂停。');
+  assert.equal(afterSecond.humanAction, '请选择整理并提交目前的结果、继续执行原任务，或取消任务。');
   assert.deepEqual(afterSecond.decisionOptions, ['整理当前结果并提交', '继续执行原任务', '取消任务']);
 
   // Choosing 取消任务 cancels the task directly
   const cancelled = await runtime.decideTask(task.id, '取消任务');
   assert.equal(cancelled.status, 'cancelled');
+  const other = store.createTask({ title: 'English choice', brief: 'Cancel via decision card' });
+  assert.equal((await runtime.decideTask(other.id, { choice: 'Cancel task' })).status, 'cancelled');
 });
 
 test('legacy 0.6.8 queued tasks with depends_on_json wait for upstream and fail if upstream failed', async (t) => {

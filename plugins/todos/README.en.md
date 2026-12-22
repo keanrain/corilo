@@ -37,14 +37,23 @@ Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths f
 ./node_modules/.bin/dsh web --patch /absolute/todos.patch.yml --no-open --port 3000
 ```
 
-Open the private authenticated URL printed by Harness and select Tasks in the sidebar. For a persistent service keep the working directory, port, `DSH_HOME` and `DSH_AGENTS_HOME` stable.
+Open the private authenticated URL printed by Harness and select Todos in the sidebar. For a persistent service keep the working directory, port, `DSH_HOME` and `DSH_AGENTS_HOME` stable.
 
 ## Planner v3
 
-- Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list.
+- Type `/todo` in chat to browse today’s and overdue tasks. Type `/todo tomorrow 3pm Submit report` to add a scheduled task.
+- Quick entry recognizes dates. Tasks support color-coded lists, priorities, time ranges, reminders, sorting, moving, deletion and restoration. Move or delete all remaining tasks, including completed ones, before deleting a list. The interface asks for confirmation before deleting a list, permanently deleting an individual task or emptying Trash.
+- You can edit another task during quick entry. If you switch views or open another editor before the new task is saved, your current selection and input stay in place.
+- Empty Trash appears only when there are no filters. The confirmation shows the count when the dialog opened. If a task is added, restored or deleted again, close the dialog and review the refreshed list before confirming again.
 - Month, week, day and agenda views display tasks with a start. Rescheduling on the calendar updates the same task. All-day entries use dates and timed entries use explicit instants. Ends are exclusive.
-- Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. In-app notifications remain available after closing the page.
-- Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 removed the old write-version checks and request receipts. Check existing records when a write outcome is uncertain.
+- Reminders persist. Browser alerts need permission and an open page. A claim allows one delivery attempt. Reminders claimed together produce one in-app alert and at most one browser notification. Open the summary to view each reminder individually.
+- Agent tools include `corilo_todos_list`, `corilo_todos_read`, `corilo_todos_create`, `corilo_todos_update` and `corilo_todos_export`. `corilo_calendar_list` only queries a time range. v3 does not keep durable write receipts.
+
+### Writes and retries
+
+The HTTP endpoint `tasks/create` requires both `value` and `requestId`. A missing ID returns `schedule/400` without creating a task. Quick entry, the new task editor and Duplicate keep the request ID until the creation is confirmed. Retrying the same submission reuses the ID. Changing the submitted content or starting another creation after success generates a new ID. The service caches only the last 500 keyed creations in memory. If a reply is lost, check the task list first. Retries after a page reload, service restart or cache eviction can create duplicates.
+
+Unfiltered Trash results from `tasks/list` include `trashSnapshot`. Pass this value as the required `snapshot` argument to `tasks/empty-trash`. The server verifies the snapshot and empties Trash in one write transaction. A changed snapshot returns `schedule/409`. A missing or invalid snapshot returns `schedule/400`. Both errors leave every task intact. Save drafts and reload older pages after upgrading.
 
 ## Export and backup
 

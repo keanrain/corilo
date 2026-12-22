@@ -17,6 +17,7 @@ const learningTools = [
 function lastRevision(request) {
   return JSON.stringify(request.messages.at(-1)).match(/expected=([a-f0-9]{64})/)?.[1]
 }
+const reminderTime = new Date(Date.now() + 3600000).toISOString().slice(11, 16)
 const plan = [
   { name: 'learn_map', input: { action: 'read' }, expect: /尚无课程/ },
   { name: 'write', input: { file_path: '.learn/blocked.txt', content: 'refuse' }, blocked: true },
@@ -46,7 +47,7 @@ const plan = [
   } },
   { name: 'learn_map', input: { action: 'update', resume } },
   { name: 'learn_review', input: { action: 'due' } },
-  { name: 'learn_review', input: { action: 'remind', time: new Date(Date.now() + 3600000).toISOString().slice(11, 16) } },
+  { name: 'learn_review', input: { action: 'remind', time: reminderTime } },
 ]
 
 for (const useDecisions of [false, true]) {
@@ -54,7 +55,7 @@ for (const useDecisions of [false, true]) {
   try {
     const { log, requests } = await runProfile({
       work, driver: join(import.meta.dirname, 'driver/index.js'), useDecisions, archive: process.env.LEARN_ANYTHING_ARCHIVE,
-      env: { TZ: 'UTC', EXPECT_DECISIONS: useDecisions ? '1' : '0' }, mock: { plan },
+      env: { TZ: 'UTC', EXPECT_DECISIONS: useDecisions ? '1' : '0', EXPECT_REMINDER_TIME: reminderTime }, mock: { plan },
     })
     assert.match(log, /Tutor host checks passed/)
     const tutor = requests.filter(r => r.tools?.some(t => t.name === 'learn_map'))

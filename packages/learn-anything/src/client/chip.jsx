@@ -45,7 +45,7 @@ export function ReviewChip(props) {
   const prompt = usePrompt(props)
   const due = useLiveStats(sessionId, props.useProjection(STATS_KEY))?.due
   if (!sessionId || !(due > 0)) return null
-  const hint = t(prompt ? 'chip.dueTooltip' : 'chip.busy')
+  const hint = t(prompt?.append ? 'chip.append' : prompt ? 'chip.dueTooltip' : 'chip.busy')
   return (
     <button type="button" className="la-task-entry la-chip" disabled={!prompt} title={hint} aria-description={hint}
       onClick={() => prompt?.(t('prompt.reviewWarmup'))}>

@@ -8,6 +8,74 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 统一当前插件的写入接口
+
+分支 `feat/focus-and-linked-learning-notes` 在 `7d350a6` 之后移除了旧客户端的写入回退。更新时请先保存页面里的草稿，用同一提交构建联用的插件，重启服务后刷新网页。此次调整没有迁移数据库或删除历史记录。
+
+| 实现 | 调用要求与验证 |
+|---|---|
+| Todos · `f2e81ae` | HTTP `tasks/create` 必须携带 `requestId`。缺失时返回 `schedule/400`，任务数不变。复制成功后丢失回包，重试复用编号，确认后再次复制产生新编号。去重缓存限当前进程最近 500 次带编号的创建。 |
+| SuperAgent · `964d123` | 首次创建记忆也必须先读目标。省略或传入过期的 `expectedRevision` 返回 `superagent/409`。Tutor 必须同时提供会话和当前轮次的授权检查，缺少检查时隐藏学习工具。 |
+| Tutor · `ed89e9c` | 加入待办要求 Planner v3 支持带编号的创建，转存要求 Files.md 提供按名创建。学习记录面板已去掉旧编辑器的保存与草稿逻辑。关闭最后一个面板后清空记录缓存，保留学习路线与转存草稿。 |
+
+在临时工作区用合成数据、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 验证。Tutor 300、Todos 77、SuperAgent 48、仓库工具 20、启动测试 9，共 454 项通过。Notes 源码未变，本轮经四插件联测验证。
+
+- `check:dsh` 和 `test:data:boot` 通过。恢复的实例保留主对话、导师会话、学习进度、资料和记忆。真实 Cordis 和 DSH Web 使用本机模拟模型，Tutor 两种配置各 18 次调用，SuperAgent 捕获 7 次模型请求。
+- Chromium 通过四插件联测、Todos 规划和双语、SuperAgent 概览和子对话、Tutor 主流程与原生交互，以及旧应用的三套浏览器回归。Tutor 主流程首次并行复跑遇到连接重置，单独重跑通过。原生交互测试改为等待宿主确认输入框已清空，再触发下一步卡片，复测通过。
+- 本机缺少 SQL 沙箱，宿主拒绝无隔离执行。未使用线上模型或实体手机。
+
+## 8d13d72 审查后的九项修复
+
+以下编号对应两轮改造的审查报告。复查使用分支 `feat/focus-and-linked-learning-notes` 上的四个实现提交。
+
+| 审查项 | 实现提交 | 复查步骤和预期 |
+|---|---|---|
+| 1、3、7 · Todos | `6f9fe9f`、`39dc45d` | 筛选回收站后隐藏清空按钮。确认期间即使任务数量不变，换掉其中一条也会拒绝原确认。延迟快速添加响应，再编辑另一条任务，检查标题、正文、焦点和落库内容。快速添加和完整表单丢失成功回包后，原样重试各只产生一条任务。 |
+| 2、8 · SuperAgent | `1da9664` | 对超限记忆文件执行追加或替换，检查含 CRLF、空行和多字节字符的原文件逐字节不变。切换插件或主对话后，按路径找回草稿。文件被外部修改时停止保存。 |
+| 4、6 · Tutor | `dd10bf8` | 从旧对话卡片打开已移出路线的知识点，只读查看原记录并可下载。同名知识点在复习、纠错和学徒练习中按章节及章内位置区分。 |
+| 5、9 · Tutor 与 Todos、Notes | `dd10bf8` | 修改学习目标或下一步后，待办草稿保留原始来源、标题、日期和请求编号。单篇转存前只修改来源，首次确认不创建文件，保留自定义文件名并更新预览。重新确认后，文件内容与新预览一致。 |
+
+**升级提示**　`tasks/empty-trash` 要求传入未筛选回收站的 `trashSnapshot` 作为 `snapshot`。缺失或格式错误返回 `schedule/400`，过期返回 `schedule/409`。请先保存草稿再刷新旧页面。页面草稿保存在内存中。Todos 请求去重仅覆盖当前服务进程最近 500 次带编号的创建。刷新页面、重启服务或缓存淘汰后，请先核对任务列表。
+
+在 Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 上使用临时工作区和合成数据复查。
+
+- `check:dsh` 通过。Tutor 299、SuperAgent 48、Todos 77、Notes 80、仓库工具 20、启动测试 9，共 533 项通过。Notes 使用 restic 0.18.0 验证加密备份和逐字节恢复。Tutor 构建压缩了内联 CSS 的空白字符，客户端为 216,827 字节，保留 225,000 字节上限。
+- 真实 Cordis 和 DSH Web 搭配本机模拟模型，Tutor 的两种 `useDecisions` 配置各完成 18 次调用，SuperAgent 捕获 7 次模型请求。Chromium 通过 Tutor 六套脚本、Todos 规划和双语、SuperAgent 概览和子对话、四插件联测 `launcher/test/plugins_browser.py` 及旧应用的 `browser_smoke.py`、`browser_review.py` 和 `browser_sync.py`。
+- 本机没有可用的 SQL 沙箱，已确认宿主拒绝无隔离执行。窄屏和触摸由 Chromium 模拟，未使用实体手机或线上模型。
+
+## 四插件交互与按需批量转存
+
+分支 `feat/focus-and-linked-learning-notes` 的 `991c72c` 接续下节的改动。原改造表中剩余 19 项的实现和复查入口如下。
+
+| 编号 | 复查入口 | 预期表现 |
+|---|---|---|
+| B02–B04 | 定时历史、学习主题、提问框、任务和清单 | 迟到的结果不覆盖当前选择，各行独立显示进度。推进目标保留提问草稿。完成目标、取消任务、永久删除和删除清单都可在确认前退出。 |
+| B05、B08 | Todos 提醒和 SuperAgent 收件箱 | 同一轮到期提醒合并展示，仍可逐条打开。常规操作只提示一次，静态收件箱降低轮询频率。 |
+| B06–B07 | 导师对话、阶段栏和路线栏 | 只在输入框旁主动提示复习。切回主题不强制展开侧栏。已有草稿时，快捷操作追加或展示预览，保留原文且不发送。 |
+| D01–D03 | 两种语言下的导航、设置、卡片和命令 | 核对主对话、学习主题、知识点、回收站等称呼。检查 `/note`、`/todo`、`/dispatch` 的提示和 `/review` 按名称选择知识点。 |
+| D04–D09、E01 | 编辑器、导航、卡片与弹窗 | 检查复选框、标题、顶部留白、窄屏换行、主题对比度、触控入口及键盘焦点。Files.md 上游文件保持原样。 |
+| E02 | 笔记预览、学习路线、任务产出 | 导师会话中的精读操作只填入输入框。可从学习路线加待办、从任务打开工作区产出。 |
+| E03 | 学习记录下方的「批量存到笔记」 | 按当前学习路线预览、查重并确认。仅新建文件，保留原件。结果清单不含正文。保存后关联失败时先核对文件，再关联已有笔记。 |
+
+批量转存不会自动运行，也不遍历其他课程。归档和学习证据仍可从 Tutor 导出。阶段栏偏好和草稿按会话保留在当前页面，刷新前请保存草稿。
+
+本轮验证使用临时工作区、合成数据、Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1`。
+
+- `check:dsh` 通过。Tutor 294、SuperAgent 45、Todos 76、Notes 80、仓库工具 20、启动测试 9，共 524 项通过。Notes 使用临时解包的 restic 0.18.0 复跑全套，包含加密备份和逐字节恢复。Tutor 客户端构建为 223,291 字节，测试上限从 215,000 调整至 225,000 字节。
+- 真实 Cordis、DSH Web 搭配本机模拟模型启动。Tutor 的两种 `useDecisions` 配置分别完成 18 次工具调用，SuperAgent 捕获 7 次模型请求。Chromium 通过 Tutor 六套脚本、SuperAgent 概览和子对话、Todos 规划和双语、Notes 工作区、核心流程和双语，以及旧应用的 `browser_smoke.py`、`browser_review.py` 和 `browser_sync.py`。
+- `python3 launcher/test/plugins_browser.py` 通过。取消批量预览后文件和关联均未改变，确认后保留原记录和已有文件，再次预览跳过两条已关联记录。用 `/note` 预览并精读新笔记后，原提问仍在输入框里。Todos 专项验证中，5 条同轮提醒产生 1 条站内提示和 1 次模拟获授权的通知调用，两个入口均可查看 5 条提醒。
+- 以 Chromium 模拟窄屏和触摸，用宿主 CSS 变量验证顶部避让。对比度只抽测了双主题下的关键文字和控件。原生桌面窗口、系统通知实际投递、实体 iOS 键盘和线上模型仍待验证。宿主没有可用的 SQL 沙箱，拒绝无隔离执行。
+
+## 学习记录、转存与会话提醒
+
+分支 `feat/focus-and-linked-learning-notes` 基于 `d925359`。SuperAgent 的记忆保护和会话活动见 `0713ff2`，Todos 的提交与清空保护见 `0aa37f7`，Tutor 的学习记录、笔记关联、提醒与输入法处理见 `74721e7`，四插件联测见 `62b513c`。
+
+- 在 Linux、Node.js `24.22.3` 和 DSH `0.3.0-rc.1` 下，`check:dsh` 通过。SuperAgent、Todos 和 Tutor 分别通过 42、76 和 291 项测试。Notes 的 plugin、workspace、storage、rename、create 五组测试通过 30 项，仓库工具和启动测试分别通过 20 和 9 项。
+- 用临时工作区、合成数据和本机模拟模型验证真实 Cordis 与 DSH Web。SuperAgent 启动和概览、Todos 打包安装与启动、Planner 和语言切换通过。Tutor 两种 `useDecisions` 配置各完成 18 次工具调用，六组 Chromium 脚本全部通过。旧应用的 `browser_smoke.py`、`browser_review.py`、`browser_sync.py` 也通过。
+- `python3 launcher/test/plugins_browser.py` 通过。覆盖预览后版本变化、同名保护、跨面板恢复草稿、文件更名后重新关联和解除关联保留文件。模拟写入成功后响应丢失，Notes 关联已有文件保留后续编辑，Todos 使用原请求编号重试只生成一条任务。
+- 升级前先保存旧编辑页中的内容。草稿只保存在当前页面内存中。学习记录和 Notes 文档独立保存，打开时按笔记库标识和相对路径查找，不会双向同步。已有复习提醒保持原状。
+- 输入法使用合成键盘事件，窄屏使用 Chromium 模拟。没有验证系统输入法、实体手机或线上模型。宿主拒绝无隔离执行，未验证沙箱内 SQL 运行。
+
 ## Learn Anything `0.4.0-alpha.12` 左侧学习主题总览收尾与独立安装验证
 
 衔接 PR #60（`23568a45f56cc989f343b6f9a256727cdb214315`，新增左侧栏「学习」主题总览面板、待复习角标与 `/api/learn-anything/topics/*` 路由），分支 `release/learn-anything-0.4.0-alpha.12` 的发布提交 `37206589c6bbaaf0a86b751643bba335566b3161` 完成五项收尾修复并升版为 `@corilo/learn-anything@0.4.0-alpha.12`，随后合入对抗审查修复提交 `a7dd4eeff096765aead949c3a2414c1419428539`（`standaloneTopicsRoot` 权限与受管实例回退、Cordis 代理引用清理、4xx 清除幂等 `requestId`、首次加载期间变更补刷、修饰键放行、`requestId` 预校验、`TOPIC_NOT_FOUND` 错误码及 `\p{Cf}` 字符拦截）与回归单测修复提交 `0446f1205ababc775cab43dfbc66d3b695115ab9`（导师市场索引已重新固定到 `0446f1205ababc775cab43dfbc66d3b695115ab9`，合并时请使用 `--merge` 保留此提交）：① 独立安装未设置 `CORILO_INSTANCE_ROOT` 或 `topicsRoot` 且不存在 `/var/lib/deepseek-harness/corilo/instance/learning` 时回退至 `$DSH_HOME/corilo-learn-anything/topics`（或 `~/.dsh/corilo-learn-anything/topics`），保留已有实例目录兼容且不自动迁移；② 改名冲突返回 `409 DUPLICATE_TOPIC` 并统一本地化 `topics.duplicateName` / `topics.invalidName`，消除中文界面的英文原始错误泄漏；③ 根级监听 `onMapSaved`、`learn-anything/stats` 会话投影与页面可见性，在导师记录回访或改图后实时更新左侧栏待复习角标（仅通过 `ctx.get` 访问 Cordis 可选服务，避免未声明 `inject` 触发 Proxy 异常）；④ 新建与打开主题在重试时保持幂等 `requestId` 并不再被全量 `topics/list` 阻塞会话跳转；⑤ 补齐筛选栏 ARIA `tablist`/`tabpanel` 键盘导航、复用共享 `.la-overview` 令牌层，并同步双语文档（`packages/learn-anything/README*.md`、`PROMPT.md`、`CHANGELOG.md`、`docs/DESIGN*.md`、`docs/TECHNICAL_DESIGN*.md`、`docs/RELEASING*.md`）。

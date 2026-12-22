@@ -26,6 +26,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
@@ -38,22 +39,24 @@
   white-space: nowrap;
   font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
 }
 
 .corilo-notes-preview-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
+.corilo-notes-preview-study,
 .corilo-notes-preview-open,
 .corilo-notes-preview-refresh,
 .corilo-notes-preview-retry {
   flex-shrink: 0;
   padding: 4px 10px;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--ui-r-md);
   border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.3));
   background: var(--dsw-alias-bg-layer-1, transparent);
   color: var(--dsw-alias-label-primary, inherit);
@@ -64,9 +67,10 @@
 }
 
 .corilo-notes-preview-refresh {
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
 }
 
+.corilo-notes-preview-study:hover:not(:disabled),
 .corilo-notes-preview-open:hover:not(:disabled),
 .corilo-notes-preview-refresh:hover:not(:disabled),
 .corilo-notes-preview-retry:hover:not(:disabled) {
@@ -74,13 +78,15 @@
   color: var(--dsw-alias-label-primary, inherit);
 }
 
+.corilo-notes-preview-study:focus-visible,
 .corilo-notes-preview-open:focus-visible,
 .corilo-notes-preview-refresh:focus-visible,
 .corilo-notes-preview-retry:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
 }
 
+.corilo-notes-preview-study:disabled,
 .corilo-notes-preview-open:disabled,
 .corilo-notes-preview-refresh:disabled,
 .corilo-notes-preview-retry:disabled {
@@ -97,7 +103,7 @@
 
 .corilo-notes-preview-status {
   margin: 0;
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
 }
 
 .corilo-notes-preview-error-wrap {
@@ -109,7 +115,7 @@
 
 .corilo-notes-preview-error {
   margin: 0;
-  color: var(--dsw-alias-state-error-primary, #dc2626);
+  color: var(--ui-red);
 }
 
 .corilo-notes-preview-lines {
@@ -143,9 +149,9 @@
   height: 28px;
   padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.28));
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--ui-r-md);
   background: var(--dsw-alias-bg-layer-1, transparent);
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--ui-fg-muted);
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -158,7 +164,7 @@
 }
 
 .corilo-notes-preview-more-btn:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
 }
 
@@ -210,7 +216,7 @@
 }
 
 .corilo-notes-doc-action:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
 }
 
@@ -291,14 +297,14 @@
   margin-top: 4px;
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-label-secondary, rgba(128, 128, 128, 0.85));
+  color: var(--ui-fg-muted);
 }
 
 .corilo-notes-settings-badge {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--ui-r-md);
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12));
   color: var(--dsw-alias-label-primary, inherit);
   font-size: 12px;
@@ -312,7 +318,7 @@
   font-size: 12px;
   line-height: 18px;
   padding: 2px 8px;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: var(--ui-r-md);
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12));
   color: var(--dsw-alias-label-primary, inherit);
   white-space: nowrap;
@@ -321,7 +327,7 @@
 .corilo-notes-settings-value {
   font-size: 13px;
   line-height: 20px;
-  color: var(--dsw-alias-label-secondary, rgba(128, 128, 128, 0.85));
+  color: var(--ui-fg-muted);
   white-space: nowrap;
 }
 
@@ -329,7 +335,7 @@
   margin: 0 0 14px;
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-state-error-primary, #dc2626);
+  color: var(--ui-red);
 }
 
 .corilo-notes-settings-actions {
@@ -345,7 +351,7 @@
   justify-content: center;
   height: 32px;
   padding: 0 12px;
-  border-radius: var(--dsw-radius-md, 8px);
+  border-radius: var(--ui-r-md);
   font-family: inherit;
   font-size: 13px;
   line-height: 20px;
@@ -356,7 +362,7 @@
 }
 
 .corilo-notes-settings-btn:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #4176e6);
+  outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
 }
 
@@ -378,4 +384,17 @@
 
 .corilo-notes-settings-btn-outline:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.corilo-notes-preview button, .corilo-notes-doc-action { min-height: var(--ui-h-md); }
+.corilo-notes-settings summary { cursor: pointer; padding: 10px 0; color: var(--ui-fg-muted); }
+.corilo-notes-settings summary:focus-visible,
+.corilo-notes-selection-action:focus-visible,
+.corilo-notes-doc-action:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+@media (any-pointer: coarse), (hover: none) {
+  .corilo-notes-preview button, .corilo-notes-settings button, .corilo-notes-settings summary,
+  .corilo-notes-doc-action, .corilo-notes-selection-action { min-height: 44px; min-width: 44px; }
 }

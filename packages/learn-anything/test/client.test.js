@@ -9,7 +9,7 @@ import { transformSync } from 'esbuild'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  changeDocument, createDraftRegistry, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, notePatch, request, usePrompt,
+  changeDocument, createDraftRegistry, currentTopic, emptyRevision, errorLabel, mapDraft, mapPatch, request, usePrompt,
 } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
@@ -84,10 +84,15 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
   assert.equal(tab.id, 'corilo-learn')
   assert.equal(tab.kind, tab.id)
   assert.equal(tab.keepMounted, true)
-  assert.equal(tab.guide[0].title(), '学习')
+  assert.equal(tab.guide[0].title(), '学习路线')
   assert.equal(definition.kind, 'corilo-learn-visual')
   assert.equal(definition.target, 'chat')
   assert.equal(definitions.get('corilo-learn-sources')?.target, 'chat')
+  const record = definitions.get('corilo-learn-record')
+  const saved = { type: 'tool/result', surfaceOp: 'append', seq: 9, data: { meta: { learnRecord: { kpId: 'a' } } } }
+  assert.equal(record.match(saved).id, '9')
+  assert.equal(record.match({ ...saved, data: { ...saved.data, message: { isError: true } } }), null)
+  assert.deepEqual({ ...record.start({}, { event: saved }) }, { anchorSeq: 9, kpId: 'a' })
   const event = { type: 'tool/result', surfaceOp: 'append', seq: 8, data: { meta: { learnVisual: { kind: 'simulate' } } } }
   assert.equal(definition.match(event).id, '8')
   assert.equal(definition.match({ ...event, surfaceOp: 'replace' }), null)
@@ -101,8 +106,8 @@ test('DSH receives one retained guide tab, chat event definitions and compact to
     assert.match(render(row, { phase: 'call' }), /…/)
     const block = { content: [{ type: 'text', text: 'Recorded\nPrivate assessment' }] }
     const html = render(row, { phase: 'result', block })
-    assert.match(html, /Recorded/)
-    assert.doesNotMatch(html, /Private assessment/)
+    assert.match(html, /<span>[^<]+<\/span>/)
+    assert.doesNotMatch(html, /Recorded|Private assessment/)
     assert.match(render(row, { phase: 'result', block: { ...block, isError: true } }), /未能完成/)
   }
 })
@@ -116,6 +121,10 @@ test('resume is first and contains the phenomenon, last action, next step and ar
   assert.doesNotMatch(html, /Hidden hint|PRIVATE/)
   const archived = { ...map, resume: null, chapters: [{ ...map.chapters[0], kps: [{ ...kp, verified: true }] }] }
   const english = render(MapView, { doc: { view: archived }, t: en })
+  const active = { ...archived, stats: { ...archived.stats, current: { id: kp.id, title: kp.title } } }
+  const todos = { id: 'todos', kind: 'todos', create() {}, open() {} }
+  assert.match(render(MapView, { doc: { view: active }, todos, t: en }), /data-action="to-todos"/)
+  assert.doesNotMatch(english, /data-action="to-todos"/)
   assert.match(english, /Fluent/)
   assert.doesNotMatch(english, /Pick up where|Self-rated/)
   assert.match(render(MapView, { doc: { view: null }, t: en }), /What would you like to solve/)
@@ -137,6 +146,9 @@ test('map writes are restricted to the edited fields and never echo tutor-owned 
 test('notes fall back to an active topic after the selected or resumed node was removed', () => {
   const course = { ...map, chapters: [{ kps: [{ id: 'skip', status: 'skipped' }, { id: 'new' }, { id: 'other' }] }] }
   assert.equal(currentTopic(course, 'a'), 'new')
+  assert.equal(currentTopic(course, 'a', true), 'a')
+  assert.equal(currentTopic(undefined, 'a', true), 'a')
+  assert.equal(currentTopic(course, undefined, true), 'new')
   assert.equal(currentTopic(course, 'other'), 'other')
   assert.equal(currentTopic({ ...course, chapters: [] }, 'a'), undefined)
   assert.equal(currentTopic({ ...course, stats: { current: { id: 'other' } } }, 'a'), 'other')
@@ -153,20 +165,18 @@ const note = {
     facts: [{ prompt: 'Question', answer: 'Historic fact' }],
   },
 }
-test('notes show sources, linked criteria and collapsed historical records, and only submit changed fields', () => {
+test('learning records preserve sources, criteria and archives without an independent editor', () => {
   const doc = { base: { revision: 'v1' }, view: note, pages: new Map() }
   const html = render(NotesView, { doc, course: map })
   assert.match(html, /<details class="la-sheet la-archive">/)
   for (const value of ['Count guests', 'm-ab12#3', 'Earlier words', 'A → B', 'Historic fact', '导出 .md']) assert.ok(html.includes(value), value)
-  assert.deepEqual(notePatch(note, note), {})
-  const draft = { ...note, entries: [
-    { ...note.entries[0], source: '' }, note.entries[1], { key: 'local', kind: 'pitfall', text: 'Four' },
-  ] }
-  assert.deepEqual(notePatch(note, draft), {
-    upsertEntries: [{ id: '1', kind: 'aha', text: 'One', source: '' }, { kind: 'pitfall', text: 'Four' }],
-    removeEntryIds: ['3'],
-  })
-  assert.deepEqual(notePatch(note, { ...note, intuition: '' }), { intuition: '' })
+  assert.doesNotMatch(html, /<textarea|save-note|add-entry|remove-entry|to-notes/)
+  assert.match(html, /First draft/)
+  assert.match(html, /data-action="export-course"/)
+  const linked = render(NotesView, { doc: { ...doc, base: { ...doc.base, link: { workspaceId: 'old', path: 'SQL.md' } } },
+    course: map, notes: { kind: 'notes', id: 'other' } })
+  assert.match(linked, /另一个笔记库/)
+  assert.doesNotMatch(linked, /data-action="open-linked"|data-action="to-notes"/)
 
   const resolvedNote = { ...note, sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' } }
   const resolvedHtml = render(NotesView, { doc: { base: { revision: 'v1' }, view: resolvedNote, pages: new Map() }, course: map })
@@ -178,12 +188,12 @@ test('notes show sources, linked criteria and collapsed historical records, and 
     resources: [{ title: '参考材料', url: 'm-ab12#3', note: '' }],
     sourceLabels: { 'm-ab12#3': '《SQL 指南》 · 聚合函数' },
   }
-  const mapHtml = render(MapView, { doc: { base: { revision: 'v1' }, view: resolvedMap }, notePages: new Map() })
+  const mapHtml = render(MapView, { doc: { base: { revision: 'v1' }, view: resolvedMap } })
   assert.ok(mapHtml.includes('《SQL 指南》 · 聚合函数'), 'MapView resources should render resolved material title')
   assert.ok(!mapHtml.includes('<p>m-ab12#3</p>'), 'MapView resources should not render raw material block ID')
 })
 
-test('panes share drafts only within one DSH client and session until discard or teardown', () => {
+test('panes share map drafts within a session and clear all read-only records after closure', () => {
   const registry = createDraftRegistry()
   let warn
   const stop = registry.listen({
@@ -200,19 +210,21 @@ test('panes share drafts only within one DSH client and session until discard or
   const close = pane.subscribe(() => {})
   let changes = 0
   const closeSibling = sibling.subscribe(() => changes++)
-  const base = { revision: 'old', view: note }
-  const draft = { intuition: 'private', entries: [] }
-  pane.dispatch('note', 'a', { type: 'read', base })
-  pane.dispatch('note', 'b', { type: 'read', base })
-  pane.dispatch('note', 'a', { type: 'edit', draft })
+  const base = { revision: 'old', view: map }
+  const draft = { ...mapDraft(map), goal: 'private' }
+  pane.dispatch('note', 'a', { type: 'read', base: { revision: 'a', view: note } })
+  assert.equal(unloadBlocked(), false)
+  pane.dispatch('map', 'map', { type: 'read', base })
+  pane.dispatch('map', 'map', { type: 'edit', draft })
   pane.setClueSeen('clue')
   close()
   assert.equal(changes, 4)
-  assert.equal(sibling.snapshot().note.get('a').draft, draft)
-  assert.equal(sibling.snapshot().note.get('a').base, base)
-  assert.equal(sibling.snapshot().note.get('b').draft, undefined)
+  assert.equal(sibling.snapshot().map.get('map').draft, draft)
+  assert.equal(sibling.snapshot().map.get('map').base, base)
+  assert.equal(sibling.snapshot().note.get('a').base.view, note)
   for (const other of [registry.forSession('other'), registry.forSession('s', '/other'), createDraftRegistry().forSession('s')]) {
     assert.equal(other.snapshot().note.size, 0)
+    assert.equal(other.snapshot().map.size, 0)
     assert.equal(other.snapshot().clueSeen, null)
   }
   closeSibling()
@@ -220,16 +232,17 @@ test('panes share drafts only within one DSH client and session until discard or
   const reopened = registry.forSession('s')
   const done = reopened.subscribe(() => {})
   assert.equal(reopened.snapshot().clueSeen, 'clue')
-  assert.equal(reopened.snapshot().note.size, 1)
-  assert.equal(reopened.snapshot().note.get('a').base.view, undefined)
-  const newer = { revision: 'new', view: { ...note, intuition: 'remote' } }
-  reopened.dispatch('note', 'a', { type: 'read', base: newer })
-  const retained = reopened.snapshot().note.get('a')
+  assert.equal(reopened.snapshot().note.size, 0)
+  assert.equal(reopened.snapshot().map.size, 1)
+  assert.equal(reopened.snapshot().map.get('map').base.view, undefined)
+  const newer = { revision: 'new', view: { ...map, goal: 'remote' } }
+  reopened.dispatch('map', 'map', { type: 'read', base: newer })
+  const retained = reopened.snapshot().map.get('map')
   assert.equal(retained.draft, draft)
   assert.equal(retained.base.revision, 'old')
   assert.equal(retained.error.latest, newer)
-  reopened.dispatch('note', 'a', { type: 'discard' })
-  assert.equal(reopened.snapshot().note.get('a').base, newer)
+  reopened.dispatch('map', 'map', { type: 'discard' })
+  assert.equal(reopened.snapshot().map.get('map').base, newer)
   assert.equal(unloadBlocked(), false)
   done()
   stop()
@@ -268,22 +281,20 @@ test('a removed course conflicts with a restored draft until the learner accepts
   assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: null })
 })
 
-test('an HTTP 409 or background refresh retains each draft and old revision until explicit reload', async t => {
-  for (const view of [map, note]) {
-    const latest = { revision: 'new', view }
-    t.mock.method(globalThis, 'fetch', async () => Response.json({
-      ok: false, error: { code: 'REVISION_CONFLICT', latest, message: 'Conflict' },
-    }, { status: 409 }))
-    const error = await request(view === note ? 'note/save' : 'map/save', 's').catch(e => e)
-    const pending = { base: { revision: 'old', view }, draft: { text: 'unsaved' } }
-    for (const action of [{ type: 'failed', error }, { type: 'read', base: latest }]) {
-      const retained = changeDocument(pending, action)
-      assert.equal(retained.draft, pending.draft)
-      assert.equal(retained.base.revision, 'old')
-      assert.match(errorLabel(retained.error, en), /draft is intact/)
-      assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: latest })
-    }
-    t.mock.restoreAll()
+test('an HTTP 409 or background refresh retains the map draft and old revision until explicit reload', async t => {
+  const view = map
+  const latest = { revision: 'new', view }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    ok: false, error: { code: 'REVISION_CONFLICT', latest, message: 'Conflict' },
+  }, { status: 409 }))
+  const error = await request('map/save', 's').catch(e => e)
+  const pending = { base: { revision: 'old', view }, draft: { text: 'unsaved' } }
+  for (const action of [{ type: 'failed', error }, { type: 'read', base: latest }]) {
+    const retained = changeDocument(pending, action)
+    assert.equal(retained.draft, pending.draft)
+    assert.equal(retained.base.revision, 'old')
+    assert.match(errorLabel(retained.error, en), /draft is intact/)
+    assert.deepEqual(changeDocument(retained, { type: 'discard' }), { base: latest })
   }
   for (const code of ['NOTE_LIMIT_EXCEEDED', 'MAP_LIMIT_EXCEEDED']) assert.match(errorLabel({ code }, en), /180 KB/)
 })
@@ -345,7 +356,18 @@ test('the review chip appears only for due learner sessions and respects the liv
     assert.equal(emptyRevision({ ...input, ...values }), null)
   }
   input.draft = 'mine'
-  assert.match(render(Chip, props), /disabled/)
+  assert.doesNotMatch(render(Chip, props), /disabled/)
+  assert.equal(slots.has('conversation.hero.options'), false)
+  usePrompt(props)('next')
+  assert.deepEqual(sent, ['warmup', 'submit', '\nnext'])
+  input.attachmentIds = ['image']
+  input.draft = ''
+  usePrompt(props)('another')
+  assert.deepEqual(sent, ['warmup', 'submit', '\nnext', 'another'])
+  input.attachmentIds = []
+  usePrompt(props)('correct', false)
+  assert.deepEqual(sent.slice(-2), ['another', 'correct'])
+  assert.doesNotMatch(errorLabel({ code: 'INVALID_REQUEST', message: 'raw_error' }, en), /raw_error/)
 })
 
 test('topics badge, overview panel, localized error mapping and live stats refresh work end to end', async () => {
@@ -463,8 +485,10 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   const rootCleanups = []
 
   const wrapFresh = target => new Proxy(target, { get: (obj, prop) => obj[prop] })
-  const rawUi = { openSession: () => {} }
+  const navigation = []
+  const rawUi = { openSession: id => navigation.push(id) }
   const rawSidebar = {
+    openTab: () => navigation.push('forced-open'),
     mounted: {
       getSnapshot: () => 'tutor-proxy',
       subscribe: () => () => { mountedUnsubbed += 1 },
@@ -521,7 +545,8 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
     },
   }
 
-  registerTopicsPanel(ctx, { slot: () => {}, t, store })
+  const { onEnterSession } = registerTopicsPanel(ctx, { slot: () => {}, t, store })
+  onEnterSession('tutor-proxy')
   const initialLoad = store.ensureLoaded()
   await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(store.getSnapshot().loading, true)
@@ -537,6 +562,7 @@ test('registerTopicsPanel cleans up Cordis traceable proxies and refreshes on st
   assert.ok(fetchCalls >= 2, `expected follow-up refresh during initial load, got ${fetchCalls}`)
   assert.equal(store.getSnapshot().dueTopics, 1)
 
+  assert.deepEqual(navigation, ['tutor-proxy'], 'Entering a topic must preserve the collapsed map')
   for (const cleanup of injectCleanups) cleanup()
   assert.equal(mountedUnsubbed, 1)
   assert.equal(listUnsubbed, 1)

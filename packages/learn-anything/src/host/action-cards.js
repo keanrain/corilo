@@ -29,6 +29,7 @@ Use this skill after teaching a concept, giving exercise feedback, or wrapping u
 
 - **NEVER** emit a \`learn_next\` action card in the same assistant turn as \`learn_question\` or while \`learn_question\` is waiting for an answer.
 - Emit at most **one** \`\`\`action-card\`\`\` fenced block at the very end of your final response.
+- List choices only in the card. Do not repeat the options in prose or include tool names or internal IDs in the message sent on click.
 - Offer **2 to 4** short, distinct options with \`kind\` from \`"continue"\`, \`"example"\`, \`"explain"\`, or \`"pause"\`.
 - Keep \`id\` (1–64 chars, unique), \`label\` (1–80 chars, concise button text), and \`prompt\` (1–600 chars, natural learner message sent when clicked) clear and directly actionable.
 - **Never** claim that clicking a \`learn_next\` option proves mastery or writes to \`.learn/\` progress records; clicking a card only records the chosen direction and sends the follow-up prompt.

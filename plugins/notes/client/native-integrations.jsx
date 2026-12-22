@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { t, useLocale } from './i18n.mjs';
+import { t, useLocale, ui } from './i18n.mjs';
 import { openNoteInWorkspace } from './workspace.jsx';
+import designTokens from '../../../design/shadcn-dsh.css';
 import nativeStyles from './native-integrations.css';
 
 const NOTE_PREVIEW_ID = 'corilo-note-preview';
@@ -19,6 +20,14 @@ const WORKSPACE_SWITCHED_MSG = '工作区已切换，请重新加载页面';
 const TASK_TRIGGER_RE = /^(?:task|todo|todos|待办)(?:[:：]|$)/i;
 const NOTE_PREFIX_RE = /^(?:notes?|笔记)[:：](.*)$/i;
 const NOTE_EXACT_RE = /^(?:notes?|笔记)$/i;
+
+function friendlyError(error, fallback) {
+  const text = error?.message;
+  for (const key of ['menu.fileTooLarge', 'menu.binaryNotSupported', 'menu.readFileFailed']) {
+    if (text === t(key)) return text;
+  }
+  return text && Object.hasOwn(ui.en, text) ? t(text) : t(fallback);
+}
 
 export function parseNoteTriggerQuery(rawQuery, drilled = false) {
   const text = typeof rawQuery === 'string' ? rawQuery : '';
@@ -380,7 +389,31 @@ function createNotePreviewComponents(ctx, api) {
     );
   }
 
-  function NotePreviewBody({ useTabInfo }) {
+  // Only the active tutor chat owns the composer. Use a revision-checked
+  // insertion, never an automatic send, file-path grant or second Agent.
+  function StudyNote({ scope, text }) {
+    const id = scope.useSession(s => s.subagent || s.removed ? null : s.sessionId);
+    const tutor = scope.useProjection('agentPreset') === 'learn-tutor';
+    const canSend = scope.useAccess('session/prompt') !== false;
+    const draft = scope.useInput(state => state);
+    if (!id || !tutor || !canSend) return null;
+    const study = () => {
+      if (new TextEncoder().encode(text).length > MAX_SERIALIZE_BYTES) {
+        ctx.get('contextMenus')?.notify?.(t('preview.tooLong'), false);
+        return;
+      }
+      const end = draft.draft.length;
+      const body = (end ? '\n\n' : '') + t('preview.studyPrompt') + '\n\n' + text;
+      const ok = draft.phase === 'plain' && draft.draftRev != null &&
+        scope.inputActions.insertText(body, { start: end, end, draftRev: draft.draftRev });
+      ctx.get('contextMenus')?.notify?.(t(ok ? 'preview.inserted' : 'preview.busy'), Boolean(ok));
+    };
+    return <button className="corilo-notes-preview-study" type="button" title={t('preview.studyHint')}
+      onClick={study}>{t('preview.study')}</button>;
+  }
+
+  function NotePreviewBody(scope) {
+    const { useTabInfo } = scope;
     useLocale();
     const info = useTabInfo();
     const params = info?.tab?.navigation?.params;
@@ -410,11 +443,11 @@ function createNotePreviewComponents(ctx, api) {
       setState({ status: 'loading', text: '', error: '' });
       api.readNote(notePath, controller.signal)
         .then(({ text }) => {
-          if (!controller.signal.aborted) setState({ status: 'ready', text, error: '' });
+          if (!controller.signal.aborted) setState({ status: 'ready', text, notePath, error: '' });
         })
         .catch(error => {
           if (!controller.signal.aborted) {
-            setState({ status: 'error', text: '', error: error?.message || t('preview.loadFailed') });
+            setState({ status: 'error', text: '', error: friendlyError(error, 'preview.loadFailed') });
           }
         });
       return () => controller.abort();
@@ -460,6 +493,9 @@ function createNotePreviewComponents(ctx, api) {
             {notePath}
           </span>
           <div className="corilo-notes-preview-actions">
+            {state.status === 'ready' && state.notePath === notePath && state.text?.trim() &&
+              scope.useSession && scope.useProjection && scope.useAccess && scope.useInput && scope.inputActions?.insertText &&
+              <StudyNote scope={scope} text={state.text} />}
             <button
               type="button"
               disabled={!notePath || state.status === 'loading'}
@@ -716,7 +752,7 @@ function createNotesNativeSettingsSection(ctx, api) {
           setStatus(prev => ({
             ...prev,
             phase: 'error',
-            error: error?.message || t('settings.statusError'),
+            error: friendlyError(error, 'settings.statusError'),
           }));
         }
       });
@@ -762,22 +798,25 @@ function createNotesNativeSettingsSection(ctx, api) {
                 <div className="corilo-notes-settings-row-title">{t('settings.interfaceLabel')}</div>
                 <div className="corilo-notes-settings-row-desc">{t('settings.interfaceDescription')}</div>
               </div>
-              <span className="corilo-notes-settings-badge">Files.md</span>
+              <span className="corilo-notes-settings-badge">{t('settings.local')}</span>
             </div>
 
-            <div className="corilo-notes-settings-row">
-              <div className="corilo-notes-settings-row-meta">
-                <div className="corilo-notes-settings-row-title">{t('settings.workspaceIdLabel')}</div>
-                <div className="corilo-notes-settings-row-desc">{t('settings.workspaceIdDescription')}</div>
+            <details>
+              <summary>{t('settings.details')}</summary>
+              <div className="corilo-notes-settings-row">
+                <div className="corilo-notes-settings-row-meta">
+                  <div className="corilo-notes-settings-row-title">{t('settings.workspaceIdLabel')}</div>
+                  <div className="corilo-notes-settings-row-desc">{t('settings.workspaceIdDescription')}</div>
+                </div>
+                {status.phase === 'ready' && workspaceIdPrefix ? (
+                  <code className="corilo-notes-settings-mono" title={status.workspaceId}>{workspaceIdPrefix}</code>
+                ) : (
+                  <span className="corilo-notes-settings-value">
+                    {status.phase === 'loading' ? t('settings.loading') : t('settings.unavailable')}
+                  </span>
+                )}
               </div>
-              {status.phase === 'ready' && workspaceIdPrefix ? (
-                <code className="corilo-notes-settings-mono" title={status.workspaceId}>{workspaceIdPrefix}</code>
-              ) : (
-                <span className="corilo-notes-settings-value">
-                  {status.phase === 'loading' ? t('settings.loading') : t('settings.unavailable')}
-                </span>
-              )}
-            </div>
+            </details>
 
             <div className="corilo-notes-settings-row">
               <div className="corilo-notes-settings-row-meta">
@@ -861,7 +900,7 @@ export function registerNativeIntegrations(ctx) {
     if (document.getElementById?.(styleId)) return undefined;
     const style = document.createElement('style');
     style.id = styleId;
-    style.textContent = nativeStyles;
+    style.textContent = designTokens + '\n' + nativeStyles;
     const container = document.head || document.body;
     container?.append?.(style);
     return () => { style.remove?.(); };
@@ -1188,7 +1227,7 @@ export function registerNativeIntegrations(ctx) {
       return savedPath;
     } catch (error) {
       if (notifyError && !signal?.aborted && error?.name !== 'AbortError') {
-        menus?.notify?.(error?.message || t('menu.saveToNotesFailed'), false);
+        menus?.notify?.(friendlyError(error, 'menu.saveToNotesFailed'), false);
       }
       throw error;
     }
@@ -1248,7 +1287,7 @@ export function registerNativeIntegrations(ctx) {
             run: () => { openNoteInWorkspace(ctx, 'Later.md'); },
           });
         } catch (error) {
-          menus?.notify?.(error?.message || t('selection.saveFailed'), false);
+          menus?.notify?.(friendlyError(error, 'selection.saveFailed'), false);
         }
       },
     }),

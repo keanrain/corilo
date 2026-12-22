@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 未发布 / Unreleased
+
+- 快速添加、新建任务和清空回收站时阻止重复提交。清空期间无法误关确认框，失败后可在框内核对错误。逾期任务和未读提醒仍可在会话面板处理，不再触发顶栏动画。
+  Prevent repeated submissions while adding tasks or emptying the trash. Keep the confirmation dialog open during the request and show errors in place. Overdue tasks and unread reminders remain actionable in the session panel without animating the header.
+
 ## 0.13.4
 
 - 将 DSH 顶栏灵动岛待办提醒折叠行尾部的「完成」「明天」双文字按钮精简为单个原生 `24×24` 槽位 `✓` 图标按钮，修复宿主 `session-panel` 样式覆盖导致的文字粘连与标题挤压问题，悬停/聚焦高亮并保留完整无障碍标签与点击完成撤销能力。

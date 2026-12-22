@@ -40,7 +40,9 @@ can use `notes.patch.example.yml`, with absolute entry and root paths.
 
 ## Workspace and Agent
 
-In the same DSH Web profile, choose **Save to Notes** on a point in the tutor. Confirm the preview to create an independent Markdown file in the Notes root. Existing files are preserved.
+In the same DSH Web profile, choose **Save to Notes** on a point in the tutor. Confirm the preview to create an independent Markdown file in the Notes root. Existing files are preserved. The tutor can also preview several records from one course, skip existing names and links, then create the confirmed set. All records remain in Tutor.
+
+Enter `/note` to browse recent notes or `/note Remember the example` to append to Later.md. In an active tutor chat, the preview offers **Study full note (draft)** for notes up to 32 KiB. It appends the text to the draft. Check it before sending. For longer notes, copy an excerpt.
 
 The native Files.md interface runs in a persistent iframe document. File access
 uses authenticated Harness routes and the host disk as the sole authority; no

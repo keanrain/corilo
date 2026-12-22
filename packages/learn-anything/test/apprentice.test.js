@@ -196,7 +196,7 @@ test('host tool: registered for tutors, reads note, routes by course domain, emi
 
   await call('learn_note', { action: 'save', kpId: 'count', intuition: NOTE })
   const viaNote = await call('learn_apprentice', { kpId: 'count', task: TASK })
-  assert.match(viaNote.text, /讲解来源：活笔记/)
+  assert.match(viaNote.text, /讲解来源：学习记录/)
   assert.ok(subagents.specs.some(s => s.label.startsWith('Expert')), 'craft course domain selects the blind expert')
   const meta = tools.get('learn_apprentice').output.presentationMeta({}, viaNote)
   assert.equal(meta.learnApprentice.kpId, 'count')
@@ -228,7 +228,7 @@ test('client: chat card and notes button', () => {
     steps: [{ text: 'a', basis: 'note', quote: 'q', quoteOk: true }, { text: 'b', basis: 'guess', quote: '' }, { text: 'c', basis: 'note', quote: 'zz', quoteOk: false }],
     questions: ['老师没教我：NULL？'], must: ['补 NULL 规则'], consider: ['DISTINCT'], unsupported: [2], audited: true,
   } })
-  assert.match(html, /学徒试做「COUNT 与 NULL」 · 用你的笔记/)
+  assert.match(html, /学徒试做「COUNT 与 NULL」 · 用你的学习记录/)
   assert.match(html, /data-basis="guess"/)
   assert.match(html, /data-suspect="true"[^>]*>.*这一步的依据不在你的讲解里/)
   assert.match(html, /学徒想问你/)
@@ -242,17 +242,19 @@ test('client: chat card and notes button', () => {
   }
 
   const course = { chapters: [{ id: 'c', title: 'C', kps: [{ id: 'k', title: 'K' }] }] }
-  const doc = (view, draft) => ({ view, draft, base: { revision: 'r' }, pages: new Map(), busy: false, edit() {}, save() {} })
+  const doc = view => ({ view, base: { revision: 'r' } })
   const view = { kpId: 'k', title: 'K', intuition: '我的直觉', entries: [], sources: [], servesCriteria: [] }
   const sent = []
   const ready = render(NotesView, { doc: doc(view), course, sessionId: 's', prompt: text => sent.push(text), openNote() {}, goBack() {} })
   assert.match(ready, /data-action="teach-apprentice"(?![^>]*disabled)/)
   const emptyNote = render(NotesView, { doc: doc({ ...view, intuition: '' }), course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
   assert.match(emptyNote, /data-action="teach-apprentice"[^>]*disabled/)
-  assert.match(emptyNote, /先写下核心直觉/)
-  const dirty = render(NotesView, { doc: doc(view, { intuition: '改了', entries: [] }), course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
-  assert.match(dirty, /data-action="teach-apprentice"[^>]*disabled/)
+  assert.match(emptyNote, /先在对话中记录/)
+  const stale = render(NotesView, { doc: { ...doc(view), error: new Error('read failed') }, course, sessionId: 's', prompt() {}, openNote() {}, goBack() {} })
+  assert.match(stale, /data-action="teach-apprentice"[^>]*disabled/)
   const busy = render(NotesView, { doc: doc(view), course, sessionId: 's', prompt: null, openNote() {}, goBack() {} })
   assert.match(busy, /data-action="teach-apprentice"[^>]*disabled/)
-  assert.match(t('prompt.teachApprentice', { kpId: 'k', title: 'K' }), /learn_apprentice.*只凭我的笔记|（k）/)
+  const prompt = t('prompt.teachApprentice', { kpId: 'internal-id', title: 'K' })
+  assert.match(prompt, /「K」.*只凭我的学习记录/)
+  assert.doesNotMatch(prompt, /internal-id|learn_apprentice/)
 })

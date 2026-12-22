@@ -1,9 +1,10 @@
+import { decisionLabel, isCancelDecision } from '../decision.js';
+import { useCancellation } from './dialogs.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Bot, ExternalLink } from 'lucide-react';
 import {
   apiCall,
   emitMutated,
-  formatTokens,
   onMutated,
   roleMeta,
   statusMeta,
@@ -36,10 +37,11 @@ function extractRawArgs(block) {
   }
 }
 
-function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPanel, notifyToast }) {
+function LiveTaskToolCard({ ctx, block, phase, t, openSession, openPanel, notifyToast }) {
   const settled = phase === 'result';
   const resultJson = settled ? extractJsonResult(block) : null;
   const args = extractRawArgs(block);
+  const [confirmCancel, cancelDialog] = useCancellation(t);
   const taskId = resultJson?.id || args?.task_id || '';
   const initialTerminal = Boolean(resultJson?.status && TERMINAL_STATUSES.has(resultJson.status));
 
@@ -168,13 +170,13 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
     return (
       <div className="corilo-sa-chat-row" style={{ color: 'var(--forest-danger)' }}>
         <Bot size={14} />
-        <span>{toolName}: {block.error?.reason || block.error?.code || t('statusFailed')}</span>
+        <span>{t('taskDetails')} · {t('statusFailed')}</span>
       </div>
     );
   }
 
   const task = liveTask || resultJson;
-  const title = task?.title || args?.title || (phase === 'preparing' ? t('dispatchingTask') : taskId || toolName);
+  const title = task?.title || args?.title || (phase === 'preparing' ? t('dispatchingTask') : t('taskDetails'));
   const status = task?.status || 'queued';
   const sMeta = statusMeta(status, t);
   const role = task?.role || args?.role || 'worker';
@@ -182,10 +184,11 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
 
   return (
     <div className="corilo-sa-chat-card" aria-label={title}>
+      {cancelDialog}
       <div className="corilo-sa-chat-card-top">
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
           <span className="corilo-sa-dot" data-tone={sMeta.tone} />
-          <strong title={taskId ? `${title} (${taskId})` : title} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
+          <strong title={title} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
           {role !== 'worker' && <span className="corilo-sa-pill">{rMeta.short}</span>}
         </div>
         <span className="corilo-sa-pill" data-tone={sMeta.tone}>{sMeta.label}</span>
@@ -206,11 +209,13 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
                 <button
                   key={choice}
                   type="button"
-                  className="sa-sm corilo-sa-choice-btn"
+                  className={isCancelDecision(choice) ? "sa-sm corilo-sa-choice-btn sa-danger" : "sa-sm corilo-sa-choice-btn"}
                   disabled={Boolean(busyChoice)}
-                  onClick={() => void pickChoice(choice)}
+                  onClick={() => isCancelDecision(choice)
+                    ? confirmCancel(title, () => pickChoice(choice))
+                    : void pickChoice(choice)}
                 >
-                  {choice}
+                  {decisionLabel(choice, t)}
                 </button>
               ))}
             </div>
@@ -221,9 +226,6 @@ function LiveTaskToolCard({ ctx, block, phase, toolName, t, openSession, openPan
       {error && <div className="corilo-sa-alert" style={{ padding: '6px 10px' }}>{error}</div>}
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <div className="corilo-sa-meta">
-          {task?.totalTokens > 0 && <span>{formatTokens(task.totalTokens)} tok</span>}
-        </div>
         <div className="corilo-sa-actions">
           {task?.workerSessionId && (
             <button type="button" className="sa-sm" onClick={() => openSession(task.workerSessionId, task.workerParentSessionId)}>
@@ -251,7 +253,7 @@ function makeCompactToolRow(labelKey, summarize) {
       );
     }
     if (block?.isError) {
-      const reason = block.error?.reason || block.error?.code || t('statusFailed');
+      const reason = t('statusFailed');
       return (
         <div className="corilo-sa-chat-row" style={{ color: 'var(--forest-danger)' }}>
           <Bot size={13} />
@@ -329,7 +331,7 @@ function LearningToolCard({ data, t, openSession, summary, useSession }) {
   );
 }
 
-export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, notifyToast }) {
+export function registerChatSlots(ctx, { NS, fallbackT, openSession, openLearning, openPanel, notifyToast }) {
   const withT = (props) => props.t || fallbackT;
 
   for (const toolName of ['superagent_dispatch', 'superagent_read']) {
@@ -341,7 +343,6 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
             ctx={ctx}
             block={props.block}
             phase={props.phase}
-            toolName={toolName}
             t={withT(props)}
             openSession={openSession}
             openPanel={openPanel}
@@ -356,7 +357,7 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: learningCardDefinition.kind, locale: NS },
     (props) => <LearningToolCard data={props.node.data.value} t={withT(props)}
-      openSession={openSession} summary={props.node.data.card === 'summary'} useSession={props.useSession} />,
+      openSession={openLearning} summary={props.node.data.card === 'summary'} useSession={props.useSession} />,
   ));
 
   const compactRows = {
@@ -366,11 +367,11 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openPanel, 
     ],
     superagent_message: [
       'toolLabelMessage',
-      (data) => data?.title || data?.id || '',
+      (data) => data?.title || '',
     ],
     superagent_memory_update: [
       'toolLabelMemoryUpdate',
-      (data) => data?.path || '',
+      () => '',
     ],
     superagent_goals: [
       'toolLabelGoals',

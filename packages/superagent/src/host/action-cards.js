@@ -55,7 +55,7 @@ export function createSuperagentDecisionKind(actionCards, runtime) {
     },
     openPhases: ['failed'],
     statusFields: ['taskId', 'choice', 'note', 'taskStatus'],
-    statusGuidance: 'The user decided a waiting Superagent worker task directly via the inline action card; the choice and optional note have already been forwarded to the worker.',
+    statusGuidance: 'The user decided a waiting SuperAgent worker task directly via the inline action card; the choice and optional note have already been forwarded to the worker.',
     async act(agent, proposal, verb, payload) {
       if (verb !== 'decide') {
         return { status: 'refused', reason: 'unsupported_verb' };

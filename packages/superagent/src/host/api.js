@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { SuperagentError, fail } from './store.js';
 
 const json = (value, status = 200) =>
@@ -11,6 +12,12 @@ function allowedFields(args, allowed) {
     if (!allowed.includes(key)) throw fail(`未知参数：${key}`);
   }
   return args;
+}
+
+function withMemoryRevision(snapshot) {
+  const { path, exists, content } = snapshot;
+  const revision = createHash('sha256').update(JSON.stringify([path, exists, content])).digest('hex');
+  return { ...snapshot, revision };
 }
 
 export function superagentMethods(runtime) {
@@ -32,11 +39,11 @@ export function superagentMethods(runtime) {
       async ({ topicId, requestId, coordinatorSessionId }, signal) => {
         if (!runtime.learningTopics) throw fail('学习入口不可用', 503);
         if (!coordinatorSessionId || coordinatorSessionId !== runtime.store.getMasterSessionId()) {
-          throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
+          throw fail('学习入口仅供已绑定的 SuperAgent 主对话使用', 403);
         }
         const resolved = await runtime.sessionController?.resolveAgent(coordinatorSessionId);
         const agent = resolved?.agent;
-        if (agent?.id !== coordinatorSessionId) throw fail('学习主会话不可用', 403);
+        if (agent?.id !== coordinatorSessionId) throw fail('学习主对话不可用', 403);
         const topics = await runtime.authorizeLearning(agent, signal);
         return topics.open({ topicId, requestId, signal, mode: 'resume' });
       },
@@ -123,11 +130,17 @@ export function superagentMethods(runtime) {
     ],
     'memory/read': [
       [],
-      () => runtime.readMemory(),
+      () => withMemoryRevision(runtime.readEditableMemory()),
     ],
     'memory/write': [
-      ['content'],
-      (args) => runtime.writeMemory(args.content),
+      ['content', 'expectedRevision'],
+      ({ content, expectedRevision }) => withMemoryRevision(runtime.updateMemory(snapshot => {
+        const current = withMemoryRevision(snapshot);
+        if (expectedRevision !== current.revision) {
+          throw fail('记忆文件或路径已更改，请核对最新内容后再保存。', 409);
+        }
+        return content;
+      })),
     ],
     pause: [
       ['paused'],

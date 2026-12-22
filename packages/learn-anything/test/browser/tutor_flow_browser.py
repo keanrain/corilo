@@ -37,7 +37,7 @@ def api_client(page, url):
 
 def check_access(page, url, base, post):
     prefix = url.split('/?')[0] + API
-    for action in ['map/read', 'map/save', 'note/read', 'note/save', 'note/export', 'status/read']:
+    for action in ['map/read', 'map/save', 'note/read', 'note/link', 'note/save', 'note/export', 'status/read']:
         assert page.request.post(prefix + action, data={'sessionId': TUTOR}).status == 401
     sign_in(page, url)
     assert page.request.post(prefix + 'map/read', data={'sessionId': TUTOR},
@@ -89,10 +89,11 @@ def check_access(page, url, base, post):
 def check_visuals(page):
     simulation = page.locator('.la-simulate')
     expect(simulation).to_contain_text('3 rows remain')
-    rows = page.locator('.la-row')
+    expect(page.locator('[data-action="preview-record"]')).to_have_text('查看记录')
+    rows = page.locator('.la-row:not(:has([data-action="preview-record"]))')
     expect(rows).to_have_count(8)
-    expect(rows.nth(1)).to_have_text('活笔记 · 已记入「Counting visitors」')
-    expect(rows.nth(2)).to_have_text('学习记录 · 已保存「Counting visitors」')
+    expect(rows.nth(1)).to_have_text('学习记录')
+    expect(rows.nth(2)).to_have_text('复习记录')
     simulation.get_by_role('switch').click()
     simulation.locator('[data-action="step"]').click()
     expect(simulation.locator('mark')).to_have_text('1 row remains')
@@ -141,6 +142,20 @@ def reopen_draft(page, panel):
         page.locator('[data-sidebar-right-guide-entry="corilo-learn"]').click()
     assert loaded.value.status == 200
     expect(panel.locator('.la-map')).to_be_visible()
+
+
+def check_review_picker(page, panel):
+    editor = page.locator('[contenteditable="true"]:visible').first
+    editor.fill('/review')
+    editor.press('Enter')
+    search = page.get_by_placeholder('按知识点名称搜索…')
+    expect(search).to_be_visible()
+    search.fill('Counting visitors')
+    search.press('Enter')
+    expect(search).to_have_count(0)
+    due = panel.locator('.la-node:has([data-kp="count"]) [data-action="review"]')
+    expect(due).to_be_focused()
+    expect(editor).to_have_text('')
 
 
 def check_map(page, panel, post, base):
@@ -254,7 +269,7 @@ def check_route_edits(page, panel, base):
     title = 'Joins ' + '连接' * 25 + 'LongWord' * 7
     panel.locator('[name="chapter"]').last.fill(title)
     panel.locator('[name="topic"]').last.fill('Count unmatched rows')
-    panel.get_by_role('button', name='添加节点').last.click()
+    panel.get_by_role('button', name='添加知识点').last.click()
     panel.locator('[name="topic"]').last.fill('Join keys')
     row = panel.locator('.la-edit-kp').last
     row.get_by_role('button', name='上移').click()
@@ -297,23 +312,21 @@ def check_route_edits(page, panel, base):
 def check_notes(page, panel, post, base):
     expect(panel.locator('[data-action="to-notes"]')).to_have_count(0)
     panel.locator('[data-kp="count"]').click()
-    intuition = panel.locator('textarea[name="intuition"]')
-    expect(intuition).to_have_value('Other tab changed this note.')
+    expect(panel.locator('[data-view="notes"]')).to_have_text('学习记录')
+    expect(panel.locator('[name="intuition"], [name="entry"], [data-action="save-note"], [data-action="to-notes"]')).to_have_count(0)
+    intuition = panel.locator('[data-record="intuition"]')
+    expect(intuition).to_have_text('Other tab changed this note.')
     archive = panel.locator('.la-archive')
     expect(archive.locator('h3')).to_be_hidden()
     archive.locator('summary').click()
     expect(archive.locator('h3')).to_have_text('Visitor counts')
     expect(archive).to_contain_text('Legacy observation about missing IDs.')
     expect(archive).to_contain_text('NULL values')
-    panel.locator('[data-action="add-entry"]').click()
-    expect(panel.locator('textarea[name="entry"]').last).to_be_focused()
-    panel.locator('select[name="kind"]').last.select_option('pitfall')
-    panel.locator('textarea[name="entry"]').last.fill('A missing ID is still a row.')
-    expect(panel.locator('[data-action="export"]')).to_be_disabled()
-    response = click_save(page, panel, 'note')
-    body = response.request.post_data_json
-    assert 'intuition' not in body and 'entries' not in body
-    assert body['upsertEntries'] == [{'kind': 'pitfall', 'text': 'A missing ID is still a row.'}]
+    before = post('note/read', kpId='count')
+    saved = post('note/save', kpId='count', expected=before['revision'],
+                 upsertEntries=[{'kind': 'pitfall', 'text': 'A missing ID is still a row.'}])
+    panel.locator('[data-action="refresh"]').click()
+    expect(panel.locator('.la-entry[data-kind="pitfall"]')).to_contain_text('A missing ID is still a row.')
     kp = read_document(base, 'kp/count')
     assert len(kp['notebook']['entries']) == 2 and kp['models'][0]['id'] == 'old'
     assert kp['facts'][0]['answer'] == 'NULL values'
@@ -330,55 +343,31 @@ def check_notes(page, panel, post, base):
     panel.locator('[data-action="copy"]').click()
     expect(panel).to_contain_text('已复制 Markdown')
     assert 'A missing ID is still a row.' in page.evaluate('navigator.clipboard.readText()')
-    panel.locator('[data-action="remove-entry"]').last.click()
-    removed = click_save(page, panel, 'note').request.post_data_json
-    assert removed['removeEntryIds'] == [kp['notebook']['entries'][-1]['id']]
-    assert 'upsertEntries' not in removed
-    intuition.fill('Never overwrite this draft')
-    panel.locator('.la-toolbar select').select_option('empty')
-    expect(intuition).to_have_value('')
-    with page.expect_response(lambda r: r.url.endswith(API + 'note/read')):
-        panel.locator('.la-toolbar select').select_option('count')
-    expect(intuition).to_have_value('Never overwrite this draft')
-    reopen_draft(page, panel)
-    expect(panel.locator('[data-view="notes"]')).to_have_attribute('data-draft', 'true')
-    expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-description', '有未保存的草稿')
-    panel.locator('[data-kp="empty"]').click()
-    expect(intuition).to_have_value('')
-    panel.locator('.la-toolbar select').select_option('count')
-    expect(intuition).to_have_value('Never overwrite this draft')
-    latest = post('note/save', kpId='count', expected=post('note/read', kpId='count')['revision'],
-                  intuition='Another tab saved a newer note.')
-    conflict = click_save(page, panel, 'note', 409)
-    assert conflict.json()['error']['latest'] == latest
-    expect(intuition).to_have_value('Never overwrite this draft')
-    assert read_document(base, 'kp/count')['notebook']['intuition'] == latest['view']['intuition']
-    reopen_draft(page, panel)
-    panel.locator('[data-kp="count"]').click()
-    expect(intuition).to_have_value('Never overwrite this draft')
-    expect(panel.locator('[data-action="save-note"]')).to_be_disabled()
-    panel.locator('[data-action="reload"]').click()
-    expect(intuition).to_have_value('Another tab saved a newer note.')
-
-    # Seed a large saved notebook, then submit a small incremental UI patch.
+    # A concurrent write must invalidate a stale edit and appear after refresh.
+    removed = post('note/save', kpId='count', expected=saved['revision'],
+                   removeEntryIds=[kp['notebook']['entries'][-1]['id']])
+    conflict = post('note/save', 409, kpId='count', expected=saved['revision'], intuition='stale edit')
+    assert conflict['latest'] == removed
+    panel.locator('[data-action="refresh"]').click()
+    expect(panel.locator('.la-entry')).to_have_count(1)
+    panel.locator('[data-action="correct-record"]').click()
+    editor = page.locator('[contenteditable="true"]:visible').first
+    expect(editor).to_contain_text('Counting visitors')
+    editor.fill('')
     # This hits the cumulative 180000-byte cap, below the HTTP transport limit.
     data = post('note/read', kpId='empty')
     large = post('note/save', kpId='empty', expected=data['revision'],
                  upsertEntries=[{'text': '参' * 1500, 'kind': 'aha'} for _ in range(38)])
     panel.locator('.la-toolbar select').select_option('empty')
-    expect(panel.locator('textarea[name="entry"]')).to_have_count(38)
-    draft = '问' * 4000
-    intuition.fill(draft)
-    blocked = click_save(page, panel, 'note', 413)
-    assert blocked.json()['error']['code'] == 'NOTE_LIMIT_EXCEEDED'
-    assert len(blocked.request.post_data_buffer) < 13000
-    expect(panel.locator('[role="alert"]')).to_contain_text('180 KB')
-    expect(intuition).to_have_value(draft)
+    expect(panel.locator('.la-entry')).to_have_count(38)
+    blocked = post('note/save', 413, kpId='empty', expected=large['revision'], intuition='问' * 4000)
+    assert blocked['code'] == 'NOTE_LIMIT_EXCEEDED'
     assert post('note/read', kpId='empty')['revision'] == large['revision']
-    intuition.fill('Try with zero orders.')
-    click_save(page, panel, 'note')
+    post('note/save', kpId='empty', expected=large['revision'], intuition='Try with zero orders.')
+    panel.locator('[data-action="refresh"]').click()
+    expect(intuition).to_have_text('Try with zero orders.')
     assert len(read_document(base, 'kp/empty')['notebook']['entries']) == 38
-    print('Incremental notes, archive, Markdown downloads, 409 and the 180 KB notebook limit passed.')
+    print('Learning records, archive, Markdown downloads, 409 and the 180 KB notebook limit passed.')
 
 
 def check_chip_and_locale(page, panel, base, post):
@@ -387,13 +376,16 @@ def check_chip_and_locale(page, panel, base, post):
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(chip).to_be_enabled()
     editor.fill('Do not submit my draft.')
-    expect(chip).to_be_disabled()
+    expect(chip).to_be_enabled()
     panel.locator('[data-view="map"]').click()
     resume = panel.locator('[data-action="resume"]')
-    expect(resume).to_be_disabled()
-    expect(panel.locator('[data-action="review"]')).to_be_disabled()
-    expect(panel.locator('.la-shortcut-hint')).to_contain_text('草稿或附件')
+    expect(resume).to_be_enabled()
+    expect(panel.locator('[data-action="review"]')).to_be_enabled()
+    expect(panel.locator('.la-shortcut-hint')).to_contain_text('不会自动发送')
+    resume.click()
     expect(editor).to_contain_text('Do not submit my draft.')
+    expect(editor).to_contain_text('上次停下的地方')
+    expect(editor).not_to_contain_text('count')
     # Exercise the host editor's keyboard deletion path after focus moved to the map.
     editor.press('ControlOrMeta+a')
     editor.press('Backspace')
@@ -413,21 +405,20 @@ def check_chip_and_locale(page, panel, base, post):
     assert read_document(base, 'kp/count')['evidence'][-1]['recall'] == 'good'
 
     panel.locator('[data-view="notes"]').click()
-    field = panel.locator('[name="intuition"]')
-    field.fill('This draft survives a language switch.')
+    field = panel.locator('[data-record="intuition"]')
+    expect(field).to_have_text('Try with zero orders.')
     page.get_by_role('button', name='账号菜单', exact=True).click()
     page.get_by_role('menuitem', name='设置', exact=True).click()
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
-    expect(panel.locator('[data-view="notes"]')).to_have_text('Notes')
-    expect(field).to_have_value('This draft survives a language switch.')
-    click_save(page, panel, 'note')
+    expect(panel.locator('[data-view="notes"]')).to_have_text('Learning record')
+    expect(field).to_have_text('Try with zero orders.')
     panel.get_by_role('button', name='Map', exact=True).click()
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()
     expect(page.get_by_text('Resuming the visitor example.', exact=True)).to_be_visible(timeout=20000)
-    expect(page.get_by_text(re.compile('Please check where I left off on topic count')).last).to_be_visible()
+    expect(page.get_by_text(re.compile('Please pick up where I left off')).last).to_be_visible()
     expect(page.get_by_text('I have already seen the clue from last time.', exact=False).last).to_be_visible()
     print('Composer draft safety, warm-up and resume prompts, due chip refresh and live locale change passed.')
 
@@ -457,6 +448,7 @@ def run():
         expect(page.locator('.la-chip')).to_have_text('今日保鲜 1 项')
         check_visuals(page)
         panel = open_learning(page)
+        check_review_picker(page, panel)
         check_map(page, panel, post, base)
         check_route_edits(page, panel, base)
         check_notes(page, panel, post, base)

@@ -157,7 +157,6 @@ test('F1: persistMaterial creates reader.txt, resolveSourceTargets is read-only,
       chapters: [], stats: { total: 0, mastered: 0, due: 0, fading: 0 },
       sourceLabels: { [ref2]: targets[ref2].label }, sourceTargets: { [ref2]: targets[ref2] },
     } },
-    notePages: new Map(),
     onOpenSource: () => {},
   })
   assert.match(mapHtml, new RegExp(`<button[^>]+data-source-ref="${ref2}"`))
@@ -305,6 +304,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
   assert.doesNotMatch(serialized, /SECRET_CLUE_DO_NOT_LEAK/)
   assert.doesNotMatch(serialized, /"due"|4/, 'must never expose numeric due count in refresh item')
   assert.equal(items[1].text, '有内容可以保鲜')
+  assert.equal(items[1].status, 'waiting', 'due reviews are passive, not active work')
   assert.ok(!items[1].details.description[0].includes('词法作用域'))
 
   let activityDef
@@ -317,6 +317,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
   }
   const controller = registerLearningIsland(ctx, () => {}, 'corilo-learn', 'coriloLearn')
   assert.equal(activityDef.id, ISLAND_ACTIVITY_ID)
+  assert.equal(activityDef.showOnIsland, false)
   assert.equal(activityDef.uncounted, true)
   assert.deepEqual(activityDef.observe('ord').getSnapshot(), [])
 

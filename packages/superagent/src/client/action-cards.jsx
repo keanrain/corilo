@@ -1,6 +1,8 @@
+import { decisionLabel, isCancelDecision } from '../decision.js';
+import { useCancellation } from './dialogs.jsx';
 import React, { useEffect, useState } from 'react';
 import { Bot, Check, ExternalLink, Send, X } from 'lucide-react';
-import { apiCall, notifyMutated } from './api.js';
+import { apiCall, notifyMutated, userError } from './api.js';
 import { useStatusStore } from './status-store.js';
 
 const ACTION_NAME = 'superagent_decision';
@@ -30,6 +32,7 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
 
   function SuperagentDecisionCardInner({ proposal, decision, summary, fallback, act, t }) {
     const details = parseDecisionDetails(proposal?.details);
+    const [confirmCancel, cancelDialog] = useCancellation(t);
     const [customText, setCustomText] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -55,7 +58,7 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
 
     if (!details) return fallback;
 
-    const failedError = phase === 'failed' && decision?.data?.error ? String(decision.data.error) : '';
+    const failedError = phase === 'failed' && decision?.data?.error ? userError({ message: decision.data.error }) : '';
     const displayError = error || failedError;
     const statusTask = Array.isArray(statusSnap?.tasks)
       ? statusSnap.tasks.find((item) => item.id === details.taskId)
@@ -71,9 +74,13 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
       return t('actionCardRefusedGeneric');
     }
 
-    async function handleDecide(choice, { attachNote = true } = {}) {
+    async function handleDecide(choice, { attachNote = true, confirmed = false } = {}) {
       const cleanChoice = typeof choice === 'string' ? choice.trim() : '';
       if (busy || !cleanChoice) return;
+      if (!confirmed && isCancelDecision(cleanChoice)) {
+        confirmCancel(taskMeta?.title || statusTask?.title || t('taskDetails'), () => handleDecide(choice, { attachNote, confirmed: true }));
+        return;
+      }
       setBusy(true);
       setError('');
       try {
@@ -93,7 +100,7 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
         if (res.status === 'settled' && res.decision?.phase === 'decided') {
           setCustomText('');
           notifyMutated({ kind: 'decide', id: details.taskId });
-          const toastMsg = t('actionCardDecidedToast').replace('{choice}', cleanChoice);
+          const toastMsg = t('actionCardDecidedToast').replace('{choice}', decisionLabel(cleanChoice, t));
           if (typeof notifyToast === 'function') {
             notifyToast(toastMsg, { success: true, onOpen: openPanel });
           } else {
@@ -102,12 +109,12 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
           return;
         }
         if (res.decision?.phase === 'failed') {
-          setError(res.decision?.data?.error ? String(res.decision.data.error) : t('actionCardRefusedGeneric'));
+          setError(res.decision?.data?.error ? userError({ message: res.decision.data.error }) : t('actionCardRefusedGeneric'));
           return;
         }
         setError(t('actionCardRefusedGeneric'));
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(userError(err));
       } finally {
         setBusy(false);
       }
@@ -132,7 +139,7 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
           setError(formatRefusal(res.reason));
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(userError(err));
       } finally {
         setBusy(false);
       }
@@ -140,12 +147,12 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
 
     return (
       <div className="corilo-sa-action-card" data-phase={phase || 'open'}>
+        {cancelDialog}
         <div className="corilo-sa-action-card-head">
           <span className="corilo-sa-action-card-badge">
             <Bot size={13} aria-hidden="true" />
             <span>{t('actionCardBadge')}</span>
           </span>
-          <span className="corilo-sa-action-card-taskid">{details.taskId}</span>
         </div>
 
         <div className="corilo-sa-action-card-summary">{summary}</div>
@@ -161,11 +168,11 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
                 <button
                   key={choice}
                   type="button"
-                  className="sa-sm corilo-sa-choice-btn"
+                  className={isCancelDecision(choice) ? "sa-sm corilo-sa-choice-btn sa-danger" : "sa-sm corilo-sa-choice-btn"}
                   disabled={busy}
                   onClick={() => void handleDecide(choice, { attachNote: true })}
                 >
-                  {choice}
+                  {decisionLabel(choice, t)}
                 </button>
               ))}
             </div>
@@ -224,7 +231,7 @@ export function registerSuperagentActionCardClient(ctx, { NS = 'coriloSuperagent
           <div className="corilo-sa-action-card-settled">
             <div className="corilo-sa-action-card-chosen">
               <Check size={13} aria-hidden="true" />
-              <span>{t('actionCardChosen').replace('{choice}', String(decision?.data?.choice || ''))}</span>
+              <span>{t('actionCardChosen').replace('{choice}', decisionLabel(String(decision?.data?.choice || ''), t))}</span>
             </div>
             {decision?.data?.note && (
               <p className="corilo-sa-action-card-note">{String(decision.data.note)}</p>

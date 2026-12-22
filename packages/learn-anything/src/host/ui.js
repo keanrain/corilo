@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import z from '@deepseek-ai/schemastery'
 import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
 import {
-  computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteSnapshot,
+  computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot, saveNoteLink, saveNoteSnapshot,
 } from './model.js'
 import { ensureMaterialReader } from './ingest.js'
 import { registerLearnActionCardsHost } from './action-cards.js'
@@ -87,6 +87,12 @@ const actions = {
   'note/read': {
     fields: ['kpId'], valid: args => nonempty(args.kpId), run: noteRead,
   },
+  'note/link': {
+    fields: ['kpId', 'expected', 'previous', 'link'],
+    valid: args => nonempty(args.kpId),
+    run: saveNoteLink,
+    latest: noteRead,
+  },
   'note/save': {
     fields: ['kpId', 'expected', 'intuition', 'upsertEntries', 'removeEntryIds'],
     valid: ({ kpId, intuition, upsertEntries, removeEntryIds }) => nonempty(kpId) &&
@@ -97,10 +103,10 @@ const actions = {
     latest: noteRead,
   },
   'note/export': {
-    fields: ['kpId', 'notebookOnly'],
-    valid: ({ kpId, notebookOnly }) => (kpId === undefined || nonempty(kpId)) &&
+    fields: ['kpId', 'notebookOnly', 'locale'],
+    valid: ({ kpId, notebookOnly, locale }) => (locale === undefined || ['zh', 'en'].includes(locale)) && (kpId === undefined || nonempty(kpId)) &&
       (notebookOnly === undefined || (notebookOnly === true && nonempty(kpId))),
-    run: (cwd, { kpId, notebookOnly }) => exportNoteMarkdown(cwd, kpId, { notebookOnly }),
+    run: (cwd, { kpId, notebookOnly, locale }) => exportNoteMarkdown(cwd, kpId, { notebookOnly, locale }),
   },
 }
 

@@ -136,14 +136,14 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
   const session = invocation?.agent?.session
   const cwd = session?.header?.cwd
   if (!cwd || session.header.origin === 'subagent' || session.header.delegationDepth > 0) {
-    return { kind: 'error', text: 'A tutor workspace is required.' }
+    return { kind: 'error', text: '请先打开学习主题。 A tutor workspace is required.' }
   }
   const signal = invocation?.signal
-  if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+  if (signal?.aborted) return { kind: 'error', text: '已取消复习查询。 Review check cancelled.' }
   const current = now()
   try {
     if (detectBackend(cwd) === 'empty') {
-      return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
+      return { kind: 'error', text: '请先与导师设定学习目标。 Set a learning goal with your tutor first.' }
     }
     const snapshot = await withWorkspaceRead(cwd, async () => {
       const p = paths(cwd)
@@ -154,13 +154,13 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
       const freshness = kpFreshnessMap(reviews, course, kps, current)
       return { course, kps, reviews, freshness }
     })
-    if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+    if (signal?.aborted) return { kind: 'error', text: '已取消复习查询。 Review check cancelled.' }
     if (!snapshot) {
-      return { kind: 'error', text: 'No learning store found in this workspace yet. Set a learning goal with your tutor first.' }
+      return { kind: 'error', text: '请先与导师设定学习目标。 Set a learning goal with your tutor first.' }
     }
     const { course, kps, reviews, freshness } = snapshot
     const group = await selectInterleaveGroup({ course, kps, reviews, now: current, limit: 5, signal })
-    if (signal?.aborted) return { kind: 'error', text: 'Review check cancelled.' }
+    if (signal?.aborted) return { kind: 'error', text: '已取消复习查询。 Review check cancelled.' }
     const byId = new Map(kps.map(kp => [kp.id, kp]))
     if (group.dueCount > 0) {
       const dueEntries = [...freshness.entries()]
@@ -172,12 +172,12 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
           || Number(Boolean(b.kp.capability.activeDifficulty)) - Number(Boolean(a.kp.capability.activeDifficulty))
           || (a.kp.id < b.kp.id ? -1 : a.kp.id > b.kp.id ? 1 : 0))
       const top = dueEntries.slice(0, 5)
-      const lines = [`Spaced review: ${group.dueCount} due`]
+      const lines = [`待复习 / ${group.dueCount} due`]
       for (const { kp, info } of top) {
         const date = formatIsoDate(info.dueAt)
-        lines.push(`- [${kp.id}] ${kp.title}${date ? ` (due ${date})` : ''}`)
+        lines.push(`- ${kp.title}${date ? ` (${date})` : ''}`)
       }
-      if (group.dueCount > top.length) lines.push(`... and ${group.dueCount - top.length} more due.`)
+      if (group.dueCount > top.length) lines.push(`另有待复习项 / ... and ${group.dueCount - top.length} more due.`)
       return { kind: 'success', text: lines.join('\n') }
     }
     const upcoming = [...freshness.entries()]
@@ -185,22 +185,22 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
       .sort((a, b) => Date.parse(a[1].dueAt) - Date.parse(b[1].dueAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     if (upcoming.length > 0) {
       const [nextId, nextInfo] = upcoming[0]
-      const nextTitle = byId.get(nextId)?.title ?? nextId
+      const nextTitle = byId.get(nextId)?.title ?? ''
       const nextDate = formatIsoDate(nextInfo.dueAt)
       return {
         kind: 'success',
-        text: `All caught up! 0 items due for review. Next review: ${nextDate} ([${nextId}] ${nextTitle}).`,
+        text: `已完成。下次复习 / All caught up! Next review: ${nextDate} ${nextTitle}.`,
       }
     }
-    return { kind: 'success', text: 'All caught up! 0 items due for review. No spaced reviews scheduled yet.' }
+    return { kind: 'success', text: '还没有复习安排。 All caught up! No reviews scheduled yet.' }
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') {
-      return { kind: 'error', text: 'Review check cancelled.' }
+      return { kind: 'error', text: '已取消复习查询。 Review check cancelled.' }
     }
     if (error?.code === 'MIGRATION_REQUIRED') {
-      return { kind: 'error', text: 'JSON learner records require explicit migration before running /review.' }
+      return { kind: 'error', text: '请先迁移旧学习记录。 Migrate existing records before running /review.' }
     }
-    return { kind: 'error', text: 'Learning records are unavailable in this workspace.' }
+    return { kind: 'error', text: '无法读取学习记录。 Learning records are unavailable.' }
   }
 }
 
@@ -242,13 +242,13 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => () => { titles = null }, 'learn-anything.titles')
   })
   ctx.inject(['schedule'], scope => {
-    reminders = createReminders(scope.schedule, { time: '20:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    reminders = createReminders(scope.schedule, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     scope.effect(() => () => { reminders = null }, 'learn-anything.reminders')
   })
   ctx.inject(['commands'], scope => {
     scope.effect(() => scope.commands.register({
       name: 'review',
-      description: 'Show due spaced-repetition review items for this learning session',
+      description: '选择知识点复习 / Review a concept',
       handler: invocation => executeReviewCommand(invocation),
     }), 'learn-anything.command-review')
   })
@@ -259,7 +259,14 @@ export async function apply(ctx, config = {}) {
   ctx.tools.guard(exec => protectLearningData(ctx, exec))
   for (const tool of [...ALL_TOOLS, ...INGEST_TOOLS, ...PREREAD_TOOLS, ...APPRENTICE_TOOLS]) {
     ctx.tools.register(defineTool({
-      name: tool.name, description: tool.description, parameters: tool.parameters, output,
+      name: tool.name, description: tool.description, parameters: tool.parameters,
+      output: tool.name === 'learn_note' ? {
+        ...output,
+        presentationMeta: (args, value) => ({
+          ...output.presentationMeta(args, value),
+          ...(args.action === 'save' && args.kpId ? { learnRecord: { kpId: args.kpId } } : {}),
+        }),
+      } : output,
       isConcurrencySafe: args => tool.isReadOnly?.(args) ?? Boolean(tool.readOnly),
       async execute(args, exec) {
         const { signal, callId } = exec
@@ -299,10 +306,6 @@ export async function apply(ctx, config = {}) {
         if (result.didSaveGoal && titles) {
           try { titleAfterGoal(titles, session, result.didSaveGoal) }
           catch (error) { logger.warn(`Session title unavailable: ${error.message}`) }
-        }
-        if (result.ensureReminder && reminders && !signal?.aborted) {
-          try { await reminders.ensure(cwd, session.id, undefined, signal) }
-          catch (error) { logger.warn(`Review reminder unavailable: ${error.message}`) }
         }
         return {
           text: result.text,

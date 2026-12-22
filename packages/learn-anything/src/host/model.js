@@ -767,16 +767,50 @@ async function loadKp(cwd, kpId) {
   return raw
 }
 
+// A link is a locator, never a path to read from the tutor workspace.
+// Notes validates and opens it through its own authenticated workspace API.
+function validNoteLink(link) {
+  return object(link) && Object.keys(link).length === 2 &&
+    typeof link.workspaceId === 'string' && /^[a-f0-9]{64}$/.test(link.workspaceId) &&
+    typeof link.path === 'string' && link.path.isWellFormed() && link.path.trim() === link.path &&
+    Buffer.byteLength(link.path) <= 1024 && /\.(md|markdown)$/i.test(link.path) &&
+    !/[\\<>:"|?*\x00-\x1f]/.test(link.path) && link.path.split('/').length <= 20 &&
+    link.path.split('/').every(part => part && !part.startsWith('.') && !/[. ]$/.test(part) && Buffer.byteLength(part) <= 240)
+}
+
+export function saveNoteLink(cwd, { kpId, expected, previous, link }) {
+  check(link === null || validNoteLink(link), 'Invalid Notes destination')
+  check(previous === null || validNoteLink(previous), 'Invalid previous Notes destination')
+  return writeSnapshot(cwd, async () => {
+    const raw = await loadKp(cwd, kpId)
+    const latest = noteSnapshot(raw)
+    // An edit and a relink are separate operations. Check both without
+    // invalidating the notebook revision used by existing tools.
+    if (expected !== latest.revision || previous?.workspaceId !== latest.link?.workspaceId ||
+        previous?.path !== latest.link?.path) throw conflict(await withNoteSourceLabels(cwd, latest))
+    if (link === null) delete raw.noteLink
+    else raw.noteLink = link
+    await store.writeJson(store.paths(cwd).kp(kpId), raw)
+    return withNoteSourceLabels(cwd, noteSnapshot(raw))
+  }, () => readNoteSnapshot(cwd, kpId))
+}
+
 function noteSnapshot(raw) {
   const { id: kpId, title, status, statusSource, sources, servesCriteria, capability, evidence, notebook, legacyArchive } = normalizeKp(raw)
   return {
+    ...(validNoteLink(raw.noteLink) ? { link: raw.noteLink } : {}),
     revision: notebookHash(kpId, title, notebook),
     view: { kpId, title, status, statusSource, verified: capability.verified, sources, servesCriteria, capability, evidence, ...notebook, legacyArchive },
   }
 }
 
 export function readNoteSnapshot(cwd, kpId) {
-  return store.withWorkspaceRead(cwd, async () => withNoteSourceLabels(cwd, noteSnapshot(await loadKp(cwd, kpId))))
+  return store.withWorkspaceRead(cwd, async () => {
+    const snapshot = noteSnapshot(await loadKp(cwd, kpId))
+    const course = await store.readJson(store.paths(cwd).course, null)
+    if (course && !route(course).has(kpId)) snapshot.detached = true
+    return withNoteSourceLabels(cwd, snapshot)
+  })
 }
 
 function editEntries(previous, args, stamp, refs) {
@@ -834,32 +868,62 @@ function literalMarkdown(value) {
     .replace(/^([ \t]*\d*)([.=-])/gmu, '$1\\$2').replace(/:\/\//g, '\\://')
 }
 
-function noteLines(kp, heading, notebookOnly = false, sourceLabels = {}) {
+// Export display labels only. Preserve evidence codes in the learner store
+// and quote all learner-authored text through literalMarkdown as before.
+const recordLabels = {
+  zh: {
+    aha: '灵感', pitfall: '踩坑', work: '练习', sources: '参考资料', evidence: '学习证据',
+    verified: '已证实', unverified: '待证实', best: '最佳表现', recent: '最近表现', difficulty: '当前难点',
+    levels: ['暂无独立完成证据', '仍需帮助', '独立完成', '独立迁移或延时复现', '稳定运用'],
+    guided: '引导练习', independent: '独立练习', transfer: '迁移应用', recall: '回忆练习',
+    learner_action: '学习者操作', tutor_observation: '导师观察', self_report: '自评',
+    hint: '有提示', partial: '部分示范', demo: '完整示范', unassisted: '无提示',
+    forgot: '未想起', hard: '回忆困难', good: '顺利想起', easy: '轻松想起',
+    archive: '历史渐构记录（只读存档）', annotation: '个人批注', checked: '已校验', pos: '正例', neg: '反例',
+  },
+  en: {
+    aha: 'Insight', pitfall: 'Pitfall', work: 'Practice', sources: 'Sources', evidence: 'Learning evidence',
+    verified: 'Verified', unverified: 'Not yet verified', best: 'Best performance', recent: 'Latest performance',
+    difficulty: 'Current challenge',
+    levels: ['No independent evidence yet', 'Needs help', 'Independent', 'Transfer or delayed recall', 'Consistent application'],
+    guided: 'Guided practice', independent: 'Independent practice', transfer: 'Transfer', recall: 'Recall',
+    learner_action: 'Learner action', tutor_observation: 'Tutor observation', self_report: 'Self-assessment',
+    hint: 'With a hint', partial: 'Partial demonstration', demo: 'Full demonstration', unassisted: 'Without hints',
+    forgot: 'Forgot', hard: 'Difficult recall', good: 'Successful recall', easy: 'Easy recall',
+    archive: 'Earlier work (read-only archive)', annotation: 'Personal comment', checked: 'Checked', pos: 'Example', neg: 'Counterexample',
+  },
+}
+
+function noteLines(kp, heading, notebookOnly, sourceLabels, locale) {
+  const labels = recordLabels[locale]
   const lit = literalMarkdown
   const cite = (ref) => lit(sourceLabels[ref] ?? ref)
   const { capability, evidence, notebook, legacyArchive } = kp
   const lines = [heading + ' ' + lit(kp.title)]
-  if (kp.sources.length) lines.push('', '参考资料 · ' + kp.sources.map(cite).join('、'))
+  if (kp.sources.length) lines.push('', labels.sources + ' · ' + kp.sources.map(cite).join(locale === 'en' ? ', ' : '、'))
   if (notebook.intuition) lines.push('', lit(notebook.intuition))
   if (notebook.entries.length) lines.push('')
   for (const entry of notebook.entries) {
-    const label = { aha: '顿悟', pitfall: '踩坑', work: '实作' }[entry.kind]
+    const label = labels[entry.kind]
     lines.push('- ' + label + ' · ' + lit(entry.text) + (entry.source ? ' · ' + cite(entry.source) : ''))
   }
   if (notebookOnly) return lines
-  lines.push('', heading + '# 学习证据', '',
-    (capability.verified ? '已证实' : '待证实') + ' · 最高等级 ' + capability.peakLevel + ' · 最近等级 ' + capability.lastLevel)
-  if (capability.activeDifficulty) lines.push('', '当前难点 · ' + lit(capability.activeDifficulty))
+  lines.push('', heading + '# ' + labels.evidence, '', capability.verified ? labels.verified : labels.unverified,
+    '', labels.best + ' · ' + labels.levels[capability.peakLevel],
+    '', labels.recent + ' · ' + labels.levels[capability.lastLevel])
+  if (capability.activeDifficulty) lines.push('', labels.difficulty + ' · ' + lit(capability.activeDifficulty))
   for (const entry of evidence) {
-    lines.push('- ' + [entry.at, entry.kind, entry.source, entry.assistance, entry.recall, '等级 ' + entry.level,
+    lines.push('- ' + [entry.at, labels[entry.kind], labels[entry.source],
+      entry.assistance === 'none' ? labels.unassisted : labels[entry.assistance],
+      entry.recall !== 'none' && labels[entry.recall], labels.levels[entry.level],
       entry.summary, entry.artifact].filter(Boolean).map(lit).join(' · '))
   }
   if (legacyArchive) {
-    lines.push('', heading + '# 历史渐构记录（只读存档）')
+    lines.push('', heading + '# ' + labels.archive)
     for (const model of legacyArchive.models) {
       lines.push('', heading + '## ' + lit(model.heading), '')
       if (model.statement) lines.push(lit(model.statement))
-      if (model.annotation) lines.push('', '个人批注 · ' + lit(model.annotation))
+      if (model.annotation) lines.push('', labels.annotation + ' · ' + lit(model.annotation))
       for (const h of model.history) lines.push('- ' + [h?.at, h?.text ?? h].filter(Boolean).map(lit).join(' · '))
       for (const example of model.examples) {
         const sources = [...new Set([...strings(example?.sources), string(example?.source)].filter(Boolean))]
@@ -867,7 +931,7 @@ function noteLines(kp, heading, notebookOnly = false, sourceLabels = {}) {
         const content = example?.input === undefined && example?.output === undefined
           ? example?.text ?? JSON.stringify(example)
           : [example.input, example.output].map((value) => value ?? '').join(' → ')
-        lines.push('- ' + [example?.polarity, example?.checked && '已校验', content, ...sources].filter(Boolean).map(lit).join(' · '))
+        lines.push('- ' + [['pos', 'neg'].includes(example?.polarity) ? labels[example.polarity] : example?.polarity, example?.checked && labels.checked, content, ...sources].filter(Boolean).map(lit).join(' · '))
       }
     }
     for (const fact of legacyArchive.facts) lines.push('- ' + lit(fact.prompt) + ' → ' + lit(fact.answer))
@@ -875,12 +939,12 @@ function noteLines(kp, heading, notebookOnly = false, sourceLabels = {}) {
   return lines
 }
 
-export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false } = {}) {
+export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false, locale = 'zh' } = {}) {
   return store.withWorkspaceRead(cwd, async () => {
     if (kpId !== undefined) {
       const kp = normalizeKp(await loadKp(cwd, kpId))
       const sourceLabels = await resolveSourceLabels(cwd, collectKpSources(kp))
-      const markdown = noteLines(kp, '#', notebookOnly, sourceLabels).join('\n')
+      const markdown = noteLines(kp, '#', notebookOnly, sourceLabels, locale).join('\n')
       if (notebookOnly) return { scope: 'notebook', title: kp.title, revision: notebookHash(kp.id, kp.title, kp.notebook), markdown }
       return { scope: 'kp', title: kp.title, filename: kp.id + '.md', markdown }
     }
@@ -903,7 +967,7 @@ export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false } = {}) {
       lines.push('', '## ' + literalMarkdown(chapter.title))
       for (const key of chapter.kpIds) {
         const kp = normalized.get(key)
-        if (kp) lines.push('', ...noteLines(kp, '###', false, sourceLabels))
+        if (kp) lines.push('', ...noteLines(kp, '###', false, sourceLabels, locale))
       }
     }
     return { scope: 'course', title: course.goal, filename: 'learn-notes.md', markdown: lines.join('\n') }

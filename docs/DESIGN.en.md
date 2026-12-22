@@ -24,18 +24,22 @@ Month, week, day and agenda views display scheduled tasks. Drag an unscheduled i
 
 Compact lists move metadata below the title. Leave a 44px target around the check icon. Keep active filters and scroll position when leaving details. Keyboard interaction skips the date popup animation.
 
+Reminders that arrive together share a notification. They are still available individually. Confirm before permanently deleting a task or deleting a list.
+
 ## SuperAgent
 
-**Create Main Session** changes to **Open Main Session** once bound, and **Switch Main Session** if the bound session is archived. The header, tabs and body share a unified rail with only three tabs: **Overview**, **Schedules**, and **Memory**; configuration lives exclusively in native DSH Settings. The Overview leads with a Quick Ask bar and **Ongoing Goals**, followed by delegations grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default and a one-click clear action; failed items can be retried or dismissed directly. Chat cards display progress and results with a shortcut to open the Worker.
+Choose **Create Main chat** on the first visit. Once the binding exists, choose **Open Main chat**. If the conversation is archived, choose **Switch Main chat**. Overview, Schedules and Memory share one panel. Configuration lives in DSH Settings. Quick suggestions only fill the input. Continuing an ongoing goal preserves a draft question. Completing a goal or cancelling a task requires confirmation. Chat cards show progress and results with links to the corresponding conversation and available files.
 
 ## Learn Anything
 
-Open **Learn** in the left sidebar to browse registered learning topics (with a live due-topic badge, status filters, inline creation, rename, session resume or a fresh chat), select the tutor preset directly in a workspace, or choose **Enter learning** from the bound SuperAgent Main Session. In tutor sessions, the right-sidebar Learning pane shows the route and notes. A resume card leads with the next action and keeps its clue collapsed. Review links sit beside due topics. Show self-assessments separately from verified work. Conflicts preserve drafts. Notes export as Markdown. In chat, try a simulation or compare two to four items.
+Open **Learn** in the left sidebar to browse registered learning topics (with a live due-topic badge, status filters, inline creation, rename, session resume or a fresh chat), select the tutor preset directly in a workspace, or choose **Enter learning** from the bound SuperAgent Main chat. In tutor sessions, the right-sidebar Learning map pane shows the route and learning records. A resume card leads with the next action and keeps its clue collapsed. Review links sit beside due concepts. Show self-assessments separately from verified work. Conflicts preserve drafts. Learning records export as Markdown. In chat, try a simulation or compare two to four items.
 
 Use a single exercise card for choices and free responses. Let learners change their answer, request a clue, skip or ask for a demonstration. Keep the original response available alongside feedback. Use native DSH questions for direction choices and when the custom panel is unavailable. Direct requests for answers get a direct reply.
 
-**Add to Todos** on the resume card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **Save to Notes** shows the filename and Markdown preview. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
+**Add to Todos** on the resume or current concept card suggests the next step for tomorrow. Choose Inbox for an unscheduled task. **View and save** in chat and **Save to Notes** in the learning record show a preview before creating and linking a note. You can also link an existing note and edit it in Notes. Both actions require confirmation and offer to open the destination panel afterward. Each action appears only with a compatible destination plugin.
+
+Use `/review` to find due concepts by name. In a tutor chat, choose a note with `/note` and select **Study full note (draft)** to append its text to the current draft. Review the text before sending. To copy records from a course, select **Save course records to Notes**, check the proposed files and name collisions, then confirm the count. The downloadable report lists skipped files, unconfirmed writes and links that need attention.
 
 ## Verification
 
-Check Files.md, Planner v3, the coordinator panel and tutor workspace separately. For integration tests, enter a topic from the Main Session and return within the same profile. Record physical phone testing separately from narrow browser tests. See [development](DEVELOPMENT.en.md) and the [handoff (Chinese)](HANDOFF.md).
+Check Files.md, Planner v3, the coordinator panel and tutor workspace separately. For integration tests, enter a topic from the Main chat and return within the same profile. Record physical phone testing separately from narrow browser tests. See [development](DEVELOPMENT.en.md) and the [handoff (Chinese)](HANDOFF.md).

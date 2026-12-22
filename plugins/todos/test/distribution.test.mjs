@@ -62,10 +62,14 @@ test('standalone todo tarball installs production dependencies and boots real Ha
   const { value: identity } = await (await post('v2/identity', {})).json();
   assert.equal(identity.format, 3);
   assert.equal((await post('identity', {})).status, 404);
-  const task = await (await post('v2/tasks/create', { value: { title: '独立安装的个人待办' } }, identity.id)).json();
+  const body = { value: { title: '独立安装的个人待办' } };
+  const rejected = await (await post('v2/tasks/create', body, identity.id)).json();
+  assert.equal(rejected.error.code, 'schedule/400');
+  const task = await (await post('v2/tasks/create', { ...body, requestId: 'installed-1' }, identity.id)).json();
   assert.equal(task.value.title, '独立安装的个人待办');
   const exported = await (await post('v2/export', {}, identity.id)).json();
   assert.equal(exported.value.format, 3);
+  assert.equal(exported.value.tasks.length, 1);
   assert.equal(exported.value.tasks[0].id, task.value.id);
   child.kill('SIGTERM');
   const result = await Promise.race([exited, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('Harness did not exit')), 10000); timer.unref(); })]);

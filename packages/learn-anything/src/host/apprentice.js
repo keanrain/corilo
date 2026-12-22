@@ -231,7 +231,7 @@ export function apprenticeCard({ kpId, kpTitle, task, source, result }) {
 export function formatApprenticeText({ kpTitle, source, result }) {
   const sourceLine = source === 'learner'
     ? '讲解来源：学习者原话。'
-    : '讲解来源：活笔记（可能含导师代写内容；最好请学习者用自己的话讲一遍再试）。'
+    : '讲解来源：学习记录（可能含导师代写内容；最好请学习者用自己的话讲一遍再试）。'
   if (result.mode !== 'apprentice') {
     return [
       `学徒暂不可用（${result.reason}）· 「${kpTitle}」`,
@@ -291,7 +291,7 @@ export const learnApprentice = {
     const source = given ? 'learner' : 'note'
     const explanation = given || composeNoteExplanation(view)
     if (!explanation) {
-      return `「${kpTitle}」还没有可交给学徒的讲解。请先请学习者用自己的话讲一遍（或写进活笔记的核心直觉），再调用 learn_apprentice。`
+      return `「${kpTitle}」还没有可交给学徒的讲解。请学习者先在对话中用自己的话讲一遍，再调用 learn_apprentice。`
     }
     const courseDomain = map?.view?.domain
     const domain = TUTOR_DOMAINS.includes(args.domain) ? args.domain : TUTOR_DOMAINS.includes(courseDomain) ? courseDomain : 'conceptual'

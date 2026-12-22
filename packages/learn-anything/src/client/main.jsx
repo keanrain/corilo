@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Map as MapIcon, NotebookPen, RefreshCw, Terminal } from 'lucide-react'
+import { Map as MapIcon, History, RefreshCw, Terminal } from 'lucide-react'
 import forest from '../../../../design/forest.css'
 import shadcnDsh from '../../../../design/shadcn-dsh.css'
 import styles from './styles.css'
@@ -9,7 +9,7 @@ import topicsPanelStyle from './topics-panel.css'
 import zhSource from '../../locale/zh.json'
 import enSource from '../../locale/en.json'
 import { STATS_KEY, createDraftRegistry, currentTopic, download, errorLabel, request, useDocument, usePrompt, useTutorSession } from './api.js'
-import { useDestination } from './handoff.jsx'
+import { DetachedCopies, useDestination } from './handoff.jsx'
 import { MapView } from './map.jsx'
 import { NotesView } from './notes.jsx'
 import { ReviewChip } from './chip.jsx'
@@ -29,12 +29,14 @@ const dictionary = ({ meta, ...ui }) => ({ ...ui, 'meta.title': meta.title, 'met
 const zh = dictionary(zhSource), en = dictionary(enSource)
 const TAB = 'corilo-learn'
 
-function Notice({ doc, kind, t }) {
+function Notice({ doc, t }) {
   if (doc.error) return (
     <div className="la-alert" role="alert">
       <span>{errorLabel(doc.error, t)}</span>
-      {doc.error.latest !== undefined && <div className="la-flex">
-        <button onClick={() => download(kind + '-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
+      {doc.error.code === 'INVALID_REQUEST' && doc.error.message &&
+        <details><summary>{t('error.details')}</summary>{doc.error.message}</details>}
+      {doc.draft && doc.error.latest !== undefined && <div className="la-flex">
+        <button onClick={() => download('map-draft.json', JSON.stringify(doc.draft, null, 2), 'application/json')}>
           {t('error.keepCopy')}
         </button>
         <button data-action="reload" onClick={doc.discard}>{t('map.conflictReload')}</button>
@@ -42,7 +44,7 @@ function Notice({ doc, kind, t }) {
     </div>
   )
   if (doc.draft && doc.base?.view && !doc.busy) return <small className="la-muted">{t('tab.draftHint')}</small>
-  if (doc.saved) return <span className="la-saved" role="status">{t(kind === 'map' ? 'map.savedToast' : 'notes.savedToast')}</span>
+  if (doc.saved) return <span className="la-saved" role="status">{t('map.savedToast')}</span>
   return null
 }
 
@@ -59,8 +61,9 @@ function Desk(props) {
   const { tab } = useTabInfo()
   const projection = useProjection(STATS_KEY)
   const prompt = usePrompt(props)
-  const notes = useDestination(props.ctx, 'notes')
-  const todos = useDestination(props.ctx, 'todos')
+  const correct = prompt && (title => prompt(t('prompt.correctRecord', { title }), false))
+  const notes = useDestination(props.ctx, 'notes', editor)
+  const todos = useDestination(props.ctx, 'todos', editor)
   const canOpenSource = canOpenSourcePreview(props.ctx, tab)
   const onOpenSource = canOpenSource ? (ref, target) => {
     void openMaterialSource({
@@ -74,26 +77,29 @@ function Desk(props) {
     else props.ctx?.get?.('sidebarRight')?.openTab?.('terminal')
   }
   const [view, setView] = useState('map')
+  const [preview, setPreview] = useState(null)
   const [target, setTarget] = useState('')
   const scroll = useRef(null)
   const mapPosition = useRef(0)
   const mapButton = useRef(null)
   const [collapsed, setCollapsed] = useState(() => new Set())
   const focusAfterNavigation = useRef(null)
+  const [review, setReview] = useState(null)
   const { clueSeen } = useSyncExternalStore(editor.subscribe, editor.snapshot)
   const [tick, setTick] = useState(0)
   const refresh = () => setTick(n => n + 1)
   const map = useDocument(editor, 'map', sessionId, 'map', tab.visible, projection, tick)
   const stats = map.base === undefined && !map.error ? projection : map.view?.stats
-  const kpId = currentTopic(map.view, target)
+  const explicit = view === 'notes' && (preview != null || map.view != null)
+  const kpId = currentTopic(map.view, target, explicit)
   const note = useDocument(editor, 'note', sessionId, kpId, tab.visible && view === 'notes', projection, tick)
   const doc = view === 'map' ? map : note
-  const drafts = [...note.pages].filter(([, page]) => page.draft)
-  const topicIds = new Set(map.view?.chapters.flatMap(ch => ch.kps.map(kp => kp.id)))
-  const detached = map.view ? drafts.filter(([id]) => !topicIds.has(id)) : []
-  const dirty = drafts.length > 0
 
-  function openNote(id, fromMap = false) {
+  function openNote(id, fromMap = false, preview = null) {
+    // A chat card can outlive both the cached note and the course it came from.
+    // Wait for a new authorized read before starting any handoff preview.
+    if (preview != null) refresh()
+    setPreview(preview == null ? null : { key: preview, previous: note.pages.get(id)?.base })
     if (view === 'map') mapPosition.current = scroll.current?.scrollTop ?? 0
     focusAfterNavigation.current = fromMap ? 'notes' : null
     setTarget(id)
@@ -135,10 +141,28 @@ function Desk(props) {
 
   useEffect(() => tab.actions.bindCommands({ refresh }), [tab.actions])
   useEffect(() => {
-    const { view, kpId } = tab.navigation.params ?? {}
-    if (kpId || view === 'notes') openNote(kpId)
+    const { view, kpId, review } = tab.navigation.params ?? {}
+    setReview(review ?? null)
+    if (kpId || view === 'notes') openNote(kpId, false, tab.navigation.params?.preview ? tab.navigation.revision : null)
     else if (view === 'map') setView('map')
   }, [tab.navigation.revision])
+  useEffect(() => {
+    if (!review || !tab.visible || view !== 'map' || !map.view || map.draft) return
+    const chapter = map.view.chapters.find(ch => ch.kps.some(kp => kp.id === review))
+    if (chapter && collapsed.has(chapter.id)) {
+      toggleChapter(chapter.id)
+      return
+    }
+    const title = Array.from(scroll.current.querySelectorAll('[data-kp]')).find(el => el.dataset.kp === review)
+    const action = title?.parentElement.querySelector('[data-action="review"]:enabled') ?? title
+    // The slash picker restores composer focus after its selection callback.
+    const frame = requestAnimationFrame(() => {
+      action?.scrollIntoView({ block: 'center' })
+      action?.focus()
+      setReview(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [review, tab.visible, view, map.view, map.draft, collapsed])
 
   return (
     <section className="la-learning" aria-label={t('tab.title')}>
@@ -148,9 +172,8 @@ function Desk(props) {
             aria-description={map.draft ? t('tab.unsaved') : undefined} onClick={() => setView('map')}>
             <MapIcon size={15} />{t('tab.map')}
           </button>
-          <button data-view="notes" aria-pressed={view === 'notes'} data-draft={dirty}
-            aria-description={dirty ? t('tab.unsaved') : undefined} onClick={() => openNote(kpId)}>
-            <NotebookPen size={15} />{t('tab.notes')}
+          <button data-view="notes" aria-pressed={view === 'notes'} onClick={() => openNote(kpId)}>
+            <History size={15} />{t('tab.notes')}
           </button>
         </nav>
         {stats?.total > 0 && <span className="la-progress" role="status" title={t('tab.verifiedHint')}>
@@ -159,27 +182,22 @@ function Desk(props) {
         {hasTerminalTab && <button className="la-icon" data-action="open-terminal" aria-label={t('terminal.open')} title={t('terminal.open')}
           onClick={openTerminal}><Terminal size={15} /></button>}
         <button className="la-icon" data-action="refresh" aria-label={t('tab.refresh')} title={t('tab.refresh')}
-          disabled={map.busy || note.busy} onClick={refresh}><RefreshCw size={15} /></button>
+          disabled={map.busy} onClick={refresh}><RefreshCw size={15} /></button>
       </header>
-      <Notice t={t} kind={view} doc={doc} />
+      <Notice t={t} doc={doc} />
       <div ref={scroll} className="la-scroll" key={view === 'map' ? view : 'note/' + kpId}>
-        {view === 'notes' && detached.map(([id, page]) => <div key={id} className="la-sheet">
-          {t('notes.detached', { title: page.base.view?.title ?? page.title })}
-          <div className="la-flex">
-            <button onClick={() => download(id + '.json', JSON.stringify(page.draft, null, 2), 'application/json')}>
-              {t('error.keepCopy')}
-            </button>
-            <button onClick={() => note.dismiss(id)}>{t('notes.discard')}</button>
-          </div>
-        </div>)}
-        {(doc.base === undefined || (doc.draft && !doc.base?.view)) && (view === 'map' || kpId)
+        {view === 'map' && notes && map.view && !map.error && !map.draft &&
+          <DetachedCopies destination={notes} course={map.view} t={t} />}
+        {(doc.base === undefined || (doc.draft && !doc.base?.view) ||
+          (view === 'notes' && preview && doc.base === preview.previous)) && (view === 'map' || kpId)
           ? !doc.error && <p className="la-empty" role="status">{t('tab.loading')}</p>
           : view === 'map'
-            ? <MapView todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
-                openNote={id => openNote(id, true)} notePages={note.pages} collapsed={collapsed} toggleChapter={toggleChapter}
+            ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
+                openNote={id => openNote(id, true)} collapsed={collapsed} toggleChapter={toggleChapter}
                 clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-            : <NotesView notes={notes} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
-                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} anyDraft={drafts.length > detached.length} />}
+            : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
+                correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
+                onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} />}
       </div>
     </section>
   )
@@ -196,7 +214,7 @@ function LearningGuideEntry(props) {
   return (
     <button type="button" className="la-guide-entry" data-sidebar-right-guide-entry={props.kind} onClick={open}>
       <span className="la-guide-icon" aria-hidden="true">
-        <BookOpen size={props.description === undefined ? 22 : 26} />
+        <MapIcon size={props.description === undefined ? 22 : 26} strokeWidth={1.8} />
       </span>
       <span className="la-guide-text">
         <span className="la-guide-title">{props.title}</span>
@@ -221,20 +239,19 @@ export function apply(ctx) {
   const title = () => t('tab.title')
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: TAB, kind: TAB, title, keepMounted: true,
-    guide: [{ id: TAB, order: 60, title, icon: BookOpen, description: () => t('meta.description') }],
+    guide: [{ id: TAB, order: 60, title, icon: MapIcon, description: () => t('meta.description') }],
   }))
   function slot(name, options, component) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, locale: NS, ...options }, component))
   }
   slot('sidebar.right.tab.guide.entry', { key: TAB }, LearningGuideEntry)
   slot('sidebar.right.pane.tab', { key: TAB }, props => <LearningTab {...props} ctx={ctx} registry={registry} locale={ctx.locale.getSnapshot().active} />)
-  slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><BookOpen size={14} /> {t('tab.title')}</>)
+  slot('sidebar.right.pane.tab.title', { key: TAB }, ({ t }) => <><MapIcon size={14} strokeWidth={1.8} /> {t('tab.title')}</>)
   slot('conversation.composer.dock', { id: TAB, order: -1 }, ReviewChip)
-  slot('conversation.hero.options', { id: TAB }, ReviewChip)
   registerChat(ctx, slot)
   registerNativeIntegrations(ctx, slot, TAB)
   registerLearnActionCards(ctx, NS)
   registerLearningIsland(ctx, slot, TAB, NS)
   registerStageGoalDock(ctx, slot, TAB)
-  registerTopicsPanel(ctx, { slot, t, rightTabId: TAB })
+  registerTopicsPanel(ctx, { slot, t })
 }

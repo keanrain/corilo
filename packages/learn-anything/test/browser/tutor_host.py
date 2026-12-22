@@ -64,6 +64,36 @@ def sign_in(page, url):
     intro.click()
 
 
+def check_contrast(page, selector, threshold=4.5):
+    """Measure rendered sRGB text over its composed ancestor backgrounds."""
+    ratios = page.locator(selector).evaluate_all("""els => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const ctx = canvas.getContext('2d', {willReadFrequently: true})
+      const paint = color => {
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+      }
+      function luminance() {
+        const values = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0,3), c => c / 255)
+          .map(c => c <= 0.04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+        return values[0]*.2126 + values[1]*.7152 + values[2]*.0722
+      }
+      return els.filter(el => el.getClientRects().length).map(el => {
+        const ancestors = []
+        for (let n = el; n; n = n.parentElement) ancestors.push(getComputedStyle(n).backgroundColor)
+        paint(getComputedStyle(el).colorScheme === 'dark' ? '#111' : '#fff')
+        ancestors.reverse().forEach(paint)
+        const bg = luminance()
+        paint(getComputedStyle(el).color)
+        const fg = luminance()
+        return [el.getAttribute('class'), (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)]
+      })
+    }""")
+    assert ratios and min(ratio for _, ratio in ratios) >= threshold, ratios
+    return min(ratio for _, ratio in ratios)
+
+
 def open_learning(page):
     page.locator('[data-sidebar-right-expand]:visible').click()
     entry = page.locator('[data-sidebar-right-guide-entry="corilo-learn"]')

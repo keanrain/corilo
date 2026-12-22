@@ -43,6 +43,7 @@ export function SettingsTab({
   data,
   t,
   onOpenMaster,
+  opening,
   onNotify,
   onError,
   initialCaps = null,
@@ -430,21 +431,11 @@ export function SettingsTab({
       <section className="corilo-sa-settings-card">
         <CardHeading>{t('settingsPresets')}</CardHeading>
         <dl className="corilo-sa-kv">
-          <dt>{t('settingsCoordinatorPreset')}</dt>
-          <dd><code>{data?.masterPreset || 'superagent-coordinator'}</code></dd>
-          <dt>{t('settingsWorkerPreset')}</dt>
-          <dd>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <code>{data?.workerPreset || 'superagent-worker'}</code>
-              <code>{data?.researcherPreset || 'superagent-researcher'}</code>
-            </div>
-          </dd>
           <dt>{t('settingsMasterSession')}</dt>
           <dd>
             {data?.masterSessionId ? (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <code>{data.masterSessionId}</code>
-                <button type="button" className="sa-sm" onClick={onOpenMaster}>
+                <button type="button" className="sa-sm" disabled={opening} onClick={onOpenMaster}>
                   <ExternalLink size={12} />{t(data?.masterArchived ? 'switchMaster' : 'openMaster')}
                 </button>
               </span>
@@ -455,6 +446,22 @@ export function SettingsTab({
             )}
           </dd>
         </dl>
+        <details className="corilo-sa-technical">
+          <summary>{t('technicalDetails')}</summary>
+          <dl className="corilo-sa-kv">
+            <dt>{t('settingsCoordinatorPreset')}</dt>
+            <dd><code>{data?.masterPreset || 'superagent-coordinator'}</code></dd>
+            <dt>{t('settingsWorkerPreset')}</dt>
+            <dd>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <code>{data?.workerPreset || 'superagent-worker'}</code>
+                <code>{data?.researcherPreset || 'superagent-researcher'}</code>
+              </div>
+            </dd>
+            <dt>{t('settingsMasterSession')}</dt>
+            <dd><code>{data?.masterSessionId || '—'}</code></dd>
+          </dl>
+        </details>
 
         <div className="corilo-sa-actions" style={{ paddingTop: 8, borderTop: '1px solid var(--ui-border-subtle)' }}>
           <button type="button" className="sa-danger" disabled={busy || finishedCount === 0} onClick={() => setConfirmClearOpen(true)}>

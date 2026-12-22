@@ -19,7 +19,7 @@ export function openNoteInWorkspace(ctx, path, line) {
 }
 
 export function createWorkspace(ctx) {
-  const frame=document.createElement('iframe');frame.title=t("Corilo Files.md 工作区");
+  const frame=document.createElement('iframe');frame.title=t("Corilo 笔记库");
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox');
   frame.style.cssText='position:fixed;border:0;display:none;visibility:hidden;z-index:2;background:transparent';
   let dirty=false, settled=false, frameLoaded=false, observer, target, pendingOpen=null;
@@ -41,14 +41,24 @@ export function createWorkspace(ctx) {
     flushPendingOpen();
     for(const listener of listeners)listener();
   };
-  const resize=()=>{if(!target)return;const rect=target.getBoundingClientRect();Object.assign(frame.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});};
+  const resize=()=>{
+    if (!target) return;
+    // The retained iframe lives on document.body. Follow the section's content
+    // box, excluding the desktop window controls reserved by Harness.
+    const rect=target.getBoundingClientRect();
+    const inset=parseFloat(getComputedStyle(target).paddingTop) || 0;
+    Object.assign(frame.style, {
+      left:rect.left+'px', top:(rect.top+inset)+'px',
+      width:rect.width+'px', height:Math.max(0,rect.height-inset)+'px',
+    });
+  };
   const message=event=>{
     if(event.source!==frame.contentWindow||event.origin!==location.origin)return;
     if(event.data?.type==='corilo-workspace-state')dirty=Boolean(event.data.dirty);
     if(event.data?.type==='corilo-workspace-opened')settle();
   };
   const guard=event=>{if(dirty){event.preventDefault();event.returnValue='';}};
-  const syncLocale = () => { frame.title=t('Corilo Files.md 工作区');frame.contentWindow?.postMessage({type:'corilo-workspace-locale',locale:ui.getSnapshot()},location.origin); };
+  const syncLocale = () => { frame.title=t('Corilo 笔记库');frame.contentWindow?.postMessage({type:'corilo-workspace-locale',locale:ui.getSnapshot()},location.origin); };
   const syncTheme = () => { frame.contentWindow?.postMessage({type:'corilo-workspace-theme',dark:document.body.hasAttribute('data-ds-dark-theme')},location.origin); };
   const loaded=()=>{
     syncLocale();
@@ -105,14 +115,14 @@ export function createWorkspace(ctx) {
 function Pending() {
   const [show,setShow]=useState(false);
   useEffect(()=>{const timer=setTimeout(()=>setShow(true),pendingDelay);return()=>clearTimeout(timer);},[]);
-  return show ? <div className="corilo-notes-pending" style={{display:'grid',minHeight:240,placeItems:'center',opacity:.7,fontSize:13}}><p role="status" style={{margin:0}}>{t("正在打开工作区…")}</p></div> : null;
+  return show ? <div className="corilo-notes-pending" style={{display:'grid',minHeight:240,placeItems:'center',opacity:.7,fontSize:13}}><p role="status" style={{margin:0}}>{t("正在打开笔记库…")}</p></div> : null;
 }
 export function WorkspaceEntry({workspace}) {
   useLocale();
   const root=useRef(null);
   const settled=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
   useEffect(()=>workspace.attach(root.current),[workspace]);
-  return <section ref={root} aria-label={t("Corilo 工作区")} style={{width:'100%',height:'100%',minHeight:240,paddingTop:'var(--dsh-frame-top-clearance,0px)'}}>
+  return <section ref={root} aria-label={t("笔记库面板")} style={{width:'100%',height:'100%',boxSizing:'border-box',minHeight:0,paddingTop:'var(--dsh-frame-top-clearance,0px)'}}>
     {!settled && <Pending/>}
   </section>;
 }

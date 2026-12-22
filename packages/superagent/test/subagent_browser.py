@@ -15,9 +15,9 @@ def check(page, url, base):
     sign_in(page, url)
     origin = url.split('/?')[0]
 
-    # 1. SuperAgent Main Session (preset superagent-coordinator) must not show the Learning guide entry.
-    page.get_by_role('button', name='Superagent', exact=True).click()
-    page.get_by_role('button', name='打开主 Session', exact=True).click()
+    # 1. SuperAgent Main chat (preset superagent-coordinator) must not show the Learning guide entry.
+    page.get_by_role('button', name='SuperAgent', exact=True).click()
+    page.get_by_role('button', name='打开主对话', exact=True).click()
     page.locator('[data-sidebar-right-expand]:visible').click()
     expect(page.locator('[data-sidebar-right-guide]:visible')).to_be_visible()
     expect(page.locator('[data-sidebar-right-guide-entry="corilo-learn"]')).to_have_count(0)
@@ -54,18 +54,18 @@ def check(page, url, base):
     # 3. Ordinary left sidebar must omit the subagent worker (never placed under Ungrouped / 未分组).
     expect(page.get_by_text(f'[Research] {title}', exact=False)).to_have_count(0)
 
-    # 4. Clicking "打开 Worker" from the Superagent panel switches to Main Session and opens the worker in the right sidebar.
-    page.get_by_role('button', name='Superagent', exact=True).click()
+    # 4. Clicking "打开执行对话" from the SuperAgent panel switches to Main chat and opens the worker in the right sidebar.
+    page.get_by_role('button', name='SuperAgent', exact=True).click()
     panel = page.locator('.corilo-sa')
     row = panel.locator('.corilo-sa-row, .corilo-sa-inbox-card').filter(has_text=title)
     expect(row).to_be_visible()
-    row.get_by_role('button', name='打开 Worker', exact=True).click()
+    row.get_by_role('button', name='打开执行对话', exact=True).click()
 
     right_panel = page.locator('[data-sidebar-right-session="bound-main"][data-sidebar-right-open]')
     expect(right_panel).to_be_visible(timeout=15000)
     # The right sidebar renders the subagent conversation (containing the task prompt or title).
     expect(right_panel).to_contain_text(title, timeout=15000)
-    # Main Session remains active in the main area, and the worker never appears outside the right sidebar.
+    # Main chat remains active in the main area, and the worker never appears outside the right sidebar.
     expect(page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')).to_be_visible()
     outside_matches = page.evaluate(
         """needle => {

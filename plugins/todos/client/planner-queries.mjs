@@ -15,6 +15,7 @@ export async function loadPlannerTasks(call, model) {
   }
   return {
     items: page.items,
+    ...(page.trashSnapshot ? { trashSnapshot: page.trashSnapshot } : {}),
     total: page.total,
     counts: page.counts ?? {},
     completedTotal,

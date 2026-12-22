@@ -31,16 +31,15 @@ import {
 } from './api.js';
 import { DecisionInbox } from './decision-inbox.jsx';
 import { SchedulesTab } from './schedules-tab.jsx';
+import { createMemoryEditor } from './memory-editor.js';
 import { MemoryTab } from './memory-tab.jsx';
-import { ConfirmDialog, TaskDetailDialog } from './dialogs.jsx';
+import { ConfirmDialog, TaskDetailDialog, useCancellation } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
-import { statusStore } from './status-store.js';
+import { pollDelay, statusStore } from './status-store.js';
 
 const NS = 'coriloSuperagent';
 const PANEL_ID = 'corilo-superagent';
-const ACTIVE_PANEL_POLL_MS = 5000;
-const IDLE_PANEL_POLL_MS = 15000;
 const INITIAL_DONE_LIMIT = 5;
 
 function SuperagentIcon({ size = 18 }) {
@@ -54,11 +53,12 @@ function queueLabel(task, t) {
   return { text: t('statusQueued'), tone: 'neutral' };
 }
 
-function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) {
+function GoalsSection({ goals = [], t, opening, onContinueInMaster, onNotify, onError }) {
   const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [completing, setCompleting] = useState(null);
   const titleInputRef = useRef(null);
 
   useEffect(() => {
@@ -86,6 +86,7 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
 
   async function handleComplete(goal) {
     if (busyId) return;
+    setCompleting(null);
     setBusyId(goal.id);
     try {
       await apiCall('goals/save', { id: goal.id, status: 'done' });
@@ -159,7 +160,7 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
       ) : (
         <div className="corilo-sa-goals-grid">
           {goals.map((goal) => {
-            const busy = busyId === goal.id;
+            const busy = Boolean(busyId);
             return (
               <article key={goal.id} className="corilo-sa-goal-card">
                 <div>
@@ -170,7 +171,7 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
                   <button
                     type="button"
                     className="sa-sm sa-ghost corilo-sa-goal-link"
-                    disabled={busy}
+                    disabled={busy || opening}
                     onClick={() => onContinueInMaster(goal)}
                   >
                     <span>{t('continueGoalBtn')}</span>
@@ -180,7 +181,7 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
                     type="button"
                     className="sa-sm sa-ghost"
                     disabled={busy}
-                    onClick={() => void handleComplete(goal)}
+                    onClick={() => setCompleting(goal)}
                   >
                     <Check size={12} aria-hidden="true" />
                     <span>{t('completeGoalBtn')}</span>
@@ -191,6 +192,15 @@ function GoalsSection({ goals = [], t, onContinueInMaster, onNotify, onError }) 
           })}
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(completing)}
+        title={t('completeGoalBtn')}
+        message={t('confirmCompleteGoal').replace('{title}', completing?.title || '')}
+        confirmLabel={t('completeGoalBtn')}
+        t={t}
+        onConfirm={() => void handleComplete(completing)}
+        onCancel={() => setCompleting(null)}
+      />
     </section>
   );
 }
@@ -224,7 +234,7 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
                       type="button"
                       className="sa-task-link"
                       aria-haspopup="dialog"
-                      title={`${task.title} (${task.id})`}
+                      title={task.title}
                       onClick={() => onSelectTask(task.id)}
                     >
                       {task.title}
@@ -254,7 +264,7 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
                           type="button"
                           className="sa-sm sa-danger"
                           disabled={cancelling}
-                          onClick={() => onCancel(task.id)}
+                          onClick={() => onCancel(task)}
                         >
                           <XCircle size={12} />{t('cancel')}
                         </button>
@@ -276,12 +286,16 @@ function TaskGroup({ title, count, tasks, state, t, openSession, onSelectTask, o
   );
 }
 
-function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToast }) {
+function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickDraft, memoryEditor, notifyToast }) {
   const [tab, setTab] = useState('overview');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [askText, setAskText] = useState('');
+  const [overviewError, setOverviewError] = useState('');
+  const [askText, setAskText] = useState(quickDraft.value);
+  const [opening, setOpening] = useState(false);
+  const [confirmCancel, cancelDialog] = useCancellation(t);
+
   const [asking, setAsking] = useState(false);
   const [showAllDone, setShowAllDone] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState('');
@@ -292,8 +306,12 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
   const panelId = useId();
   const askInputRef = useRef(null);
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    bodyRef.current.scrollTop = 0;
+  }, [tab]);
   const overviewSeq = useRef(0);
-  const pollMsRef = useRef(ACTIVE_PANEL_POLL_MS);
+  const pollMsRef = useRef(pollDelay(0));
   const activeLocale = useSyncExternalStore(
     useCallback((listener) => (typeof ctx?.locale?.subscribe === 'function' ? ctx.locale.subscribe(listener) : () => {}), [ctx]),
     useCallback(() => ctx?.locale?.getSnapshot?.()?.active || '', [ctx]),
@@ -306,15 +324,13 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     try {
       const next = await apiCall('overview', { status: 'all', limit: 100 });
       if (overviewSeq.current !== seq) return;
-      const activeCount = next?.stats?.active || 0;
-      const inboxCount = next?.stats?.inbox || 0;
-      pollMsRef.current = (activeCount > 0 || inboxCount > 0) ? ACTIVE_PANEL_POLL_MS : IDLE_PANEL_POLL_MS;
+      pollMsRef.current = pollDelay(next?.stats?.active);
       const enriched = { ...next, status: 'all' };
       setData(enriched);
       statusStore.hydrateFromOverview(enriched);
-      setError('');
+      setOverviewError('');
     } catch (err) {
-      if (overviewSeq.current === seq) setError(err.message);
+      if (overviewSeq.current === seq) setOverviewError(err.message);
     }
   }, []);
 
@@ -386,9 +402,9 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
   }, [notice]);
 
   const notify = useCallback((msg) => {
-    setNotice(msg);
-    notifyToast?.(msg, { onOpen: openPanel });
-  }, [notifyToast, openPanel]);
+    setError('');
+    if (!notifyToast?.(msg)) setNotice(msg);
+  }, [notifyToast]);
 
   const openSession = (sessionId, parentSessionId) => {
     try {
@@ -399,24 +415,34 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
     }
   };
 
+  function updateDraft(text) {
+    quickDraft.value = text;
+    setAskText(text);
+  }
+
   async function openMaster() {
+    if (opening || asking) return;
+    setOpening(true);
+    setError('');
     try {
       const res = await apiCall('master/ensure', {});
       openSession(res.sessionId);
       emitMutated({ kind: 'master' });
     } catch (err) {
       setError(err.message);
+    } finally {
+      setOpening(false);
     }
   }
 
-  async function sendToMaster(promptText) {
+  async function sendToMaster(promptText, submittedDraft = false) {
     const clean = String(promptText || '').trim();
-    if (!clean || asking) return;
+    if (!clean || asking || opening) return;
     setAsking(true);
     setError('');
     try {
       const res = await apiCall('master/prompt', { prompt: clean });
-      setAskText('');
+      if (submittedDraft && quickDraft.value === promptText) updateDraft('');
       emitMutated({ kind: 'master_prompt' });
       openSession(res.sessionId);
     } catch (err) {
@@ -430,11 +456,13 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
   function submitQuickAsk(e) {
     e.preventDefault();
-    void sendToMaster(askText);
+    void sendToMaster(askText, true);
   }
 
   function fillQuickChip(promptText) {
-    setAskText(promptText);
+    const next = askText ? [askText, promptText].join(' ') : promptText;
+    if (next.length > 16000) return;
+    updateDraft(next);
     askInputRef.current?.focus();
   }
 
@@ -573,7 +601,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
           </div>
 
           <div className="corilo-sa-actions">
-            <button type="button" className="sa-primary" disabled={!data} onClick={() => void openMaster()}>
+            <button type="button" className="sa-primary" disabled={!data || opening || asking} onClick={() => void openMaster()}>
               {data?.masterSessionId ? <ExternalLink size={14} /> : <Plus size={14} />}
               {masterLabel}
             </button>
@@ -597,9 +625,22 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
         </div>
       </nav>
 
-      <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} key={tab}>
+      <div className="corilo-sa-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} ref={bodyRef}>
         <div className="corilo-sa-rail corilo-sa-wrap">
-          {error && <p className="corilo-sa-alert" role="alert">{error}</p>}
+          {overviewError && (
+            <div className="corilo-sa-alert" role="alert">
+              <span>{overviewError}</span>
+              <button type="button" className="sa-sm" onClick={() => void refresh()}>{t('retry')}</button>
+            </div>
+          )}
+          {error && (
+            <div className="corilo-sa-alert" role="alert">
+              <span>{error}</span>
+              <button type="button" className="sa-icon-btn sa-ghost sa-sm" onClick={() => setError('')} aria-label={t('close')}>
+                <X size={12} />
+              </button>
+            </div>
+          )}
           {notice && (
             <p className="corilo-sa-notice" role="status">
               <span>{notice}</span>
@@ -609,7 +650,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
             </p>
           )}
 
-          {!data && !error && <div className="corilo-sa-loading" role="status">{t('loadingOverview')}</div>}
+          {!data && !overviewError && <div className="corilo-sa-loading" role="status">{t('loadingOverview')}</div>}
 
           {data && tab === 'overview' && (
             <>
@@ -623,20 +664,21 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                     placeholder={t('quickAskPlaceholder')}
                     value={askText}
                     disabled={asking}
-                    onChange={(e) => setAskText(e.target.value)}
+                    onChange={(e) => updateDraft(e.target.value)}
                   />
-                  <button type="submit" className="sa-sm sa-primary" disabled={asking || !askText.trim()}>
+                  <button type="submit" className="sa-sm sa-primary" disabled={asking || opening || !askText.trim()}>
                     <Send size={12} aria-hidden="true" />
                     <span>{asking ? t('quickAskSending') : t('quickAskSubmit')}</span>
                   </button>
                 </div>
                 <div className="corilo-sa-quick-chips">
+                  <span className="corilo-sa-quick-hint">{t('quickChipHint')}</span>
                   {quickChips.map(([label, promptText]) => (
                     <button
                       key={label}
                       type="button"
                       className="sa-sm corilo-sa-quick-chip"
-                      disabled={asking}
+                      disabled={asking || askText.length + promptText.length + 1 > 16000}
                       onClick={() => fillQuickChip(promptText)}
                     >
                       {label}
@@ -656,6 +698,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
 
               <GoalsSection
                 goals={goals}
+                opening={opening || asking}
                 t={t}
                 onContinueInMaster={continueGoalInMaster}
                 onNotify={notify}
@@ -676,7 +719,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                     t={t}
                     openSession={openSession}
                     onSelectTask={setSelectedTaskId}
-                    onCancel={(id) => void cancelTask(id)}
+                    onCancel={task => confirmCancel(task.title, () => cancelTask(task.id))}
                     cancellingIds={cancellingIds}
                   />
 
@@ -688,7 +731,6 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                     t={t}
                     openSession={openSession}
                     onSelectTask={setSelectedTaskId}
-                    onCancel={(id) => void cancelTask(id)}
                     extraFooter={doneTasks.length > INITIAL_DONE_LIMIT && (
                       <div className="corilo-sa-more-done">
                         <button type="button" className="sa-sm sa-ghost" onClick={() => setShowAllDone((v) => !v)}>
@@ -715,7 +757,6 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
                           t={t}
                           openSession={openSession}
                           onSelectTask={setSelectedTaskId}
-                          onCancel={(id) => void cancelTask(id)}
                         />
                         {cancelledCount > 0 && (
                           <div className="corilo-sa-archived-foot">
@@ -747,12 +788,14 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
             />
           )}
 
-          {data && tab === 'memory' && (
+          {data && (
             <MemoryTab
+              active={tab === 'memory'}
+              editor={memoryEditor}
+              configuredPath={data.memory?.path}
               isZh={isZh}
               t={t}
               onNotify={notify}
-              onError={setError}
             />
           )}
         </div>
@@ -762,11 +805,15 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openPanel, notifyToa
         key={selectedTaskId}
         taskId={selectedTaskId}
         workspaces={workspaces}
+        openArtifact={openArtifact}
+        masterSessionId={data?.masterSessionId}
         t={t}
         openSession={openSession}
         onClose={() => setSelectedTaskId('')}
         onNotify={notify}
       />
+
+      {cancelDialog}
 
       <ConfirmDialog
         open={confirmClearOpen}
@@ -791,11 +838,10 @@ function subagentChatAddress(childSessionId, parentSessionId) {
   return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}`;
 }
 
-function openSubagentInRightSidebar(sidebarRight, parentSessionId, address, fallback) {
-  const options = { kind: 'subagentchat', preferNewPane: true };
+function openInRightSidebar(sidebarRight, parentSessionId, open, fallback) {
   if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
     try {
-      sidebarRight.openResource(address, options);
+      open();
       return () => {};
     } catch {}
   }
@@ -815,7 +861,7 @@ function openSubagentInRightSidebar(sidebarRight, parentSessionId, address, fall
     if (done) return true;
     if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
       try {
-        sidebarRight.openResource(address, options);
+        open();
         finish();
         return true;
       } catch {
@@ -892,15 +938,52 @@ export function apply(ctx) {
         if (sidebarRight.mounted?.getSnapshot?.() !== parentSessionId) {
           ctx.uiWorkspace?.openSession?.(parentSessionId);
         }
-        cancelPendingOpen = openSubagentInRightSidebar(sidebarRight, parentSessionId, address, () => {
-          ctx.uiWorkspace?.openSession?.(target);
-        });
+        cancelPendingOpen = openInRightSidebar(sidebarRight, parentSessionId,
+          () => sidebarRight.openResource(address, { kind: 'subagentchat', preferNewPane: true }),
+          () => ctx.uiWorkspace?.openSession?.(target));
         return;
       }
       ctx.uiWorkspace?.openSession?.(target);
       return;
     }
     ctx.uiWorkspace?.openSession?.(sessionId);
+  };
+
+  // The host unmounts the panel when it opens a chat. Keep the draft scoped
+  // to this plugin instance, never localStorage or a different window.
+  const quickDraft = { value: '' };
+  const memoryEditor = createMemoryEditor();
+  ctx.effect(() => {
+    const warnBeforeLeaving = event => {
+      if (!memoryEditor.hasDrafts()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  });
+
+  const openArtifact = (sessionId, address) => {
+    const sidebar = sidebarRightRef ?? ctx.get?.('sidebarRight');
+    if (!sidebar?.openResource) throw new Error(t('artifactUnavailable'));
+    openSession(sessionId);
+    cancelPendingOpen = openInRightSidebar(sidebar, sessionId, () => sidebar.openResource(address), () => {
+      notifyToast(t('artifactUnavailable'), { success: false });
+    });
+  };
+
+  const openLearning = sessionId => {
+    openSession(sessionId);
+    const sidebar = sidebarRightRef ?? ctx.get?.('sidebarRight');
+    if (!sidebar?.openTab || !ctx.get?.('sidebarRightTabs')?.get?.('corilo-learn')) return;
+    cancelPendingOpen = openInRightSidebar(sidebar, sessionId, () => {
+      // DSH restores a session's open tabs even when the user collapsed it.
+      // Only replace the default guide, never reopen a previously chosen tab.
+      const tabs = sidebar.tabsIn?.(sessionId) || [sidebar.active?.()].filter(Boolean);
+      if (tabs.every(tab => tab.kind === 'guide')) {
+        sidebar.openTab('corilo-learn', { params: { view: 'map' } });
+      }
+    }, () => {});
   };
 
   let layoutRef = null;
@@ -934,7 +1017,9 @@ export function apply(ctx) {
           ctx={ctx}
           t={props.t || t}
           openSession={openSession}
-          openPanel={openPanel}
+          openArtifact={openArtifact}
+          quickDraft={quickDraft}
+          memoryEditor={memoryEditor}
           notifyToast={notifyToast}
         />
       ),
@@ -948,5 +1033,5 @@ export function apply(ctx) {
     ),
   );
 
-  registerChatSlots(ctx, { NS, fallbackT: t, openSession, openPanel, notifyToast });
+  registerChatSlots(ctx, { NS, fallbackT: t, openSession, openLearning, openPanel, notifyToast });
 }

@@ -162,7 +162,8 @@ test('/note host command creates and appends timestamped entries to Later.md wit
   const command = registered.get('note');
   assert.equal(command.name, 'note');
   assert.match(command.description, /Browse recent notes.*Later\.md/i);
-  assert.ok(command.input?.hint);
+  assert.match(command.description, /浏览最近笔记/);
+  assert.match(command.input.hint, /留空浏览.*leave blank to browse/);
 
   // Empty input is rejected without creating Later.md.
   const empty = await command.handler({ rawInput: '   ', signal: new AbortController().signal });
@@ -712,11 +713,11 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   }));
   assert.ok(selHtmlZh.includes('>存入笔记<'), `selection bar uses 存入笔记: ${selHtmlZh}`);
 
-  // 4. Settings section keeps <h3>快捷操作</h3> and uses specific row title "工作区入口".
+  // 4. Settings section keeps <h3>快捷操作</h3> and uses specific row title "笔记库入口".
   const settingsSlot = harness.registeredSlots.get('settings.section:corilo-notes');
   const settingsHtmlZh = renderToStaticMarkup(React.createElement(settingsSlot.component, { close: () => {} }));
   assert.ok(settingsHtmlZh.includes('>快捷操作</h3>'), 'keeps 快捷操作 section heading');
-  assert.ok(settingsHtmlZh.includes('<div class="corilo-notes-settings-row-title">工作区入口</div>'), 'uses 工作区入口 row title');
+  assert.ok(settingsHtmlZh.includes('<div class="corilo-notes-settings-row-title">笔记库入口</div>'), 'uses 笔记库入口 row title');
   assert.ok(!settingsHtmlZh.includes('<div class="corilo-notes-settings-row-title">快捷操作</div>'), 'does not duplicate 快捷操作 in row title');
 
   // 5. NotePreviewBody renders header Refresh button (zh & en).
@@ -738,7 +739,7 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   await menuItemsEn[0].run();
   assert.equal(harness.notifications.at(-1).message, 'Saved to Notes: summary.md');
   const settingsHtmlEn = renderToStaticMarkup(React.createElement(settingsSlot.component, { close: () => {} }));
-  assert.ok(settingsHtmlEn.includes('>Quick actions</h3>') && settingsHtmlEn.includes('<div class="corilo-notes-settings-row-title">Workspace shortcuts</div>'));
+  assert.ok(settingsHtmlEn.includes('>Quick actions</h3>') && settingsHtmlEn.includes('<div class="corilo-notes-settings-row-title">Library shortcuts</div>'));
   const previewHtmlEn = renderToStaticMarkup(React.createElement(previewSlot.component, {
     useTabInfo: () => ({ tab: { navigation: { params: { path: 'Later.md' }, revision: 1 } } }),
   }));

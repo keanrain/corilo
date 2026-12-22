@@ -54,7 +54,17 @@ function patchSummaryOptimistic(summary, oldTask, nextTask, zone) {
   };
 }
 
-export function usePlannerEditor({ get, set, call, refresh, showToast }) {
+// Keep the key with the draft, including after a lost acknowledgement. Two deliberate
+// submissions of the same task must still be independent once the first succeeds.
+function creationAttempt(previous, value) {
+  const payload = JSON.stringify(value);
+  if (previous?.payload === payload) return previous;
+  const requestId = crypto.randomUUID?.()
+    ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return { payload, requestId };
+}
+
+export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }) {
   const title = useRef();
   const returnFocus = useRef();
   const composing = useRef(false);
@@ -125,8 +135,11 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
 
   async function save(event, overridePatch = null) {
     event?.preventDefault();
-    const { editor } = get();
+    const { editor, busy } = get();
     if (composing.current || !editor) return false;
+    // requestSubmit() bypasses a disabled submit button. Read the live store
+    // so repeated submissions in the same render cannot start another write.
+    if (busy) return saving.current ?? false;
     const { item } = editor;
     const value = overridePatch ? { ...editor.value, ...overridePatch } : editor.value;
     if (item && !overridePatch && !plannerDraftChanged(editor)) return true;
@@ -136,24 +149,26 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       return false;
     }
     const snapshot = structuredClone(value);
+    const attempt = item ? null : creationAttempt(editor.createAttempt, snapshot);
     const run = (async () => {
-      set({ busy: true, error: "" });
+      set({ busy: true, error: "", ...(attempt ? { editor: { ...editor, createAttempt: attempt } } : {}) });
       try {
         const saved = item
           ? await call("tasks/update", { id: item.id, patch: snapshot })
-          : await call("tasks/create", { value: snapshot });
+          : await call("tasks/create", { value: snapshot, requestId: attempt.requestId });
         set((old) => {
           const e = old.editor;
           if (!e) return { busy: false };
-          const same = item ? e.item?.id === item.id : !e.item;
+          const same = item ? e.item?.id === item.id : e.createAttempt === attempt;
           if (!same) return { busy: false };
-          const changedWhileSaving = JSON.stringify(e.value) !== JSON.stringify(snapshot);
+          const changedWhileSaving = JSON.stringify(e.value) !== JSON.stringify(editor.value);
           if (!item && !changedWhileSaving) return { editor: null, busy: false };
           return {
             busy: false,
             editor: {
               ...e,
               item: saved,
+              createAttempt: null,
               value: changedWhileSaving ? e.value : strip(saved),
               saveError: null,
             },
@@ -179,6 +194,17 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   }
 
   async function quickAddTask(rawTitle, overrides = {}) {
+    // Acquire before closeEditor can yield, and hold until the form can reset.
+    if (get().quickAdding || get().busy) return false;
+    set({ quickAdding: true });
+    try {
+      return await createQuickTask(rawTitle, overrides);
+    } finally {
+      set({ quickAdding: false });
+    }
+  }
+
+  async function createQuickTask(rawTitle, overrides) {
     const trimmed = rawTitle.trim();
     if (!trimmed) return false;
     if ([...trimmed].length > 200) {
@@ -187,7 +213,7 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
     }
     const current = get().editor;
     if (current && !(await closeEditor({ focus: false }))) return false;
-    const { zone, view, listId } = get();
+    const { zone, view, listId, selectionVersion, quickAttempt } = get();
     const value = {
       title: trimmed,
       body: "",
@@ -203,15 +229,23 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       ...newTaskDefaults({ view, listId, zone }),
       ...overrides,
     };
-    set({ busy: true, error: "" });
+    // The quick form has its own lock. An unrelated editor must remain free to autosave.
+    const attempt = creationAttempt(quickAttempt, value);
+    set({ quickAttempt: attempt, error: "" });
     try {
-      const created = await call("tasks/create", { value });
+      const created = await call("tasks/create", { value, requestId: attempt.requestId });
+      const current = get();
+      const openCreated = mounted.current && !current.editor && current.selectionVersion === selectionVersion;
       const stripped = strip(created);
       set({
-        busy: false,
-        editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: { field: "body" } },
+        quickDraft: null,
+        quickAttempt: null,
+        ...(openCreated ? {
+          editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: { field: "body" } },
+        } : {}),
       });
       await refresh();
+      if (!openCreated || get().editor?.item?.id !== created.id) return true;
 
       // Check whether the created task appears in the current view; if not, notify gently with a jump action.
       const info = classifyForSummary(created, zone);
@@ -249,7 +283,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       }
       return true;
     } catch (err) {
-      set({ busy: false, error: err.message });
+      if (get().editor) showToast?.({ kind: "info", text: uiText("添加待办失败") });
+      else set({ error: err.message });
       return false;
     }
   }
@@ -378,7 +413,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   }
 
   async function duplicateTask(item) {
-    if (!item) return false;
+    const { busy, duplicating, pendingCopies, selectionVersion } = get();
+    if (!item || busy || duplicating) return false;
     const suffix = uiText(" (副本)");
     const maxBase = Math.max(1, 200 - [...suffix].length);
     const baseTitle = [...item.title].slice(0, maxBase).join("");
@@ -395,19 +431,30 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       sortOrder: 0,
       deletedAt: null,
     };
-    set({ busy: true, error: "" });
+    // Two different source tasks can have exactly the same copied fields.
+    const attempt = creationAttempt(pendingCopies.get(item.id), value);
+    const copies = new Map(pendingCopies).set(item.id, attempt);
+    set({ duplicating: true, pendingCopies: copies, error: "" });
     try {
-      const created = await call("tasks/create", { value });
+      const created = await call("tasks/create", { value, requestId: attempt.requestId });
+      const remaining = new Map(copies);
+      remaining.delete(item.id);
+      const current = get();
+      const showCopy = mounted.current && current.selectionVersion === selectionVersion &&
+        (!current.editor || (current.editor.item?.id === item.id && !plannerDraftChanged(current.editor)));
       const stripped = strip(created);
       set({
-        busy: false,
-        editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
+        duplicating: false,
+        pendingCopies: remaining,
+        ...(showCopy ? {
+          editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
+        } : {}),
       });
       await refresh();
       showToast?.({ kind: "info", text: uiText("已创建副本") });
       return true;
     } catch (err) {
-      set({ busy: false, error: err.message });
+      set({ duplicating: false, error: err.message });
       return false;
     }
   }
@@ -467,13 +514,14 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
     }
   }
 
-  async function emptyAllTrash() {
-    set((old) => ({
-      items: [],
-      editor: old.view === "trash" ? null : old.editor,
-    }));
+  async function emptyAllTrash(snapshot) {
+    const { emptyingTrash, items, view, query, listId, priority, trashSnapshot } = get();
+    if (emptyingTrash || view !== "trash" || !items.length || query || priority || listId
+      || !snapshot || snapshot !== trashSnapshot) return false;
+    set({ emptyingTrash: true, error: "" });
     try {
-      await call("tasks/empty-trash", {});
+      await call("tasks/empty-trash", { snapshot });
+      if (get().trashSnapshot === snapshot) set({ items: [] });
       await refresh();
       showToast?.({ kind: "info", text: uiText("回收站已清空") });
       return true;
@@ -481,6 +529,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       set({ error: err.message });
       await refresh();
       return false;
+    } finally {
+      set({ emptyingTrash: false });
     }
   }
 

@@ -1,3 +1,4 @@
+import { isCancelDecision } from '../decision.js';
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -37,7 +38,7 @@ function extractSessionError(event) {
   if (event.error) return event.error;
   const reason = event.data?.reason;
   if (reason && typeof reason === 'object' && reason.kind === 'error') {
-    return reason.error ?? reason.message ?? 'Worker 执行异常中止';
+    return reason.error ?? reason.message ?? '任务异常中止';
   }
   return null;
 }
@@ -197,6 +198,14 @@ export class SuperagentRuntime {
     return readMemoryFile(target, this.inMemoryContent);
   }
 
+  // Prompt excerpts are read-only. Check before any edit can normalize CRLF,
+  // trim blank lines or otherwise make a partial file fit the write limit.
+  readEditableMemory() {
+    const snapshot = this.readMemory();
+    if (snapshot.truncated) throw fail('记忆文件超过编辑上限，请先在磁盘上精简。', 413);
+    return snapshot;
+  }
+
   readMemoryMeta() {
     try {
       const mem = this.readMemory();
@@ -212,17 +221,19 @@ export class SuperagentRuntime {
     }
   }
 
-  writeMemory(content) {
-    const target = this.resolveMemoryTarget();
-    const res = writeMemoryFile(target, content);
-    if (target === ':memory:') this.inMemoryContent = res.content;
+  updateMemory(edit) {
+    const current = this.readEditableMemory();
+    const res = writeMemoryFile(current.path, edit(current));
+    if (current.path === ':memory:') this.inMemoryContent = res.content;
     return res;
   }
 
+  writeMemory(content) {
+    return this.updateMemory(() => content);
+  }
+
   appendMemory({ section = 'Notes', entry } = {}) {
-    const current = this.readMemory();
-    const next = appendMemorySection(current.content, { section, entry });
-    return this.writeMemory(next);
+    return this.updateMemory(current => appendMemorySection(current.content, { section, entry }));
   }
 
   resolveAgentPreset(agent) {
@@ -237,7 +248,9 @@ export class SuperagentRuntime {
   }
 
   get learningTopics() {
-    return this.ctx.get?.('learningTopics') ?? null;
+    const topics = this.ctx.get?.('learningTopics');
+    return typeof topics?.allowsCoordinatorSession === 'function' &&
+      typeof topics.allowsCoordinator === 'function' ? topics : null;
   }
 
   isLearningCoordinator(agent) {
@@ -251,7 +264,7 @@ export class SuperagentRuntime {
     if (!topics || !this.isLearningCoordinator(agent) ||
         !await topics.allowsCoordinator(agent.session, signal, requireUser) ||
         topics !== this.learningTopics || !this.isLearningCoordinator(agent)) {
-      throw fail('学习入口仅供已绑定的个人助理主会话使用', 403);
+      throw fail('学习入口仅供已绑定的 SuperAgent 主对话使用', 403);
     }
     return topics;
   }
@@ -399,7 +412,7 @@ export class SuperagentRuntime {
       const live = this.ctx.get?.('agents')?.list?.() ?? this.bindings.keys();
       const candidates = [...live].filter(agent => this.isCoordinator(agent));
       if (candidates.length > 1 && requireUnambiguous) {
-        throw new WorkerSessionError('主 Session 已归档，有多个可用总管。请从目标总管派发任务，或使用 master/bind 指定主会话。');
+        throw new WorkerSessionError('原主对话已归档，有多个可用的主对话。请从目标主对话派发任务，或重新绑定主对话。');
       }
       if (candidates.length !== 1) return null;
       [replacement] = candidates;
@@ -417,7 +430,7 @@ export class SuperagentRuntime {
   async prepareWorkerAgent(agent, task) {
     const expected = this.resolvePresetForTask(task);
     if (!agent?.ctx?.tools || !agent.ctx.systemPrompt) {
-      throw new WorkerSessionError(`Worker 初始化失败：${expected} 会话缺少工具或系统提示服务。`);
+      throw new WorkerSessionError(`执行对话初始化失败：${expected} 会话缺少工具或系统提示服务。`);
     }
     // A saved header can name a preset even when the live scope has none.
     // Use DSH's selection API so a locked session is never silently rebound.
@@ -428,19 +441,19 @@ export class SuperagentRuntime {
       try {
         await presets?.select?.(agent, expected);
       } catch (cause) {
-        throw new WorkerSessionError(`Worker 初始化失败：无法选择预设 ${expected}（${cause.code || '不可用'}）。`, { cause });
+        throw new WorkerSessionError(`执行对话初始化失败：无法选择预设 ${expected}（${cause.code || '不可用'}）。`, { cause });
       }
       if (mounted() !== expected) {
-        throw new WorkerSessionError(`Worker 初始化失败：需要预设 ${expected}，当前为 ${mounted() || '未挂载'}。`);
+        throw new WorkerSessionError(`执行对话初始化失败：需要预设 ${expected}，当前为 ${mounted() || '未挂载'}。`);
       }
     }
     try {
       this.decorateAgent(agent, task);
       if (agent.ctx.tools.getAll(agent).some(tool => tool.name === 'superagent_report')) return;
     } catch (cause) {
-      throw new WorkerSessionError(`Worker 初始化失败：预设 ${expected} 注册或读取 superagent_report 失败。`, { cause });
+      throw new WorkerSessionError(`执行对话初始化失败：预设 ${expected} 注册或读取 superagent_report 失败。`, { cause });
     }
-    throw new WorkerSessionError(`Worker 初始化失败：预设 ${expected} 无法使用 superagent_report，请检查工具配置后重试。`);
+    throw new WorkerSessionError(`执行对话初始化失败：预设 ${expected} 无法使用 superagent_report，请检查工具配置后重试。`);
   }
 
   decorateAgent(agent, task = this.workerTask(agent?.id)) {
@@ -483,11 +496,11 @@ export class SuperagentRuntime {
           try {
             const topics = this.learningTopics;
             if (!topics || !this.isLearningCoordinator(agent)) return;
-            if (check.shared !== undefined && topics.allowsCoordinatorSession) {
+            if (check.shared !== undefined) {
               if (topics.allowsCoordinatorSession(agent.session) === true) registry.set(agent, names);
               return;
             }
-            // On late attachment or with older tutors, observe the whole turn.
+            // On late attachment, observe the whole turn before exposing tools.
             await this.authorizeLearning(agent, this.abort.signal);
             if (current === generation) registry.set(agent, names);
           } catch {
@@ -561,7 +574,7 @@ export class SuperagentRuntime {
       this.store.recordReport(latest.id, {
         kind: 'blocked',
         summary: reason,
-        humanAction: '任务已触发成本/轮次预算熔断器自动暂停。请在面板或下方选择处理方式：',
+        humanAction: '任务达到预算或轮次上限，已自动暂停。请选择如何处理。',
         options: ['在配置中调高预算并重试', '取消任务'],
       });
       if (latest.workerSessionId) {
@@ -642,7 +655,7 @@ export class SuperagentRuntime {
       if (rawError) {
         const msg = typeof rawError === 'string'
           ? rawError
-          : (rawError.message || rawError.code || 'Worker 执行异常中止');
+          : (rawError.message || rawError.code || '任务异常中止');
         if (isTransientError(msg) && task.transientRetries < 3) {
           const updated = this.store.incrementTransientRetries(task.id);
           const delayMs = this.transientRetryDelayBaseMs * (2 ** Math.max(0, updated.transientRetries - 1));
@@ -670,11 +683,11 @@ export class SuperagentRuntime {
         let summary = archived;
         if (reason === 'blocked') {
           const detail = archived || event.data.reason.message || event.error?.message || '请检查会话状态和执行权限后重试。';
-          summary = `DSH 拦截了 Worker 执行（blocked）：${detail}`;
+          summary = `DSH 拦截了任务执行（blocked）：${detail}`;
         } else if (!summary) {
           summary = reason === 'aborted' || reason === 'interrupted'
-            ? `Worker 执行已中断（${reason}），未自动续跑。`
-            : 'Worker 本轮未收到模型回复，请检查预设、模型和会话状态后重试。';
+            ? `任务已中断（${reason}），未自动续跑。`
+            : '本轮未收到模型回复，请检查预设、模型和会话状态后重试。';
         }
         this.reportedInTurn.delete(task.id);
         this.store.recordReport(task.id, { kind: 'failed', summary });
@@ -707,8 +720,8 @@ export class SuperagentRuntime {
         try {
           this.store.recordReport(latest.id, {
             kind: 'blocked',
-            summary: 'Worker 停止了回复但没有提交任务结果，已暂停并释放并发名额。',
-            humanAction: '你可以让 Worker 整理目前进展并提交结果、继续执行原任务，或直接取消。',
+            summary: '任务停止回复，尚未提交结果，已暂停。',
+            humanAction: '请选择整理并提交目前的结果、继续执行原任务，或取消任务。',
             options: ['整理当前结果并提交', '继续执行原任务', '取消任务'],
           });
           void this.pumpEffects();
@@ -724,8 +737,8 @@ export class SuperagentRuntime {
       try {
         this.store.recordReport(task.id, {
           kind: 'blocked',
-          summary: `任务连续无进展或运行已超过 ${maxMins} 分钟，看门狗已暂停该任务并释放并发槽位。`,
-          humanAction: '请检查 Worker Session 是否卡住，并决定继续、重试或取消。',
+          summary: `任务连续无进展或运行已超过 ${maxMins} 分钟，已自动暂停该任务。`,
+          humanAction: '请检查执行对话是否卡住，并决定继续、重试或取消。',
           options: ['继续并要求汇报进展', '取消任务'],
         });
         if (task.workerSessionId) {
@@ -789,11 +802,11 @@ export class SuperagentRuntime {
         return { masterId, masterAgent: resolved.agent, created: false };
       }
       if (resolved?.error?.code !== 'session/not-found') {
-        throw new Error(resolved?.error?.message || '无法恢复主 Session');
+        throw new Error(resolved?.error?.message || '无法恢复主对话');
       }
     }
 
-    if (!sc.create) throw new WorkerSessionError('主 Session 已归档或不可用，请绑定可用的总管会话后重试。');
+    if (!sc.create) throw new WorkerSessionError('主对话已归档或不可用，请绑定可用的主对话后重试。');
     // Opening the panel and launching a worker may request recovery together.
     this.creatingMaster ??= this.createMasterSession(sc, cwd).finally(() => { this.creatingMaster = null; });
     const created = await this.creatingMaster;
@@ -811,14 +824,14 @@ export class SuperagentRuntime {
     const previous = this.store.getMasterSessionId();
     const { sessionId: masterId } = await sc.create(createReq);
     const resolved = await sc.resolveAgent(masterId);
-    if (resolved?.error || !resolved?.agent) throw new Error(resolved?.error?.message || '无法创建主 Session');
+    if (resolved?.error || !resolved?.agent) throw new Error(resolved?.error?.message || '无法创建主对话');
     if (this.archivedAncestor(masterId)) throw new WorkerSessionError(this.archivedWorkerReason(null, masterId));
     const current = this.store.getMasterSessionId();
     if (current && current !== previous && current !== masterId) return null;
     this.setMasterSession(masterId);
     this.decorateAgent(resolved.agent);
     try {
-      await sc.rename({ sessionId: masterId, title: 'Superagent' });
+      await sc.rename({ sessionId: masterId, title: 'SuperAgent' });
     } catch {}
 
     return { masterId, masterAgent: resolved.agent, created: true };
@@ -831,15 +844,15 @@ export class SuperagentRuntime {
 
   async bindMasterSession(sessionId) {
     if (!sessionId || typeof sessionId !== 'string') throw fail('Session ID 无效');
-    if (this.archivedAncestor(sessionId)) throw fail('不能绑定已归档的主 Session', 409);
+    if (this.archivedAncestor(sessionId)) throw fail('不能绑定已归档的主对话', 409);
     if (this.workerTask(sessionId) || this.store.getWorkerParent(sessionId)) {
-      throw fail('不能将子代理 Worker 会话绑定为主 Session', 400);
+      throw fail('不能将执行对话绑定为主对话', 400);
     }
     const resolved = await this.sessionController?.resolveAgent(sessionId);
     if (!resolved?.agent || resolved.error) throw fail(resolved?.error?.message || '目标 Session 不存在', 404);
-    if (this.archivedAncestor(sessionId)) throw fail('不能绑定已归档的主 Session', 409);
+    if (this.archivedAncestor(sessionId)) throw fail('不能绑定已归档的主对话', 409);
     if (isChildSession(resolved.agent.session?.header)) {
-      throw fail('不能将子代理会话绑定为主 Session', 400);
+      throw fail('不能将子代理会话绑定为主对话', 400);
     }
     this.setMasterSession(sessionId);
     this.decorateAgent(resolved.agent);
@@ -889,7 +902,7 @@ export class SuperagentRuntime {
     const task = this.store.getTask(taskId);
     if (!task) throw fail('任务不存在', 404);
 
-    if (cleanChoice === '取消任务') {
+    if (isCancelDecision(cleanChoice)) {
       return this.cancelTask(taskId, cleanNote ? `用户选择取消：${cleanNote}` : '用户选择取消任务');
     }
 
@@ -1427,7 +1440,7 @@ export class SuperagentRuntime {
               const task = this.store.getTask(effect.payload.taskId);
               if (task && ['queued', 'running'].includes(task.status)) {
                 const summary = error instanceof WorkerSessionError ? msg
-                  : `Worker 会话初始化失败（${error.code}），请检查预设 ${this.resolvePresetForTask(task)} 后重试。`;
+                  : `执行对话初始化失败（${error.code}），请检查预设 ${this.resolvePresetForTask(task)} 后重试。`;
                 this.store.recordReport(task.id, { kind: 'failed', summary });
                 this.pumpAgain = true;
               }
@@ -1468,8 +1481,8 @@ export class SuperagentRuntime {
 
   archivedWorkerReason(sessionId, parentId) {
     const archivedParent = this.archivedAncestor(parentId);
-    if (archivedParent) return `主 Session 已归档（${archivedParent}），原 Worker 无法继续。请在可用的总管会话中重试任务。`;
-    if (this.archivedAncestor(sessionId)) return 'Worker Session 已归档，请取消归档后重试。';
+    if (archivedParent) return `主对话已归档（${archivedParent}），原执行对话无法继续。请在可用的主对话中重试任务。`;
+    if (this.archivedAncestor(sessionId)) return '执行对话已归档，请取消归档后重试。';
     return '';
   }
 
@@ -1489,7 +1502,7 @@ export class SuperagentRuntime {
       const receipt = await send();
       if (receipt?.childId && receipt.childId !== sessionId) {
         await receipt.dispose?.();
-        throw new WorkerSessionError('Worker 初始化失败：DSH 返回的会话与预留会话不一致。');
+        throw new WorkerSessionError('执行对话初始化失败：DSH 返回的会话与预留会话不一致。');
       }
       this.acceptWorkerLaunch(sessionId);
     } finally {
@@ -1543,7 +1556,7 @@ export class SuperagentRuntime {
           if (parentResolved?.error?.code === 'session/not-found') {
             sessionId = null;
           } else if (parentResolved?.error || !parentResolved?.agent) {
-            throw new Error(parentResolved?.error?.message || '无法恢复主 Session');
+            throw new Error(parentResolved?.error?.message || '无法恢复主对话');
           } else {
             this.decorateAgent(parentResolved.agent);
             if (provider && model && typeof subagents.selectModel === 'function') {
@@ -1578,7 +1591,7 @@ export class SuperagentRuntime {
           if (resolved?.error?.code === 'session/not-found') {
             sessionId = null;
           } else if (resolved?.error) {
-            throw new Error(resolved.error.message || '无法恢复 Worker Session');
+            throw new Error(resolved.error.message || '无法恢复执行对话');
           }
         }
       }
@@ -1672,7 +1685,7 @@ export class SuperagentRuntime {
       if (parentId && subagents && typeof subagents.sendMessage === 'function') {
         const parentResolved = await sc.resolveAgent(parentId);
         if (parentResolved?.error || !parentResolved?.agent) {
-          throw new Error(parentResolved?.error?.message || '主 Session 不可达');
+          throw new Error(parentResolved?.error?.message || '无法连接主对话');
         }
         this.decorateAgent(parentResolved.agent);
         const live = this.ctx.get('agents')?.get(task.workerSessionId);
@@ -1692,7 +1705,7 @@ export class SuperagentRuntime {
       }
 
       const resolved = await sc.resolveAgent(task.workerSessionId);
-      if (resolved?.error) throw new WorkerSessionError(resolved.error.message || 'Worker Session 不可达');
+      if (resolved?.error) throw new WorkerSessionError(resolved.error.message || '无法连接执行对话');
       await this.prepareWorkerAgent(resolved?.agent, task);
 
       await sc.prompt(
@@ -1715,7 +1728,7 @@ export class SuperagentRuntime {
       const resolved = await sc.resolveAgent(masterId);
       if (this.archivedAncestor(masterId) || masterId !== this.store.getMasterSessionId()) return false;
       if (resolved?.error?.code === 'session/not-found') return true;
-      if (resolved?.error) throw new Error(resolved.error.message || '主 Session 不可达');
+      if (resolved?.error) throw new Error(resolved.error.message || '无法连接主对话');
       if (resolved?.agent) this.decorateAgent(resolved.agent);
 
       await sc.prompt(

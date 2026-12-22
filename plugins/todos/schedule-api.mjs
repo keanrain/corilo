@@ -18,17 +18,13 @@ export function scheduleMethods(store) {
     "tasks/read": [["id"], (a) => store.readTask(a.id)],
     "tasks/create": [
       ["value", "requestId"],
-      (a) =>
-        store.createTask(
-          a.value,
-          a.requestId !== undefined ? { requestId: a.requestId } : undefined,
-        ),
+      ({ value, requestId }) => store.createTask(value, { requestId }),
     ],
     "tasks/update": [["id", "patch"], (a) => store.updateTask(a.id, a.patch)],
     "tasks/reorder": [["ids"], (a) => store.reorderTasks(a.ids)],
     "tasks/reschedule-overdue": [["timeZone", "targetDate"], (a) => store.rescheduleOverdue(a)],
     "tasks/purge": [["id"], (a) => store.purgeTask(a.id)],
-    "tasks/empty-trash": [[], () => store.emptyTrash()],
+    "tasks/empty-trash": [["snapshot"], (a) => store.emptyTrash(a.snapshot)],
     "lists/create": [["name", "color"], (a) => store.createList(a)],
     "lists/update": [["id", "name", "color", "sortOrder"], (a) => store.updateList(a)],
     "lists/delete": [["id"], (a) => store.deleteList(a)],

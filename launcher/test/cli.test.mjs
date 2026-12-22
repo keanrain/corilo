@@ -150,7 +150,10 @@ for (const entry of [cli, legacyCli]) test(`${entry === cli ? 'canonical' : 'leg
   assert.equal(await writeNote(saved.path, '统一入口保存的虚构笔记'), '统一入口保存的虚构笔记');
   const plannerIdentity = await call('todos', 'v2/identity', {});
   assert.equal(plannerIdentity.format, 3);
-  const task = await call('todos', 'v2/tasks/create', { value: { title: '新版任务' } }, plannerIdentity.id);
+  assert.equal(plannerIdentity.requestId, true);
+  const submission = { value: { title: '新版任务' }, requestId: 'launcher-task' };
+  const task = await call('todos', 'v2/tasks/create', submission, plannerIdentity.id);
+  assert.equal((await call('todos', 'v2/tasks/create', submission, plannerIdentity.id)).id, task.id);
   assert.equal((await call('todos', 'v2/tasks/read', { id: task.id }, plannerIdentity.id)).title, '新版任务');
   assert.equal(await writeNote('Later.md', '- [ ] 统一工作区的个人待办\n'), '- [ ] 统一工作区的个人待办\n');
   assert.equal((await fetch(origin + '/api/corilo-todos/v2/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);

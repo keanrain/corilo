@@ -1,6 +1,6 @@
 # SuperAgent · @corilo/superagent
 
-个人协调插件，在 DSH 主会话中派发工作、接收汇报和处理决定。每项工作有自己的 Worker 会话。[English quick start](#english-quick-start)
+个人协调插件，在 DSH 主对话中派发工作、接收汇报和处理决定。每项工作有独立的执行对话。[English quick start](#english-quick-start)
 
 ## 安装到已有 DSH
 
@@ -10,31 +10,45 @@
 dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 ```
 
-包内 `cordis.patch.yml` 注册总管、执行和只读调研三个预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
+包内 `cordis.patch.yml` 注册主对话、执行和只读调研三个预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
 
-1. 在左侧 **Superagent** 面板首次点「创建主 Session」，已有绑定时点「打开主 Session」，也可直接在概览顶部的输入框交代任务并跳转主对话。面板保留「概览 / 定时 / 记忆」三个标签页，设置统一放在 DSH 原生设置中。
-2. 试着说「派一个只读调研任务，梳理我最近关注的主题并整理摘要」，或添加一条「当前关注目标」。后台委派按「需要你处理 → 进行中 → 近期完成」分组，已取消记录默认折叠，也可直接打开 Worker 会话。
-3. Worker 通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，直接在收件箱一键答复；失败项可重试或忽略。
+1. 在左侧 **SuperAgent** 面板首次点「创建主对话」，已有绑定时点「打开主对话」，也可直接在概览顶部的输入框交代任务并跳转主对话。面板保留「概览 / 定时 / 记忆」三个标签页，设置统一放在 DSH 原生设置中。
+2. 试着说「派一个只读调研任务，梳理我最近关注的主题并整理摘要」，或添加一条「当前关注目标」。后台委派按「需要你处理 → 进行中 → 近期完成」分组，已取消记录默认折叠，也可直接打开执行对话。
+3. 后台任务通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，直接在收件箱答复。失败项可重试或忽略。
+
+快捷短语会追加到提问框，点击「发给主对话」才会发送。「在主对话继续推进」只发送目标及其备注，并在当前窗口保留未提交的提问。刷新页面会清空这份草稿。取消任务、忽略失败项和完成目标均需确认。
+
+在主对话输入 `/dispatch` 可查看状态，输入 `/dispatch 整理本周笔记` 可派发任务。在任务详情中，点「打开文件」可在右栏查看工作区内的产出，也可打开 HTTP 或 HTTPS 链接。任务编号、用量与定时执行指令均可按需展开查看。
 
 会话可用的文件、网络、Notes 和 Todos 工具受 DSH 预设与权限约束。分派的工作不会自动写成个人待办。
 
-### 更换或归档主会话
+只有与当前主对话或当前执行对话关联的运行中任务会点亮顶栏。排队、待确认和失败的任务仍可在关联会话面板中查看。可以从概览处理所有待确认和失败项。
 
-先等运行中的 Worker 结束，再归档主会话。DSH 会拦截归档会话及其子代理的模型请求。新开总管会话不会替换仍可用的绑定。
+### 编辑个人记忆
 
-如果面板显示「主会话已归档」，点击「切换主 Session」。插件会绑定唯一在线且未归档的顶层总管，没有符合条件的总管时会新建一个。若有多个候选，请从目标总管发起派发或重试。也可以在已登录的 DSH 中向 `/api/corilo-superagent/master/bind` 发送 JSON 格式的 POST 请求，`sessionId` 填目标总管的完整会话 ID。通过 `POST /api/corilo-superagent/status`（请求体 `{}`）核对 `value.masterSessionId`。
+「记忆」页成功读取完整文件后才会开放编辑。切换标签页、前往其他插件或打开主对话时，当前窗口按文件路径保留未保存草稿和原版本。返回后会等待正在进行的保存结束，再读取文件核对版本。草稿只保存在本次页面的内存中，请在刷新或关闭前保存。
 
-改绑不会迁移旧 Worker，也不会自动重跑任务。确认进度后，对父会话已归档的任务点「重试」，插件会在新主会话下创建 Worker。若任务已有部分产出，可让总管用 `superagent_retry` 的 `note` 注明已完成的步骤。DSH 拦截执行时任务记为失败，报告会显示 `blocked` 和可查到的原因。Worker 主动请求决定时仍进入决策收件箱。
+若其他窗口或工具改动了文件，保存会停止。先复制草稿，再加载最新记忆并合并修改。加载失败时仍保留草稿。若更换了记忆文件，可选择「保留草稿并打开新文件」。在「查看其他文件的未保存草稿」里可找回原稿。要保存到原文件，请先在设置中切回原路径并核对版本。
+
+通过 HTTP 更新文件时，将 `memory/read` 返回的 `revision` 作为 `expectedRevision` 和 `content` 一起传给 `memory/write`。首次创建也要先读取目标。缺失或过期的版本号都会返回 `superagent/409`，文件保持原状。请使用独立的 UTF-8 Markdown 文件，编辑上限为 128 KB。超过上限时，网页和 `superagent_memory_update` 的追加、替换操作都会拒绝写入。请先备份并在磁盘上精简文件。
+
+### 更换或归档主对话
+
+先等运行中的后台任务结束，再归档主对话。DSH 会拦截归档会话及其子代理的模型请求。新开主对话不会替换仍可用的绑定。
+
+如果面板显示「主对话已归档」，点击「切换主对话」。插件会绑定唯一在线且未归档的顶层主对话，没有符合条件的主对话时会新建一个。若有多个候选，请从目标主对话发起派发或重试。也可以在已登录的 DSH 中向 `/api/corilo-superagent/master/bind` 发送 JSON 格式的 POST 请求，`sessionId` 填目标主对话的完整标识。通过 `POST /api/corilo-superagent/status`（请求体 `{}`）核对 `value.masterSessionId`。
+
+改绑不会迁移旧后台任务，也不会自动重跑任务。确认进度后，对父会话已归档的任务点「重试」，插件会在新主对话下创建后台任务。若任务已有部分产出，可让主对话用 `superagent_retry` 的 `note` 注明已完成的步骤。DSH 拦截执行时任务记为失败，报告会显示 `blocked` 和可查到的原因。后台任务主动请求决定时仍进入决策收件箱。
 
 ## 接续学习
 
-在同一 DSH Web profile 安装 Learn Anything `0.4.0-alpha.9` 后，已绑定且获准的主会话可以打开学习主题、续学和查看进度。旧版导师包请按各自的 DSH 版本要求安装。
+在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.12` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
 
 ## 调度与数据
 
-- **概览**提供快速提问栏、当前关注目标（`superagent_goals`）以及按「需要你处理、进行中、近期完成」分组的后台任务（已取消记录默认折叠）。主会话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
+- **概览**提供快速提问栏、当前关注目标（`superagent_goals`）以及按「需要你处理、进行中、近期完成」分组的后台任务（已取消记录默认折叠）。主对话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
 - **定时**复用 DSH 调度，提供每日晨间简报、每周五周报与复盘和专题追踪雷达。并发上限、限额、工作目录、模型和暂停调度统一在 DSH 原生设置的 **SuperAgent** 分区管理。`maxConcurrent` 默认 3，范围 1–20。
-- 新版 Corilo 启动器设置 `CORILO_INSTANCE_ROOT` 时，数据库位于实例的 `data/superagent/superagent.sqlite`，默认记忆位于 `assistant/memory.md`。显式 `root` 优先。旧实例按[启动器指南](https://github.com/keanrain/corilo/blob/main/launcher/README.md)离线迁移，主会话工作区关联规则保持原样。
+- 新版 Corilo 启动器设置 `CORILO_INSTANCE_ROOT` 时，数据库位于实例的 `data/superagent/superagent.sqlite`，默认记忆位于 `assistant/memory.md`。显式 `root` 优先。旧实例按[启动器指南](https://github.com/keanrain/corilo/blob/main/launcher/README.md)离线迁移，主对话工作区关联规则保持原样。
 - 独立安装默认在 `~/.dsh/corilo-superagent/`，`superagent.db` 保存队列、关注目标、报告和设置。`memory.md` 可用 `superagent_memory_read` 与 `superagent_memory_update` 维护长期偏好。备份时还要包含自定义记忆路径、工作资料和 DSH 会话与调度数据。
 
 ### 旧库离线迁移
@@ -56,13 +70,23 @@ Startup refuses older database schemas. Stop the service and back up the entire 
 
 Use an existing DSH `0.3.0-rc.1` Web profile and pnpm. The example uses a local build. For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets.
 
-Choose **Create Main Session** on first use and **Open Main Session** once bound, or send a request straight from the top Quick Ask bar. The panel keeps three tabs (**Overview**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Track stage-bound focus items under **Ongoing Goals**, while background delegations are grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
+Choose **Create Main chat** on first use and **Open Main chat** once bound, or send a request straight from the top Quick Ask bar. The panel keeps three tabs (**Overview**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Track stage-bound focus items under **Ongoing Goals**, while background delegations are grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
 
-Let running workers finish before archiving their Main Session. If the panel shows **Main Session archived**, choose **Switch Main Session**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
+Shortcuts append to the draft. Only **Ask Main chat** submits it. Continuing a goal preserves the draft until the page reloads. Cancelling a task, dismissing a failed task and completing a goal require confirmation. Use `/dispatch` for status or `/dispatch Summarize this week's notes` to assign work. Open a task to view its files in the right sidebar.
 
-Install Learn Anything `0.4.0-alpha.9` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main Session. For older tutor packages, check their DSH requirements.
+Only running tasks associated with the current Main chat or task chat activate the header indicator. Queued, blocked and failed tasks remain in the relevant session panel.
 
-With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main Session workspace behavior is unchanged.
+The Memory tab requires a complete read before editing. Drafts and their original versions stay in this window's memory when you change tabs, visit another plugin or open Main chat. Returning waits for any pending save and checks the current file again. Save before closing or refreshing the page.
+
+If another editor changed the file, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. After changing the configured path, choose **Keep draft and open new file**. Use **Review unsaved draft for another file** to recover your edits. Restore the original path in Settings to save them to that file.
+
+HTTP clients must send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Read the target even before creating a file. A missing or stale revision returns `superagent/409` and leaves the target unchanged. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
+
+Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
+
+Install Tutor `0.4.0-alpha.12` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main chat. Learning tools require Tutor to authorize both the session and the current turn.
+
+With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main chat workspace behavior is unchanged.
 
 The standalone default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
 

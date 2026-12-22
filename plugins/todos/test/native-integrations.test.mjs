@@ -126,6 +126,9 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
     return res.json();
   };
 
+  const missingId = await post({ value: { title: "Missing request ID" } });
+  assert.equal(missingId.error.code, "schedule/400");
+  assert.equal((await store.tasks({ view: "all" })).total, 2);
   const http1 = await post({ value: { title: "HTTP idempotent" }, requestId: "http-req-1" });
   assert.equal(http1.ok, true);
   const http2 = await post({ value: { title: "HTTP idempotent" }, requestId: "http-req-1" });
@@ -325,7 +328,8 @@ test("host slash command /todo validates empty input, creates an inbox task dire
   const descriptors = ctx.commands.list(fakeAgent);
   const todoCmd = descriptors.find((d) => d.name === "todo");
   assert.ok(todoCmd, "/todo command should be registered");
-  assert.equal(todoCmd.input?.hint, "Task title to add to Inbox");
+  assert.match(todoCmd.input?.hint, /任务标题.*日期和时间.*Task title.*date and time/);
+  assert.match(todoCmd.description, /今日及逾期/);
   assert.match(todoCmd.description, /browse/i);
   assert.match(todoCmd.description, /smart/i);
 
@@ -770,6 +774,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
   const eventHandlers = new Map();
   let taskTriggerSource = null;
   let actionCardSpec = null;
+  let reminderActivity = null;
 
   const ctx = {
     effect(fn) {
@@ -778,6 +783,17 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       return () => { if (typeof cleanup === "function") cleanup(); };
     },
     inject(deps, fn) {
+      if (deps.includes("sessionPanelActivities")) {
+        fn({
+          effect: this.effect,
+          sessionPanelActivities: {
+            register(spec) {
+              reminderActivity = spec;
+              return () => {};
+            },
+          },
+        });
+      }
       if (Array.isArray(deps) && deps.includes("inputTriggers")) {
         fn({
           effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
@@ -840,6 +856,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
 
   const updateCalls = [];
   const listQueries = [];
+  const claimPages = [];
   let claimItems = [
     { id: "notif-1", source: { id: "task-1", title: "Overdue & reminded", status: "open" }, missed: false },
   ];
@@ -873,9 +890,9 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       return { ok: true, json: async () => ({ ok: true, value: { id: "id-v3-test", format: 3, requestId: true } }) };
     }
     if (method === "reminders/claim") {
-      const items = claimItems;
+      const items = claimPages.shift() ?? claimItems;
       claimItems = [];
-      return { ok: true, json: async () => ({ ok: true, value: { items, hasMore: false } }) };
+      return { ok: true, json: async () => ({ ok: true, value: { items, hasMore: claimPages.length > 0 } }) };
     }
     if (method === "tasks/summary") {
       return {
@@ -959,9 +976,44 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     await controller.poll({ claim: true });
     // task-1 is BOTH overdue AND unread reminder; task-2 is unread reminder -> unique count is 2 (not 3)!
     assert.equal(controller.getSnapshot().badgeCount, 2);
+    assert.equal(reminderActivity.showOnIsland, false);
+    const activityItems = reminderActivity.observe("sess-A").getSnapshot();
+    assert.deepEqual(Array.from(activityItems, (item) => item.id), ["task-1", "task-2"]);
+    assert.ok(activityItems.every((item) => item.status === "attention"));
     const reminderToast = toasts.find((t) => t.text === "Overdue & reminded");
     assert.ok(reminderToast, "Claimed reminder should emit a toast");
     assert.equal(reminderToast.success, true, "Reminder toast must use calm success=true tone");
+
+    // A backlog spanning multiple claim pages produces one transient alert per channel.
+    const notifications = [];
+    fakeWindow.Notification = class {
+      static permission = "granted";
+      constructor(title) { notifications.push({ title, notification: this }); }
+    };
+    const initialUnread = unreadItems;
+    unreadItems = Array.from({ length: 5 }, (_, i) => ({
+      id: "missed-" + i, source: { id: "task-" + i, title: "Missed " + i, status: "open" }, missed: true,
+    }));
+    toasts.length = 0;
+    claimPages.push(unreadItems.slice(0, 2), unreadItems.slice(2));
+    await controller.poll({ claim: true });
+    assert.equal(toasts.length, 1);
+    assert.match(toasts[0].text, /5 条待办提醒已到期/);
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].title, toasts[0].text);
+    assert.equal(reminderActivity.observe("sess-A").getSnapshot().length, 5);
+    await toasts[0].action.run();
+    const destination = controller.consumePendingOpenTask();
+    assert.equal(destination.description, "open reminders");
+    notifications[0].notification.onclick();
+    assert.equal(controller.consumePendingOpenTask(), destination);
+    fakeWindow.Notification.permission = "denied";
+    claimPages.push(unreadItems);
+    await controller.poll({ claim: true });
+    assert.equal(toasts.length, 2);
+    assert.equal(notifications.length, 1);
+    unreadItems = initialUnread;
+    await controller.poll({ claim: false });
 
     // 2. Session-scoped activityDismissMap + inject(sessionId) + compact icon-only row action
     const actionsSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.actions");
@@ -971,6 +1023,14 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     assert.equal(contentSlot.options.inject("sess-B").sessionId, "sess-B");
 
     const { renderToStaticMarkup } = await import("react-dom/server");
+    const settingsHtml = renderToStaticMarkup(React.createElement(section.Component, { controller }));
+    assert.match(settingsHtml, /任务和提醒保存在本机/);
+    assert.doesNotMatch(settingsHtml, /SQLite|Planner v3|id-v3-te/);
+    const badge = registeredSlots.find((slot) => slot.options.name === "sidebar.panellist.trailing");
+    for (const wide of [true, false]) {
+      const html = renderToStaticMarkup(React.createElement(badge.Component, { controller, wide }));
+      assert.match(html, /corilo-todos-nav-pill" aria-hidden="true">2</);
+    }
     const actionHtml = renderToStaticMarkup(
       React.createElement(actionsSlot.Component, {
         itemId: "task-1",
@@ -1127,6 +1187,8 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     assert.equal(prefixedFilter.length, 1);
     assert.equal(prefixedFilter[0].value, "t-4");
 
+    assert.equal(taskTriggerSource.codec.clipboardText("t-4"), "@task:Open task 4");
+    assert.equal(taskTriggerSource.codec.clipboardText("unknown-1234"), "待办");
     const serialized = await taskTriggerSource.codec.serialize("task-rich", undefined);
     assert.match(serialized, /listName: Work/);
     assert.match(serialized, /reminderAt: 2026-12-20T01:00:00Z/);
@@ -1186,6 +1248,11 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       fallback: fallbackEl,
     });
     assert.notEqual(validRendered, fallbackEl, "Valid proposal must render card body");
+    const failedHtml = renderToStaticMarkup(React.cloneElement(validRendered, {
+      decision: { phase: "failed", data: { error: "internal id-v3-test" } },
+    }));
+    assert.match(failedHtml, /添加待办失败/);
+    assert.doesNotMatch(failedHtml, /id-v3-test/);
   } finally {
     for (const cleanup of effects) cleanup();
   }

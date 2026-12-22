@@ -3,8 +3,8 @@ import {
   ArrowDown, ArrowRight, ArrowUp, BookOpen, Bookmark, Check, ChevronRight, Circle, FileText, Flag,
   Map as MapIcon, Pencil, Plus, RotateCcw, Trash2,
 } from 'lucide-react'
-import { PlanStep } from './handoff.jsx'
-import { mapDraft, mapPatch } from './api.js'
+import { OtherPlanDrafts, PlanStep } from './handoff.jsx'
+import { conceptNames, mapDraft, mapPatch } from './api.js'
 
 const statuses = {
   unread: 'map.statusUnread', exploring: 'map.statusExploring', fluent: 'map.statusFluent', skipped: 'map.statusSkipped',
@@ -56,11 +56,12 @@ function Resume({ todos, course, resume, t, locale, prompt, clueSeen, setClueSee
       </details>}
       <div className="la-flex la-resume-actions">
         <button className="la-primary" data-action="resume" disabled={!prompt}
-          title={t(prompt ? 'chip.resumeTooltip' : 'chip.busy')}
-          onClick={() => prompt?.(t('prompt.resumeContinue', { kpId: resume.kpId }) + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
+          title={t(prompt?.append ? 'chip.append' : prompt ? 'chip.resumeTooltip' : 'chip.busy')}
+          onClick={() => prompt?.(t('prompt.resumeContinue') + (clueSeen === clue ? t('prompt.clueSeen') : ''))}>
           {t('resume.continueBtn')}<ArrowRight size={15} />
         </button>
-        {todos && <PlanStep key={todos.id} destination={todos} goal={course.goal} topic={topic?.title} step={next} t={t} />}
+        {todos && <PlanStep key={JSON.stringify([todos.id, resume.kpId, next])} destination={todos}
+          kpId={resume.kpId} goal={course.goal} topic={topic?.title} step={next} t={t} />}
       </div>
     </section>
   )
@@ -120,13 +121,15 @@ function Status({ kp, onChange, t, disabled }) {
   )
 }
 
-export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, notePages, collapsed, toggleChapter, onOpenSource }) {
+export function MapView({ reviewTarget, todos, doc, t, locale, prompt, openNote, clueSeen, setClueSeen, collapsed, toggleChapter, onOpenSource }) {
   const { view, edit } = doc
   if (!view) return <div className="la-empty la-map">
     <MapIcon size={30} /><h3>{t('map.emptyTitle')}</h3><p>{t('map.emptyHint')}</p>
   </div>
   if (doc.draft) return <MapEditor doc={doc} t={t} />
 
+  const names = conceptNames(view, t)
+  const current = !view.resume && view.stats.current
   function setStatus(id, status) {
     const draft = mapDraft(view)
     draft.chapters.flatMap(c => c.kps).find(kp => kp.id === id).status = status
@@ -137,8 +140,12 @@ export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, set
     <div className="la-map">
       {view.resume && <Resume todos={todos} course={view} key={view.resume.updatedAt} resume={view.resume} t={t} locale={locale}
         prompt={prompt} clueSeen={clueSeen} setClueSeen={setClueSeen} />}
+      {prompt?.append && <small className="la-shortcut-hint">{t('chip.append')}</small>}
       {!prompt && (view.resume || view.capstone || view.stats.due > 0 || view.stats.fading > 0) &&
         <small className="la-shortcut-hint">{t('chip.busy')}</small>}
+      {todos && current?.title && <PlanStep key={JSON.stringify([todos.id, current.id])} destination={todos}
+        kpId={current.id} goal={view.goal} topic={current.title} step={current.title} t={t} />}
+      {todos && <OtherPlanDrafts destination={todos} activeId={view.resume?.kpId ?? current?.id} t={t} />}
       <Goal view={view} t={t} prompt={prompt} onOpenSource={onOpenSource} />
       <div className="la-route">
         <div className="la-flex la-map-head">
@@ -157,25 +164,27 @@ export function MapView({ todos, doc, t, locale, prompt, openNote, clueSeen, set
               <b>{String(i + 1).padStart(2, '0')}</b><span>{chapter.title}</span><ChevronRight className="la-disclosure" size={15} />
             </summary>
             {chapter.kps.map(kp => {
+              const title = names.get(kp.id)
               const current = view.stats.current?.id === kp.id
-              const draft = Boolean(notePages?.get(kp.id)?.draft)
-              const review = (kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
+              const review = (reviewTarget === kp.id || kp.freshness === 'due' || kp.freshness === 'fading') && kp.status !== 'skipped'
               return (
                 <div key={kp.id} className="la-node" data-current={current} data-verified={kp.verified}>
-                  <button className="la-title" data-kp={kp.id} data-draft={draft} aria-current={current ? 'step' : undefined}
-                    title={t('notes.openNote', { title: kp.title })} aria-description={draft ? t('tab.unsaved') : undefined}
+                  <button className="la-title" data-kp={kp.id} aria-current={current ? 'step' : undefined}
+                    title={t('notes.openNote', { title })}
                     onClick={() => openNote(kp.id)}>
-                    <span>{kp.title}</span>
+                    <span>{title}</span>
                     {current && <small>{t('map.current')}</small>}
                     {kp.verified && <small><Check size={12} />{t('map.verified')}</small>}
                   </button>
                   <Status kp={kp} t={t} disabled={doc.busy} onChange={status => setStatus(kp.id, status)} />
                   {review && <div className="la-flex la-review">
                     <button disabled={!prompt} data-action="review"
-                      title={!prompt ? t('chip.busy') : kp.title}
-                      onClick={() => prompt?.(t('prompt.reviewSingleKp', { kpId: kp.id }))}>
+                      title={!prompt ? t('chip.busy') : title}
+                      onClick={() => prompt?.(t('prompt.reviewSingleKp', { title }))}>
                       <RotateCcw size={13} />
-                      {t(kp.freshness === 'due' ? 'map.freshDue' : 'map.freshFading')} · {t('map.reviewNowBtn')}
+                      {kp.freshness === 'due' || kp.freshness === 'fading'
+                        ? t(kp.freshness === 'due' ? 'map.freshDue' : 'map.freshFading') + ' · ' : ''}
+                      {t('map.reviewNowBtn')}
                     </button>
                   </div>}
                 </div>

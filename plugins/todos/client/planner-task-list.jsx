@@ -9,12 +9,12 @@ import { groupAndSortTasks, sortTasks } from './planner-task-order.mjs';
 import { PlannerDatePicker, extractStartDate, formatTimeRange } from './planner-date-picker.jsx';
 
 const EMPTY_COPY = {
-  today: ['今天还没有任务', '专注眼前，一件一件完成。'],
-  future: ['未来还没有安排', '给接下来的日子留出空间。'],
-  inbox: ['收集箱是空的', '先记下来，稍后再安排。'],
+  today: ['今天还没有任务', '试试输入「今天下午3点 交报告」。'],
+  future: ['未来还没有安排', '试试输入「明天上午10点 开会」。'],
+  inbox: ['收集箱是空的', '试试添加「买咖啡豆」，稍后再安排时间。'],
   done: ['还没有已完成任务', '回看已经完成的事。'],
   trash: ['回收站是空的', '已删除的任务会暂留在这里。'],
-  default: ['这里还没有任务', '记下一件要做的事，慢慢来。'],
+  default: ['这里还没有任务', '试试输入「明天下午3点 取快递」。'],
 };
 
 function TaskRows({
@@ -178,11 +178,11 @@ function TaskRows({
   );
 }
 
-function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
+function TrashRows({ items, s, restoreDeletedTask, onRequestPurge }) {
   const language = useTodosLocale();
   const listById = new Map((s.summary?.lists ?? []).map((l) => [l.id, l]));
   return (
-    <ul className="planner-task-rows planner-trash-rows" aria-label={uiText('最近删除')}>
+    <ul className="planner-task-rows planner-trash-rows" aria-label={uiText('回收站')}>
       {items.map((task) => {
         const listObj = task.listId ? listById.get(task.listId) : null;
         return (
@@ -209,7 +209,7 @@ function TrashRows({ items, s, restoreDeletedTask, purgeDeletedTask }) {
                 <RotateCcw size={13} aria-hidden="true" />
                 {uiText('恢复')}
               </button>
-              <button type="button" className="planner-overflow-danger" onClick={() => void purgeDeletedTask?.(task)}>
+              <button type="button" className="planner-overflow-danger" onClick={() => void onRequestPurge?.(task)}>
                 <Trash2 size={13} aria-hidden="true" />
                 {uiText('彻底删除')}
               </button>
@@ -243,7 +243,7 @@ export function PlannerTaskList({
   duplicateTask,
   reorderVisibleTasks,
   rescheduleAllOverdue,
-  purgeDeletedTask,
+  onRequestPurge,
   narrow = false,
   sortBy = 'default',
   collapsed: externalCollapsed = null,
@@ -256,9 +256,13 @@ export function PlannerTaskList({
   const quickKeyboard = React.useRef(false);
   const quickComposing = React.useRef(false);
   const ctxRef = React.useRef(null);
-  const [quickTitle, setQuickTitle] = React.useState('');
-  const [quickOverrides, setQuickOverrides] = React.useState({});
-  const [ignoredSmartText, setIgnoredSmartText] = React.useState('');
+  const { title: quickTitle = '', overrides: quickOverrides = {}, ignoredSmartText = '' } = s.quickDraft ?? {};
+  function patchQuickDraft(change) {
+    set((old) => ({ quickDraft: { ...old.quickDraft, ...change } }));
+  }
+  function updateQuickOverrides(change) {
+    patchQuickDraft({ overrides: { ...quickOverrides, ...change } });
+  }
   const [quickPop, setQuickPop] = React.useState(''); // '' | 'date' | 'menu'
   const [menuListsOpen, setMenuListsOpen] = React.useState(false);
   const [localCollapsed, setLocalCollapsed] = React.useState(() => new Set());
@@ -331,8 +335,6 @@ export function PlannerTaskList({
   const groups = groupAndSortTasks(s.items, s.view, sortBy, s.zone);
 
   React.useEffect(() => {
-    setQuickOverrides({});
-    setIgnoredSmartText('');
     setQuickPop('');
     setMenuListsOpen(false);
     setCtxMenu(null);
@@ -401,7 +403,7 @@ export function PlannerTaskList({
   const manualDate = Object.prototype.hasOwnProperty.call(quickOverrides, 'startAt');
   const rawSmartMatch = !manualDate ? parseSmartDate(quickTitle, s.zone) : null;
   React.useEffect(() => {
-    if (!rawSmartMatch && ignoredSmartText) setIgnoredSmartText('');
+    if (!rawSmartMatch && ignoredSmartText) patchQuickDraft({ ignoredSmartText: '' });
   }, [rawSmartMatch, ignoredSmartText]);
   const smartMatch = rawSmartMatch && rawSmartMatch.matchedText !== ignoredSmartText ? rawSmartMatch : null;
 
@@ -429,17 +431,15 @@ export function PlannerTaskList({
 
   async function submitQuickAdd(event) {
     event.preventDefault();
-    if (quickComposing.current || !quickTitle.trim()) return;
+    if (s.quickAdding || s.busy || quickComposing.current || !quickTitle.trim()) return;
     const finalTitle = smartMatch ? smartMatch.cleanTitle : quickTitle;
     const finalOverrides = {
       ...smartPatch,
       ...quickOverrides,
     };
+    setQuickPop('');
     const ok = await quickAddTask(finalTitle, finalOverrides);
     if (ok) {
-      setQuickTitle('');
-      setQuickOverrides({});
-      setIgnoredSmartText('');
       setQuickPop('');
       setMenuListsOpen(false);
     }
@@ -463,23 +463,23 @@ export function PlannerTaskList({
                 aria-label={uiText('快速添加任务')}
                 placeholder={uiText('添加任务，回车保存')}
                 value={quickTitle}
+                readOnly={s.quickAdding}
                 onChange={(e) => {
                   const next = e.target.value;
-                  setQuickTitle(next);
-                  if (!next.trim() && ignoredSmartText) setIgnoredSmartText('');
+                  patchQuickDraft({ title: next, ...(!next.trim() ? { ignoredSmartText: '' } : {}) });
                 }}
                 onCompositionStart={() => { quickComposing.current = true; }}
                 onCompositionEnd={() => { quickComposing.current = false; }}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (s.quickAdding || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Escape') {
                     if (quickPop) { e.preventDefault(); setQuickPop(''); }
-                    else if (quickTitle) { e.preventDefault(); setQuickTitle(''); setIgnoredSmartText(''); }
+                    else if (quickTitle) { e.preventDefault(); set({ quickDraft: null, quickAttempt: null }); }
                   }
                 }}
               />
               {smartMatch && (
-                <button type="button" className="planner-quick-chip planner-smart-chip" title={smartMatch.matchedText} onClick={() => setIgnoredSmartText(smartMatch.matchedText)}>
+                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={s.quickAdding} title={smartMatch.matchedText} onClick={() => patchQuickDraft({ ignoredSmartText: smartMatch.matchedText })}>
                   <Sparkles size={11} aria-hidden="true" />{smartMatch.matchedText}<X size={10} aria-hidden="true" />
                 </button>
               )}
@@ -497,6 +497,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-date-btn"
+                disabled={s.quickAdding}
                 aria-label={uiText('日期设置')}
                 aria-expanded={quickPop === 'date'}
                 data-active={Boolean(quickDateLabel && !smartMatch) || undefined}
@@ -509,6 +510,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-chevron"
+                disabled={s.quickAdding}
                 aria-label={uiText('更多')}
                 aria-expanded={quickPop === 'menu'}
                 data-priority={effectiveQuick.priority !== 'normal' ? effectiveQuick.priority : undefined}
@@ -517,7 +519,7 @@ export function PlannerTaskList({
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
               {quickTitle.trim() && (
-                <button type="submit" className="planner-primary planner-quick-enter" aria-label={uiText('添加')} title={uiText('添加')}>
+                <button type="submit" className="planner-primary planner-quick-enter" disabled={s.quickAdding || s.busy} aria-label={uiText('添加')} title={uiText('添加')}>
                   <CornerDownLeft size={14} aria-hidden="true" />
                 </button>
               )}
@@ -529,12 +531,12 @@ export function PlannerTaskList({
                   value={effectiveQuick}
                   zone={s.zone}
                   onApply={(next) => {
-                    setQuickOverrides((old) => ({ ...old, ...next }));
+                    updateQuickOverrides(next);
                     setQuickPop('');
                     quickInput.current?.focus({ preventScroll: true });
                   }}
                   onClear={(cleared) => {
-                    setQuickOverrides((old) => ({ ...old, ...cleared }));
+                    updateQuickOverrides(cleared);
                     setQuickPop('');
                     quickInput.current?.focus({ preventScroll: true });
                   }}
@@ -568,7 +570,7 @@ export function PlannerTaskList({
                         aria-label={uiText(label)}
                         title={uiText(label)}
                         aria-pressed={effectiveQuick.priority === key}
-                        onClick={() => setQuickOverrides((old) => ({ ...old, priority: key }))}
+                        onClick={() => updateQuickOverrides({ priority: key })}
                       >
                         <Flag size={16} aria-hidden="true" />
                       </button>
@@ -583,11 +585,11 @@ export function PlannerTaskList({
                 </button>
                 {menuListsOpen && (
                   <div className="planner-qm-lists">
-                    <button type="button" aria-pressed={!effectiveQuick.listId} onClick={() => { setQuickOverrides((old) => ({ ...old, listId: null })); setMenuListsOpen(false); }}>
+                    <button type="button" aria-pressed={!effectiveQuick.listId} onClick={() => { updateQuickOverrides({ listId: null }); setMenuListsOpen(false); }}>
                       {uiText('收集箱')}
                     </button>
                     {lists.map((l) => (
-                      <button key={l.id} type="button" aria-pressed={effectiveQuick.listId === l.id} onClick={() => { setQuickOverrides((old) => ({ ...old, listId: l.id })); setMenuListsOpen(false); }}>
+                      <button key={l.id} type="button" aria-pressed={effectiveQuick.listId === l.id} onClick={() => { updateQuickOverrides({ listId: l.id }); setMenuListsOpen(false); }}>
                         <span className="planner-list-dot" style={{ '--planner-list-color': resolveListColor(l.name, l.color) }} />
                         {l.name}
                       </button>
@@ -621,7 +623,7 @@ export function PlannerTaskList({
         )}
 
         {isTrash ? (
-          s.items.length > 0 && <TrashRows items={s.items} s={s} restoreDeletedTask={restoreDeletedTask} purgeDeletedTask={purgeDeletedTask} />
+          s.items.length > 0 && <TrashRows items={s.items} s={s} restoreDeletedTask={restoreDeletedTask} onRequestPurge={onRequestPurge} />
         ) : (
           [...groups].map(([group, items]) => {
             const expanded = !collapsed.has(group);

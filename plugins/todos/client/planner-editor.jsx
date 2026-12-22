@@ -1,4 +1,4 @@
-import { uiText } from './i18n.mjs';
+import { uiError, uiText } from './i18n.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Copy, Ellipsis, Maximize2, Sparkles, Trash2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
@@ -63,6 +63,7 @@ export function PlannerEditor({
 
   useEffect(() => {
     if (panel !== 'overflow') return;
+    overflowWrapRef.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     function onPointerDown(e) {
       if (overflowWrapRef.current && !overflowWrapRef.current.contains(e.target)) {
         setUI(closePropertyPanel);
@@ -98,10 +99,12 @@ export function PlannerEditor({
 
   function onKeyDown(event) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape' && event.target.tagName === 'SELECT') return;
     if (event.key === 'Escape' && panel && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation();
       setUI(closePropertyPanel);
-      returnToText();
+      if (panel === 'overflow') overflowWrapRef.current?.querySelector('.planner-editor-overflow-btn')?.focus({ preventScroll: true });
+      else returnToText();
       return;
     }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.defaultPrevented) {
@@ -109,7 +112,7 @@ export function PlannerEditor({
       form.current?.requestSubmit();
       return;
     }
-    if (event.key === 'Escape' && !event.defaultPrevented && event.target.tagName !== 'SELECT') {
+    if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault(); event.stopPropagation();
       if (expanded) { setUI({ expanded: false }); returnToText(); }
       else void closeEditor();
@@ -189,7 +192,7 @@ export function PlannerEditor({
             </button>
           </div>
         )}
-        {s.error && <p className="planner-alert" role="alert">{uiText(s.error)}</p>}
+        {s.error && <p className="planner-alert" role="alert">{uiError(s.error)}</p>}
         <label className="planner-editor-title">
           <span className="planner-sr-only">{uiText("标题")}</span>
           <TextareaAutosize

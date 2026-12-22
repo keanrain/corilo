@@ -88,22 +88,22 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => scope.commands.register({
       definitionId: '@corilo/superagent:dispatch',
       name: 'dispatch',
-      description: 'Browse active SuperAgent tasks or dispatch a new background worker',
-      input: { hint: '<task title or brief>' },
+      description: '查看任务状态，或交给 SuperAgent 后台执行 / Check status or dispatch a background task',
+      input: { hint: '[任务描述 / task brief]' },
       handler: async (invocation) => {
         if (invocation?.signal?.aborted) {
-          return { kind: 'error', text: 'Dispatch cancelled.' };
+          return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
         }
         const header = invocation?.agent?.session?.header;
         if (header?.origin === 'subagent' || header?.parentSession || (header?.delegationDepth ?? 0) > 0) {
-          return { kind: 'error', text: '/dispatch cannot be used from a subagent session.' };
+          return { kind: 'error', text: '请在主对话使用 /dispatch。Unavailable in a subagent chat.' };
         }
         const raw = typeof invocation?.rawInput === 'string' ? invocation.rawInput.trim() : '';
         if (!raw) {
           const summary = runtime.getStatusSummary();
           return {
             kind: 'success',
-            text: `Superagent: ${summary.running} running, ${summary.queued} queued, ${summary.inbox} attention. Usage: /dispatch <title or brief>`,
+            text: `SuperAgent · 运行中 ${summary.running} running · 排队 ${summary.queued} queued · 待处理 ${summary.inbox} pending. /dispatch <任务描述 / task brief>`,
           };
         }
         const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -111,7 +111,7 @@ export async function apply(ctx, config = {}) {
         const rawCwd = invocation?.agent?.cwd || invocation?.agent?.session?.header?.cwd || '';
         const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd.trim()) ? rawCwd.trim() : undefined;
         if (invocation?.signal?.aborted) {
-          return { kind: 'error', text: 'Dispatch cancelled.' };
+          return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
         }
         try {
           const task = await runtime.dispatchTask({
@@ -122,12 +122,12 @@ export async function apply(ctx, config = {}) {
           }, invocation.agent);
           return {
             kind: 'success',
-            text: `Dispatched [${task.id}] ${task.title}`,
+            text: `已派发 / Dispatched · ${task.title}`,
           };
-        } catch (err) {
+        } catch {
           return {
             kind: 'error',
-            text: err instanceof Error ? err.message : String(err),
+            text: '未能派发任务，请检查任务内容和工作区后重试。Dispatch failed. Check the task brief and workspace, then retry.',
           };
         }
       },

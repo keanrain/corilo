@@ -28,7 +28,7 @@ Check [compatibility](../plugins/todos/README.en.md) before upgrading. Todos run
 |---|---|
 | Tasks | Trimmed titles contain 1–200 characters, descriptions up to 20,000 and list names up to 100. Status is `open` or `done`. Priority is `normal`, `high` or `urgent`. Deletion is tracked separately. |
 | Calendar | Scheduled tasks appear on the calendar. A start can stand alone. An end requires an earlier start and is exclusive. All-day tasks use dates, timed tasks use instants with offsets. Multi-day tasks appear on the days they span. |
-| Writes | Clarify ambiguous times. Planner v3 dropped v2 version conditions and request receipts. Check existing records on an uncertain write before retrying or claiming success. |
+| Writes | Clarify ambiguous times. Planner v3 requires an ID for each HTTP task creation. Deduplication covers the last 500 keyed creations in the current service process. Check existing records on an uncertain write before retrying or claiming success. |
 | Reminders | Only open, undeleted tasks may keep pending reminders. A text edit preserves the same pending reminder. Completing, deleting or changing the time cancels the old one. Restoring a task only schedules future reminders. |
 
 Scan on startup and every 30 seconds. Reminders more than 24 hours late stay in the in-app history. An open page with permission can claim a browser alert for a single delivery attempt. Delivery is not guaranteed and stops when the page closes.
@@ -45,4 +45,4 @@ The tutor records observed work, assistance and recall separately. Only independ
 
 When both plugins run in one profile, learning tools are available only to the authorized, bound SuperAgent Main Session. Resume the original tutor session by default. Creating or renaming a topic, starting a fresh session and moving an existing daily reminder require explicit requests. Moving a reminder preserves paused status, never recreates a deleted reminder and defers changes during delivery or when due.
 
-Within one DSH Web profile, users can confirm adding a next step to Todos or copying the saved notebook and sources for one point to Notes. Tasks start without reminders. Copies exclude assessment evidence and archives. Neither action enables ongoing synchronization.
+Within one DSH Web profile, users can confirm adding a next step to Todos or copying the saved notebook and sources for one point to Notes. Tasks start without reminders. Copies exclude assessment evidence and archives. A concept can link to a new or existing note. Edit it in Notes. Unlinking preserves the file. Neither action enables ongoing synchronization.

@@ -22,7 +22,7 @@ function translate(t, key, vars, fallbackText) {
   return formatFallback(fallbackText, vars)
 }
 
-function openLearnTab(ctx, sessionId, tabId, params = { view: 'map' }) {
+export function openLearnTab(ctx, sessionId, tabId, params = { view: 'map' }) {
   if (!tabId) return false
   try {
     const sidebarRight = ctx?.get?.('sidebarRight')
@@ -47,8 +47,7 @@ export function resumePromptParams(stats) {
   if (!stats?.resume?.kpId) return null
   return {
     key: 'prompt.resumeContinue',
-    args: { kpId: stats.resume.kpId },
-    fallback: `[Learn] Please check where I left off on topic ${stats.resume.kpId} and pick up from there. Let me try first.`,
+    fallback: '[Learn] Please pick up where I left off. Let me try first.',
   }
 }
 
@@ -80,7 +79,7 @@ export function buildLearningIslandItems({ stats, t, onOpenMap, onReview }) {
     const refreshHint = translate(t, 'island.refreshHint', undefined, 'Revisit similar ideas in 30 seconds')
     items.push({
       id: 'refresh-due',
-      status: 'attention',
+      status: 'waiting',
       text: refreshTitle,
       time: null,
       action: onReview ? { kind: 'goto', onClick: onReview } : undefined,
@@ -379,7 +378,7 @@ export function LearningIslandItemActions({ itemId, sessionId, dismissOverlay, c
     const res = await dispatchSessionPrompt(ctx, sessionId, text)
     if (res?.ok) return
     if (res?.reason === 'draft_busy') {
-      const msg = translate(t, 'chip.busy', undefined, 'This shortcut needs an empty composer and permission to send.')
+      const msg = translate(t, 'nextCard.draftBusy', undefined, 'Draft preserved. Preview:') + ' ' + text
       ctx?.get?.('contextMenus')?.notify?.(msg, false)
     }
     const opened = openLearnTab(ctx, sessionId, tabId, fallbackTabParams)
@@ -421,7 +420,7 @@ export function LearningIslandItemActions({ itemId, sessionId, dismissOverlay, c
         }}
       >
         <RotateCcw size={12} aria-hidden="true" />
-        {translate(t, 'island.refreshBtn', undefined, 'Refresh')}
+        {translate(t, 'island.refreshBtn', undefined, 'Review')}
       </button>
     )
   }
@@ -444,7 +443,8 @@ export function registerLearningIsland(ctx, slot, tabId = 'corilo-learn', locale
           'Learn',
         ),
         order: 160,
-        showOnIsland: true,
+        // Review and resume entries stay available in the panel without a running indicator.
+        showOnIsland: false,
         uncounted: true,
         observe: sessionId => controller.observable(sessionId),
       }), 'learn-anything.session-panel-activity')

@@ -1,5 +1,6 @@
+import { claimReminderBatch, OPEN_REMINDERS, readNotificationPermission } from './reminder-batch.mjs';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { uiText, useTodosLocale } from './i18n.mjs';
+import { uiError, uiText, useTodosLocale } from './i18n.mjs';
 import { createPlannerApi, PLANNER_READ_TIMEOUT_MS } from './planner-api.mjs';
 import { Temporal, dayAt } from './planner-dates.mjs';
 import { plannerRelativeDateLabel } from './planner-present.mjs';
@@ -76,17 +77,6 @@ function truncateUtf8(str, maxBytes) {
     used += size;
   }
   return `${out}…`;
-}
-
-function readNotificationPermission() {
-  if (typeof window === 'undefined' || typeof window.Notification === 'undefined') {
-    return 'unsupported';
-  }
-  try {
-    return window.Notification.permission || 'default';
-  } catch {
-    return 'unsupported';
-  }
 }
 
 function requestBrowserNotificationPermission() {
@@ -377,42 +367,21 @@ export function createTodosRootController(ctx, probe) {
 
   async function claimReminders(call) {
     if (disposed || claiming) return claiming ?? false;
-    claiming = (async () => {
-      let claimedAny = false;
-      try {
-        let hasMore = true;
-        while (hasMore && !disposed) {
-          const p = await call('reminders/claim', {}, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS));
-          const items = p?.items ?? [];
-          if (items.length > 0) claimedAny = true;
-          for (const n of items) {
-            if (!n?.source) continue;
-            if (n.source.id && n.source.title) taskTitleCache.set(n.source.id, n.source.title);
-            if (readNotificationPermission() === 'granted') {
-              try {
-                const notif = new window.Notification(n.source.title, {
-                  tag: n.id,
-                  body: uiText('可里站内提醒，请打开页面查看'),
-                });
-                notif.onclick = () => {
-                  try {
-                    window.focus();
-                  } catch {}
-                  void openTask(n.source.id).catch(() => {});
-                };
-              } catch {}
-            }
-            notifyToast(n.source.title, true, {
-              label: uiText('查看'),
-              failureLabel: uiText('打开失败'),
-              run: () => openTask(n.source.id),
-            });
-          }
-          hasMore = Boolean(p?.hasMore);
-        }
-      } catch {}
-      return claimedAny;
-    })().finally(() => {
+    claiming = claimReminderBatch(call, {
+      active: () => !disposed,
+      remember: ({ id, title }) => {
+        if (id && title) taskTitleCache.set(id, title);
+      },
+      open: async (target) => {
+        if (target === OPEN_REMINDERS) dispatchOpenTask(target);
+        else await openTask(target);
+      },
+      toast: (title, run) => notifyToast(title, true, {
+        label: uiText('查看'),
+        failureLabel: uiText('打开失败'),
+        run,
+      }),
+    }).finally(() => {
       claiming = null;
     });
     return claiming;
@@ -497,7 +466,7 @@ export function createTodosRootController(ctx, probe) {
       } catch (error) {
         if (!disposed && gen === syncGen) {
           setState({
-            lastError: error?.message || uiText('任务连接失败，请刷新'),
+            lastError: error?.message || '任务连接失败，请刷新',
           });
         }
       }
@@ -868,7 +837,7 @@ export function createTodosRootController(ctx, probe) {
 
 function TodoActivityIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </svg>
@@ -884,7 +853,7 @@ function TaskTriggerIcon({ size = 16, className }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -903,11 +872,7 @@ function TodoSidebarBadge({ wide, controller }) {
   const label = count > MAX_BADGE_DISPLAY ? `${MAX_BADGE_DISPLAY}+` : String(count);
   return (
     <span className="corilo-todos-nav-badge" data-wide={wide ? 'true' : undefined}>
-      {wide ? (
-        <span className="corilo-todos-nav-pill" aria-hidden="true">{label}</span>
-      ) : (
-        <span className="corilo-todos-nav-dot" aria-hidden="true" />
-      )}
+      <span className="corilo-todos-nav-pill" aria-hidden="true">{label}</span>
       <span className="corilo-todos-sr-only">{uiText('{count} 项待处理提醒或逾期任务', { count })}</span>
     </span>
   );
@@ -953,7 +918,7 @@ function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId
     try {
       await fn();
     } catch (error) {
-      controller.notifyToast(error?.message || uiText('操作失败'), false);
+      controller.notifyToast(uiError(error?.message, '操作失败'), false);
     } finally {
       setBusy(false);
     }
@@ -1028,7 +993,7 @@ function TodoActivityItemContent({ itemId, dismissOverlay, controller, sessionId
               controller.dismissActivityOverlay?.(sessionId, entry.id);
             }
             void controller.openTask(entry.taskId).catch((error) => {
-              controller.notifyToast(error?.message || uiText('打开失败'), false);
+              controller.notifyToast(uiError(error?.message, '打开失败'), false);
             });
           }}
         >
@@ -1074,7 +1039,7 @@ function AddSelectionToTodosAction({ readText, clearSelection, dismiss, controll
               run: () => controller.openTask(task.id),
             });
           } catch (error) {
-            controller.notifyToast(error?.message || uiText('添加待办失败'), false);
+            controller.notifyToast(uiError(error?.message, '添加待办失败'), false);
           }
         })();
       }}
@@ -1097,14 +1062,15 @@ export function registerNativeIntegrations(ctx, controller) {
     ),
   );
 
-  // 2. Topbar Dynamic Island & Session Panel activity + keyed slots.
+  // 2. Reminders remain actionable in the session panel, but do not
+  // represent work running in the current conversation.
   ctx.inject(['sessionPanelActivities'], (scope) => {
     scope.effect(() =>
       scope.sessionPanelActivities.register({
         id: 'corilo-todos-reminders',
         title: () => uiText('待办提醒'),
         order: 180,
-        showOnIsland: true,
+        showOnIsland: false,
         observe: () => controller.activityObservable,
       }),
     );
@@ -1282,7 +1248,7 @@ export function registerNativeIntegrations(ctx, controller) {
         codec: {
           clipboardText(ref) {
             const title = controller.taskTitleCache.get(ref);
-            return title ? `@task:${title}` : `@task:${ref}`;
+            return title ? `@task:${title}` : uiText('待办');
           },
           async serialize(ref, signal) {
             const call = await controller.ensureApi();
@@ -1305,7 +1271,7 @@ export function registerNativeIntegrations(ctx, controller) {
         },
         openReference(_session, { ref }) {
           void controller.openTask(ref).catch((error) => {
-            controller.notifyToast(error?.message || uiText('打开失败'), false);
+            controller.notifyToast(uiError(error?.message, '打开失败'), false);
           });
           return true;
         },
@@ -1379,7 +1345,7 @@ function TodosSettingsSectionIcon({ size = 16 }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -1428,7 +1394,6 @@ export function TodosNativeSettingsSection({ close, controller }) {
   const errorText = snap.probeError || snap.lastError || '';
   const connected = Boolean(snap.identity) && !errorText;
   const offline = Boolean(errorText);
-  const identityPrefix = snap.identity ? snap.identity.slice(0, 8) : '';
   const hasStats = Boolean(snap.identity && snap.summary);
 
   const stats = [
@@ -1515,7 +1480,7 @@ export function TodosNativeSettingsSection({ close, controller }) {
       }, 1000);
       controller.notifyToast(uiText('已导出数据'), true);
     } catch (error) {
-      controller.notifyToast(error?.message || uiText('导出失败'), false);
+      controller.notifyToast(uiError(error?.message, '导出失败'), false);
     } finally {
       setExporting(false);
     }
@@ -1530,12 +1495,12 @@ export function TodosNativeSettingsSection({ close, controller }) {
         <div className="corilo-todos-settings-card">
           <div className="corilo-todos-settings-row">
             <div className="corilo-todos-settings-row-copy">
-              <div className="corilo-todos-settings-row-title">{uiText('Planner v3 数据库')}</div>
+              <div className="corilo-todos-settings-row-title">{uiText('待办数据')}</div>
               <p className={`corilo-todos-settings-row-desc${offline ? ' is-error' : ''}`}>
                 {offline
-                  ? uiText(errorText)
+                  ? uiError(errorText, '任务连接失败，请刷新')
                   : connected
-                    ? uiText('本地 SQLite · 标识 {id}', { id: identityPrefix })
+                    ? uiText('任务和提醒保存在本机。')
                     : uiText('正在连接任务服务…')}
               </p>
             </div>
@@ -1573,7 +1538,7 @@ export function TodosNativeSettingsSection({ close, controller }) {
               <div className="corilo-todos-settings-row-title">{uiText('网页提醒权限')}</div>
               <p className="corilo-todos-settings-row-desc">
                 {uiText(
-                  '提醒持久化保存在本地 SQLite 中；浏览器弹窗需要授予通知权限并保持页面打开，暂不支持外部推送。',
+                  '允许浏览器通知并保持页面打开，即可收到提醒。离线期间的提醒会在下次打开时汇总显示。',
                 )}
               </p>
               {permission === 'denied' && (
@@ -1797,14 +1762,14 @@ function ProposeTodosCardBody({ proposal, decision, summary, act, t, controller,
         });
       } else if (result.status === 'settled' && result.decision?.phase === 'failed') {
         const hostError = result.decision.data?.error;
-        setErrorMsg(typeof hostError === 'string' && hostError ? hostError : tr('添加待办失败'));
+        setErrorMsg(uiError(hostError, '添加待办失败', tr));
       } else if (result.status === 'refused') {
         setErrorMsg(actionCardRefusalMessage(result.reason, tr));
       } else if (result.status === 'unconfirmed') {
         setErrorMsg(tr('操作结果未确认，请检查待办列表'));
       }
     } catch (error) {
-      setErrorMsg(error?.message || tr('添加待办失败'));
+      setErrorMsg(uiError(error?.message, '添加待办失败', tr));
     } finally {
       setBusy(false);
     }
@@ -1824,7 +1789,7 @@ function ProposeTodosCardBody({ proposal, decision, summary, act, t, controller,
         setErrorMsg(tr('操作结果未确认，请检查待办列表'));
       }
     } catch (error) {
-      setErrorMsg(error?.message || tr('操作失败'));
+      setErrorMsg(uiError(error?.message, '操作失败', tr));
     } finally {
       setBusy(false);
     }
@@ -1873,7 +1838,7 @@ function ProposeTodosCardBody({ proposal, decision, summary, act, t, controller,
               {partialErrors.length > 0
                 ? tr('有 {count} 项添加失败：{reason}', {
                     count: failedCount,
-                    reason: tr(partialErrors[0]),
+                    reason: uiError(partialErrors[0], '操作失败', tr),
                   })
                 : tr('有 {count} 项添加失败', { count: failedCount })}
             </p>
@@ -1911,12 +1876,7 @@ function ProposeTodosCardBody({ proposal, decision, summary, act, t, controller,
     );
   }
 
-  const hostFailure =
-    phase === 'failed' && typeof decision?.data?.error === 'string' && decision.data.error
-      ? decision.data.error
-      : phase === 'failed'
-        ? tr('添加待办失败')
-        : '';
+  const hostFailure = phase === 'failed' ? uiError(decision?.data?.error, '添加待办失败', tr) : '';
   const alertText = errorMsg || hostFailure;
 
   return (

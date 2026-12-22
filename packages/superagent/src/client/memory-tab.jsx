@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { BookOpen, Edit3, Eye, Save } from 'lucide-react';
-import { apiCall, emitMutated, formatBytes, formatDateTime } from './api.js';
+import { emitMutated, formatBytes, formatDateTime } from './api.js';
+import { ConfirmDialog } from './dialogs.jsx';
 
-const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
+const STARTER_TEMPLATE_ZH = `# SuperAgent 个人记忆
 
 ## 长期偏好
 - 回复尽量简洁，先给结论再列依据或参考来源。
@@ -12,7 +13,7 @@ const STARTER_TEMPLATE_ZH = `# Superagent 个人记忆
 - 在这里记录当前在读的书、研究专题、常用笔记目录或每日简报偏好。
 `;
 
-const STARTER_TEMPLATE_EN = `# Superagent Personal Memory
+const STARTER_TEMPLATE_EN = `# SuperAgent Personal Memory
 
 ## Preferences
 - Keep replies concise: lead with the takeaway, then cite key sources.
@@ -78,42 +79,43 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-export function MemoryTab({ isZh = true, t, onNotify, onError }) {
-  const [mem, setMem] = useState(null);
-  const [draft, setDraft] = useState('');
-  const [savedText, setSavedText] = useState('');
-  const [mode, setMode] = useState('edit'); // 'edit' | 'preview'
-  const [busy, setBusy] = useState(false);
+export function MemoryTab({ active, editor, configuredPath, isZh = true, t, onNotify }) {
+  const { mem, draft, busy, error, targetPath } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
+  const [mode, setMode] = useState('edit');
+  const [confirmReload, setConfirmReload] = useState(false);
+  const dirty = mem !== null && draft !== mem.content;
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiCall('memory/read', {});
-      setMem(res);
-      setDraft(res.content || '');
-      setSavedText(res.content || '');
-    } catch (err) {
-      onError?.(err.message);
-    }
-  }, [onError]);
+  useLayoutEffect(() => {
+    if (!active) return;
+    setConfirmReload(false);
+    void editor.load();
+    return editor.leave;
+  }, [active, configuredPath, editor]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  if (!active) return null;
+  const otherDrafts = editor.otherDrafts().map(path => (
+    <button key={path} type="button" className="sa-sm" disabled={busy} onClick={() => void editor.review(path)}>
+      {t('memoryReviewDraft')} · {path}
+    </button>
+  ));
+  if (!mem) return (
+    <div className="corilo-sa-memory-card">
+      {error ? (
+        <>
+          <p role="alert" className="corilo-sa-alert">{t(error)}</p>
+          <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
+        </>
+      ) : <p role="status">{t('memoryLoading')}</p>}
+      {otherDrafts}
+    </div>
+  );
 
-  const dirty = draft !== savedText;
+  const mustReload = Boolean(error && error !== 'memorySaveFailed');
 
   async function save() {
-    setBusy(true);
-    try {
-      const res = await apiCall('memory/write', { content: draft });
-      setMem(res);
-      setSavedText(res.content);
+    if (await editor.save()) {
       emitMutated({ kind: 'memory' });
       onNotify?.(t('memorySaved'));
-    } catch (err) {
-      onError?.(err.message);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -143,30 +145,56 @@ export function MemoryTab({ isZh = true, t, onNotify, onError }) {
                 <Eye size={12} />{t('memoryPreview')}
               </button>
             </div>
-            {!draft.trim() && (
+            {!draft.trim() && !mustReload && (
               <button
                 type="button"
                 className="sa-sm"
-                onClick={() => setDraft(isZh ? STARTER_TEMPLATE_ZH : STARTER_TEMPLATE_EN)}
+                disabled={busy}
+                onClick={() => editor.edit(isZh ? STARTER_TEMPLATE_ZH : STARTER_TEMPLATE_EN)}
               >
                 {t('insertTemplate')}
               </button>
             )}
-            <button type="button" className="sa-primary" disabled={busy || !dirty} onClick={() => void save()}>
+            <button type="button" className="sa-primary" disabled={busy || !dirty || mustReload} onClick={() => void save()}>
               <Save size={13} />{t('saveMemory')}
             </button>
           </div>
         </div>
 
         <p style={{ margin: 0, fontSize: 12, color: 'var(--forest-muted)' }}>{t('memoryHint')}</p>
+        {otherDrafts}
+        {error && (
+          <p className="corilo-sa-alert" role="alert">
+            {t(error)}
+            {targetPath && <code>{targetPath}</code>}
+          </p>
+        )}
+        {mustReload && (
+          <div className="corilo-sa-actions">
+            <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
+            {targetPath && (
+              <button type="button" disabled={busy} onClick={() => void editor.load({ switchTo: targetPath })}>
+                {t('memorySwitchPath')}
+              </button>
+            )}
+            {dirty && (
+              <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>{t('memoryReload')}</button>
+            )}
+            <ConfirmDialog open={confirmReload} title={t('memoryReload')} message={t('memoryDiscardWarning')}
+              danger confirmLabel={t('memoryDiscard')} busy={busy} t={t}
+              onCancel={() => setConfirmReload(false)}
+              onConfirm={() => { setConfirmReload(false); void editor.load({ discard: true }); }} />
+          </div>
+        )}
 
         {mode === 'edit' ? (
           <textarea
             className="corilo-sa-memory-editor"
+            aria-label={t('memoryTitle')}
             value={draft}
             placeholder={t('memoryPlaceholder')}
             disabled={busy}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => editor.edit(e.target.value)}
           />
         ) : (
           draft.trim()

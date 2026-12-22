@@ -20,8 +20,9 @@ async function check(ctx) {
   }
   const main = await post('master/ensure');
   const restored = process.env.TEST_RESTORE === '1';
-  if (restored) assert.match((await post('memory/read')).content, /Synthetic memory/);
-  else await post('memory/write', { content: 'Synthetic memory' });
+  const memory = await post('memory/read');
+  if (restored) assert.match(memory.content, /Synthetic memory/);
+  else await post('memory/write', { content: 'Synthetic memory', expectedRevision: memory.revision });
   assert.equal((await post('master/ensure')).sessionId, main.sessionId);
   const topics = ctx.get('learningTopics');
   const { topicId } = restored ? topics.list()[0] : topics.create('Math', 'test-topic');

@@ -374,7 +374,7 @@ export class SuperagentStore {
   }
 
   setMasterSessionId(sessionId) {
-    if (!sessionId || typeof sessionId !== 'string') throw fail('主 Session ID 无效');
+    if (!sessionId || typeof sessionId !== 'string') throw fail('主对话 ID 无效');
     this.setMeta('master_session_id', sessionId);
     return sessionId;
   }
@@ -539,7 +539,7 @@ export class SuperagentStore {
         this.setMeta('workspaces_json', JSON.stringify(cleaned));
       }
       if (patch.customPrompt !== undefined) {
-        const cleaned = cleanText(patch.customPrompt, { max: 4000, label: '自定义总管指令' });
+        const cleaned = cleanText(patch.customPrompt, { max: 4000, label: '主对话补充指令' });
         this.setMeta('custom_prompt', cleaned);
       }
       return this.getSettings();

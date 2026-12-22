@@ -21,7 +21,7 @@ Notes 界面与 Agent 共用文件写入队列，读写校验内容版本。固�
 
 Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。
 
-**路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 只接受 `{ value }`，`tasks/update` 接受 `{ id, patch }`。不要传 v2 的 `requestId` 或版本字段。身份检查失败时显示错误，不回退到 v1。启动时不迁移旧库。
+**路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 要求 `{ value, requestId }`，`tasks/update` 接受 `{ id, patch }`。缺少请求编号的创建返回 `schedule/400`。同一编号对应不同内容时返回 `schedule/409`。清空回收站时必须提交未筛选列表返回的快照。身份检查失败时显示错误，不回退到 v1。启动时不迁移旧库。
 
 ## 协调与学习
 
@@ -29,7 +29,7 @@ SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定�
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务，供左侧栏「学习」总览路由（`/api/learn-anything/topics/*`）使用；在 Agent 侧，SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 
-独立安装的学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。首次建立复习卡后可由 DSH 调度每日提醒，调度失败不回滚学习记录。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
+独立安装的学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。仅在用户明确要求并给出时间后，才由 DSH 设置每日提醒。首次记录复习卡不创建日程。知识点可保存 Notes 工作区标识和相对路径，关联时核对原关联与记录版本，打开前由 Notes 验证目标。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
 
 DSH 负责鉴权与沙箱。导师工具拦截直接写入 `.learn/` 和可识别的 Shell 命令，但宿主没有针对工作区子目录的硬隔离。保留备份，沙箱不可用时停止执行。附加决策服务默认关闭，启用后可能发送检索词、材料摘录、近期对话与笔记片段。导入仓库的代码块另需显式开启。
 

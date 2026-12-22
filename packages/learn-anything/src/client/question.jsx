@@ -25,7 +25,7 @@ function Choices({ prompt, selected, change, disabled, submit }) {
   const name = useId()
   const multiple = prompt.kind === 'multiple_choice'
   function shortcut(event) {
-    if (event.nativeEvent.isComposing || event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
     const index = Math.max('12345678'.indexOf(event.key), 'abcdefgh'.indexOf(event.key.toLowerCase()))
     if (event.key !== 'Enter' && (index < 0 || index >= prompt.options.length)) return
     event.preventDefault()
@@ -165,8 +165,8 @@ export function PracticeHistory({ item, t, ...props }) {
     <p>{explanation}</p>
     {contrast && <p className="la-clue">{contrast}</p>}
     {reference && <details><summary>{t('practice.reference')}</summary><p>{reference}</p></details>}
-    <button type="button" className="la-retry" disabled={!prompt} title={!prompt ? t('chip.busy') : undefined}
-      onClick={() => prompt?.(t('practice.retryPrompt', { id: original.questionId }))}>
+    <button type="button" className="la-retry" disabled={!prompt} title={prompt?.append ? t('chip.append') : !prompt ? t('chip.busy') : undefined}
+      onClick={() => prompt?.(t('practice.retryPrompt', { title: original.prompt.topic || original.prompt.question.slice(0, 80) }))}>
       <RotateCcw size={14} />{t('practice.retry')}
     </button>
   </section>

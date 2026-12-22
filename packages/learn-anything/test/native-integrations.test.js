@@ -7,12 +7,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
-import { createElement } from 'react'
+import React, { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Context } from '@deepseek-ai/cordis'
 import * as learnHost from '../src/host/index.js'
 import { apply, Config, executeReviewCommand } from '../src/host/index.js'
 import { paths, writeJson } from '../src/host/store.js'
+import { readMapSnapshot, readNoteSnapshot } from '../src/host/model.js'
+import { conceptNames, currentTopic } from '../src/client/api.js'
 
 const require = createRequire(import.meta.url)
 const jsx = registerHooks({
@@ -23,11 +25,13 @@ const jsx = registerHooks({
   },
 })
 const {
-  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId,
+  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
-  CopyNote, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, createRequestIdTracker, openDestination, resolveServiceUrl,
+  CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, commitHandoff, createRequestId, destinationId, editPlanDraft, openDestination, resolveServiceUrl,
 } = await import('../src/client/handoff.jsx')
+const { MapView } = await import('../src/client/map.jsx')
+const { NotesView } = await import('../src/client/notes.jsx')
 jsx.deregister()
 
 const zhDict = JSON.parse(readFileSync(new URL('../locale/zh.json', import.meta.url), 'utf8'))
@@ -71,6 +75,89 @@ async function hostFixture(t) {
   })
   return { cwd, session, commands, callTool, disposeAll }
 }
+
+test('a historical chat card reads its original record even after removal and cannot start a handoff', async t => {
+  const { cwd, callTool } = await hostFixture(t)
+  const point = { id: 'internal-old', title: 'Counting visitors' }
+  const remaining = { id: 'internal-other', title: 'Empty tables' }
+  const course = kps => ({ action: 'save', goal: 'SQL', chapters: [{ title: 'Counts', kps }] })
+  await callTool('learn_map', course([point, remaining]))
+  await callTool('learn_note', { action: 'save', kpId: point.id, intuition: 'Include guest orders.' })
+  const previous = await readMapSnapshot(cwd)
+  const cached = await readNoteSnapshot(cwd, point.id)
+  await callTool('learn_map', { ...course([remaining]), expected: previous.revision })
+  const current = await readMapSnapshot(cwd)
+  const id = currentTopic(current.view, point.id, true)
+  assert.equal(id, point.id)
+  const original = await readNoteSnapshot(cwd, id)
+  assert.equal(original.detached, true)
+  // Either the note or the map can finish reloading first.
+  for (const [snapshot, map] of [[original, previous], [cached, current], [original, current]]) {
+    const html = render(NotesView, {
+      course: map.view, doc: { base: snapshot, view: snapshot.view, pages: new Map() },
+      notes: { kind: 'notes', id: 'library' }, correct() {}, prompt() {}, preview: 1,
+    })
+    assert.match(html, /data-record="detached"/)
+    assert.match(html, /<h2>Counting visitors<\/h2>/)
+    assert.match(html, /Include guest orders\./)
+    assert.match(html, /data-action="export"/)
+    assert.doesNotMatch(html, /Empty tables|<select|internal-|to-notes|teach-apprentice|correct-record|export-course/)
+  }
+})
+
+test('duplicate concept names retain chapter and position through selection, prompts and record lookup', async t => {
+  const { cwd, callTool } = await hostFixture(t)
+  const concept = id => ({ id, title: 'Counting' })
+  await callTool('learn_map', { action: 'save', goal: 'SQL', chapters: [
+    { title: 'Queries', kps: [concept('internal-a'), concept('internal-b')] },
+    { title: 'Queries', kps: [concept('internal-c'), { id: 'internal-d', title: 'Sorting' }] },
+  ] })
+  const { view } = await readMapSnapshot(cwd)
+  for (const [i, id] of ['internal-a', 'internal-b', 'internal-c'].entries()) {
+    await callTool('learn_note', { action: 'save', kpId: id, intuition: 'Record ' + i })
+  }
+  // Capture the actual button callbacks during server render; no model is involved.
+  const actions = new Map()
+  const create = React.createElement
+  t.mock.method(React, 'createElement', (type, props, ...children) => {
+    if (props?.['data-action']) actions.set(props['data-action'], props.onClick)
+    return create(type, props, ...children)
+  })
+  for (const translate of [zh, en]) {
+    view.chapters[0].kps[1].freshness = 'due'
+    const labels = conceptNames(view, translate)
+    const options = reviewOptions(view, translate)
+    assert.equal(options[0].id, 'internal-b')
+    assert.equal(labels.get('internal-d'), 'Sorting')
+    const expected = translate === zh
+      ? ['第 1 章 Queries，第 1 个知识点', '第 1 章 Queries，第 2 个知识点', '第 2 章 Queries，第 1 个知识点']
+      : ['Chapter 1 – Queries, concept 1', 'Chapter 1 – Queries, concept 2', 'Chapter 2 – Queries, concept 1']
+    view.chapters[0].kps[1].freshness = 'fresh'
+    for (const [index, position] of expected.entries()) {
+      const option = options.find(item => item.label.includes(position))
+      const messages = []
+      const prompt = text => messages.push(text)
+      actions.clear()
+      const map = render(MapView, { doc: { view }, t: translate, prompt, reviewTarget: option.id })
+      assert.ok(map.includes(option.label))
+      actions.get('review')()
+      const snapshot = await readNoteSnapshot(cwd, option.id)
+      const record = render(NotesView, { t: translate, course: view, prompt,
+        correct: title => prompt(translate('prompt.correctRecord', { title })),
+        doc: { view: snapshot.view, base: snapshot, pages: new Map() },
+      })
+      assert.ok(record.includes('<h2>' + option.label + '</h2>'))
+      assert.ok(record.includes('Record ' + index))
+      actions.get('teach-apprentice')()
+      actions.get('correct-record')()
+      assert.equal(messages.length, 3)
+      for (const message of messages) {
+        assert.ok(message.includes('Counting') && message.includes(position))
+        assert.doesNotMatch(message, /internal-|learn_apprentice/)
+      }
+    }
+  }
+})
 
 test('host /review registers dynamically without input schema and rejects subagents or missing stores', async t => {
   const { cwd, session, commands, disposeAll } = await hostFixture(t)
@@ -155,9 +242,10 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.equal(dueResult.kind, 'success')
   assert.match(dueResult.text, /6 due/)
   assert.match(dueResult.text, /\.\.\. and 1 more due/)
-  assert.ok(dueResult.text.indexOf('[kp2]') < dueResult.text.indexOf('[kp4]'))
-  assert.ok(dueResult.text.indexOf('[kp4]') < dueResult.text.indexOf('[kp3]'))
-  assert.ok(!dueResult.text.includes('[kp1]'), '6th due item should be truncated behind top 5')
+  assert.ok(dueResult.text.indexOf('Concept 2') < dueResult.text.indexOf('Concept 4'))
+  assert.ok(dueResult.text.indexOf('Concept 4') < dueResult.text.indexOf('Concept 3'))
+  assert.doesNotMatch(dueResult.text, /kp[0-9]/)
+  assert.ok(!dueResult.text.includes('Concept 1'), '6th due item should be truncated behind top 5')
   assert.ok(!dueResult.text.includes(cwd))
   // Aborted signal returns cancellation error without leaking cwd
   const aborted = new AbortController()
@@ -181,7 +269,7 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.ok(!corruptResult.text.includes(cwd))
 })
 
-test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', () => {
+test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', async () => {
   const bundle = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
   let mod
   const slots = new Map()
@@ -192,7 +280,16 @@ test('client bundle listens to command/executed for /review without shadowing ho
   const documentStub = { head: { append() {} }, createElement: () => ({ dataset: {}, remove() {} }) }
   const windowStub = new EventTarget()
   windowStub.__ModuleLoader__ = { load: ({ factory }) => { mod = factory(require) } }
-  runInNewContext(bundle, { window: windowStub, document: documentStub })
+  const fetch = async (url, init) => {
+    assert.equal(url, '/api/learn-anything/map/read')
+    assert.equal(JSON.parse(init.body).sessionId, 'tutor-live')
+    return { ok: true, json: async () => ({ ok: true, value: { view: { chapters: [{ title: 'SQL', kps: [
+      { id: 'internal-a', title: 'COUNT' },
+      { id: 'internal-b', title: 'AVG', freshness: 'due' },
+      { id: 'internal-c', title: 'SUM', status: 'skipped' },
+    ] }] } } }) }
+  }
+  runInNewContext(bundle, { window: windowStub, document: documentStub, fetch })
 
   const sessions = {
     binding(id) {
@@ -288,8 +385,24 @@ test('client bundle listens to command/executed for /review without shadowing ho
 
   mod.apply(ctx)
 
-  // Host /review must NOT be shadowed by a client commandUi action decoration
-  assert.equal(decorations.has('review'), false, 'client must not shadow host /review via commandUi.decorate')
+  const decoration = decorations.get('review')
+  assert.equal(decoration.ui.kind, 'popupSelect')
+  assert.equal(decoration.available({ sessionId: 'tutor-live' }), true)
+  assert.equal(decoration.available({ sessionId: 'std-live' }), false)
+  assert.match(decoration.ui.searchLabels().placeholder, /知识点/)
+  const session = { sessionId: 'tutor-live' }
+  assert.equal((await decoration.ui.options({ sessionId: 'std-live' })).length, 0)
+  assert.equal((await decoration.ui.options(session, AbortSignal.abort())).length, 0)
+  const options = await decoration.ui.options(session)
+  assert.deepEqual(Array.from(options, item => item.label), ['AVG', 'COUNT'])
+  assert.equal(options[0].detail, 'SQL')
+  assert.equal(options[0].badge, '待复习')
+  decoration.ui.onSelect(options[0], session)
+  assert.equal(openedTabs.pop().opts.params.review, 'internal-b')
+  mountedSession = 'std-live'
+  decoration.ui.onSelect(options[0], session)
+  assert.equal(openedTabs.length, 0)
+  mountedSession = 'tutor-live'
   const execListeners = listeners.get('command/executed')
   assert.ok(execListeners && execListeners.size === 1, 'client must listen to command/executed')
   const emitExecuted = (sessionId, name, result) => {
@@ -340,7 +453,7 @@ test('client bundle listens to command/executed for /review without shadowing ho
     t: zh,
   })
   selectionEl.type(selectionEl.props).props.onClick()
-  assert.deepEqual(notifications.at(-1), { text: '已填入输入框', ok: true })
+  assert.deepEqual(notifications.at(-1), { text: '已填入草稿，尚未发送', ok: true })
   const documentSlot = slots.get('sidebar.right.tab.document.actions')
   const documentEl = documentSlot({
     absolutePath: '/workspace/notes/calc.md',
@@ -425,6 +538,10 @@ test('SelectionProbeAction calls useAccess unconditionally across null/tutor tra
   assert.deepEqual(notifications.at(-1), { text: en('prompt.insertFailed'), ok: false })
 
   assert.equal(formatSelectionExcerpt('a'.repeat(500)).length, 401)
+  assert.equal(insertIntoComposer({
+    captureInsertion: () => ({ start: 3, end: 8, draftRev: 9 }),
+    insertText: (_, span) => assert.deepEqual(span, { start: 8, end: 8, draftRev: 9 }) ?? true,
+  }, 'hi'), true)
   assert.equal(insertIntoComposer({ captureInsertion: () => ({}), insertText: () => false, setDraft: () => { throw new Error('must not fallback when locked') } }, 'hi'), false)
 })
 
@@ -496,51 +613,85 @@ test('handoff resolveServiceUrl resolves Notes and Todos endpoints against docum
   }
 })
 
-test('PlanStep requestId stays stable across identical retries, rotates on edit, omits when falsy, and handoff fires cross-page toast + notes deep-link', async () => {
-  let seq = 0
-  const tracker = createRequestIdTracker(() => `req-${++seq}`)
-  const firstId = tracker.reset()
-  assert.equal(firstId, 'req-1')
-  // Identical retries without editing preserve requestId
-  assert.equal(tracker.current(), 'req-1')
-  assert.equal(tracker.current(), 'req-1')
-  // Editing the draft rotates requestId immediately so mutated content never hits a 409 fingerprint mismatch
-  assert.equal(tracker.onEdit(), 'req-2')
-  assert.equal(tracker.current(), 'req-2')
+test('a renamed goal, topic or step preserves the original task and only offers it in its own library', () => {
+  const origin = { kpId: 'join', destinationId: 'one', topic: 'Join', goal: 'SQL', step: 'Compare two tables' }
+  const draft = { origin, title: 'Custom title', body: 'SQL · Join', day: '2031-02-01', requestId: 'stable' }
+  const handoffs = new Map([[JSON.stringify(['todos', 'one', 'join']), { draft }]])
+  const destination = { kind: 'todos', id: 'one', editor: { snapshot: () => ({ handoffs }) } }
+  const props = { ...origin, destination, t: en }
+  assert.doesNotMatch(render(PlanStep, props), /original step/)
+  for (const field of ['goal', 'topic', 'step']) {
+    const markup = render(PlanStep, { ...props, [field]: 'Unrelated step' })
+    assert.match(markup, /Custom title/)
+    assert.match(markup, /2031-02-01/)
+    assert.match(markup, /Create task for original step/)
+    assert.doesNotMatch(markup, /Unrelated step/)
+  }
+  assert.equal(render(OtherPlanDrafts, { destination, activeId: 'join' }), '')
+  assert.match(render(OtherPlanDrafts, { destination, activeId: 'different' }), /Custom title/)
+  assert.match(render(OtherPlanDrafts, { destination }), /Custom title/)
+  assert.equal(render(OtherPlanDrafts, { destination: { ...destination, id: 'two' } }), '')
+  assert.deepEqual(buildPlanTaskBody(draft), {
+    requestId: 'stable', value: { title: 'Custom title', body: 'SQL · Join', startAt: '2031-02-01', allDay: true },
+  })
+})
 
-  const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17' }
-  const payload = buildPlanTaskBody(draft, tracker.current())
+test('a pending copy for a removed concept has a backup and discard path without disclosing the text', () => {
+  const draft = { workspaceId: 'notes', kpId: 'old', name: 'custom.md', markdown: 'Private preview' }
+  const handoffs = new Map([['key', { draft }]])
+  const destination = { id: 'notes', editor: { snapshot: () => ({ handoffs }) } }
+  const course = { chapters: [] }
+  const markup = render(DetachedCopies, { destination, course, t: en })
+  assert.match(markup, /custom.md/)
+  assert.match(markup, /Discard draft/)
+  assert.doesNotMatch(markup, /Private preview|createNote/)
+  assert.equal(render(DetachedCopies, { destination: { ...destination, id: 'another' }, course }), '')
+  course.chapters.push({ kps: [{ id: 'old' }] })
+  assert.equal(render(DetachedCopies, { destination, course }), '')
+})
+
+test('handoff requires Planner v3 with keyed creation and a Files.md workspace with named copies', () => {
+  const planner = { format: 3, id: 'tasks', requestId: true }
+  const notes = { interface: 'filesmd', workspaceId: 'notes', namedCopy: true }
+  assert.equal(destinationId('todos', planner), 'tasks')
+  assert.equal(destinationId('notes', notes), 'notes')
+  for (const requestId of [false, undefined, 'true']) {
+    assert.equal(destinationId('todos', { ...planner, requestId }), null)
+  }
+  assert.equal(destinationId('todos', { ...planner, format: 2 }), null)
+  assert.equal(destinationId('notes', { ...notes, namedCopy: false }), null)
+  assert.equal(destinationId('notes', { ...notes, interface: 'classic' }), null)
+})
+
+test('PlanStep reuses the draft request ID until edited and handoff fires cross-page toast + notes deep-link', async () => {
+  const draft = { title: '  Practice joins  ', body: 'Study · SQL', day: '2026-12-17', requestId: 'req-2' }
+  assert.equal(editPlanDraft(draft, { day: draft.day }), draft)
+  const changed = editPlanDraft(draft, { day: '' })
+  assert.notEqual(changed.requestId, draft.requestId)
+  assert.equal(changed.day, '')
+  const payload = buildPlanTaskBody(draft)
   assert.deepEqual(payload, {
     value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
     requestId: 'req-2',
   })
-  // Falsy requestId is omitted so older Todos servers without requestId support never receive an unknown field
-  for (const absent of [undefined, null, '']) {
-    const legacyPayload = buildPlanTaskBody(draft, absent)
-    assert.equal(Object.hasOwn(legacyPayload, 'requestId'), false)
-    assert.deepEqual(legacyPayload, {
-      value: { title: 'Practice joins', body: 'Study · SQL', startAt: '2026-12-17', allDay: true },
-    })
-  }
-  // After confirmed save, next current() or onEdit() produces a fresh requestId
-  tracker.markConfirmed()
-  assert.equal(tracker.current(), 'req-3')
-  assert.equal(tracker.onEdit(), 'req-4')
+  assert.deepEqual(buildPlanTaskBody(draft), payload)
+  assert.equal(buildPlanTaskBody(changed).requestId, changed.requestId)
   assert.ok(createRequestId().length >= 8)
 
   // Verify PlanStep & CopyNote static renders
-  const dummyDest = { id: 'dest-1', kind: 'todos', supportsRequestId: true, open() {}, create: async () => ({ id: 't1' }) }
+  const dummyDest = { id: 'dest-1', kind: 'todos', open() {}, create: async () => ({ id: 't1' }) }
   assert.match(render(PlanStep, { destination: dummyDest, goal: 'SQL', topic: 'Joins', step: 'Try left join' }), /data-action="to-todos"/)
   assert.match(render(CopyNote, { destination: { ...dummyDest, kind: 'notes' }, sessionId: 's', kpId: 'a', revision: 'r' }), /data-action="to-notes"/)
 
-  // Verify native action CSS uses real DSH tokens without undefined --forest-font or --ui-accent
+  // Verify native actions use shared scoped tokens alongside DSH typography.
   const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8')
   const nativeCss = css.slice(css.indexOf('.la-selection-action'))
-  assert.doesNotMatch(nativeCss, /--forest-font|--ui-accent/)
+  assert.match(nativeCss, /--ui-accent/)
   assert.match(nativeCss, /--dsw-font-xs-13/)
   assert.match(nativeCss, /--dsw-alias-border-l4/)
   assert.match(nativeCss, /--dsw-alias-brand-primary/)
-  assert.match(nativeCss, /height:\s*24px/)
+  assert.match(nativeCss, /height:\s*var\(--ui-h-md\)/)
+  assert.match(nativeCss, /min-height:\s*44px/)
 
   // Verify cross-page toast & CopyNote corilo-notes:open deep-link ordering
   const order = []
@@ -559,6 +710,8 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
         return { path: '学习 · 聚合.md' }
       },
     }
+    await assert.rejects(commitHandoff({ ...notesDest, create: async () => ({ id: 'no-path' }) }, {}, 'Saved', en))
+    assert.equal(notifications.length, 0)
     const committed = await commitHandoff(notesDest, { method: 'namedCopy', name: '学习 · 聚合.md', text: '# Hi' }, 'Saved', en)
     assert.equal(committed.savedPath, '学习 · 聚合.md')
     assert.equal(notifications.length, 1)
@@ -578,7 +731,7 @@ test('PlanStep requestId stays stable across identical retries, rotates on edit,
     notifications.length = 0
     const createdPayloads = []
     const todosDest = {
-      id: 'todos-1', kind: 'todos', supportsRequestId: true,
+      id: 'todos-1', kind: 'todos',
       open: () => order.push({ event: 'selectPanel', panel: 'corilo-todos' }),
       notify: (text, action) => notifications.push({ text, action }),
       create: async body => { createdPayloads.push(body); return { id: 'task-1' } },

@@ -49,7 +49,7 @@ def run():
 
                         page.get_by_role('button', name='Notes' if english else '笔记', exact=True).click()
                         iframe = page.locator('iframe')
-                        expect(iframe).to_have_attribute('title', 'Corilo Files.md workspace' if english else 'Corilo Files.md 工作区')
+                        expect(iframe).to_have_attribute('title', 'Corilo Notes library' if english else 'Corilo 笔记库')
                         frame = iframe.content_frame
                         expect(iframe).to_be_visible()
                         expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
