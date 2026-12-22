@@ -5,6 +5,7 @@ import { artifactTarget } from '../src/client/artifact.js';
 import { setClientLocale, userError } from '../src/client/api.js';
 import { pollDelay } from '../src/client/status-store.js';
 import { createMemoryEditor } from '../src/client/memory-editor.js';
+import { openInRightSidebar } from '../src/client/sidebar-navigation.js';
 import en from '../locale/en.json' with { type: 'json' };
 import zh from '../locale/zh.json' with { type: 'json' };
 
@@ -12,6 +13,57 @@ test('static decisions and failures use idle polling even with a populated inbox
   assert.equal(pollDelay(0), 15_000);
   assert.equal(pollDelay(undefined), 15_000);
   assert.equal(pollDelay(2), 5_000);
+});
+
+test('sidebar waits for selection and store adoption, cancels on departure, and falls back once', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tick = ms => t.mock.timers.tick(ms);
+  let session;
+  const listeners = new Set();
+  const mounted = {
+    getSnapshot: () => session,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  function select(next) {
+    session = next;
+    for (const listener of listeners) listener();
+  }
+  const events = [];
+  let adopted = false;
+  const navigate = () => openInRightSidebar({ mounted }, 'parent', () => {
+    if (!adopted) throw new Error('Sidebar store is not ready');
+    events.push(session);
+  }, () => events.push('fallback'));
+
+  navigate();
+  tick(250);
+  select('parent');
+  tick(80);
+  adopted = true;
+  tick(80);
+  assert.deepEqual(events, ['parent']);
+  assert.equal(listeners.size, 0);
+
+  navigate();
+  select('other');
+  tick(1000);
+  assert.deepEqual(events, ['parent']);
+  const cancel = navigate();
+  cancel();
+  select('parent');
+  tick(1000);
+  assert.deepEqual(events, ['parent']);
+
+  select(undefined);
+  navigate();
+  tick(1000);
+  select('parent');
+  tick(1000);
+  assert.deepEqual(events, ['parent', 'fallback']);
+  assert.equal(listeners.size, 0);
 });
 
 test('memory drafts stay attached to their path and original revision across re-entry and old reads', async () => {
@@ -35,14 +87,14 @@ test('memory drafts stay attached to their path and original revision across re-
   assert.equal(await editor.save(), false);
   await editor.load({ switchTo: 'b.md' });
   editor.edit('draft B');
-  assert.deepEqual(editor.otherDrafts(), ['a.md']);
+  assert.deepEqual(editor.getSnapshot().otherDrafts, ['a.md']);
   deferred.resolve({ path: 'a.md', revision: 'a2', content: 'late result' });
   await late;
   assert.equal(editor.getSnapshot().draft, 'draft B');
   await editor.review('a.md');
   assert.equal(editor.getSnapshot().error, 'memoryPathChanged');
   assert.equal(editor.getSnapshot().draft, 'draft A');
-  assert.deepEqual(editor.otherDrafts(), ['b.md']);
+  assert.deepEqual(editor.getSnapshot().otherDrafts, ['b.md']);
   disk = { path: 'a.md', revision: 'a2', exists: true, content: 'new' };
   await editor.load();
   assert.equal(editor.getSnapshot().error, 'memoryConflict');
@@ -51,7 +103,32 @@ test('memory drafts stay attached to their path and original revision across re-
   assert.ok(requests.every(request => request.method === 'memory/read'));
   await editor.load({ discard: true });
   assert.equal(editor.getSnapshot().draft, 'new');
-  assert.deepEqual(editor.otherDrafts(), ['b.md']);
+  assert.deepEqual(editor.getSnapshot().otherDrafts, ['b.md']);
+});
+
+test('discard only applies to a complete read of the confirmed path, even for an empty draft', async () => {
+  const original = { path: 'a.md', revision: 'a1', content: 'old' };
+  let disk = original;
+  const editor = createMemoryEditor(async () => disk);
+  await editor.load();
+  editor.edit('');
+  assert.equal(editor.getSnapshot().canSave, true);
+  disk = { ...original, truncated: true };
+  await editor.load({ discard: true });
+  assert.equal(editor.getSnapshot().error, 'memoryReadFailed');
+  assert.equal(editor.getSnapshot().canSave, false);
+  assert.equal(editor.hasDrafts(), true);
+  disk = { ...original, path: 'b.md' };
+  await editor.load();
+  disk = { ...original, path: 'c.md' };
+  await editor.load({ discard: true });
+  assert.equal(editor.getSnapshot().targetPath, 'c.md');
+  assert.equal(editor.getSnapshot().draft, '');
+  assert.equal(await editor.save(), false);
+  disk = original;
+  await editor.load();
+  assert.equal(editor.getSnapshot().canSave, true);
+  assert.equal(editor.getSnapshot().draft, '');
 });
 
 test('returning during a failed save waits for settlement and verifies any uncertain write on disk', async () => {

@@ -36,6 +36,7 @@ import { MemoryTab } from './memory-tab.jsx';
 import { ConfirmDialog, TaskDetailDialog, useCancellation } from './dialogs.jsx';
 import { registerChatSlots } from './chat-cards.jsx';
 import { registerNativeIntegrations } from './native-integrations.jsx';
+import { openInRightSidebar } from './sidebar-navigation.js';
 import { pollDelay, statusStore } from './status-store.js';
 
 const NS = 'coriloSuperagent';
@@ -59,11 +60,6 @@ function GoalsSection({ goals = [], t, opening, onContinueInMaster, onNotify, on
   const [note, setNote] = useState('');
   const [busyId, setBusyId] = useState('');
   const [completing, setCompleting] = useState(null);
-  const titleInputRef = useRef(null);
-
-  useEffect(() => {
-    if (formOpen) titleInputRef.current?.focus();
-  }, [formOpen]);
 
   async function handleAdd(e) {
     e.preventDefault();
@@ -121,7 +117,7 @@ function GoalsSection({ goals = [], t, opening, onContinueInMaster, onNotify, on
       {formOpen && (
         <form className="corilo-sa-goal-form corilo-sa-form" onSubmit={(e) => void handleAdd(e)}>
           <input
-            ref={titleInputRef}
+            autoFocus
             type="text"
             required
             maxLength={160}
@@ -293,10 +289,11 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
   const [notice, setNotice] = useState('');
   const [overviewError, setOverviewError] = useState('');
   const [askText, setAskText] = useState(quickDraft.value);
-  const [opening, setOpening] = useState(false);
+  const [masterAction, setMasterAction] = useState('');
+  const opening = !!masterAction;
+  const asking = masterAction === 'prompt';
   const [confirmCancel, cancelDialog] = useCancellation(t);
 
-  const [asking, setAsking] = useState(false);
   const [showAllDone, setShowAllDone] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -420,43 +417,28 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
     setAskText(text);
   }
 
-  async function openMaster() {
-    if (opening || asking) return;
-    setOpening(true);
+  async function openMaster(promptText, submittedDraft = false) {
+    const prompt = promptText?.trim();
+    if (opening || (promptText !== undefined && !prompt)) return;
+    setMasterAction(prompt ? 'prompt' : 'ensure');
     setError('');
     try {
-      const res = await apiCall('master/ensure', {});
-      openSession(res.sessionId);
-      emitMutated({ kind: 'master' });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setOpening(false);
-    }
-  }
-
-  async function sendToMaster(promptText, submittedDraft = false) {
-    const clean = String(promptText || '').trim();
-    if (!clean || asking || opening) return;
-    setAsking(true);
-    setError('');
-    try {
-      const res = await apiCall('master/prompt', { prompt: clean });
+      const res = prompt ? await apiCall('master/prompt', { prompt }) : await apiCall('master/ensure', {});
       if (submittedDraft && quickDraft.value === promptText) updateDraft('');
-      emitMutated({ kind: 'master_prompt' });
+      emitMutated({ kind: prompt ? 'master_prompt' : 'master' });
       openSession(res.sessionId);
     } catch (err) {
       setError(err.message);
-      // master/prompt may have created or rebound the Main Session before failing prompt admission.
-      emitMutated({ kind: 'master_prompt' });
+      // A prompt can bind a new chat even if prompt admission fails.
+      if (prompt) emitMutated({ kind: 'master_prompt' });
     } finally {
-      setAsking(false);
+      setMasterAction('');
     }
   }
 
   function submitQuickAsk(e) {
     e.preventDefault();
-    void sendToMaster(askText, true);
+    void openMaster(askText, true);
   }
 
   function fillQuickChip(promptText) {
@@ -470,7 +452,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
     const prompt = isZh
       ? `围绕我的当前关注目标「${goal.title}」${goal.note ? `（当前备注：${goal.note}）` : ''}，帮我梳理下一步推进建议。`
       : `Let's continue working on my active goal "${goal.title}"${goal.note ? ` (current note: ${goal.note})` : ''} and outline the next step.`;
-    void sendToMaster(prompt);
+    void openMaster(prompt);
   }
 
   async function resumeScheduling() {
@@ -601,7 +583,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
           </div>
 
           <div className="corilo-sa-actions">
-            <button type="button" className="sa-primary" disabled={!data || opening || asking} onClick={() => void openMaster()}>
+            <button type="button" className="sa-primary" disabled={!data || opening} onClick={() => void openMaster()}>
               {data?.masterSessionId ? <ExternalLink size={14} /> : <Plus size={14} />}
               {masterLabel}
             </button>
@@ -666,7 +648,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
                     disabled={asking}
                     onChange={(e) => updateDraft(e.target.value)}
                   />
-                  <button type="submit" className="sa-sm sa-primary" disabled={asking || opening || !askText.trim()}>
+                  <button type="submit" className="sa-sm sa-primary" disabled={opening || !askText.trim()}>
                     <Send size={12} aria-hidden="true" />
                     <span>{asking ? t('quickAskSending') : t('quickAskSubmit')}</span>
                   </button>
@@ -698,7 +680,7 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
 
               <GoalsSection
                 goals={goals}
-                opening={opening || asking}
+                opening={opening}
                 t={t}
                 onContinueInMaster={continueGoalInMaster}
                 onNotify={notify}
@@ -788,11 +770,10 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
             />
           )}
 
-          {data && (
+          {data && tab === 'memory' && (
             <MemoryTab
-              active={tab === 'memory'}
+              key={data.memory?.path}
               editor={memoryEditor}
-              configuredPath={data.memory?.path}
               isZh={isZh}
               t={t}
               onNotify={notify}
@@ -830,68 +811,6 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
   );
 }
 
-function subagentChatAddress(childSessionId, parentSessionId) {
-  if (parentSessionId) {
-    const query = new URLSearchParams({ parent: parentSessionId, mode: 'continuable' });
-    return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}?${query}`;
-  }
-  return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}`;
-}
-
-function openInRightSidebar(sidebarRight, parentSessionId, open, fallback) {
-  if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
-    try {
-      open();
-      return () => {};
-    } catch {}
-  }
-  let attempts = 0;
-  let unsub = null;
-  let timer = null;
-  let rafId = 0;
-  let done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    unsub?.();
-    if (timer) clearTimeout(timer);
-    if (rafId) cancelAnimationFrame(rafId);
-  };
-  const tryOpen = () => {
-    if (done) return true;
-    if (sidebarRight.mounted?.getSnapshot?.() === parentSessionId) {
-      try {
-        open();
-        finish();
-        return true;
-      } catch {
-        // Wait for the arriving Main Session's right-sidebar store to finish mounting.
-      }
-    }
-    return false;
-  };
-  unsub = sidebarRight.mounted?.subscribe?.(() => {
-    if (!done && !rafId) {
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        tryOpen();
-      });
-    }
-  }) ?? null;
-  const tick = () => {
-    if (tryOpen()) return;
-    attempts += 1;
-    if (attempts >= 20) {
-      finish();
-      fallback();
-      return;
-    }
-    timer = setTimeout(tick, 40);
-  };
-  timer = setTimeout(tick, 0);
-  return finish;
-}
-
 export const inject = ['slots', 'locale', 'connection', 'uiWorkspace', 'uiConversation'];
 
 export function apply(ctx) {
@@ -910,43 +829,23 @@ export function apply(ctx) {
   });
 
   const t = ctx.locale.bind(NS);
-  let sidebarRightRef = null;
-  let cancelPendingOpen = () => {};
-  ctx.effect(() => () => {
-    cancelPendingOpen();
-    cancelPendingOpen = () => {};
-  });
-  ctx.inject(['sidebarRight'], (scope) => {
-    scope.effect(() => {
-      const svc = scope.sidebarRight;
-      sidebarRightRef = svc;
-      return () => {
-        if (sidebarRightRef === svc) sidebarRightRef = null;
-      };
-    });
-  });
+  let cancelPendingOpen;
+  ctx.effect(() => () => cancelPendingOpen?.());
 
   const openSession = (sessionId, parentSessionId) => {
     if (!sessionId) return;
-    cancelPendingOpen();
-    cancelPendingOpen = () => {};
-    if (parentSessionId) {
-      const target = { parentSessionId, childSessionId: sessionId, mode: 'continuable' };
-      const address = subagentChatAddress(sessionId, parentSessionId);
-      const sidebarRight = sidebarRightRef ?? ctx.get?.('sidebarRight') ?? null;
-      if (sidebarRight?.openResource) {
-        if (sidebarRight.mounted?.getSnapshot?.() !== parentSessionId) {
-          ctx.uiWorkspace?.openSession?.(parentSessionId);
-        }
-        cancelPendingOpen = openInRightSidebar(sidebarRight, parentSessionId,
-          () => sidebarRight.openResource(address, { kind: 'subagentchat', preferNewPane: true }),
-          () => ctx.uiWorkspace?.openSession?.(target));
-        return;
-      }
-      ctx.uiWorkspace?.openSession?.(target);
-      return;
-    }
-    ctx.uiWorkspace?.openSession?.(sessionId);
+    cancelPendingOpen?.();
+    if (!parentSessionId) return ctx.uiWorkspace.openSession(sessionId);
+
+    const sidebar = ctx.get('sidebarRight');
+    const fallback = () => ctx.uiWorkspace.openSession({ parentSessionId, childSessionId: sessionId, mode: 'continuable' });
+    if (!sidebar?.openResource) return fallback();
+    if (sidebar.mounted.getSnapshot() !== parentSessionId) ctx.uiWorkspace.openSession(parentSessionId);
+    const query = new URLSearchParams({ parent: parentSessionId, mode: 'continuable' });
+    const address = `dsh-resource://subagentchat/session/${encodeURIComponent(sessionId)}?${query}`;
+    cancelPendingOpen = openInRightSidebar(sidebar, parentSessionId, () => {
+      sidebar.openResource(address, { kind: 'subagentchat', preferNewPane: true });
+    }, fallback);
   };
 
   // The host unmounts the panel when it opens a chat. Keep the draft scoped
@@ -964,7 +863,7 @@ export function apply(ctx) {
   });
 
   const openArtifact = (sessionId, address) => {
-    const sidebar = sidebarRightRef ?? ctx.get?.('sidebarRight');
+    const sidebar = ctx.get('sidebarRight');
     if (!sidebar?.openResource) throw new Error(t('artifactUnavailable'));
     openSession(sessionId);
     cancelPendingOpen = openInRightSidebar(sidebar, sessionId, () => sidebar.openResource(address), () => {
@@ -974,8 +873,8 @@ export function apply(ctx) {
 
   const openLearning = sessionId => {
     openSession(sessionId);
-    const sidebar = sidebarRightRef ?? ctx.get?.('sidebarRight');
-    if (!sidebar?.openTab || !ctx.get?.('sidebarRightTabs')?.get?.('corilo-learn')) return;
+    const sidebar = ctx.get('sidebarRight');
+    if (!sidebar?.openTab || !ctx.get('sidebarRightTabs')?.get('corilo-learn')) return;
     cancelPendingOpen = openInRightSidebar(sidebar, sessionId, () => {
       // DSH restores a session's open tabs even when the user collapsed it.
       // Only replace the default guide, never reopen a previously chosen tab.
@@ -983,22 +882,12 @@ export function apply(ctx) {
       if (tabs.every(tab => tab.kind === 'guide')) {
         sidebar.openTab('corilo-learn', { params: { view: 'map' } });
       }
-    }, () => {});
+    });
   };
 
-  let layoutRef = null;
-  ctx.inject(['layout'], (scope) => {
-    scope.effect(() => {
-      const svc = scope.layout;
-      layoutRef = svc;
-      return () => {
-        if (layoutRef === svc) layoutRef = null;
-      };
-    });
-  });
   const openPanel = () => {
-    const layout = layoutRef ?? ctx.get?.('layout') ?? null;
-    layout?.selectPanel?.(PANEL_ID);
+    cancelPendingOpen?.();
+    ctx.get('layout')?.selectPanel(PANEL_ID);
   };
 
   const { notifyToast } = registerNativeIntegrations(ctx, {
