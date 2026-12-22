@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- 修复使用相对目录或读取记忆元数据失败时的路径处理。记忆面板显示文件路径、具体错误和重试按钮，并提示宿主缺少版本信息的情况。
+  Fix relative memory paths and error handling when reading file metadata. Show the path, diagnostic details and a retry button, and flag hosts that omit the memory revision.
+
 ## 0.8.0
 
 - 仅在当前会话执行任务时显示顶栏旋转动画。简化侧栏跳转，切换会话时取消过期操作，保留未发送的输入。

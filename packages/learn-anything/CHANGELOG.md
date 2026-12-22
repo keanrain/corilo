@@ -4,6 +4,13 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.14
+
+- 侧栏与插件市场使用 Learn anything，会话预设和面板使用 Tutor。简化学习路线与复习文案，新阶段先显示知识点总数。
+  Find Learn anything in the sidebar and market, and Tutor in the preset picker and panel. Simplify learning and review labels and show the concept count for new stages.
+- 重新排版学习记录卡，集中展示教给学徒、存到笔记和对话更正操作。单篇与整课导出单独排列，保留移动端触控区域。
+  Group teaching, saving and correction actions on the learning record card. Separate the Markdown export controls and preserve mobile touch targets.
+
 ## 0.4.0-alpha.13
 
 - Tutor 保留学习记录、证据和对话纠错。确认后可将单篇记录复制到 Notes，或下载单篇和整课 Markdown。移除网页通用笔记编辑器及 `note/save`、`note/link` 接口，已有记录保留。
