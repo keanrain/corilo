@@ -39,6 +39,8 @@ function plannerStore(identity) {
     quickAdding: false,
     quickDraft: null,
     quickAttempt: null,
+    duplicating: false,
+    pendingCopies: new Map(),
     emptyingTrash: false,
     trashSnapshot: null,
     selectionVersion: 0,

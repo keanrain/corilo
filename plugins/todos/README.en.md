@@ -51,7 +51,7 @@ Open the private authenticated URL printed by Harness and select Todos in the si
 
 ### Writes and retries
 
-Quick entry and the new task editor keep a `requestId` with each draft. Retrying the same submission reuses the ID. Changing the submitted content or starting another creation after success generates a new ID. The service caches only the last 500 keyed creations in memory. If a reply is lost, check the task list first. Retries after a page reload, service restart or cache eviction can create duplicates.
+The HTTP endpoint `tasks/create` requires both `value` and `requestId`. A missing ID returns `schedule/400` without creating a task. Quick entry, the new task editor and Duplicate keep the request ID until the creation is confirmed. Retrying the same submission reuses the ID. Changing the submitted content or starting another creation after success generates a new ID. The service caches only the last 500 keyed creations in memory. If a reply is lost, check the task list first. Retries after a page reload, service restart or cache eviction can create duplicates.
 
 Unfiltered Trash results from `tasks/list` include `trashSnapshot`. Pass this value as the required `snapshot` argument to `tasks/empty-trash`. The server verifies the snapshot and empties Trash in one write transaction. A changed snapshot returns `schedule/409`. A missing or invalid snapshot returns `schedule/400`. Both errors leave every task intact. Save drafts and reload older pages after upgrading.
 

@@ -126,6 +126,9 @@ test("requestId idempotency works on ScheduleService and HTTP API while rejectin
     return res.json();
   };
 
+  const missingId = await post({ value: { title: "Missing request ID" } });
+  assert.equal(missingId.error.code, "schedule/400");
+  assert.equal((await store.tasks({ view: "all" })).total, 2);
   const http1 = await post({ value: { title: "HTTP idempotent" }, requestId: "http-req-1" });
   assert.equal(http1.ok, true);
   const http2 = await post({ value: { title: "HTTP idempotent" }, requestId: "http-req-1" });

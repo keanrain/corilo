@@ -2,6 +2,7 @@
 from datetime import UTC, datetime, timedelta
 import json
 from urllib.parse import urljoin
+from uuid import uuid4
 
 from playwright.sync_api import expect
 from browser_host import planner_page
@@ -50,7 +51,7 @@ def exercise(page):
     identity = page.request.post(api + 'identity', data={}).json()['value']
     due = (datetime.now(UTC) + timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
     result = page.request.post(api + 'tasks/create', headers={'x-corilo-todos-id': identity['id']},
-                               data={'value': {'title': '即将提醒', 'reminderAt': due}}).json()
+                               data={'value': {'title': '即将提醒', 'reminderAt': due}, 'requestId': str(uuid4())}).json()
     assert result['ok'], result
     view('reminders')
     expect(page.locator('.planner-reminders-view [data-upcoming]')).to_contain_text('即将提醒')
@@ -120,6 +121,8 @@ def exercise_interactions(page):
     identity = page.request.post(api + 'identity', data={}).json()['value']
 
     def create(path, data):
+        if path == 'tasks/create':
+            data = {**data, 'requestId': str(uuid4())}
         result = page.request.post(api + path, headers={'x-corilo-todos-id': identity['id']}, data=data).json()
         assert result['ok'], result
         return result['value']
@@ -500,6 +503,8 @@ def exercise_snapshot_guard(page):
     headers = {'x-corilo-todos-id': identity['id']}
 
     def post(method, args):
+        if method == 'tasks/create':
+            args = {**args, 'requestId': str(uuid4())}
         result = page.request.post(api + method, headers=headers, data=args).json()
         assert result['ok'], result
         return result['value']
@@ -659,6 +664,30 @@ def exercise_create_recovery(page):
     persisted = {task['title']: task['body'] for task in tasks()}
     assert persisted['尚未提交的新草稿'] == '不要覆盖这段文字'
     assert persisted['新建编辑器打开后完成'] == ''
+
+    # Losing the duplicate receipt is safe to retry. Once confirmed, the
+    # next explicit duplication of the same source must create another task.
+    view('today')
+    source = '重试 quick True 修改'
+    copy = source + ' (副本)'
+
+    def duplicate():
+        page.get_by_text(source, exact=True).first.click(button='right')
+        page.get_by_role('menuitem', name='创建副本').click()
+
+    page.route(create, lose_response, times=1)
+    duplicate()
+    expect(page.locator('.planner-floating-alert')).to_contain_text('连接失败')
+    assert sum(task['title'] == copy for task in tasks()) == 1
+    duplicate()
+    expect(title).to_have_value(copy)
+    assert ids[-1] == ids[-2]
+    assert sum(task['title'] == copy for task in tasks()) == 1
+    editor.locator('.planner-editor-close').click()
+    duplicate()
+    expect(title).to_have_value(copy)
+    assert ids[-1] != ids[-2]
+    assert sum(task['title'] == copy for task in tasks()) == 2
 
 
 with planner_page() as page:

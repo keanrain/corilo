@@ -413,7 +413,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
   }
 
   async function duplicateTask(item) {
-    if (!item || get().busy) return false;
+    const { busy, duplicating, pendingCopies, selectionVersion } = get();
+    if (!item || busy || duplicating) return false;
     const suffix = uiText(" (副本)");
     const maxBase = Math.max(1, 200 - [...suffix].length);
     const baseTitle = [...item.title].slice(0, maxBase).join("");
@@ -430,19 +431,30 @@ export function usePlannerEditor({ get, set, call, refresh, showToast, mounted }
       sortOrder: 0,
       deletedAt: null,
     };
-    set({ busy: true, error: "" });
+    // Two different source tasks can have exactly the same copied fields.
+    const attempt = creationAttempt(pendingCopies.get(item.id), value);
+    const copies = new Map(pendingCopies).set(item.id, attempt);
+    set({ duplicating: true, pendingCopies: copies, error: "" });
     try {
-      const created = await call("tasks/create", { value });
+      const created = await call("tasks/create", { value, requestId: attempt.requestId });
+      const remaining = new Map(copies);
+      remaining.delete(item.id);
+      const current = get();
+      const showCopy = mounted.current && current.selectionVersion === selectionVersion &&
+        (!current.editor || (current.editor.item?.id === item.id && !plannerDraftChanged(current.editor)));
       const stripped = strip(created);
       set({
-        busy: false,
-        editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
+        duplicating: false,
+        pendingCopies: remaining,
+        ...(showCopy ? {
+          editor: { kind: "task", item: created, value: stripped, initial: structuredClone(stripped), ui: {} },
+        } : {}),
       });
       await refresh();
       showToast?.({ kind: "info", text: uiText("已创建副本") });
       return true;
     } catch (err) {
-      set({ busy: false, error: err.message });
+      set({ duplicating: false, error: err.message });
       return false;
     }
   }

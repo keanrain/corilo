@@ -69,12 +69,10 @@ export class ScheduleService extends SQLiteStore {
     }
   }
 
-  async createTask(value, options = {}) {
-    const hasRequestId =
-      options !== undefined &&
-      options !== null &&
-      options.requestId !== undefined;
-    const requestId = hasRequestId ? validateRequestId(options.requestId) : null;
+  async createTask(value, options) {
+    // Local commands can create directly. HTTP submissions always pass an
+    // options object and must provide a usable retry key before any write.
+    const requestId = options === undefined ? null : validateRequestId(options?.requestId);
     const clean = taskValue(value);
     await this.check();
     const cacheKey = requestId ? `${this.identity}:${requestId}` : null;

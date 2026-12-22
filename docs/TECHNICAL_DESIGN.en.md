@@ -21,7 +21,7 @@ The Notes UI and Agent share a write queue and check file versions. A persistent
 
 Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
 
-**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send only `{ value }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Omit v2 `requestId` and version fields. A failed initial identity check displays an error without falling back to v1. Startup never migrates old databases.
+**The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send `{ value, requestId }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Missing creation IDs return `schedule/400`. Reusing an ID with different content returns `schedule/409`. Emptying Trash requires the snapshot from the unfiltered list. A failed initial identity check displays an error without falling back to v1. Startup never migrates old databases.
 
 ## Coordination and learning
 

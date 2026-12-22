@@ -18,11 +18,7 @@ export function scheduleMethods(store) {
     "tasks/read": [["id"], (a) => store.readTask(a.id)],
     "tasks/create": [
       ["value", "requestId"],
-      (a) =>
-        store.createTask(
-          a.value,
-          a.requestId !== undefined ? { requestId: a.requestId } : undefined,
-        ),
+      ({ value, requestId }) => store.createTask(value, { requestId }),
     ],
     "tasks/update": [["id", "patch"], (a) => store.updateTask(a.id, a.patch)],
     "tasks/reorder": [["ids"], (a) => store.reorderTasks(a.ids)],
