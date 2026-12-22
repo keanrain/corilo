@@ -1097,14 +1097,15 @@ export function registerNativeIntegrations(ctx, controller) {
     ),
   );
 
-  // 2. Topbar Dynamic Island & Session Panel activity + keyed slots.
+  // 2. Reminders remain actionable in the session panel, but do not
+  // represent work running in the current conversation.
   ctx.inject(['sessionPanelActivities'], (scope) => {
     scope.effect(() =>
       scope.sessionPanelActivities.register({
         id: 'corilo-todos-reminders',
         title: () => uiText('待办提醒'),
         order: 180,
-        showOnIsland: true,
+        showOnIsland: false,
         observe: () => controller.activityObservable,
       }),
     );

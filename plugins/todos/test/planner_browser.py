@@ -238,11 +238,92 @@ def exercise_interactions(page):
     expect(day.locator('.fc-event').filter(has_text='一').first).to_be_visible()
 
 
+def exercise_write_guards(page):
+    # Pause the first write at the network boundary. A second keypress or a
+    # direct requestSubmit must not race it, even before a response arrives.
+    api = urljoin(page.url, '/api/corilo-todos/v2/')
+    identity = page.request.post(api + 'identity', data={}).json()['value']
+    headers = {'x-corilo-todos-id': identity['id']}
+    create = api + 'tasks/create'
+    empty = api + 'tasks/empty-trash'
+    pending = []
+    page.route(create, lambda route: pending.append(route))
+    quick = page.get_by_role('textbox', name='快速添加任务', exact=True)
+    editor = page.locator('.planner-editor')
+    quick.fill('快速录入测试')
+    with page.expect_request(create):
+        quick.press('Enter')
+    quick.press('Enter')
+    quick.evaluate('el => el.form.requestSubmit()')
+    expect(page.locator('.planner-quick-enter')).to_be_disabled()
+    assert len(pending) == 1
+    pending.pop().fulfill(status=503)
+    expect(page.locator('.planner-floating-alert')).to_contain_text('连接失败')
+    expect(quick).to_have_value('快速录入测试')
+    with page.expect_request(create):
+        quick.press('Enter')
+    expect(page.locator('.planner-quick-enter')).to_be_disabled()
+    pending.pop().continue_()
+    expect(editor).to_be_visible()
+    expect(quick).to_have_value('')
+    editor.locator('.planner-editor-close').click()
+
+    page.locator('.planner-sidebar button[data-view="calendar"]').click()
+    page.locator('.planner-calendar-add').click()
+    title = editor.get_by_label('标题', exact=True)
+    title.fill('编辑器录入测试')
+    with page.expect_request(create):
+        title.press('Enter')
+    title.press('Enter')
+    title.press('Control+Enter')
+    editor.evaluate('el => el.requestSubmit()')
+    expect(editor.locator('button[type=submit]')).to_be_disabled()
+    assert len(pending) == 1
+    pending.pop().fulfill(status=503)
+    expect(editor.get_by_role('alert')).to_contain_text('连接失败')
+    expect(title).to_have_value('编辑器录入测试')
+    page.unroute(create)
+    title.press('Enter')
+    expect(editor).to_have_count(0)
+    tasks = page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks']
+    assert sorted(t['title'] for t in tasks) == sorted(['快速录入测试', '编辑器录入测试'])
+
+    patch = {'deletedAt': datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}
+    assert page.request.post(api + 'tasks/update', headers=headers,
+                             data={'id': tasks[0]['id'], 'patch': patch}).json()['ok']
+    page.locator('.planner-brand-actions summary').click()
+    page.locator('.planner-brand-menu').get_by_text('最近删除', exact=True).click()
+    page.get_by_role('button', name='清空回收站', exact=True).click()
+    dialog = page.get_by_role('dialog', name='清空回收站')
+    confirm = dialog.get_by_role('button', name='确认清空')
+    page.route(empty, lambda route: pending.append(route))
+    with page.expect_request(empty):
+        confirm.click()
+    confirm.evaluate('el => el.click()')
+    page.keyboard.press('Escape')
+    page.locator('.planner-modal-backdrop').dispatch_event('pointerdown')
+    expect(dialog).to_be_visible()
+    expect(confirm).to_be_disabled()
+    expect(dialog.get_by_role('button', name='取消')).to_be_disabled()
+    assert len(pending) == 1
+    pending.pop().fulfill(status=503)
+    expect(dialog.get_by_role('alert')).to_contain_text('连接失败')
+    expect(confirm).to_be_enabled()
+    page.unroute(empty)
+    confirm.click()
+    expect(dialog).to_have_count(0)
+    expect(page.locator('.planner-trash-rows li')).to_have_count(0)
+    remaining = page.request.post(api + 'export', headers=headers, data={}).json()['value']['tasks']
+    assert [t['id'] for t in remaining] == [tasks[1]['id']]
+
+
 with planner_page() as page:
     exercise(page)
     exercise_interactions(page)
+with planner_page() as page:
+    exercise_write_guards(page)
 with planner_page(missing_identity=True) as page:
     expect(page.get_by_role('alert').filter(has_text='任务连接失败')).to_be_visible()
     expect(page.get_by_role('textbox', name='快速新增待办')).to_have_count(0)
 
-print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard, undo, trash, calendar drag, identity failure')
+print('PASS Planner default, tasks, lists, calendar, reminders, export, responsive task rows, keyboard, undo, trash, calendar drag, write guards and retry, identity failure')

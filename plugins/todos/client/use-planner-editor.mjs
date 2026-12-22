@@ -125,8 +125,11 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
 
   async function save(event, overridePatch = null) {
     event?.preventDefault();
-    const { editor } = get();
+    const { editor, busy } = get();
     if (composing.current || !editor) return false;
+    // requestSubmit() bypasses a disabled submit button. Read the live store
+    // so repeated submissions in the same render cannot start another write.
+    if (busy) return saving.current ?? false;
     const { item } = editor;
     const value = overridePatch ? { ...editor.value, ...overridePatch } : editor.value;
     if (item && !overridePatch && !plannerDraftChanged(editor)) return true;
@@ -147,7 +150,7 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
           if (!e) return { busy: false };
           const same = item ? e.item?.id === item.id : !e.item;
           if (!same) return { busy: false };
-          const changedWhileSaving = JSON.stringify(e.value) !== JSON.stringify(snapshot);
+          const changedWhileSaving = JSON.stringify(e.value) !== JSON.stringify(editor.value);
           if (!item && !changedWhileSaving) return { editor: null, busy: false };
           return {
             busy: false,
@@ -179,6 +182,17 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   }
 
   async function quickAddTask(rawTitle, overrides = {}) {
+    // Acquire before closeEditor can yield, and hold until the form can reset.
+    if (get().quickAdding || get().busy) return false;
+    set({ quickAdding: true });
+    try {
+      return await createQuickTask(rawTitle, overrides);
+    } finally {
+      set({ quickAdding: false });
+    }
+  }
+
+  async function createQuickTask(rawTitle, overrides) {
     const trimmed = rawTitle.trim();
     if (!trimmed) return false;
     if ([...trimmed].length > 200) {
@@ -378,7 +392,7 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   }
 
   async function duplicateTask(item) {
-    if (!item) return false;
+    if (!item || get().busy) return false;
     const suffix = uiText(" (副本)");
     const maxBase = Math.max(1, 200 - [...suffix].length);
     const baseTitle = [...item.title].slice(0, maxBase).join("");
@@ -468,12 +482,12 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
   }
 
   async function emptyAllTrash() {
-    set((old) => ({
-      items: [],
-      editor: old.view === "trash" ? null : old.editor,
-    }));
+    const { emptyingTrash, items, view } = get();
+    if (emptyingTrash || view !== "trash" || !items.length) return false;
+    set({ emptyingTrash: true, error: "" });
     try {
       await call("tasks/empty-trash", {});
+      if (get().view === "trash") set({ items: [], editor: null });
       await refresh();
       showToast?.({ kind: "info", text: uiText("回收站已清空") });
       return true;
@@ -481,6 +495,8 @@ export function usePlannerEditor({ get, set, call, refresh, showToast }) {
       set({ error: err.message });
       await refresh();
       return false;
+    } finally {
+      set({ emptyingTrash: false });
     }
   }
 

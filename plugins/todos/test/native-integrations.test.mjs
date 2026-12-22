@@ -770,6 +770,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
   const eventHandlers = new Map();
   let taskTriggerSource = null;
   let actionCardSpec = null;
+  let reminderActivity = null;
 
   const ctx = {
     effect(fn) {
@@ -778,6 +779,17 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       return () => { if (typeof cleanup === "function") cleanup(); };
     },
     inject(deps, fn) {
+      if (deps.includes("sessionPanelActivities")) {
+        fn({
+          effect: this.effect,
+          sessionPanelActivities: {
+            register(spec) {
+              reminderActivity = spec;
+              return () => {};
+            },
+          },
+        });
+      }
       if (Array.isArray(deps) && deps.includes("inputTriggers")) {
         fn({
           effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
@@ -959,6 +971,10 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     await controller.poll({ claim: true });
     // task-1 is BOTH overdue AND unread reminder; task-2 is unread reminder -> unique count is 2 (not 3)!
     assert.equal(controller.getSnapshot().badgeCount, 2);
+    assert.equal(reminderActivity.showOnIsland, false);
+    const activityItems = reminderActivity.observe("sess-A").getSnapshot();
+    assert.deepEqual(Array.from(activityItems, (item) => item.id), ["task-1", "task-2"]);
+    assert.ok(activityItems.every((item) => item.status === "attention"));
     const reminderToast = toasts.find((t) => t.text === "Overdue & reminded");
     assert.ok(reminderToast, "Claimed reminder should emit a toast");
     assert.equal(reminderToast.success, true, "Reminder toast must use calm success=true tone");

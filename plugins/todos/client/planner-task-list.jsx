@@ -429,12 +429,13 @@ export function PlannerTaskList({
 
   async function submitQuickAdd(event) {
     event.preventDefault();
-    if (quickComposing.current || !quickTitle.trim()) return;
+    if (s.quickAdding || s.busy || quickComposing.current || !quickTitle.trim()) return;
     const finalTitle = smartMatch ? smartMatch.cleanTitle : quickTitle;
     const finalOverrides = {
       ...smartPatch,
       ...quickOverrides,
     };
+    setQuickPop('');
     const ok = await quickAddTask(finalTitle, finalOverrides);
     if (ok) {
       setQuickTitle('');
@@ -463,6 +464,7 @@ export function PlannerTaskList({
                 aria-label={uiText('快速添加任务')}
                 placeholder={uiText('添加任务，回车保存')}
                 value={quickTitle}
+                readOnly={s.quickAdding}
                 onChange={(e) => {
                   const next = e.target.value;
                   setQuickTitle(next);
@@ -471,7 +473,7 @@ export function PlannerTaskList({
                 onCompositionStart={() => { quickComposing.current = true; }}
                 onCompositionEnd={() => { quickComposing.current = false; }}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (s.quickAdding || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Escape') {
                     if (quickPop) { e.preventDefault(); setQuickPop(''); }
                     else if (quickTitle) { e.preventDefault(); setQuickTitle(''); setIgnoredSmartText(''); }
@@ -479,7 +481,7 @@ export function PlannerTaskList({
                 }}
               />
               {smartMatch && (
-                <button type="button" className="planner-quick-chip planner-smart-chip" title={smartMatch.matchedText} onClick={() => setIgnoredSmartText(smartMatch.matchedText)}>
+                <button type="button" className="planner-quick-chip planner-smart-chip" disabled={s.quickAdding} title={smartMatch.matchedText} onClick={() => setIgnoredSmartText(smartMatch.matchedText)}>
                   <Sparkles size={11} aria-hidden="true" />{smartMatch.matchedText}<X size={10} aria-hidden="true" />
                 </button>
               )}
@@ -497,6 +499,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-date-btn"
+                disabled={s.quickAdding}
                 aria-label={uiText('日期设置')}
                 aria-expanded={quickPop === 'date'}
                 data-active={Boolean(quickDateLabel && !smartMatch) || undefined}
@@ -509,6 +512,7 @@ export function PlannerTaskList({
               <button
                 type="button"
                 className="planner-icon-button planner-quick-chevron"
+                disabled={s.quickAdding}
                 aria-label={uiText('更多')}
                 aria-expanded={quickPop === 'menu'}
                 data-priority={effectiveQuick.priority !== 'normal' ? effectiveQuick.priority : undefined}
@@ -517,7 +521,7 @@ export function PlannerTaskList({
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
               {quickTitle.trim() && (
-                <button type="submit" className="planner-primary planner-quick-enter" aria-label={uiText('添加')} title={uiText('添加')}>
+                <button type="submit" className="planner-primary planner-quick-enter" disabled={s.quickAdding || s.busy} aria-label={uiText('添加')} title={uiText('添加')}>
                   <CornerDownLeft size={14} aria-hidden="true" />
                 </button>
               )}

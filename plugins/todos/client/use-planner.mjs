@@ -35,6 +35,8 @@ function plannerStore(identity) {
     range: null,
     editor: null,
     busy: false,
+    quickAdding: false,
+    emptyingTrash: false,
     loading: false,
     loaded: false,
     error: "",

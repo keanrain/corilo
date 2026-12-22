@@ -228,20 +228,21 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
   );
 }
 
-function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
+function ConfirmEmptyTrashDialog({ open, count, busy, error, onConfirm, onClose }) {
   const cancelBtn = useRef(null);
-  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open && !busy) cancelBtn.current?.focus({ preventScroll: true });
+  }, [open, busy]);
 
   useEffect(() => {
     if (!open) return;
-    setBusy(false);
-    cancelBtn.current?.focus({ preventScroll: true });
     const onKeyDown = (e) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        if (!busy) onClose();
       }
     };
     document.addEventListener('keydown', onKeyDown, true);
@@ -251,14 +252,7 @@ function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
   if (!open) return null;
 
   async function handleConfirm() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await onConfirm?.();
-      onClose();
-    } finally {
-      setBusy(false);
-    }
+    if (!busy && await onConfirm()) onClose();
   }
 
   return (
@@ -271,9 +265,10 @@ function ConfirmEmptyTrashDialog({ open, count, onConfirm, onClose }) {
           </button>
         </div>
         <p className="planner-modal-copy">{uiText('确定彻底删除全部 {count} 项已删除任务？此操作无法撤销。', { count })}</p>
+        {error && <p className="planner-alert" role="alert">{uiText(error)}</p>}
         <div className="planner-modal-footer">
           <button ref={cancelBtn} type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
-          <button type="button" className="planner-danger-button" disabled={busy} onClick={() => void handleConfirm()}>
+          <button type="button" className="planner-danger-button" disabled={busy || !count} onClick={() => void handleConfirm()}>
             {uiText('确认清空')}
           </button>
         </div>
@@ -363,6 +358,7 @@ export function Planner({ identity, controller = null }) {
   }, [searchOpen]);
 
   async function navigate(change) {
+    if (s.emptyingTrash) return false;
     if (s.editor && !(await planner.closeEditor({ focus: false }))) return false;
     const sameView = s.view === change.view && s.listId === (change.listId ?? '') && !s.query && !s.priority && !s.completedExpanded;
     setSearchOpen(false);
@@ -543,7 +539,8 @@ export function Planner({ identity, controller = null }) {
                         className="planner-heading-danger-btn"
                         aria-label={uiText('清空回收站')}
                         title={uiText('清空回收站')}
-                        onClick={() => setEmptyTrashOpen(true)}
+                        disabled={s.emptyingTrash}
+                        onClick={() => { set({ error: '' }); setEmptyTrashOpen(true); }}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         <span>{uiText('清空回收站')}</span>
@@ -693,7 +690,7 @@ export function Planner({ identity, controller = null }) {
                   </button>
                 )}
               </header>
-              {!s.editor && s.error && (
+              {!s.editor && !emptyTrashOpen && s.error && (
                 <div className="planner-floating-alert" role="alert">
                   <span>{uiText(s.error)}</span>
                   <button type="button" className="planner-icon-button planner-floating-alert-close" aria-label={uiText('关闭')} onClick={() => set({ error: '' })}>
@@ -748,6 +745,8 @@ export function Planner({ identity, controller = null }) {
       <ConfirmEmptyTrashDialog
         open={emptyTrashOpen}
         count={s.items.length}
+        busy={s.emptyingTrash}
+        error={s.error}
         onConfirm={emptyAllTrash}
         onClose={() => setEmptyTrashOpen(false)}
       />
