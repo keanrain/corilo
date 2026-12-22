@@ -372,6 +372,14 @@
   margin: 0;
 }
 
+.corilo-sa-alert-detail {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+
 .corilo-sa-notice {
   position: fixed;
   inset-inline-end: 16px;

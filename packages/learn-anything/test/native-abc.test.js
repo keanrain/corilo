@@ -303,7 +303,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
   const serialized = JSON.stringify(items)
   assert.doesNotMatch(serialized, /SECRET_CLUE_DO_NOT_LEAK/)
   assert.doesNotMatch(serialized, /"due"|4/, 'must never expose numeric due count in refresh item')
-  assert.equal(items[1].text, '有内容可以保鲜')
+  assert.equal(items[1].text, '有待复习内容')
   assert.equal(items[1].status, 'waiting', 'due reviews are passive, not active work')
   assert.ok(!items[1].details.description[0].includes('词法作用域'))
 
@@ -328,7 +328,7 @@ test('F3: session panel island stays spoiler-free, hides due count/test points, 
     sessionId: 'tut',
     controller: { statsFor: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ due: 1 }) }) },
   })
-  assert.match(actionHtml, />回访</)
+  assert.match(actionHtml, />复习</)
 
   // Clean degradation without sessionPanelActivities.
   registerLearningIsland({ inject() {} }, null, 'corilo-learn', 'coriloLearn')
@@ -515,7 +515,7 @@ test('F6: computeLearnStats exposes current stage only, StageGoalDock never touc
   })
   assert.match(visibleHtml, /阶段 2\/2/)
   assert.match(visibleHtml, /分组聚合/)
-  assert.match(visibleHtml, /已证实 0\/1/)
+  assert.match(visibleHtml, /已掌握 0\/1/)
   assert.equal(goalServiceTouched, false)
 
   // Client bundle loads cleanly in sandbox and registers actionCards + sessionPanelActivities + dock.
@@ -543,5 +543,5 @@ test('StageGoalBar renders exploring and dual progress states', () => {
     sessionId: 'tutor-abc',
     stage: { id: 'ch1', title: '基础筛选', index: 1, totalChapters: 2, explored: 3, mastered: 1, total: 4 },
   })
-  assert.match(dualHtml, /探索 3\/4 · 已证实 1\/4/)
+  assert.match(dualHtml, /探索 3\/4 · 已掌握 1\/4/)
 })

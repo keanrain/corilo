@@ -1,12 +1,12 @@
 {
   "format": 1,
   "title": {
-    "en": "learn-anything",
-    "zh": "learn-anything"
+    "en": "Learn anything",
+    "zh": "Learn anything"
   },
   "description": {
-    "en": "Plugin market index for the learn-anything learning tutor.",
-    "zh": "learn-anything 学习导师的插件市场索引。"
+    "en": "Plugin market index for the Learn anything Tutor.",
+    "zh": "Learn anything（Tutor）插件市场索引。"
   },
   "metadata": {
     "categories": {
@@ -22,8 +22,8 @@
     {
       "name": "@corilo/learn-anything",
       "title": {
-        "en": "Learning Tutor",
-        "zh": "学习导师"
+        "en": "Learn anything",
+        "zh": "Learn anything"
       },
       "description": {
         "en": "Learn through hands-on tasks. Keep a course map and personal notes, revisit tricky ideas and resume where you left off.",

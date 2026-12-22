@@ -168,7 +168,7 @@ def check_map(page, panel, post, base):
     expect(resume.get_by_text('Which rows have an ID?', exact=True)).to_have_count(0)
     expect(resume.get_by_role('heading')).to_have_text('Try the empty table')
     expect(resume.locator('[data-action="resume"]')).to_have_text('继续学习')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     expect(panel.locator('[data-kp="count"]')).to_have_attribute('aria-current', 'step')
     expect(panel.locator('.la-node', has=page.locator('[data-kp="count"]'))
            .locator('[data-action="review"]')).to_contain_text('待复习')
@@ -184,7 +184,7 @@ def check_map(page, panel, post, base):
     expect(page.locator('.la-chip')).to_have_count(1)
     status.select_option('skipped')
     expect(resume).to_have_count(0)
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/1')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/1')
     expect(page.locator('.la-chip')).to_have_count(0)
     status.select_option('exploring')
     expect(resume).to_contain_text('Two visitors and three orders')
@@ -196,7 +196,7 @@ def check_map(page, panel, post, base):
     assert saved.value.status == 200
     expect(panel.locator('.la-state').first).to_contain_text('自评')
     expect(panel.locator('[data-kp="empty"]')).to_have_attribute('aria-current', 'step')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     assert post('status/read')['mastered'] == 0
     record = read_document(base, 'kp/count')
     assert record['statusSource'] == 'learner' and not record['capability']['verified']
@@ -349,7 +349,7 @@ def check_notes(page, panel, post, base):
 
 def check_chip_and_locale(page, panel, base, post):
     chip = page.locator('.la-chip')
-    expect(chip).to_have_text('今日保鲜 1 项')
+    expect(chip).to_have_text('今日待复习 1 项')
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(chip).to_be_enabled()
     editor.fill('Do not submit my draft.')
@@ -422,7 +422,7 @@ def run():
         with page.expect_response(lambda r: r.url.endswith(API + 'status/read')) as live:
             page.get_by_text('Visitor lab', exact=True).first.click()
         assert live.value.json()['value']['due'] == 1
-        expect(page.locator('.la-chip')).to_have_text('今日保鲜 1 项')
+        expect(page.locator('.la-chip')).to_have_text('今日待复习 1 项')
         check_visuals(page)
         panel = open_learning(page)
         check_review_picker(page, panel)

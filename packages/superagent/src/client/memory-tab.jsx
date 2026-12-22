@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { BookOpen, Edit3, Eye, Save } from 'lucide-react';
+import { BookOpen, Edit3, Eye, RotateCcw, Save } from 'lucide-react';
 import { emitMutated, formatBytes, formatDateTime } from './api.js';
 import { ConfirmDialog } from './dialogs.jsx';
 
@@ -79,8 +79,8 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-export function MemoryTab({ editor, isZh = true, t, onNotify }) {
-  const { mem, draft, busy, error, targetPath, dirty, mustReload, canSave, otherDrafts } =
+export function MemoryTab({ editor, configuredPath = '', hostError = '', isZh = true, t, onNotify }) {
+  const { mem, draft, busy, error, errorDetail, errorDetailKey, targetPath, dirty, mustReload, canSave, otherDrafts } =
     useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const [mode, setMode] = useState('edit');
   const [confirmReload, setConfirmReload] = useState(false);
@@ -95,17 +95,43 @@ export function MemoryTab({ editor, isZh = true, t, onNotify }) {
       {t('memoryReviewDraft')} · {path}
     </button>
   ));
-  if (!mem) return (
-    <div className="corilo-sa-memory-card">
-      {error ? (
-        <>
-          <p role="alert" className="corilo-sa-alert">{t(error)}</p>
-          <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
-        </>
-      ) : <p role="status">{t('memoryLoading')}</p>}
-      {draftButtons}
-    </div>
-  );
+  if (!mem) {
+    const primaryError = error ? t(error) : '';
+    const detail = errorDetailKey ? t(errorDetailKey) : (errorDetail || hostError || '');
+    const showDetail = Boolean(detail && detail !== primaryError);
+    return (
+      <div className="corilo-sa-memory-card">
+        <div className="corilo-sa-section-head" style={{ flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <h2 style={{ fontSize: 14, textTransform: 'none', letterSpacing: 0, color: 'var(--forest-text)' }}>
+              <BookOpen size={14} />
+              <span>{t('memoryTitle')}</span>
+            </h2>
+            {configuredPath && (
+              <div className="corilo-sa-meta">
+                <code>{configuredPath}</code>
+              </div>
+            )}
+          </div>
+        </div>
+        {error ? (
+          <>
+            <div role="alert" className="corilo-sa-alert">
+              <span>{primaryError}</span>
+              {showDetail && <div className="corilo-sa-alert-detail">{detail}</div>}
+            </div>
+            <div className="corilo-sa-actions">
+              <button type="button" className="sa-sm" disabled={busy} onClick={() => void editor.load()}>
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>{t('retry')}</span>
+              </button>
+            </div>
+          </>
+        ) : <p className="corilo-sa-loading" role="status">{t('memoryLoading')}</p>}
+        {draftButtons}
+      </div>
+    );
+  }
 
   async function save() {
     if (await editor.save()) {

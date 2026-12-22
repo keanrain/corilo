@@ -116,3 +116,23 @@ test('the memory update tool never writes a truncated snapshot, even when normal
   await tool.execute({ content: 'New preference' }, {});
   assert.match(readFileSync(file, 'utf8'), /^Full memory\n[\s\S]*New preference/);
 });
+
+test('runtime.readMemoryMeta returns path and error safely when memory.md is unreadable or symlinked', (t) => {
+  const dataRoot = mkdtempSync(join(tmpdir(), 'corilo-sa-mem-meta-'));
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({}, store, { dataRoot });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(dataRoot, { recursive: true, force: true });
+  });
+  const realTarget = join(dataRoot, 'target.md');
+  writeFileSync(realTarget, '# target\n');
+  symlinkSync(realTarget, join(dataRoot, 'memory.md'));
+
+  const meta = runtime.readMemoryMeta();
+  assert.equal(meta.path, join(dataRoot, 'memory.md'));
+  assert.equal(meta.exists, false);
+  assert.equal(meta.bytes, 0);
+  assert.match(meta.error, /符号链接/);
+});

@@ -48,8 +48,8 @@ def check_topics_panel(page, url, base):
 
     sql_row = panel.locator('[data-topic-status="review"]').filter(has_text='SQL')
     expect(sql_row).to_be_visible(timeout=15000)
-    expect(sql_row).to_contain_text('已证实 0/2')
-    expect(sql_row).to_contain_text('今日保鲜 1 项')
+    expect(sql_row).to_contain_text('已掌握 0/2')
+    expect(sql_row).to_contain_text('今日待复习 1 项')
     expect(panel.get_by_text('Which rows have an ID?')).to_have_count(0)
     assert 'Which rows have an ID?' not in panel.inner_text()
 

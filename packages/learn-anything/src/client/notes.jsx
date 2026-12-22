@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Archive, ArrowLeft, BookOpen, Copy, Download, FileText, GraduationCap, BookOpenCheck } from 'lucide-react'
+import { Archive, ArrowLeft, BookOpen, BookOpenCheck, Copy, Download, FileText, GraduationCap, Pencil } from 'lucide-react'
 import { CopyNote } from './handoff.jsx'
 import { conceptNames, download, request } from './api.js'
 
@@ -57,14 +57,16 @@ function Export({ sessionId, kpId, t, locale, detached }) {
   return (
     <>
       <div className="la-flex la-export">
-        <button data-action="copy" disabled={result.busy} onClick={() => run('copy')}>
-          <Copy size={14} />{t('notes.copyMd')}
+        <button type="button" data-action="copy" disabled={result.busy} onClick={() => run('copy')}>
+          <Copy size={13} aria-hidden="true" />{t('notes.copyMd')}
         </button>
-        <button data-action="export" disabled={result.busy} onClick={() => run('export')}>
-          <Download size={14} />{t('notes.exportMd')}
+        <button type="button" data-action="export" disabled={result.busy} onClick={() => run('export')}>
+          <Download size={13} aria-hidden="true" />{t('notes.exportMd')}
         </button>
-        {!detached && <button data-action="export-course" disabled={result.busy} title={t('notes.exportCourse')}
-          aria-label={t('notes.exportCourse')} onClick={() => run('course')}><FileText size={15} /></button>}
+        {!detached && <button type="button" data-action="export-course" disabled={result.busy} title={t('notes.exportCourse')}
+          aria-label={t('notes.exportCourse')} onClick={() => run('course')}>
+          <FileText size={13} aria-hidden="true" />{t('notes.exportCourseShort')}
+        </button>}
       </div>
       {result.copied && <small role="status">{t('notes.copiedMd')}</small>}
       {result.error && <small role="alert">{t('error.unavailable')}</small>}
@@ -77,7 +79,7 @@ function Export({ sessionId, kpId, t, locale, detached }) {
 function TeachApprentice({ t, prompt, title, empty, error }) {
   const reason = empty ? 'apprentice.teachEmpty' : error ? 'error.unavailable' : !prompt ? 'chip.busy' : null
   return (
-    <button type="button" data-action="teach-apprentice" disabled={Boolean(reason)}
+    <button type="button" className="la-btn-accent" data-action="teach-apprentice" disabled={Boolean(reason)}
       title={t(reason ?? 'apprentice.teachHint')} aria-description={reason ? t(reason) : undefined}
       onClick={() => prompt?.(t('prompt.teachApprentice', { title }))}>
       <GraduationCap size={14} aria-hidden="true" />{t('apprentice.teachBtn')}
@@ -120,7 +122,7 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
   return (
     <div className="la-notes">
       <div className="la-flex la-toolbar">
-        <button data-action="back-map" onClick={goBack} title={t('notes.backToMap')} aria-label={t('notes.backToMap')}><ArrowLeft size={15} /></button>
+        <button type="button" data-action="back-map" onClick={goBack} title={t('notes.backToMap')} aria-label={t('notes.backToMap')}><ArrowLeft size={15} /></button>
         {detached ? <span role="status" data-record="detached">{t('notes.offMap')}</span> :
           <select aria-label={t('notes.topic')} value={view.kpId} onChange={e => openNote(e.target.value)}>
             {course.chapters.map(ch => <optgroup label={ch.title} key={ch.id}>
@@ -128,7 +130,7 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
             </optgroup>)}
           </select>}
       </div>
-      <section className="la-sheet">
+      <section className="la-sheet la-record-card">
         <h2>{title}</h2>
         {view.sources.length > 0 && <div className="la-flex" role="group" aria-label={t('notes.sourceLabel')}>
           {view.sources.map((source, i) => {
@@ -149,7 +151,7 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
         {view.intuition && <p className="la-record-text" data-record="intuition">{view.intuition}</p>}
         {!view.intuition && !view.entries.length && <p className="la-muted">{t('notes.recordHint')}</p>}
         {view.entries.map(entry => <div key={entry.id} className="la-entry" data-kind={entry.kind}>
-          <strong>{t(kinds[entry.kind])}</strong>
+          <span className="la-entry-tag">{t(kinds[entry.kind])}</span>
           <p className="la-record-text">{entry.text}</p>
           {entry.source && (onOpenSource && sourceTargets[entry.source]
             ? <button type="button" className="la-source-chip la-source-btn" data-source-ref={entry.source}
@@ -158,15 +160,19 @@ export function NotesView({ notes, locale, doc, t, sessionId, course, openNote, 
               </button>
             : <small className="la-muted la-source-hint">{sourceLabels[entry.source] ?? entry.source}</small>)}
         </div>)}
-        {!detached && notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
-          sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision}
-          disabled={!!doc.error} t={t} previewKey={preview} />}
-        {!detached && <div className="la-note-actions">
-          <TeachApprentice t={t} prompt={prompt} title={title}
-            empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} error={doc.error} />
-          {correct && <button type="button" data-action="correct-record" onClick={() => correct(title)}>{t('notes.correct')}</button>}
-        </div>}
-        <Export detached={detached} locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} />
+        <footer className="la-record-footer">
+          {!detached && <div className="la-note-actions">
+            <TeachApprentice t={t} prompt={prompt} title={title}
+              empty={!view.intuition?.trim() && !view.entries.some(e => e.text?.trim())} error={doc.error} />
+            {notes && <CopyNote locale={locale} key={JSON.stringify([notes.id, view.kpId])} destination={notes}
+              sessionId={sessionId} kpId={view.kpId} revision={doc.base.revision}
+              disabled={!!doc.error} t={t} previewKey={preview} />}
+            {correct && <button type="button" className="la-btn-secondary" data-action="correct-record" onClick={() => correct(title)}>
+              <Pencil size={13} aria-hidden="true" />{t('notes.correct')}
+            </button>}
+          </div>}
+          <Export detached={detached} locale={locale} key={doc.base.revision} t={t} sessionId={sessionId} kpId={view.kpId} />
+        </footer>
       </section>
       <EvidenceSection view={view} t={t} />
       <LegacyArchive archive={view.legacyArchive} sourceLabels={sourceLabels} t={t} />

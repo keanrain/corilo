@@ -1,6 +1,15 @@
 import { apiCall } from './api.js';
 
 function validateMemory(snapshot) {
+  if (
+    snapshot && typeof snapshot.path === 'string' &&
+    typeof snapshot.content === 'string' && !snapshot.truncated &&
+    (!snapshot.revision || typeof snapshot.revision !== 'string')
+  ) {
+    const err = new Error('Missing memory revision');
+    err.code = 'superagent/host-outdated';
+    throw err;
+  }
   if (!snapshot?.path || typeof snapshot.path !== 'string' ||
       typeof snapshot.content !== 'string' || !snapshot.revision ||
       typeof snapshot.revision !== 'string' || snapshot.truncated) {
@@ -14,12 +23,18 @@ function validateMemory(snapshot) {
 export function createMemoryEditor(request = apiCall) {
   const drafts = new Map();
   const listeners = new Set();
-  let state = { mem: null, error: '', targetPath: '' };
+  let state = { mem: null, error: '', errorDetail: '', errorDetailKey: '', targetPath: '' };
   let reading = null;
   let saving = null;
 
   // Derive the UI and save guard from the same draft and pending requests.
-  function publish({ mem = state.mem, error = state.error, targetPath = state.targetPath } = {}) {
+  function publish({
+    mem = state.mem,
+    error = state.error,
+    errorDetail = state.errorDetail,
+    errorDetailKey = state.errorDetailKey,
+    targetPath = state.targetPath,
+  } = {}) {
     const cached = drafts.get(mem?.path);
     const busy = !!(reading || saving);
     const mustReload = !!error && error !== 'memorySaveFailed';
@@ -28,7 +43,7 @@ export function createMemoryEditor(request = apiCall) {
       draft: cached?.draft ?? mem?.content ?? '',
       dirty: !!cached,
       otherDrafts: [...drafts.keys()].filter(path => path !== mem?.path),
-      error, targetPath, busy, mustReload,
+      error, errorDetail, errorDetailKey, targetPath, busy, mustReload,
       canSave: !!cached && !busy && !mustReload,
     };
     for (const listener of listeners) listener();
@@ -46,7 +61,7 @@ export function createMemoryEditor(request = apiCall) {
   function review(path) {
     const cached = drafts.get(path);
     if (!cached || state.busy) return;
-    publish({ mem: cached.mem, error: 'memoryPathChanged', targetPath: state.targetPath || state.mem?.path || '' });
+    publish({ mem: cached.mem, error: 'memoryPathChanged', errorDetail: '', errorDetailKey: '', targetPath: state.targetPath || state.mem?.path || '' });
     return load();
   }
 
@@ -54,7 +69,7 @@ export function createMemoryEditor(request = apiCall) {
     reading?.abort();
     reading = null;
     // A write may already have reached disk. Let it settle across unmounts.
-    if (!saving && !state.dirty) publish({ mem: null, error: '', targetPath: '' });
+    if (!saving && !state.dirty) publish({ mem: null, error: '', errorDetail: '', errorDetailKey: '', targetPath: '' });
     else publish();
   }
 
@@ -62,7 +77,7 @@ export function createMemoryEditor(request = apiCall) {
     const previous = state.mem?.path;
     const confirmedDiscard = discard && fresh.path === (state.targetPath || previous);
     if (state.dirty && previous !== fresh.path && !confirmedDiscard && switchTo !== fresh.path) {
-      return { error: 'memoryPathChanged', targetPath: fresh.path };
+      return { error: 'memoryPathChanged', errorDetail: '', errorDetailKey: '', targetPath: fresh.path };
     }
     if (confirmedDiscard) drafts.delete(previous);
     const cached = drafts.get(fresh.path);
@@ -70,7 +85,7 @@ export function createMemoryEditor(request = apiCall) {
     const verified = cached?.unconfirmed && fresh.exists && cached.draft === fresh.content;
     if (verified) drafts.delete(fresh.path);
     const conflict = cached && !verified && cached.mem.revision !== fresh.revision;
-    return { mem: fresh, error: conflict ? 'memoryConflict' : '', targetPath: '' };
+    return { mem: fresh, error: conflict ? 'memoryConflict' : '', errorDetail: '', errorDetailKey: '', targetPath: '' };
   }
 
   async function load(options = {}) {
@@ -85,7 +100,12 @@ export function createMemoryEditor(request = apiCall) {
       const fresh = validateMemory(await request('memory/read', {}, controller.signal));
       if (!controller.signal.aborted) next = reconcile(fresh, options);
     } catch (err) {
-      next = { error: err.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed' };
+      const errorKey = err?.code === 'superagent/413' ? 'memoryTooLarge' : 'memoryReadFailed';
+      const errorDetailKey = err?.code === 'superagent/host-outdated' ? 'memoryHostOutdated' : '';
+      const errorDetail = !errorDetailKey && err?.code && err.code !== 'superagent/413' && typeof err.message === 'string'
+        ? err.message.trim()
+        : '';
+      next = { error: errorKey, errorDetail, errorDetailKey };
     } finally {
       if (reading === controller) {
         reading = null;
@@ -100,11 +120,11 @@ export function createMemoryEditor(request = apiCall) {
       const saved = validateMemory(await request('memory/write', { content: draft, expectedRevision: mem.revision }));
       if (saved.path !== mem.path || saved.content !== draft) throw new Error('Unexpected write acknowledgement');
       drafts.delete(mem.path);
-      publish({ mem: saved, error: '', targetPath: '' });
+      publish({ mem: saved, error: '', errorDetail: '', errorDetailKey: '', targetPath: '' });
       return true;
     } catch (err) {
       if (!err.code) pending.unconfirmed = true;
-      publish({ error: err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed' });
+      publish({ error: err.code === 'superagent/409' ? 'memoryConflict' : 'memorySaveFailed', errorDetail: '', errorDetailKey: '' });
       return false;
     }
   }

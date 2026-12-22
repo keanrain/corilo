@@ -11,10 +11,12 @@ const zh = dictionary('zh')
 const en = dictionary('en')
 const placeholders = value => (value.match(/\{\w+\}/g) ?? []).sort()
 
+const BRAND_KEYS = new Set(['meta.title', 'tab.title', 'island.title', 'topics.navTitle', 'topics.heading'])
+
 test('native plugin metadata and both flat UI dictionaries agree on keys and placeholders', () => {
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
   for (const key of Object.keys(zh)) {
-    assert.match(zh[key], /\p{Script=Han}/u, key)
+    if (!BRAND_KEYS.has(key)) assert.match(zh[key], /\p{Script=Han}/u, key)
     assert.doesNotMatch(en[key], /\p{Script=Han}/u, key)
     assert.match(en[key], /[a-z]/i, key)
     assert.deepEqual(placeholders(zh[key]), placeholders(en[key]), key)

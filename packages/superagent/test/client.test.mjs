@@ -164,6 +164,29 @@ test('returning during a failed save waits for settlement and verifies any uncer
   }
 });
 
+test('memory editor keeps error key while surfacing host errorDetail and outdated host hint', async () => {
+  const errEditor = createMemoryEditor(async () => {
+    const err = new Error('安全限制：记忆文件不能是符号链接');
+    err.code = 'superagent/400';
+    throw err;
+  });
+  await errEditor.load();
+  assert.equal(errEditor.getSnapshot().error, 'memoryReadFailed');
+  assert.equal(errEditor.getSnapshot().errorDetail, '安全限制：记忆文件不能是符号链接');
+  assert.equal(errEditor.getSnapshot().errorDetailKey, '');
+
+  const outdatedEditor = createMemoryEditor(async () => ({
+    path: '/tmp/memory.md',
+    exists: true,
+    content: '# old host',
+    bytes: 10,
+  }));
+  await outdatedEditor.load();
+  assert.equal(outdatedEditor.getSnapshot().error, 'memoryReadFailed');
+  assert.equal(outdatedEditor.getSnapshot().errorDetailKey, 'memoryHostOutdated');
+  assert.equal(outdatedEditor.getSnapshot().errorDetail, '');
+});
+
 test('localized choices preserve stored options, including legacy cancellation', () => {
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort());
   for (const raw of ['取消任务', 'Cancel task', ' CANCEL TASK ']) {

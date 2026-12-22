@@ -8,7 +8,6 @@ import { deviceZone } from './planner-zone.mjs';
 import { taskValue } from '../task-service.mjs';
 
 const POLL_INTERVAL_MS = 30_000;
-const MAX_BADGE_DISPLAY = 99;
 const BARE_TRIGGER_TASK_CAP = 10;
 const MAX_SERIALIZED_BODY_BYTES = 4096;
 
@@ -864,20 +863,6 @@ function TaskTriggerIcon({ size = 16, className }) {
   );
 }
 
-function TodoSidebarBadge({ wide, controller }) {
-  useTodosLocale();
-  const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const count = snap.badgeCount;
-  if (!count || count <= 0) return null;
-  const label = count > MAX_BADGE_DISPLAY ? `${MAX_BADGE_DISPLAY}+` : String(count);
-  return (
-    <span className="corilo-todos-nav-badge" data-wide={wide ? 'true' : undefined}>
-      <span className="corilo-todos-nav-pill" aria-hidden="true">{label}</span>
-      <span className="corilo-todos-sr-only">{uiText('{count} 项待处理提醒或逾期任务', { count })}</span>
-    </span>
-  );
-}
-
 function ActivityCheckIcon() {
   return (
     <svg
@@ -1050,19 +1035,7 @@ function AddSelectionToTodosAction({ readText, clearSelection, dismiss, controll
 }
 
 export function registerNativeIntegrations(ctx, controller) {
-  // 1. Sidebar trailing badge (non-interactive inline span, id matches 'corilo-todos').
-  ctx.slots.inject('sidebar.panellist.trailing', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.panellist.trailing',
-        id: 'corilo-todos',
-        inject: () => ({ controller }),
-      },
-      TodoSidebarBadge,
-    ),
-  );
-
-  // 2. Reminders remain actionable in the session panel, but do not
+  // 1. Reminders remain actionable in the session panel, but do not
   // represent work running in the current conversation.
   ctx.inject(['sessionPanelActivities'], (scope) => {
     scope.effect(() =>

@@ -181,11 +181,11 @@ def check_abc(page, url, base):
     if toggle.get_attribute('aria-expanded') != 'true':
         toggle.click()
 
-    refresh_text = page.get_by_text('有内容可以保鲜', exact=True)
-    refresh_cta = page.get_by_role('button', name='回访', exact=True)
+    refresh_text = page.get_by_text('有待复习内容', exact=True)
+    refresh_cta = page.get_by_role('button', name='复习', exact=True)
     expect(page.get_by_role('button', name='续学', exact=True)).to_be_visible(timeout=10000)
     expect(refresh_text).to_be_visible()
-    expect(refresh_text).to_have_text('有内容可以保鲜')
+    expect(refresh_text).to_have_text('有待复习内容')
     expect(refresh_cta).to_be_visible()
     shot(page, 'f3_island')
 
@@ -235,8 +235,8 @@ def check_abc(page, url, base):
     # Scope isolation check after leaving tutor session via 新建会话 (standard preset):
     page.get_by_role('button', name='新建会话').first.click()
     expect(page.locator('[data-stage-goal]')).to_have_count(0)
-    expect(page.get_by_role('button', name=re.compile(r'^会话面板\s+学习'))).to_have_count(0)
-    expect(page.get_by_text('有内容可以保鲜', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name=re.compile(r'^会话面板\s+Tutor'))).to_have_count(0)
+    expect(page.get_by_text('有待复习内容', exact=True)).to_have_count(0)
 
     page.get_by_text('SQL 进阶实验', exact=True).first.click()
     expect(page.locator('.la-apprentice')).to_be_visible()
