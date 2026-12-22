@@ -1,6 +1,6 @@
 {
   "learningEnter": "进入学习",
-  "learningMastered": "已证实 {mastered}/{total}",
+  "learningMastered": "已掌握 {mastered}/{total}",
   "learningDue": "待复习 {due} 项",
   "panel": "SuperAgent",
   "running": "运行中",

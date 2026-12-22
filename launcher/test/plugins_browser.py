@@ -89,7 +89,7 @@ def check_panels(page, url, base):
     expect(learn_nav).to_be_visible()
     expect(page.locator('[data-testid="learn-topics-badge"]').first).to_contain_text('1')
     learn_nav.click()
-    expect(page.locator('.la-topics-panel [data-topic-status="review"]').filter(has_text='SQL')).to_contain_text('今日保鲜 1 项')
+    expect(page.locator('.la-topics-panel [data-topic-status="review"]').filter(has_text='SQL')).to_contain_text('今日待复习 1 项')
     click('待办')
     field = page.get_by_role('textbox', name='快速添加任务')
     field.fill('DSH smoke task')
@@ -122,7 +122,7 @@ def check_panels(page, url, base):
     }, overview['value']['masterLocation']
     click('打开主对话')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
-    expect(card).to_contain_text('已证实 0/2')
+    expect(card).to_contain_text('已掌握 0/2')
     expect(card).to_contain_text('待复习 1 项')
     endpoint = url.split('/?')[0] + '/api/corilo-superagent/learning/resume'
     denied = page.request.post(endpoint, data={
@@ -135,11 +135,11 @@ def check_panels(page, url, base):
         card.get_by_role('button', name='进入学习', exact=True).click()
     result = opened.value.json()['value']
     assert result['sessionId'] == 'tutor-flow' and not result['created'], result
-    expect(page.locator('.la-chip')).to_contain_text('今日保鲜 1 项')
+    expect(page.locator('.la-chip')).to_contain_text('今日待复习 1 项')
     panel = page.locator('[data-sidebar-right-session="tutor-flow"] .la-learning')
     expect(panel.locator('.la-map')).to_be_visible(timeout=15000)
     expect(panel.locator('.la-resume')).to_contain_text('Two visitors and three orders')
-    expect(panel.locator('.la-progress')).to_have_text('已证实 0/2')
+    expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     # Only the visible next step flows into Planner, never the hidden clue or work paths.
     writes = []
     page.on('request', lambda req: writes.append(req) if req.url.endswith('/tasks/create') else None)

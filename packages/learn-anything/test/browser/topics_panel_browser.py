@@ -218,7 +218,7 @@ def check_topics_panel(page, url, base):
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
-    expect(panel.locator('h1')).to_have_text('Learning Topics')
+    expect(panel.locator('h1')).to_have_text('Learn anything')
     expect(panel.locator('[data-action="new-topic"]')).to_contain_text('New topic')
 
     for width, height in [(390, 844), (320, 680)]:

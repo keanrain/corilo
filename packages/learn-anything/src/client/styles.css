@@ -146,14 +146,14 @@
 .la-saved { margin: 8px 16px 0; font-size: 12px; color: var(--ui-accent); }
 .la-toolbar { position: sticky; top: 0; z-index: 2; background: var(--ui-bg); padding: 2px 0 10px; gap: 8px; }
 .la-toolbar button[data-action="back-map"] {
-  min-width: 32px; width: 32px; min-height: 32px; height: 32px; padding: 0;
+  min-width: var(--forest-control); width: var(--forest-control); min-height: var(--forest-control); height: var(--forest-control); padding: 0;
   border: 1px solid var(--ui-border); background: var(--ui-bg-subtle); color: var(--ui-fg-muted);
 }
 .la-toolbar button[data-action="back-map"]:not(:disabled):hover {
   background: var(--ui-bg-hover); border-color: var(--ui-border-strong); color: var(--ui-fg);
 }
 .la-toolbar select {
-  flex: 1; min-height: 32px; height: 32px; padding: 0 10px;
+  flex: 1; min-height: var(--forest-control); padding: 0 10px;
   font-size: 12.5px; font-weight: 500; color: var(--ui-fg-muted);
   background: var(--ui-bg-subtle); border-color: var(--ui-border);
 }
@@ -299,7 +299,7 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
   background: var(--ui-accent-soft);
   color: var(--ui-accent);
   border: 1px solid color-mix(in srgb, var(--ui-accent) 28%, transparent);
-  min-height: 32px;
+  min-height: var(--forest-control);
   padding: 0 12px;
   font-size: 12.5px;
 }
@@ -313,7 +313,7 @@ details[open] > summary > .la-disclosure { transform: rotate(90deg); }
   color: var(--ui-fg);
   border: 1px solid var(--ui-border);
   box-shadow: var(--ui-shadow-xs);
-  min-height: 32px;
+  min-height: var(--forest-control);
   padding: 0 11px;
   font-size: 12.5px;
 }
@@ -439,7 +439,7 @@ button.la-chip:not(:disabled):hover { background: var(--ui-bg-subtle); border-co
   :is(.la-learning, .la-card) { --forest-control: var(--forest-hit); }
   .la-learning :is(input:not([type="checkbox"]),textarea,select) { font-size: 16px; }
   .la-scroll { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
-  .la-learning :is(summary,.la-checkbox,.la-links label,.la-bar nav button,.la-bar .la-icon,.la-route .la-map-head button,.la-review button), button.la-chip {
+  .la-learning :is(summary,.la-checkbox,.la-links label,.la-bar nav button,.la-bar .la-icon,.la-route .la-map-head button,.la-review button,.la-notes .la-export button), button.la-chip {
     min-height: var(--forest-hit);
     min-width: var(--forest-hit);
   }

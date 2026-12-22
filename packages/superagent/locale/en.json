@@ -1,6 +1,6 @@
 {
   "learningEnter": "Enter learning",
-  "learningMastered": "Verified {mastered}/{total}",
+  "learningMastered": "Mastered {mastered}/{total}",
   "learningDue": "{due} due for review",
   "panel": "SuperAgent",
   "running": "Active",
