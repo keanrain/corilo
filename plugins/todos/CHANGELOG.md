@@ -4,7 +4,14 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
-## 未发布 / Unreleased
+## 0.14.0
+
+- 修复取消后立即重开新建清单时，旧名称短暂出现或新输入被清空的问题。
+  Start each new list with a fresh form so reopening after cancellation cannot show a stale name or clear new input.
+- HTTP 接口 `tasks/create` 必须提供 `requestId`。快速录入和创建副本重试时复用编号，等待期间仍可编辑其他任务。
+  HTTP `tasks/create` now requires a `requestId`. Quick entry and duplication reuse the ID on retry while other tasks remain editable.
+- `tasks/empty-trash` 必须携带未筛选回收站返回的快照。内容变更后需重新确认。合并同一轮到期的提醒，减少重复通知。
+  Pass the unfiltered trash snapshot to `tasks/empty-trash` and confirm again if the contents change. Group reminders due in the same cycle.
 
 - 快速添加、新建任务和清空回收站时阻止重复提交。清空期间无法误关确认框，失败后可在框内核对错误。逾期任务和未读提醒仍可在会话面板处理，不再触发顶栏动画。
   Prevent repeated submissions while adding tasks or emptying the trash. Keep the confirmation dialog open during the request and show errors in place. Overdue tasks and unread reminders remain actionable in the session panel without animating the header.

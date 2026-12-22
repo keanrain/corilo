@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- 仅在当前会话执行任务时显示顶栏旋转动画。简化侧栏跳转，切换会话时取消过期操作，保留未发送的输入。
+  Animate the header only for work running in the current chat. Cancel stale sidebar navigation and preserve unsent input.
+- 记忆文件按路径保留草稿。写入前须完整读取并提交 `expectedRevision`，首次创建也需要。学习工具要求 Tutor 同时校验会话和当前轮次的授权。
+  Keep a draft per memory file. Read the full file and supply `expectedRevision` before writing, including on first creation. Learning tools require Tutor authorization checks for both the session and the current turn.
+
 ## 0.7.0
 
 - 引入会话优先概览（Conversation-First Overview）：顶部集成 Quick Ask Bar（通过 `master/prompt` 快速交代并跳转主会话），支持「当前关注目标」（`goals_json` 与 `superagent_goals` 工具）及近期完成任务（上限 5 条安静平铺）；移除旧版手动派发工单弹窗。
