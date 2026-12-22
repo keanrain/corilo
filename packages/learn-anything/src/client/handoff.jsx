@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CalendarPlus, ExternalLink, FilePlus2 } from 'lucide-react'
-import { download, request } from './api.js'
-import { currentMarkdown, noteName } from './batch-export.js'
+import { download, pendingHandoff, request } from './api.js'
 
 const services = {
   notes: { base: 'api/corilo-notes/', header: 'x-corilo-workspace-id', create: 'workspace/fs' },
@@ -29,8 +28,7 @@ async function post(service, method, body, identity, signal) {
   if (response.ok && result?.ok === true) return result.value
   const error = result?.error
   if (error?.committed) throw new Error()
-  const code = error?.status === 404 ? 'missing'
-    : error?.code === 'schedule/library-changed' || error?.status === 409 ? 'changed'
+  const code = error?.code === 'schedule/library-changed' || error?.status === 409 ? 'changed'
     : error?.code === 'schedule/400' || error?.status === 400 ? 'invalid'
     : error?.status === 413 ? 'tooLarge' : 'unknown'
   throw Object.assign(new Error(), { code: error?.occupied ? 'occupied' : code })
@@ -55,11 +53,10 @@ export function openDestination(destination, savedPath) {
   return destination.open()
 }
 
-export async function commitHandoff(destination, body, label, t, { onSaved } = {}) {
+export async function commitHandoff(destination, body, label, t) {
   const value = await destination.create(body)
   const savedPath = typeof value?.path === 'string' && value.path.trim() ? value.path : null
   if (destination.kind === 'notes' ? !savedPath : !value?.id) throw new Error()
-  onSaved?.(value)
   // Notification failures must not turn a confirmed write into an unknown result.
   try {
     destination.notify?.(label, {
@@ -68,7 +65,7 @@ export async function commitHandoff(destination, body, label, t, { onSaved } = {
       run: () => openDestination(destination, savedPath),
     })
   } catch {}
-  return { value, savedPath }
+  return savedPath
 }
 
 // Discover installed panels without probing absent endpoints. Pin a destination
@@ -106,60 +103,43 @@ export function useDestination(ctx, kind, editor) {
     open: () => ctx.get?.('layout')?.selectPanel(panel),
     notify: (text, action) => ctx.get?.('contextMenus')?.notify?.(text, true, action),
     create: body => post(service, service.create, body, id),
-    stat: path => post(service, service.create, { method: 'stat', path }, id),
-    browse: path => post(service, service.create, { method: 'browse', path }, id),
   }
 }
 
 // Pin the draft and the idempotency key to this session, destination and
 // learning step. Switching panels to check an uncertain receipt must be safe.
-function useSave(destination, source, t, afterSave) {
+function useSave(destination, source, t) {
   const key = JSON.stringify([destination.kind, destination.id, source])
-  const editor = destination.editor
-  const [local, setLocal] = useState({})
-  const current = () => editor ? editor.snapshot().handoffs.get(key) ?? {} : local
+  const { editor } = destination
+  const current = () => editor.snapshot().handoffs.get(key) ?? {}
   const { draft, busy, reason, blocked } = current()
-  const update = patch => {
-    const next = patch && { ...current(), ...patch }
-    if (editor) editor.setHandoff(key, next)
-    else setLocal(next ?? {})
-  }
+  const update = patch => editor.setHandoff(key, patch && { ...current(), ...patch })
   const [receipt, setReceipt] = useState(null)
   const trigger = useRef(null)
-  const locked = useRef(false)
   function setDraft(value) {
-    if (!current().busy) update({ draft: value, reason: null })
+    // A late preview or an old pane must not replace newer input.
+    if (current().busy || current().draft !== draft || draft === value) return
+    update({ draft: value, dirty: !!draft, reason: null })
   }
   async function save(body, label, verify) {
-    if (locked.current || current().busy || current().blocked) return
-    locked.current = true
+    if (!draft || current().draft !== draft || current().busy || current().blocked) return
     update({ busy: true, reason: null })
     try {
-      // Recheck the record just before creating a file. A concurrent change
-      // during creation is still guarded by the versioned link write.
       if (verify) {
         const problem = await verify().catch(() => ({ reason: 'verifyFailed' }))
         if (problem) { update({ busy: false, ...problem }); return }
       }
-      const { savedPath } = await commitHandoff(destination, body, label, t)
-      let linked = true
-      if (afterSave) {
-        try { await afterSave(savedPath) }
-        catch { linked = false }
-      }
+      const savedPath = await commitHandoff(destination, body, label, t)
       update(null)
-      setReceipt({ label, savedPath, linked })
+      setReceipt({ label, savedPath })
     } catch (error) {
       const reason = ['occupied', 'invalid', 'changed', 'tooLarge'].includes(error?.code) ? error.code : 'unknown'
       update({ busy: false, reason, blocked: reason === 'unknown' || reason === 'changed' })
-    } finally {
-      locked.current = false
     }
   }
   const result = (receipt || blocked) && (
-    <div className="la-handoff-result" role={receipt?.linked ? 'status' : 'alert'}>
+    <div className="la-handoff-result" role={receipt ? 'status' : 'alert'}>
       <span>{receipt?.label ?? t('send.' + reason)}</span>
-      {receipt && !receipt.linked && <small>{t('send.linkFailed')}</small>}
       <button type="button" data-action="open-destination" onClick={() => openDestination(destination, receipt?.savedPath)}>
         {t('send.open.' + destination.kind)}<ExternalLink size={13} />
       </button>
@@ -171,12 +151,11 @@ function useSave(destination, source, t, afterSave) {
   const message = reason === 'invalid' ? 'invalid.' + destination.kind : reason
   const warning = reason && <small role="alert">{t('send.' + message)}</small>
   function cancel() {
-    if (locked.current || current().busy) return
+    if (current().busy || current().draft !== draft) return
     update(null)
-    setReceipt(null)
     requestAnimationFrame(() => trigger.current?.focus())
   }
-  return { save, busy, result, warning, trigger, cancel, draft, setDraft, receipt }
+  return { save, busy, result, warning, trigger, cancel, draft, setDraft }
 }
 
 function dismiss(event, cancel) {
@@ -195,23 +174,14 @@ function Controls({ t, cancel, busy, disabled, action, label = action }) {
   </div>
 }
 
-// All file reads go through Notes, with the identity pinned at panel open.
-// The tutor stores only a relative locator. Relinking never writes the target.
-async function verifyTarget(destination, path) {
-  if (!path || !/\.(md|markdown)$/i.test(path) || path.split('/').some(part => !part || part.startsWith('.'))) {
-    throw Object.assign(new Error(), { code: 'missing' })
-  }
-  const file = await destination.stat(path)
-  if (file?.kind !== 'file') throw Object.assign(new Error(), { code: 'missing' })
-}
-
 // A detached concept has no transfer form. A preview that was already open
 // must still be recoverable or dismissible without writing to the library.
 export function DetachedCopies({ destination, course, t }) {
   const { editor } = destination
   const items = []
-  for (const [key, { draft, busy, blocked }] of editor.snapshot().handoffs) {
-    if (busy || draft?.workspaceId !== destination.id ||
+  for (const [key, item] of editor.snapshot().handoffs) {
+    const { draft, busy, blocked } = item
+    if (busy || !pendingHandoff(item) || draft?.workspaceId !== destination.id ||
         course.chapters.some(ch => ch.kps.some(kp => kp.id === draft.kpId))) continue
     items.push(<div key={key} className="la-sheet" data-draft="detached-copy">
       <p>{t('notes.detached', { title: draft.name })}</p>
@@ -225,123 +195,78 @@ export function DetachedCopies({ destination, course, t }) {
   return items
 }
 
-export function CopyNote({ destination, locale, sessionId, kpId, revision, link, disabled, t, refresh, previewKey }) {
-  const [path, setPath] = useState(null)
-  const [choices, setChoices] = useState([])
-  const [checking, setChecking] = useState(false)
-  const [problem, setProblem] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const previewRequest = useRef(null)
-  const inputId = React.useId()
-  async function bind(target) {
-    const next = target === null ? null : { workspaceId: destination.id, path: target }
-    await request('note/link', sessionId, { kpId, expected: revision, previous: link ?? null, link: next })
-    refresh?.()
+export function noteName(title, prefix) {
+  const clean = title.replace(/[\\/<>:"|?*\u0000-\u001f]/gu, ' ').replace(/\s+/gu, ' ').trim()
+  return prefix + ' · ' + [...clean].slice(0, 50).join('') + '.md'
+}
+
+// A revision alone misses source and source-label changes. A changed export
+// replaces only the preview, leaving the typed filename for another confirmation.
+export function checkCopy(draft, copy) {
+  if (copy?.scope !== 'notebook' || !copy.revision || copy.revision !== draft.revision ||
+      !copy.markdown || typeof copy.markdown !== 'string') return { reason: 'stale' }
+  if (draft.markdown !== undefined && draft.markdown !== copy.markdown) {
+    return { reason: 'previewChanged', draft: { ...draft, markdown: copy.markdown } }
   }
-  const { save, busy, warning, result, trigger, cancel, draft, setDraft, receipt } = useSave(destination, kpId, t, bind)
-  async function verifyRecord() {
-    const read = (action, body) => request(action, sessionId, action === 'note/export' ? { ...body, locale } : body)
-    const markdown = await currentMarkdown(read, kpId, draft.revision)
-    if (!markdown) return { reason: 'stale' }
-    if (markdown !== draft.markdown) return { reason: 'previewChanged', draft: { ...draft, markdown } }
-  }
-  const mismatch = link && link.workspaceId !== destination.id
-  async function manage(target, open = false) {
-    if (checking || disabled || busy || loading) return
-    setChecking(true)
-    setProblem(null)
-    try {
-      if (target !== null) await verifyTarget(destination, target)
-      if (open) openDestination(destination, target)
-      else {
-        await bind(target)
-        setPath(null)
-        cancel()
-      }
-    } catch (error) {
-      setProblem(error.code === 'REVISION_CONFLICT' ? 'send.stale'
-        : error.code === 'changed' ? 'send.changed'
-        : ['invalid', 'missing'].includes(error.code) ? 'send.missing' : 'error.unavailable')
-    } finally { setChecking(false) }
-  }
-  function choose() {
-    setPath(receipt?.savedPath ?? draft?.name ?? (mismatch ? '' : link?.path) ?? '')
-    setProblem(null)
-    // Keep manual entry available for subfolders or a large library.
-    destination.browse('').then(files => setChoices(files.filter(item =>
-      item.kind === 'file' && /\.(md|markdown)$/i.test(item.name)).map(item => item.name))).catch(() => {})
-  }
+}
+
+export function CopyNote({ destination, locale, sessionId, kpId, revision, disabled, t, previewKey }) {
+  const { save, busy, warning, result, trigger, cancel, draft, setDraft } = useSave(destination, kpId, t)
+  const [status, setStatus] = useState(null)
+  const pending = useRef(null)
+  const read = signal => request('note/export', sessionId, { kpId, notebookOnly: true, locale }, signal)
   async function preview() {
-    if (previewRequest.current) return
+    if (pending.current) return
     const controller = new AbortController()
-    previewRequest.current = controller
-    setLoading(true)
-    setProblem(null)
+    pending.current = controller
+    setStatus('loading')
     try {
-      const data = await request('note/export', sessionId, { kpId, notebookOnly: true, locale }, controller.signal)
+      const data = await read(controller.signal)
       if (controller.signal.aborted) return
-      if (data.scope !== 'notebook' || data.revision !== revision) { setProblem('send.stale'); return }
+      if (checkCopy({ revision }, data)) { setStatus('send.stale'); return }
       setDraft({ name: noteName(data.title, t('send.prefix')), markdown: data.markdown, revision, kpId, workspaceId: destination.id })
+      setStatus(null)
     } catch {
-      if (!controller.signal.aborted) setProblem('error.unavailable')
+      if (!controller.signal.aborted) setStatus('error.unavailable')
     } finally {
-      if (previewRequest.current === controller) { previewRequest.current = null; setLoading(false) }
+      if (pending.current === controller) pending.current = null
     }
   }
   useEffect(() => () => {
-    previewRequest.current?.abort()
-    previewRequest.current = null
+    pending.current?.abort()
+    pending.current = null
   }, [])
   useEffect(() => {
-    if (previewKey != null && !link && !disabled && !draft && !receipt) void preview()
+    if (previewKey != null && !disabled && !draft && !result) void preview()
   }, [previewKey])
-  const name = draft?.name.trim()
-  const stale = draft && draft.revision !== revision
-  const locked = busy || checking || loading || disabled
-  return <div className="la-note-link">
-    {link && <div className="la-handoff-result">
-      <span>{link.path}</span>
-      {mismatch ? <small role="alert">{t('send.otherLibrary')}</small> :
-        <button type="button" data-action="open-linked" disabled={locked} onClick={() => manage(link.path, true)}>
-          <ExternalLink size={14} />{t('send.openLinked')}
-        </button>}
-    </div>}
-    {(!link || !receipt) && result}
-    {!result && draft && <form className="la-handoff" onKeyDown={e => dismiss(e, cancel)} onSubmit={e => {
-      e.preventDefault()
-      if (!locked && !stale && !link && name) save({ method: 'namedCopy', name, text: draft.markdown }, t('send.noteSaved', { name }), verifyRecord)
-    }}>
-      <label>{t('send.filename')}
-        <input name="copy-name" autoFocus={document.activeElement === document.body ||
-          document.activeElement === trigger.current || document.activeElement?.matches('[data-action="preview-record"]')}
-          required value={draft.name} disabled={busy} onChange={e => setDraft({ ...draft, name: e.target.value })} />
-      </label>
-      <pre>{draft.markdown}</pre>
-      <small>{t(stale || link ? 'send.stale' : 'send.copyHint')}</small>
-      {warning}
-      <Controls t={t} cancel={cancel} busy={busy} disabled={locked || stale || link || !name} action="createNote" />
-    </form>}
-    {path === null ? <div className="la-flex">
-      {!draft && !link && !result && <button ref={trigger} type="button" data-action="to-notes" aria-busy={loading} disabled={locked} onClick={preview}>
-        <FilePlus2 size={14} />{t('send.toNotes')}
-      </button>}
-      {(!draft || warning) && !busy && <button type="button" data-action="choose-link" disabled={locked} onClick={choose}>
-        {t(link ? 'send.relink' : 'send.link')}
-      </button>}
-    </div> : <form className="la-handoff" onKeyDown={e => dismiss(e, () => setPath(null))} onSubmit={e => {
-      e.preventDefault()
-      if (path.trim()) void manage(path.trim())
-    }}>
-      <label>{t('send.relativePath')}
-        <input name="note-path" autoFocus required list={inputId} value={path} disabled={checking} onChange={e => setPath(e.target.value)} />
-        <datalist id={inputId}>{choices.map(file => <option key={file} value={file} />)}</datalist>
-      </label>
-      <small>{t('send.linkHint')}</small>
-      <Controls t={t} cancel={() => setPath(null)} busy={checking} disabled={locked || !path.trim()} action="confirmLink" />
-      {link && <button type="button" data-action="unlink" disabled={locked} onClick={() => manage(null)}>{t('send.unlink')}</button>}
-    </form>}
-    {problem && <small role="alert">{t(problem)}</small>}
+
+  if (result) return result
+  if (!draft) return <div className="la-flex">
+    <button ref={trigger} type="button" data-action="to-notes" aria-busy={status === 'loading'}
+      disabled={disabled || status === 'loading'} onClick={preview}>
+      <FilePlus2 size={14} />{t('send.toNotes')}
+    </button>
+    {status && status !== 'loading' && <small role="alert">{t(status)}</small>}
   </div>
+
+  const name = draft.name.trim()
+  const stale = draft.revision !== revision
+  const locked = disabled || stale || !name
+  return <form className="la-handoff" onKeyDown={e => dismiss(e, cancel)} onSubmit={e => {
+    e.preventDefault()
+    if (!locked) save({ method: 'namedCopy', name, text: draft.markdown }, t('send.noteSaved', { name }),
+      async () => checkCopy(draft, await read()))
+  }}>
+    <label>{t('send.filename')}
+      <input name="copy-name" autoFocus={typeof document !== 'undefined' && (document.activeElement === document.body ||
+        document.activeElement === trigger.current || document.activeElement?.matches('[data-action="preview-record"]'))}
+        required value={draft.name} disabled={busy} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+    </label>
+    <pre>{draft.markdown}</pre>
+    <small>{t(stale ? 'send.stale' : 'send.copyHint')}</small>
+    {warning}
+    <Controls t={t} cancel={cancel} busy={busy} disabled={locked} action="createNote" />
+  </form>
 }
 
 // Planner expects a local calendar date for an all-day item, even near UTC midnight.
@@ -362,7 +287,7 @@ export function buildPlanTaskBody(draft) {
 // Keep the old form reachable in the same session and destination only.
 export function OtherPlanDrafts({ destination, activeId, t }) {
   const forms = []
-  for (const { draft } of destination.editor?.snapshot().handoffs.values() ?? []) {
+  for (const { draft } of destination.editor.snapshot().handoffs.values()) {
     const origin = draft?.origin
     if (origin?.destinationId === destination.id && origin.kpId !== activeId) {
       forms.push(<PlanStep key={origin.kpId} destination={destination} kpId={origin.kpId} t={t} />)

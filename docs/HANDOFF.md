@@ -8,6 +8,22 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 简化学习记录转存、待办和侧栏交互
+
+分支 `refactor/simplify-plugin-handoffs` 基于 `2eb90d8`。以下变更取代此前的笔记关联和批量转存流程。更新前保存页面中的草稿，重启后刷新页面。原有 Notes 文件和学习记录保留，无需迁移。
+
+| 提交 | 行为与复查方法 |
+|---|---|
+| Tutor · `788eb42` | 网页移除 `note/save` 和 `note/link`，对话工具仍可更正记录。单篇转存确认时复核版本、路线和完整 Markdown，只新建同名检查通过的文件。连续提交两次应只复核一次、创建一份。普通预览可以直接离开，修改过的输入和待核对的写入会提示。整课可下载一份 Markdown。 |
+| SuperAgent · `ec56df2` | 记忆编辑器按路径保留草稿和原版本。切换文件、切换面板和丢失回包后核对磁盘内容。侧栏等待目标会话挂载，切走时取消过期操作。Chromium 原生弹窗的 Tab 可能移到浏览器界面，保留首尾焦点循环。 |
+| Todos · `97a4e50` | 快速录入和创建副本共用提交流程，按来源保留重试编号。编辑其他待办时可独立保存。清空回收站仍在删除事务内核对快照。 |
+
+在 Linux、Node.js `24.22.3` 与 DSH `0.3.0-rc.1` 中使用临时工作区和合成数据。Tutor 297 项、SuperAgent 50 项、Todos 78 项、仓库工具 20 项、启动测试 9 项均通过。Notes 本轮只调整文档，参与四插件联测。
+
+- `check:dsh`、`test:data:boot` 和三个插件的宿主测试通过。恢复的实例保留主对话、导师会话、进度、材料和记忆。Tutor 两种配置各 18 次调用，SuperAgent 7 次，均使用本地模拟模型。
+- Chromium 通过 Tutor 六套脚本、SuperAgent 概览和执行对话、Todos Planner 全流程与双语、四插件联测及旧应用三套浏览器回归。延迟返回学习路线时，搜索框先出现，候选项随后到达。此时提前按回车，搜索框仍在。测试改为等待匹配项选中再按回车，并核对焦点移至对应知识点。
+- 本机缺少 SQL 沙箱，宿主拒绝无隔离执行。未测试线上模型或实体手机。
+
 ## Learn Anything 体检止血与学习心流优化（`eaa02c8`）
 
 分支 `fix/learn-anything-audit-hardening` 基于 `2eb90d8`，实现提交 `eaa02c8`（未升版、未打 release tag，经瘦身去掉了多余轮询、缓存层、重复白名单与手写 Shell 正则）。
@@ -23,7 +39,7 @@
 - `npm --prefix packages/learn-anything run test:browser`：6 套 Chromium 脚本全部通过（`tutor_flow_browser.py`、`native_questions.py`、`practice_browser.py`、`visual_extra.py`、`native_abc_browser.py` 暗/亮对比度 `6.53` / `6.00`、`topics_panel_browser.py` 暗/亮对比度 `6.67` / `6.28`）。
 - 边界说明：本机缺少 SQL 沙箱后端（宿主拒绝无隔离执行），未验证真实线上模型与实体手机。
 
-## 统一当前插件的写入接口
+## 历史记录 · 统一插件写入接口
 
 分支 `feat/focus-and-linked-learning-notes` 在 `7d350a6` 之后移除了旧客户端的写入回退。更新时请先保存页面里的草稿，用同一提交构建联用的插件，重启服务后刷新网页。此次调整没有迁移数据库或删除历史记录。
 

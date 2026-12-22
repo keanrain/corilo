@@ -37,7 +37,7 @@ def api_client(page, url):
 
 def check_access(page, url, base, post):
     prefix = url.split('/?')[0] + API
-    for action in ['map/read', 'map/save', 'note/read', 'note/link', 'note/save', 'note/export', 'status/read']:
+    for action in ['map/read', 'map/save', 'note/read', 'note/export', 'status/read']:
         assert page.request.post(prefix + action, data={'sessionId': TUTOR}).status == 401
     sign_in(page, url)
     assert page.request.post(prefix + 'map/read', data={'sessionId': TUTOR},
@@ -46,7 +46,7 @@ def check_access(page, url, base, post):
     malformed = page.request.post(prefix + 'map/read', headers={'content-type': 'application/json'}, data=b'{')
     assert malformed.status == 400 and malformed.json()['error']['code'] == 'INVALID_REQUEST'
     for session in ['ordinary', 'child']:
-        for action in ['map/read', 'note/save', 'note/export']:
+        for action in ['map/read', 'map/save', 'note/read', 'note/export']:
             assert post(action, 403, sessionId=session)['code'] == 'FORBIDDEN_SESSION'
     assert post('status/read', 404, sessionId='missing')['code'] == 'NOT_FOUND'
     assert post('map/read', 400, cwd='../legacy')['code'] == 'INVALID_REQUEST'
@@ -76,7 +76,7 @@ def check_access(page, url, base, post):
         return {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
     original = contents()
     for action, fields in [('map/read', {}), ('note/read', {'kpId': 'count'}),
-                           ('note/save', {'kpId': 'count', 'expected': 'old', 'intuition': 'blocked'}),
+                           ('map/save', {'expected': 'old', 'patch': {'goal': 'blocked'}}),
                            ('note/export', {'kpId': 'count'})]:
         error = post(action, 409, sessionId='json-flow', **fields)
         assert error['code'] == 'MIGRATION_REQUIRED', error
@@ -151,6 +151,8 @@ def check_review_picker(page, panel):
     search = page.get_by_placeholder('按知识点名称搜索…')
     expect(search).to_be_visible()
     search.fill('Counting visitors')
+    # The host shows the search box before the asynchronous options arrive.
+    expect(page.get_by_role('option', name='Counting visitors', selected=True)).to_be_visible()
     search.press('Enter')
     expect(search).to_have_count(0)
     due = panel.locator('.la-node:has([data-kp="count"]) [data-action="review"]')
@@ -210,14 +212,11 @@ def check_map(page, panel, post, base):
     reopen_draft(page, panel)
     expect(field).to_have_value('Guest analytics')
     assert read_document(base, 'course')['goal'] != 'Guest analytics'
-    rev = post('map/read')['revision']
     note = post('note/read', kpId='count')
-    post('note/save', kpId='count', expected=note['revision'], intuition='Other tab changed this note.')
-    assert post('map/read')['revision'] == rev
     response = click_save(page, panel, 'map')
     assert response.request.post_data_json['patch'] == {'goal': 'Guest analytics'}
     assert read_document(base, 'course')['resume']['kpId'] == 'count'
-    assert read_document(base, 'kp/count')['notebook']['intuition'] == 'Other tab changed this note.'
+    assert post('note/read', kpId='count') == note
 
     field = edit_goal('Local map draft')
     # A second browser page shares the authenticated profile and DSH
@@ -315,17 +314,13 @@ def check_notes(page, panel, post, base):
     expect(panel.locator('[data-view="notes"]')).to_have_text('学习记录')
     expect(panel.locator('[name="intuition"], [name="entry"], [data-action="save-note"], [data-action="to-notes"]')).to_have_count(0)
     intuition = panel.locator('[data-record="intuition"]')
-    expect(intuition).to_have_text('Other tab changed this note.')
+    expect(intuition).to_have_text('Rows include guest orders.')
     archive = panel.locator('.la-archive')
     expect(archive.locator('h3')).to_be_hidden()
     archive.locator('summary').click()
     expect(archive.locator('h3')).to_have_text('Visitor counts')
     expect(archive).to_contain_text('Legacy observation about missing IDs.')
     expect(archive).to_contain_text('NULL values')
-    before = post('note/read', kpId='count')
-    saved = post('note/save', kpId='count', expected=before['revision'],
-                 upsertEntries=[{'kind': 'pitfall', 'text': 'A missing ID is still a row.'}])
-    panel.locator('[data-action="refresh"]').click()
     expect(panel.locator('.la-entry[data-kind="pitfall"]')).to_contain_text('A missing ID is still a row.')
     kp = read_document(base, 'kp/count')
     assert len(kp['notebook']['entries']) == 2 and kp['models'][0]['id'] == 'old'
@@ -343,31 +338,13 @@ def check_notes(page, panel, post, base):
     panel.locator('[data-action="copy"]').click()
     expect(panel).to_contain_text('已复制 Markdown')
     assert 'A missing ID is still a row.' in page.evaluate('navigator.clipboard.readText()')
-    # A concurrent write must invalidate a stale edit and appear after refresh.
-    removed = post('note/save', kpId='count', expected=saved['revision'],
-                   removeEntryIds=[kp['notebook']['entries'][-1]['id']])
-    conflict = post('note/save', 409, kpId='count', expected=saved['revision'], intuition='stale edit')
-    assert conflict['latest'] == removed
-    panel.locator('[data-action="refresh"]').click()
-    expect(panel.locator('.la-entry')).to_have_count(1)
+    expect(panel.locator('.la-entry')).to_have_count(2)
     panel.locator('[data-action="correct-record"]').click()
     editor = page.locator('[contenteditable="true"]:visible').first
     expect(editor).to_contain_text('Counting visitors')
     editor.fill('')
-    # This hits the cumulative 180000-byte cap, below the HTTP transport limit.
-    data = post('note/read', kpId='empty')
-    large = post('note/save', kpId='empty', expected=data['revision'],
-                 upsertEntries=[{'text': '参' * 1500, 'kind': 'aha'} for _ in range(38)])
-    panel.locator('.la-toolbar select').select_option('empty')
-    expect(panel.locator('.la-entry')).to_have_count(38)
-    blocked = post('note/save', 413, kpId='empty', expected=large['revision'], intuition='问' * 4000)
-    assert blocked['code'] == 'NOTE_LIMIT_EXCEEDED'
-    assert post('note/read', kpId='empty')['revision'] == large['revision']
-    post('note/save', kpId='empty', expected=large['revision'], intuition='Try with zero orders.')
-    panel.locator('[data-action="refresh"]').click()
-    expect(intuition).to_have_text('Try with zero orders.')
-    assert len(read_document(base, 'kp/empty')['notebook']['entries']) == 38
-    print('Learning records, archive, Markdown downloads, 409 and the 180 KB notebook limit passed.')
+    assert post('note/read', kpId='count')['view']['intuition'] == 'Rows include guest orders.'
+    print('Learning records, conversation correction, archive and Markdown downloads passed.')
 
 
 def check_chip_and_locale(page, panel, base, post):
@@ -406,14 +383,14 @@ def check_chip_and_locale(page, panel, base, post):
 
     panel.locator('[data-view="notes"]').click()
     field = panel.locator('[data-record="intuition"]')
-    expect(field).to_have_text('Try with zero orders.')
+    expect(field).to_have_text('Rows include guest orders.')
     page.get_by_role('button', name='账号菜单', exact=True).click()
     page.get_by_role('menuitem', name='设置', exact=True).click()
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
     expect(panel.locator('[data-view="notes"]')).to_have_text('Learning record')
-    expect(field).to_have_text('Try with zero orders.')
+    expect(field).to_have_text('Rows include guest orders.')
     panel.get_by_role('button', name='Map', exact=True).click()
     expect(panel.locator('.la-resume')).to_contain_text('Pick up where you left off')
     resume.click()

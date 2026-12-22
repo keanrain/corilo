@@ -4,7 +4,7 @@
 
 Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
 
-**Version 0.15.4** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
+**Version 0.15.5** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
 
 One plugin supplies the Files.md workspace inside Harness: files, Markdown notes,
 checklists, journals, split editing and media, for reading and editing notes only. The complete pinned upstream
@@ -27,7 +27,7 @@ For a received tarball, in a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.4.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.5.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -40,7 +40,7 @@ can use `notes.patch.example.yml`, with absolute entry and root paths.
 
 ## Workspace and Agent
 
-In the same DSH Web profile, choose **Save to Notes** on a point in the tutor. Confirm the preview to create an independent Markdown file in the Notes root. Existing files are preserved. The tutor can also preview several records from one course, skip existing names and links, then create the confirmed set. All records remain in Tutor.
+In the same DSH Web profile, choose **Save to Notes** on a point in the tutor. Confirm the preview to create an independent Markdown file in the Notes root. Existing files are preserved. Manage the copy in Notes. The original record stays in Tutor.
 
 Enter `/note` to browse recent notes or `/note Remember the example` to append to Later.md. In an active tutor chat, the preview offers **Study full note (draft)** for notes up to 32 KiB. It appends the text to the draft. Check it before sending. For longer notes, copy an excerpt.
 

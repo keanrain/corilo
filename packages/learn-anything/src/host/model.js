@@ -781,49 +781,24 @@ async function loadKp(cwd, kpId) {
   return raw
 }
 
-// A link is a locator, never a path to read from the tutor workspace.
-// Notes validates and opens it through its own authenticated workspace API.
-function validNoteLink(link) {
-  return object(link) && Object.keys(link).length === 2 &&
-    typeof link.workspaceId === 'string' && /^[a-f0-9]{64}$/.test(link.workspaceId) &&
-    typeof link.path === 'string' && link.path.isWellFormed() && link.path.trim() === link.path &&
-    Buffer.byteLength(link.path) <= 1024 && /\.(md|markdown)$/i.test(link.path) &&
-    !/[\\<>:"|?*\x00-\x1f]/.test(link.path) && link.path.split('/').length <= 20 &&
-    link.path.split('/').every(part => part && !part.startsWith('.') && !/[. ]$/.test(part) && Buffer.byteLength(part) <= 240)
-}
-
-export function saveNoteLink(cwd, { kpId, expected, previous, link }) {
-  check(link === null || validNoteLink(link), 'Invalid Notes destination')
-  check(previous === null || validNoteLink(previous), 'Invalid previous Notes destination')
-  return writeSnapshot(cwd, async () => {
-    const raw = await loadKp(cwd, kpId)
-    const latest = noteSnapshot(raw)
-    // An edit and a relink are separate operations. Check both without
-    // invalidating the notebook revision used by existing tools.
-    if (expected !== latest.revision || previous?.workspaceId !== latest.link?.workspaceId ||
-        previous?.path !== latest.link?.path) throw conflict(await withNoteSourceLabels(cwd, latest))
-    if (link === null) delete raw.noteLink
-    else raw.noteLink = link
-    await store.writeJson(store.paths(cwd).kp(kpId), raw)
-    return withNoteSourceLabels(cwd, noteSnapshot(raw))
-  }, () => readNoteSnapshot(cwd, kpId))
-}
-
 function noteSnapshot(raw) {
   const kp = normalizeKp(raw)
   const { id: kpId, title, status, statusSource, sources, servesCriteria, capability, evidence, notebook, legacyArchive } = kp
   return {
-    ...(validNoteLink(raw.noteLink) ? { link: raw.noteLink } : {}),
     revision: notebookHash(kpId, title, notebook),
     view: { kpId, title, status, statusSource, verified: capability.verified, needsRefresh: kpNeedsRefresh(kp), sources, servesCriteria, capability, evidence, ...notebook, legacyArchive },
   }
 }
 
+async function onRoute(cwd, kpId) {
+  const course = await store.readJson(store.paths(cwd).course, null)
+  return Boolean(course && route(course).has(kpId))
+}
+
 export function readNoteSnapshot(cwd, kpId) {
   return store.withWorkspaceRead(cwd, async () => {
     const snapshot = noteSnapshot(await loadKp(cwd, kpId))
-    const course = await store.readJson(store.paths(cwd).course, null)
-    if (course && !route(course).has(kpId)) snapshot.detached = true
+    if (!await onRoute(cwd, kpId)) snapshot.detached = true
     return withNoteSourceLabels(cwd, snapshot)
   })
 }
@@ -958,6 +933,8 @@ export function exportNoteMarkdown(cwd, kpId, { notebookOnly = false, locale = '
   return store.withWorkspaceRead(cwd, async () => {
     if (kpId !== undefined) {
       const kp = normalizeKp(await loadKp(cwd, kpId))
+      // A historical record can still be downloaded, but only current points can be copied to Notes.
+      if (notebookOnly && !await onRoute(cwd, kpId)) throw notFound('Knowledge point on current route')
       const sourceLabels = await resolveSourceLabels(cwd, collectKpSources(kp))
       const markdown = noteLines(kp, '#', notebookOnly, sourceLabels, locale).join('\n')
       if (notebookOnly) return { scope: 'notebook', title: kp.title, revision: notebookHash(kp.id, kp.title, kp.notebook), markdown }

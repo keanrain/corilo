@@ -79,21 +79,18 @@ function SimpleMarkdownPreview({ content }) {
   return <div className="corilo-sa-md-preview">{nodes}</div>;
 }
 
-export function MemoryTab({ active, editor, configuredPath, isZh = true, t, onNotify }) {
-  const { mem, draft, busy, error, targetPath } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
+export function MemoryTab({ editor, isZh = true, t, onNotify }) {
+  const { mem, draft, busy, error, targetPath, dirty, mustReload, canSave, otherDrafts } =
+    useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const [mode, setMode] = useState('edit');
   const [confirmReload, setConfirmReload] = useState(false);
-  const dirty = mem !== null && draft !== mem.content;
 
   useLayoutEffect(() => {
-    if (!active) return;
-    setConfirmReload(false);
     void editor.load();
     return editor.leave;
-  }, [active, configuredPath, editor]);
+  }, [editor]);
 
-  if (!active) return null;
-  const otherDrafts = editor.otherDrafts().map(path => (
+  const draftButtons = otherDrafts.map(path => (
     <button key={path} type="button" className="sa-sm" disabled={busy} onClick={() => void editor.review(path)}>
       {t('memoryReviewDraft')} · {path}
     </button>
@@ -106,11 +103,9 @@ export function MemoryTab({ active, editor, configuredPath, isZh = true, t, onNo
           <button type="button" disabled={busy} onClick={() => void editor.load()}>{t('retry')}</button>
         </>
       ) : <p role="status">{t('memoryLoading')}</p>}
-      {otherDrafts}
+      {draftButtons}
     </div>
   );
-
-  const mustReload = Boolean(error && error !== 'memorySaveFailed');
 
   async function save() {
     if (await editor.save()) {
@@ -155,14 +150,14 @@ export function MemoryTab({ active, editor, configuredPath, isZh = true, t, onNo
                 {t('insertTemplate')}
               </button>
             )}
-            <button type="button" className="sa-primary" disabled={busy || !dirty || mustReload} onClick={() => void save()}>
+            <button type="button" className="sa-primary" disabled={!canSave} onClick={() => void save()}>
               <Save size={13} />{t('saveMemory')}
             </button>
           </div>
         </div>
 
         <p style={{ margin: 0, fontSize: 12, color: 'var(--forest-muted)' }}>{t('memoryHint')}</p>
-        {otherDrafts}
+        {draftButtons}
         {error && (
           <p className="corilo-sa-alert" role="alert">
             {t(error)}

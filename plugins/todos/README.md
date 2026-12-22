@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-`@corilo/dsh-todos` 0.13.4 使用 Node.js `^24.22.3 || >=26.13.1` 和 DSH `0.3.0-rc.1`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
+`@corilo/dsh-todos` 0.14.0 使用 Node.js `^24.22.3 || >=26.13.1` 和 DSH `0.3.0-rc.1`。直接操作页面无需模型密钥。Agent 工具和页面使用同一个个人任务库，独立于 DSH 的执行计划和笔记里的 Markdown 清单。
 
 ## 先确认数据版本
 
@@ -11,7 +11,7 @@
 | 首次使用 Planner v3 | 将 `root` 指向空目录。随包示例与启动器均默认使用 Planner v3 |
 | 已有 Planner v3 实例 | 沿用原目录。已有的 `planner: true` 可保留 |
 | 已有 Planner v2 数据 | **保留 Todos 0.10.1 和原目录**。v3 无法打开或迁移 v2 数据。另建配置和空目录试用 v3 |
-| 已有 v1 实例 | 保留 Todos 0.12.0、原目录和未设置 `planner` 的原配置。0.13.4 拒绝打开或迁移 v1。保留浏览器草稿，另建空目录使用 v3 |
+| 已有 v1 实例 | 保留 Todos 0.12.0、原目录和未设置 `planner` 的原配置。0.14.0 拒绝打开或迁移 v1。保留浏览器草稿，另建空目录使用 v3 |
 
 ## 安装与启动
 
@@ -20,7 +20,7 @@
 ```sh
 npm init -y
 npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1
-npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.13.4.tgz
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.14.0.tgz
 ```
 
 把下面的 **v3 配置**保存到 `todos.patch.yml`，将入口和资料目录换成自己的绝对路径。待办目录应与笔记、历史、凭据和会话目录分开。若已使用 Notes，可在 `config` 中增加 `notesRoot` 指向笔记目录，防止目录嵌套。该设置不会限制宿主其他工具的权限。
@@ -51,7 +51,7 @@ npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.13.4.tgz
 
 ### 写入与重试
 
-HTTP 接口 `tasks/create` 要求同时提交 `value` 和 `requestId`，缺少请求编号时返回 `schedule/400` 并拒绝创建。快速添加、新建编辑器和创建副本都会保留待确认的请求编号。原样重试沿用同一个编号，修改提交内容或成功后重新创建会生成新编号。服务进程仅缓存最近 500 次带编号的创建结果。回包丢失时先核对任务列表，刷新页面、服务重启或缓存淘汰后重试仍可能重复创建。
+HTTP 接口 `tasks/create` 要求同时提交 `value` 和 `requestId`，缺少请求编号时返回 `schedule/400` 并拒绝创建。快速添加、新建编辑器和每条原待办的副本分别保留待确认的请求编号。等待快速添加或创建副本时，仍可编辑并自动保存其他待办。原样重试沿用同一个编号，修改提交内容或成功后重新创建会生成新编号。服务进程仅缓存最近 500 次带编号的创建结果。回包丢失时先核对任务列表，刷新页面、服务重启或缓存淘汰后重试仍可能重复创建。
 
 未筛选的 `tasks/list` 回收站结果带有 `trashSnapshot`。调用 `tasks/empty-trash` 时必须将该值作为 `snapshot` 提交，服务在同一写事务内校验和清空。内容变化返回 `schedule/409`，缺少或传入无效快照返回 `schedule/400`，两种情况均保留全部任务。升级后请先保存草稿并刷新旧页面。
 

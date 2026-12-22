@@ -29,7 +29,7 @@ SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定�
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务，供左侧栏「学习」总览路由（`/api/learn-anything/topics/*`）使用；在 Agent 侧，SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 
-独立安装的学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。仅在用户明确要求并给出时间后，才由 DSH 设置每日提醒。首次记录复习卡不创建日程。知识点可保存 Notes 工作区标识和相对路径，关联时核对原关联与记录版本，打开前由 Notes 验证目标。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
+独立安装的学习工作区首次写入时创建 `.learn/learner.sqlite`。路线和各节点的笔记分别校验修订号，更新续学位置不影响两者。记录学习表现时在事务内复查请求是否重复，再一并提交证据、能力和 FSRS 排期。仅在用户明确要求并给出时间后，才由 DSH 设置每日提醒。首次记录复习卡不创建日程。网页只读取和导出学习记录，对话工具负责纠错。转存时重新核对当前路线、记录版本和完整 Markdown，再由 Notes 在指定工作区用 `namedCopy` 创建文件。保存后不写回学习记录。旧 JSON／JSONL 记录须先显式迁移，库身份不符时停止。恢复标记与步骤见[导师指南](../packages/learn-anything/README.md#学习记录存储与迁移)。
 
 DSH 负责鉴权与沙箱。导师工具拦截直接写入 `.learn/` 和可识别的 Shell 命令，但宿主没有针对工作区子目录的硬隔离。保留备份，沙箱不可用时停止执行。附加决策服务默认关闭，启用后可能发送检索词、材料摘录、近期对话与笔记片段。导入仓库的代码块另需显式开启。
 

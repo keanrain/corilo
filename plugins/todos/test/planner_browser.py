@@ -78,8 +78,10 @@ def check_contrast(page):
     # Let Chromium composite translucent foregrounds/backgrounds before measuring WCAG luminance.
     for scheme in ['light', 'dark']:
         page.emulate_media(color_scheme=scheme)
-        page.wait_for_timeout(300)
-        ratios = page.locator('.corilo-planner').evaluate("""root => {
+        ratios = page.locator('.corilo-planner').evaluate("""async root => {
+            await new Promise(requestAnimationFrame);
+            await Promise.allSettled(root.getAnimations({ subtree: true })
+                .filter(a => a instanceof CSSTransition).map(a => a.finished));
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = 1;
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -314,8 +316,18 @@ def exercise_accessibility(page):
     expect(dialog.locator('button').first).to_be_focused()
     page.keyboard.press('Escape')
     expect(create).to_be_focused()
+    # A reopened form must be empty at first focus, before any deferred effects run.
+    page.evaluate('''() => {
+        document.addEventListener('focusin', function capture(event) {
+            if (!event.target.matches('.planner-list-modal input')) return
+            event.target.dataset.initialName = event.target.value
+            document.removeEventListener('focusin', capture)
+        })
+    }''')
     create.click()
+    expect(name).to_have_attribute('data-initial-name', '')
     name.fill('例行写作练习')
+    expect(name).to_have_value('例行写作练习')
     dialog.get_by_role('button', name='添加').click()
     heading = page.locator('.planner-heading')
     title = heading.locator('h1')
@@ -412,6 +424,11 @@ def exercise_write_guards(page):
     quick = page.get_by_role('textbox', name='快速添加任务', exact=True)
     editor = page.locator('.planner-editor')
     quick.fill('快速录入测试')
+    quick.dispatch_event('compositionstart')
+    quick.evaluate('el => el.form.requestSubmit()')
+    expect(page.locator('.planner-quick-enter')).to_be_enabled()
+    assert not pending
+    quick.dispatch_event('compositionend')
     with page.expect_request(create):
         quick.press('Enter')
     quick.press('Enter')
@@ -433,6 +450,11 @@ def exercise_write_guards(page):
     page.locator('.planner-calendar-add').click()
     title = editor.get_by_label('标题', exact=True)
     title.fill('编辑器录入测试')
+    title.dispatch_event('compositionstart')
+    editor.evaluate('el => el.requestSubmit()')
+    expect(editor.locator('button[type=submit]')).to_be_enabled()
+    assert not pending
+    title.dispatch_event('compositionend')
     with page.expect_request(create):
         title.press('Enter')
     title.press('Enter')
@@ -630,9 +652,11 @@ def exercise_create_recovery(page):
     with page.expect_response(api + 'tasks/update'):
         title.fill('等待时修改标题')
         body.fill('等待时修改的正文')
-        pending.pop().continue_()
-        expect(quick).to_have_value('')
-        expect(body).to_be_focused()
+    # Autosave finishes independently, before the pending create gets its response.
+    expect(quick).to_have_value('迟到的响应')
+    expect(body).to_be_focused()
+    pending.pop().continue_()
+    expect(quick).to_have_value('')
     expect(title).to_have_value('等待时修改标题')
     expect(body).to_have_value('等待时修改的正文')
     expect(body).to_be_focused()

@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.7.0.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.8.0.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.8.0.tgz
 ```
 
 包内 `cordis.patch.yml` 注册主对话、执行和只读调研三个预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
@@ -16,9 +16,11 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 2. 试着说「派一个只读调研任务，梳理我最近关注的主题并整理摘要」，或添加一条「当前关注目标」。后台委派按「需要你处理 → 进行中 → 近期完成」分组，已取消记录默认折叠，也可直接打开执行对话。
 3. 后台任务通过 `superagent_report` 汇报进展、结果、阻塞或失败。需要你决定时，直接在收件箱答复。失败项可重试或忽略。
 
-快捷短语会追加到提问框，点击「发给主对话」才会发送。「在主对话继续推进」只发送目标及其备注，并在当前窗口保留未提交的提问。刷新页面会清空这份草稿。取消任务、忽略失败项和完成目标均需确认。
+快捷短语会追加到提问框，点击「发给主对话」才会发送。「在主对话继续推进」只发送目标及其备注，并在当前窗口保留未提交的提问。刷新页面会清空这份草稿。
 
-在主对话输入 `/dispatch` 可查看状态，输入 `/dispatch 整理本周笔记` 可派发任务。在任务详情中，点「打开文件」可在右栏查看工作区内的产出，也可打开 HTTP 或 HTTPS 链接。任务编号、用量与定时执行指令均可按需展开查看。
+取消任务、忽略失败项和完成目标均需确认。确认框默认选中「再想想」。用 Tab 或 Shift+Tab 切换选项，按 Esc 只关闭最上层弹窗。
+
+在主对话输入 `/dispatch` 可查看状态，输入 `/dispatch 整理本周笔记` 可派发任务。执行对话和工作区内的产出文件会在所属主对话的右栏打开。任务详情支持打开 HTTP 或 HTTPS 链接，任务编号、用量与定时执行指令均可按需展开查看。
 
 会话可用的文件、网络、Notes 和 Todos 工具受 DSH 预设与权限约束。分派的工作不会自动写成个人待办。
 
@@ -42,7 +44,7 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.7.0.tgz
 
 ## 接续学习
 
-在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.12` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
+在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.13` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
 
 ## 调度与数据
 
@@ -84,7 +86,7 @@ HTTP clients must send the `revision` from `memory/read` as `expectedRevision` a
 
 Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 
-Install Tutor `0.4.0-alpha.12` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main chat. Learning tools require Tutor to authorize both the session and the current turn.
+Install Tutor `0.4.0-alpha.13` in the same DSH Web profile to open topics, resume learning and check progress from the authorized, bound Main chat. Learning tools require Tutor to authorize both the session and the current turn.
 
 With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main chat workspace behavior is unchanged.
 

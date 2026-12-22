@@ -21,7 +21,10 @@ const first = {
     { name: 'learn_map', input: { action: 'update', resume } },
     { name: 'learn_note', input: {
       action: 'save', kpId: 'count', intuition: 'Rows include guest orders.',
-      addEntries: [{ kind: 'aha', text: 'Save this observation.' }],
+      addEntries: [
+        { kind: 'aha', text: 'Save this observation.' },
+        { kind: 'pitfall', text: 'A missing ID is still a row.' },
+      ],
     } },
     { name: 'learn_review', input: {
       action: 'record', kpId: 'count', kind: 'guided', assistance: 'demo',

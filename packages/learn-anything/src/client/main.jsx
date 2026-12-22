@@ -197,7 +197,7 @@ function Desk(props) {
               ? <MapView reviewTarget={tab.navigation.params?.review} todos={todos} doc={map} t={t} locale={props.locale} prompt={prompt} onOpenSource={onOpenSource}
                   openNote={id => openNote(id, true)} collapsed={collapsed} toggleChapter={toggleChapter}
                   clueSeen={clueSeen} setClueSeen={editor.setClueSeen} />
-              : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} refresh={refresh} preview={target === kpId ? preview?.key : null}
+              : <NotesView notes={notes} locale={props.locale?.startsWith('en') ? 'en' : 'zh'} preview={target === kpId ? preview?.key : null}
                   correct={correct} doc={note} t={t} sessionId={sessionId} openNote={openNote} course={map.view}
                   onOpenSource={onOpenSource} prompt={prompt} goBack={backToMap} />}
       </div>

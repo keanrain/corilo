@@ -242,9 +242,9 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only thirteen authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
+test('only eleven authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
-  const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/link', 'note/read', 'note/save', 'question/interact', 'status/read']
+  const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'question/interact', 'status/read']
   const topicNames = ['topics/create', 'topics/list', 'topics/open', 'topics/rename']
   assert.deepEqual([...routes.keys()].sort(), [...sessionNames, ...topicNames].sort().map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
@@ -346,60 +346,14 @@ test('map edits exclude profile and resume, distinguish self-assessment and reje
   assert.equal((await request('map/read')).view.goal, plan.goal)
 })
 
-test('note links are scoped to a point and workspace, with independent conflict and export protection', async t => {
-  const { request, call } = await workspace(t)
-  await call('learn_map', plan)
-  const read = () => request('note/read', noteId)
-  const before = await read()
-  const link = { workspaceId: 'a'.repeat(64), path: 'SQL/私人.md' }
-  const args = { ...noteId, expected: before.revision, previous: null, link }
-  for (const path of ['../a.md', '/home/a.md', 'foo/../a.md', 'x\\y.md', '.hidden.md', 'a.pdf', 'x//a.md']) {
-    await request('note/link', { ...args, link: { ...link, path } }, invalid)
-  }
-  await request('note/link', { ...args, link: { ...link, workspaceId: '' } }, invalid)
-  await request('note/link', { ...args, link: { ...link, content: 'unsafe' } }, invalid)
-  assert.deepEqual(await request('note/link', args), { ...before, link })
-  const stale = await request('note/link', { ...args, link: null }, conflict)
-  assert.deepEqual(stale.latest.link, link)
-  await call('learn_review', record)
-  const updated = await request('note/save', { ...noteId, expected: before.revision, intuition: 'Own explanation' })
-  assert.deepEqual((await read()).link, link)
-  assert.equal(updated.view.evidence.length, 1)
-  assert.doesNotMatch((await request('note/export', noteId)).markdown, /私人\.md/)
-  await request('note/link', { ...args, previous: link, link: null }, conflict)
-  const unlinked = await request('note/link', { ...args, expected: updated.revision, previous: link, link: null })
-  assert.equal(unlinked.link, undefined)
-  assert.deepEqual(unlinked.view, updated.view)
-  assert.deepEqual(await read(), unlinked)
-})
-
-test('incremental note edits preserve unmodified entries, evidence and independent map changes', async (t) => {
+test('learning records are edited by Tutor and exported as a single copy or a full download', async t => {
   const { call, request } = await workspace(t)
   await call('learn_map', plan)
-  const read = () => request('note/read', noteId)
-  const { revision: expected } = await read()
-  const first = { kind: 'aha', text: 'Ignore duplicate accounts' }
-  const second = { kind: 'pitfall', text: 'Visitors disappear' }
-  await request('note/save', { ...noteId, expected, entries: [] }, invalid)
-  await request('note/save', { ...noteId, intuition: 'unversioned' }, invalid)
-  await request('note/save', { ...noteId, expected, capability: { verified: true } }, invalid)
-  const added = await request('note/save', { ...noteId, expected, upsertEntries: [first, second] })
-  const [a, b] = added.view.entries
   await call('learn_review', record)
-  const change = {
-    ...noteId, expected: added.revision, intuition: 'A guest is an order',
-    upsertEntries: [{ ...second, id: b.id, text: 'NULLs disappear' }],
-  }
-  const edited = await request('note/save', change)
-  assert.equal(edited.view.verified, true)
-  assert.equal(edited.view.evidence.length, 1)
-  assert.deepEqual(edited.view.entries[0], a)
-  assert.equal(edited.view.entries[1].text, 'NULLs disappear')
-  const error = await request('note/save', { ...change, intuition: 'Stale draft' }, conflict)
-  assert.deepEqual(error.latest, edited)
-  assert.deepEqual(await read(), edited)
-  const removed = await request('note/save', { ...noteId, expected: edited.revision, removeEntryIds: [b.id] })
-  assert.deepEqual(removed.view.entries, [a])
+  await call('learn_note', { action: 'save', ...noteId, intuition: 'A guest is an order',
+    addEntries: [{ kind: 'aha', text: 'Ignore duplicate accounts' }] })
+  const saved = await request('note/read', noteId)
+  assert.equal(saved.view.evidence.length, 1)
   const single = await request('note/export', noteId)
   assert.equal(single.filename, 'buyers.md')
   assert.match(single.markdown, /A guest is an order/)
@@ -409,7 +363,7 @@ test('incremental note edits preserve unmodified entries, evidence and independe
   assert.doesNotMatch(english.markdown, /练习足迹|学习证据|等级|tutor_observation|learner_action/)
   await request('note/export', { ...noteId, locale: 'de' }, invalid)
   const copy = await request('note/export', { ...noteId, notebookOnly: true })
-  assert.equal(copy.revision, removed.revision)
+  assert.equal(copy.revision, saved.revision)
   assert.equal(copy.scope, 'notebook')
   assert.match(copy.markdown, /A guest is an order/)
   assert.doesNotMatch(copy.markdown, /练习足迹|早期的学习记录|学习证据|历史渐构记录/)
@@ -418,59 +372,48 @@ test('incremental note edits preserve unmodified entries, evidence and independe
   assert.match(course.markdown, /Ignore duplicate accounts/)
 })
 
-test('two editors with the same revision cannot overwrite each other', async (t) => {
-  const { call, request, routes } = await workspace(t)
+test('a removed point keeps its archive download but cannot be copied to Notes', async t => {
+  const { call, request } = await workspace(t)
   await call('learn_map', plan)
-  const { revision: expected } = await request('note/read', noteId)
-  const endpoint = routes.get('/api/learn-anything/note/save')
-  const responses = await Promise.all(['version one', 'version two'].map(intuition =>
-    endpoint.fetch(new Request('http://localhost' + endpoint.path, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId: 'tutor', ...noteId, expected, intuition }),
-    }))))
-  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409])
-  const success = await responses.find(r => r.status === 200).json()
-  const failure = await responses.find(r => r.status === 409).json()
-  assert.equal(failure.error.code, 'REVISION_CONFLICT')
-  assert.deepEqual(failure.error.latest, success.value)
-  assert.deepEqual(await request('note/read', noteId), success.value)
+  await call('learn_note', { action: 'save', ...noteId, intuition: 'Saved before removal' })
+  const map = await request('map/read')
+  const chapter = map.view.chapters[0]
+  await request('map/save', { expected: map.revision, patch: {
+    chapters: [{ id: chapter.id, title: chapter.title, kps: [{ id: 'other', title: 'New topic' }] }],
+  } })
+  assert.equal((await request('note/read', noteId)).detached, true)
+  await request('note/export', { ...noteId, notebookOnly: true }, missing)
+  assert.match((await request('note/export', noteId)).markdown, /Saved before removal/)
 })
 
-test('canonical 180 KB limits are separate from the transport cap and a failed save leaves both snapshots intact', async (t) => {
+test('a failed map save reports the canonical size limit and leaves the snapshot intact', async t => {
   const { call, request } = await workspace(t)
   await call('learn_map', plan)
   const map = await request('map/read')
-  const note = await request('note/read', noteId)
   const resources = Array.from({ length: 37 }, (_, i) => ({ title: 'Book ' + i, url: 'https://example.test/' + '例'.repeat(1800) }))
-  const entries = Array.from({ length: 48 }, () => ({ kind: 'work', text: '练'.repeat(1400) }))
-  for (const [path, args, code] of [
-    ['map/save', { expected: map.revision, patch: { resources } }, 'MAP_LIMIT_EXCEEDED'],
-    ['note/save', { ...noteId, expected: note.revision, upsertEntries: entries }, 'NOTE_LIMIT_EXCEEDED'],
-  ]) {
-    const error = await request(path, args, { status: 413, code })
-    assert.equal(error.maxBytes, 180_000)
-    assert.ok(error.actualBytes > error.maxBytes && error.actualBytes < 256_000)
-  }
+  const error = await request('map/save', { expected: map.revision, patch: { resources } },
+    { status: 413, code: 'MAP_LIMIT_EXCEEDED' })
+  assert.equal(error.maxBytes, 180_000)
+  assert.ok(error.actualBytes > error.maxBytes && error.actualBytes < 256_000)
   assert.deepEqual(await request('map/read'), map)
-  assert.deepEqual(await request('note/read', noteId), note)
 })
 
-test('a queued note save is denied if the session changes preset before the queue opens', async (t) => {
+test('a queued map save is denied if the session changes preset before the queue opens', async (t) => {
   const { cwd, call, request, ctx } = await workspace(t)
   await call('learn_map', plan)
-  const before = await request('note/read', noteId)
+  const before = await request('map/read')
   const hold = Promise.withResolvers(), checked = Promise.withResolvers()
   const busy = withWorkspaceWrite(cwd, () => hold.promise)
   let preset = 'learn-tutor'
   ctx.agentPresets = { presetForSession() { checked.resolve(); return preset } }
-  const pending = request('note/save', { ...noteId, expected: before.revision, intuition: 'Blocked' }, forbidden)
+  const pending = request('map/save', { expected: before.revision, patch: { goal: 'Blocked' } }, forbidden)
   try {
     await checked.promise
     preset = 'standard'
   } finally { hold.resolve() }
   await Promise.all([pending, busy])
   preset = 'learn-tutor'
-  assert.deepEqual(await request('note/read', noteId), before)
+  assert.deepEqual(await request('map/read'), before)
 })
 
 test('unavailable native title and schedule services leave committed records intact', async (t) => {
@@ -523,7 +466,7 @@ test('a tutor with a stale map cannot overwrite a newer Web route or its status'
   assert.equal(editToken(restored), (await request('map/read')).revision)
 })
 
-test('a Web notebook edit survives stale tutor replacements and deletions while appends merge', async t => {
+test('a newer tutor edit survives stale tutor replacements and deletions while appends merge', async t => {
   const { call, request } = await workspace(t)
   await call('learn_map', plan)
   const kpId = 'buyers'
@@ -533,18 +476,17 @@ test('a Web notebook edit survives stale tutor replacements and deletions while 
   await save({ intuition: 'Original', addEntries })
   const expected = editToken(await read())
   const [{ id }] = (await request('note/read', { kpId })).view.entries
-  const web = await request('note/save', { kpId, expected, intuition: 'Edited on the Web',
-    upsertEntries: [{ id, kind: 'work', text: 'Edited entry' }] })
+  const latest = await save({ expected, intuition: 'Newer explanation' })
   for (const patch of [{ intuition: '' }, { intuition: 'Overwrite', addEntries }, { removeEntryIds: [id] }]) {
     await assert.rejects(save(patch), { status: 400, code: 'INVALID_REQUEST' })
     await assert.rejects(save({ ...patch, expected }), { status: 409, code: 'REVISION_CONFLICT' })
   }
-  assert.equal((await request('note/read', { kpId })).revision, web.revision)
-  const appended = await save({ addEntries })
+  assert.equal((await request('note/read', { kpId })).revision, editToken(latest))
+  const appended = await save({ addEntries: [{ kind: 'work', text: 'A later entry' }] })
   const merged = await request('note/read', { kpId })
   assert.equal(merged.revision, editToken(appended))
-  assert.equal(merged.view.intuition, 'Edited on the Web')
-  assert.deepEqual(merged.view.entries.map(entry => entry.text), ['Edited entry', 'Tutor entry'])
+  assert.equal(merged.view.intuition, 'Newer explanation')
+  assert.deepEqual(merged.view.entries.map(entry => entry.text), ['Tutor entry', 'A later entry'])
   await save({ expected: editToken(await read()), removeEntryIds: [id], intuition: 'Reconciled' })
   const { view } = await request('note/read', { kpId })
   assert.equal(view.intuition, 'Reconciled')

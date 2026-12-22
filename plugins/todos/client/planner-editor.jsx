@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Copy, Ellipsis, Maximize2, Sparkles, Trash2, X } from 'lucide-react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { closePropertyPanel } from './planner-present.mjs';
-import { parseSmartDate } from './planner-smart-date.mjs';
+import { parseSmartDate, smartTaskPatch } from './planner-smart-date.mjs';
 import { TaskProperties } from './planner-task-properties.jsx';
 
 export function PlannerEditor({
@@ -121,16 +121,15 @@ export function PlannerEditor({
 
   function handleFormSubmit(event) {
     if (panel === 'dates') { event.preventDefault(); return; }
-    const smartOverride = compactCreate && smartMatch
-      ? {
-          title: smartMatch.cleanTitle,
-          ...(smartMatch.timeRange
-            ? { startAt: smartMatch.timeRange.startAt, endAt: smartMatch.timeRange.endAt, allDay: false, reminderAt: null }
-            : { startAt: smartMatch.plannedDate, endAt: null, allDay: true, ...(smartMatch.reminderAt ? { reminderAt: smartMatch.reminderAt } : {}) }),
-        }
-      : null;
-    void save(event, smartOverride);
+    void save(event, smartTaskPatch(smartMatch));
   }
+
+  const createButton = (
+    <button type="submit" className={compactCreate ? "planner-primary planner-compact-submit" : "planner-primary"}
+      disabled={Boolean(s.saving) || bodyTooLong || panel === 'dates' || !s.editor.value.title.trim()}>
+      {uiText(s.saving ? "创建中…" : "创建")}
+    </button>
+  );
 
   return (
     <>
@@ -252,9 +251,7 @@ export function PlannerEditor({
                 <button type="button" className="planner-compact-more" aria-label={uiText("更多")} title={uiText("更多")} aria-expanded={moreOpen} onClick={() => setUI({ panel: '', moreOpen: !moreOpen })}>
                   <Ellipsis size={16} aria-hidden="true" />
                 </button>
-                <button type="submit" className="planner-primary planner-compact-submit" disabled={s.busy || bodyTooLong || panel === 'dates' || !s.editor.value.title.trim()}>
-                  {uiText(s.busy ? "创建中…" : "创建")}
-                </button>
+                {createButton}
               </>
             }
           />
@@ -320,11 +317,7 @@ export function PlannerEditor({
                     </div>
                   )}
                 </div>
-              ) : (
-                <button type="submit" className="planner-primary" disabled={s.busy || bodyTooLong || panel === 'dates' || !s.editor.value.title.trim()}>
-                  {uiText(s.busy ? "创建中…" : "创建")}
-                </button>
-              )}
+              ) : createButton}
             </div>
           </footer>
         )}

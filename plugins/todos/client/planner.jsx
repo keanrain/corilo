@@ -154,28 +154,17 @@ function ShortcutsDialog({ open, onClose }) {
   );
 }
 
-function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
+function ListDialog({ mode, list, onSubmit, onClose }) {
   const inputRef = useRef(null);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState(LIST_COLORS[0]);
+  const [name, setName] = useState(list?.name || '');
+  const [color, setColor] = useState(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    setName(list?.name || '');
-    setColor(list?.color || (mode === 'create' ? LIST_COLORS[0] : ''));
-    setBusy(false);
-    setError('');
-    if (mode === 'rename') {
-      const frame = requestAnimationFrame(() => inputRef.current?.select());
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [open, mode, list?.id, list?.name, list?.color]);
-
-  useModalFocus(open, inputRef, onClose, busy);
-
-  if (!open) return null;
+  useModalFocus(true, inputRef, onClose, busy);
+  useLayoutEffect(() => {
+    if (mode === 'rename') inputRef.current?.select();
+  }, [mode]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -251,10 +240,8 @@ function ListDialog({ open, mode = 'create', list = null, onSubmit, onClose }) {
   );
 }
 
-function ConfirmDeleteDialog({ target, trashSnapshot, error, onConfirm, onClose }) {
+function ConfirmDeleteDialog({ target, trashSnapshot, busy, error, onConfirm, onClose }) {
   const cancelBtn = useRef(null);
-  const pending = useRef(false);
-  const [busy, setBusy] = useState(false);
   useModalFocus(true, cancelBtn, onClose, busy);
 
   const empty = target.kind === 'empty';
@@ -266,18 +253,6 @@ function ConfirmDeleteDialog({ target, trashSnapshot, error, onConfirm, onClose 
     : list
       ? uiText('删除清单「{name}」？此操作无法撤销。', { name: target.entry.name })
       : uiText('彻底删除任务「{title}」？此操作无法撤销。', { title: target.task.title });
-
-  async function handleConfirm() {
-    if (pending.current || stale) return;
-    pending.current = true;
-    setBusy(true);
-    try {
-      if (await onConfirm()) onClose();
-    } finally {
-      setBusy(false);
-      pending.current = false;
-    }
-  }
 
   return (
     <div className="planner-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
@@ -294,7 +269,7 @@ function ConfirmDeleteDialog({ target, trashSnapshot, error, onConfirm, onClose 
         )}
         <div className="planner-modal-footer">
           <button ref={cancelBtn} type="button" disabled={busy} onClick={onClose}>{uiText('取消')}</button>
-          <button type="button" className="planner-danger-button" disabled={busy || stale} onClick={() => void handleConfirm()}>
+          <button type="button" className="planner-danger-button" disabled={busy || stale} onClick={onConfirm}>
             {uiText(empty ? '确认清空' : '确认删除')}
           </button>
         </div>
@@ -308,7 +283,7 @@ const PRIORITY_LABELS = { urgent: '紧急', high: '高', normal: '普通' };
 export function Planner({ identity, controller = null }) {
   const language = useTodosLocale();
   const planner = usePlanner(identity, controller);
-  const { s, set, open, refresh, call, quickUpdateTask, showToast, emptyAllTrash } = planner;
+  const { s, get, set, open, refresh, call, quickUpdateTask, showToast } = planner;
   const dismissToast = useCallback(() => showToast(null), [showToast]);
   const taskView = !['calendar', 'reminders'].includes(s.view);
   const sortableView = taskView && s.view !== 'trash';
@@ -388,7 +363,7 @@ export function Planner({ identity, controller = null }) {
   }, [searchOpen]);
 
   async function navigate(change) {
-    if (s.emptyingTrash) return false;
+    if (get().deleting) return false;
     if (s.editor && !(await planner.closeEditor({ focus: false }))) return false;
     const sameView = s.view === change.view && s.listId === (change.listId ?? '') && !s.query && !s.priority && !s.completedExpanded;
     setSearchOpen(false);
@@ -482,13 +457,32 @@ export function Planner({ identity, controller = null }) {
     return updated;
   }
 
-  async function deleteList(id) {
-    await call('lists/delete', { id });
-    if (s.listId === id) {
-      await navigate({ view: 'today', listId: '', listName: '' });
-    } else {
+  async function confirmDelete() {
+    const { kind, snapshot, task, entry } = deleteTarget;
+    const current = get();
+    if (current.deleting || (kind === 'empty' && (!snapshot || snapshot !== current.trashSnapshot))) return;
+    let returnToToday = false;
+    set({ deleting: true, error: '' });
+    try {
+      if (kind === 'list') {
+        await call('lists/delete', { id: entry.id });
+        returnToToday = get().listId === entry.id;
+      } else if (kind === 'task') {
+        await call('tasks/purge', { id: task.id });
+        showToast({ kind: 'info', text: uiText('已彻底删除') });
+      } else {
+        await call('tasks/empty-trash', { snapshot });
+        showToast({ kind: 'info', text: uiText('回收站已清空') });
+      }
+      if (!returnToToday) await refresh();
+      setDeleteTarget(null);
+    } catch (err) {
+      set({ error: err.message });
       await refresh();
+    } finally {
+      set({ deleting: false });
     }
+    if (returnToToday) await navigate({ view: 'today', listId: '', listName: '' });
   }
 
   async function handleDropTask(taskId, target) {
@@ -569,7 +563,7 @@ export function Planner({ identity, controller = null }) {
                         className="planner-heading-danger-btn"
                         aria-label={uiText('清空回收站')}
                         title={uiText('清空回收站')}
-                        disabled={s.loading || s.emptyingTrash}
+                        disabled={s.loading || s.deleting}
                         onClick={() => requestDelete({ kind: 'empty', snapshot: s.trashSnapshot, count: s.items.length })}
                       >
                         <Trash2 size={14} aria-hidden="true" />
@@ -757,38 +751,30 @@ export function Planner({ identity, controller = null }) {
           {s.editor && <PlannerEditor key={s.editor.item?.id ?? 'new'} {...planner} narrow={narrow} />}
         </div>
       </div>
-      <ListDialog
-        open={Boolean(listDialog)}
-        mode={listDialog?.mode || 'create'}
-        list={listDialog?.entry || null}
-        onSubmit={async (name, color) => {
-          if (listDialog?.mode === 'rename' && listDialog.entry) {
-            await updateList(listDialog.entry.id, {
-              name,
-              ...(color && color !== listDialog.entry.color ? { color } : {}),
-            });
-          } else {
-            await createList(name, color);
-          }
-        }}
-        onClose={() => setListDialog(null)}
-      />
+      {listDialog && (
+        <ListDialog
+          mode={listDialog.mode}
+          list={listDialog.entry}
+          onSubmit={async (name, color) => {
+            if (listDialog.mode === 'rename' && listDialog.entry) {
+              await updateList(listDialog.entry.id, {
+                name,
+                ...(color && color !== listDialog.entry.color ? { color } : {}),
+              });
+            } else {
+              await createList(name, color);
+            }
+          }}
+          onClose={() => setListDialog(null)}
+        />
+      )}
       {deleteTarget && (
         <ConfirmDeleteDialog
           target={deleteTarget}
           trashSnapshot={s.trashSnapshot}
           error={s.error}
-          onConfirm={async () => {
-            try {
-              if (deleteTarget.kind === 'empty') return await emptyAllTrash(deleteTarget.snapshot);
-              if (deleteTarget.kind === 'task') return await planner.purgeDeletedTask(deleteTarget.task);
-              await deleteList(deleteTarget.entry.id);
-              return true;
-            } catch (err) {
-              set({ error: err.message });
-              return false;
-            }
-          }}
+          busy={s.deleting}
+          onConfirm={confirmDelete}
           onClose={() => setDeleteTarget(null)}
         />
       )}

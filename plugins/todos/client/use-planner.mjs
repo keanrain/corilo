@@ -35,13 +35,10 @@ function plannerStore(identity) {
     offset: null,
     range: null,
     editor: null,
-    busy: false,
-    quickAdding: false,
+    saving: null,
     quickDraft: null,
-    quickAttempt: null,
-    duplicating: false,
-    pendingCopies: new Map(),
-    emptyingTrash: false,
+    creations: {},
+    deleting: false,
     trashSnapshot: null,
     selectionVersion: 0,
     loading: false,
@@ -242,7 +239,7 @@ export function usePlanner(identity, controller = null) {
       openRequested(taskOrId);
     });
     const offExternal = controller.subscribeExternalMutation?.(() => {
-      if (!get().busy) void refresh();
+      if (!get().saving) void refresh();
     });
     return () => {
       offOpen?.();
@@ -254,5 +251,5 @@ export function usePlanner(identity, controller = null) {
     void refresh();
   }, [refresh, s.view, s.query, s.listId, s.priority, s.zone, s.range, s.completedExpanded]);
 
-  return { s, set, call, refresh, notify, showToast, ...editor };
+  return { s, get, set, call, refresh, notify, showToast, ...editor };
 }
