@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerSuperagentApi, superagentMethods } from '../src/host/api.js';
 import { MAX_MEMORY_BYTES } from '../src/host/memory.js';
 import { SuperagentStore } from '../src/host/store.js';
 import { SuperagentRuntime } from '../src/host/runtime.js';
+import { createMasterTools } from '../src/host/tools.js';
 
 test('memory editor requires a complete read of the same target before creation or replacement', (t) => {
   const dataRoot = mkdtempSync(join(tmpdir(), 'corilo-sa-revision-'));
@@ -173,22 +174,22 @@ test('HTTP API rejects non-JSON, malformed JSON, unknown fields, and exposes v0.
   assert.equal('brief' in statusRes.value.tasks[0], false, '/status task entries should stay compact');
 
   // Verify /status orders waiting_human -> failed -> running -> queued and excludes done/cancelled
-  const waitingTask = store.createTask({ title: '等待确认', brief: 'b1' });
+  const waitingTask = store.createTask({ cwd: repoDir, title: '等待确认', brief: 'b1' });
   store.markTaskLaunching(waitingTask.id, 'w-wait');
   store.recordReport(waitingTask.id, { kind: 'blocked', summary: '暂停等待', humanAction: '请确认下一步' });
 
-  const failedTask = store.createTask({ title: '失败任务', brief: 'b2' });
+  const failedTask = store.createTask({ cwd: repoDir, title: '失败任务', brief: 'b2' });
   store.markTaskLaunching(failedTask.id, 'w-fail');
   store.recordReport(failedTask.id, { kind: 'failed', summary: '脚本执行报错  \n退出码 1' });
 
-  const doneTask = store.createTask({ title: '已完成任务', brief: 'b3' });
+  const doneTask = store.createTask({ cwd: repoDir, title: '已完成任务', brief: 'b3' });
   store.markTaskLaunching(doneTask.id, 'w-done');
   store.recordReport(doneTask.id, { kind: 'ready', summary: '已完成' });
 
-  const cancelledTask = store.createTask({ title: '已取消任务', brief: 'b5' });
+  const cancelledTask = store.createTask({ cwd: repoDir, title: '已取消任务', brief: 'b5' });
   store.cancelTask(cancelledTask.id, '不再需要');
 
-  const runningTask = store.createTask({ title: '执行中任务', brief: 'b6' });
+  const runningTask = store.createTask({ cwd: repoDir, title: '执行中任务', brief: 'b6' });
   store.markTaskLaunching(runningTask.id, 'w-run');
 
   const fullStatus = await callRoute('status', {});
@@ -274,4 +275,55 @@ test('HTTP API supports goals CRUD and validates master/prompt failures', async 
   assert.equal(capturedPrompts.length, 1);
   assert.equal(capturedPrompts[0].mode, 'queue');
   assert.deepEqual(capturedPrompts[0].content, [{ type: 'text', text: '整理今日笔记' }]);
+});
+
+test('dispatch separates Worker folders from Researcher context across API and tool', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'corilo-dispatch-'));
+  const dataRoot = join(root, 'assistant');
+  const workspaceRoot = join(root, 'workspace');
+  const project = join(root, 'project');
+  const main = join(root, 'main');
+  mkdirSync(project);
+  mkdirSync(main);
+  const master = { id: 'main', session: { header: { cwd: root }, current: main } };
+  const caller = { id: 'caller', cwd: root, session: { header: { cwd: root }, current: project } };
+  const services = {
+    agents: { get: id => id === master.id && master },
+    workingDirectory: { get: session => session.current },
+    workspaceRegistry: { archivedSessionIds: [] },
+  };
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({ get: key => services[key] }, store, { dataRoot, workspaceRoot });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  store.updateSettings({ paused: true, workspaces: { project }, defaultCwd: root });
+  store.setMasterSessionId(master.id);
+  const api = superagentMethods(runtime)['tasks/dispatch'][1];
+  const tool = createMasterTools(runtime).find(tool => tool.name === 'superagent_dispatch');
+  const args = { title: 'New task', brief: 'Inspect files' };
+  const read = { ...args, role: 'researcher' };
+
+  for (const dispatch of [api, input => tool.execute(input, { agent: caller })]) {
+    const task = await dispatch(args);
+    assert.equal(task.cwd, join(dataRoot, 'tasks', task.id));
+    assert.equal((await dispatch({ ...args, cwd: 'project' })).cwd, project);
+    await assert.rejects(dispatch({ ...args, cwd: join(root, 'unknown') }), { status: 400 });
+  }
+
+  assert.equal((await tool.execute(read, { agent: caller })).cwd, project);
+  assert.equal((await api(read)).cwd, main);
+  services.workspaceRegistry.archivedSessionIds.push(master.id);
+  assert.equal((await api(read)).cwd, root);
+  const original = await api({ ...read, cwd: project, dedupeKey: 'active' });
+  store.updateSettings({ defaultCwd: '' });
+  const duplicate = await api({ ...read, dedupeKey: 'active' });
+  assert.equal(duplicate.id, original.id);
+  assert.equal(duplicate.cwd, project);
+  assert.equal(existsSync(workspaceRoot), false);
+  assert.equal((await api(read)).cwd, workspaceRoot);
+  assert.equal(existsSync(join(dataRoot, 'tasks')), false);
+  assert.equal(store.getMasterSessionId(), master.id);
 });

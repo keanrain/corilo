@@ -90,7 +90,7 @@ export async function apply(ctx, config = {}) {
       definitionId: '@corilo/superagent:dispatch',
       name: 'dispatch',
       description: '查看任务状态，或交给 SuperAgent 后台执行 / Check status or dispatch a background task',
-      input: { hint: '[任务描述 / task brief]' },
+      input: { hint: '[--here] [任务描述 / task brief]' },
       handler: async (invocation) => {
         if (invocation?.signal?.aborted) {
           return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
@@ -104,28 +104,25 @@ export async function apply(ctx, config = {}) {
           const summary = runtime.getStatusSummary();
           return {
             kind: 'success',
-            text: `SuperAgent · 运行中 ${summary.running} running · 排队 ${summary.queued} queued · 待处理 ${summary.inbox} pending. /dispatch <任务描述 / task brief>`,
+            text: `SuperAgent · 运行中 ${summary.running} running · 排队 ${summary.queued} queued · 待处理 ${summary.inbox} pending. /dispatch [--here] <任务描述 / task brief>`,
           };
         }
-        const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        const title = [...(lines[0] || raw)].slice(0, 160).join('');
-        const rawCwd = invocation?.agent?.cwd || invocation?.agent?.session?.header?.cwd || '';
-        const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd.trim()) ? rawCwd.trim() : undefined;
-        if (invocation?.signal?.aborted) {
-          return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
-        }
+        const here = /^--here(?:\s|$)/.test(raw);
+        const brief = here ? raw.slice('--here'.length).trim() : raw;
+        if (!brief) return { kind: 'error', text: '请在 --here 后输入任务描述。Add a task brief after --here.' };
+        const title = [...brief.split(/\r?\n/, 1)[0].trim()].slice(0, 160).join('');
         try {
-          const task = await runtime.dispatchTask({
-            title,
-            brief: raw,
-            role: 'worker',
-            ...(cwd ? { cwd } : {}),
-          }, invocation.agent);
+          const cwd = here ? runtime.currentCwd(invocation.agent) : undefined;
+          if (here && (typeof cwd !== 'string' || !isAbsolute(cwd))) {
+            return { kind: 'error', text: '无法确定当前工作目录。No current workspace for --here.' };
+          }
+          const task = await runtime.dispatchTask({ title, brief, role: 'worker', cwd }, invocation.agent);
           return {
             kind: 'success',
-            text: `已派发 / Dispatched · ${task.title}`,
+            text: `已派发 / Dispatched · ${task.id} · ${here ? '当前目录 / Here' : '独立目录 / Task folder'} · ${task.title}`,
           };
-        } catch {
+        } catch (error) {
+          if (error?.code === 'superagent/400') return { kind: 'error', text: error.message };
           return {
             kind: 'error',
             text: '未能派发任务，请检查任务内容和工作区后重试。Dispatch failed. Check the task brief and workspace, then retry.',

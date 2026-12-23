@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { schema, checkSchema } from './schema.js';
 import { accessSync, constants, existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const TASK_STATUSES = ['queued', 'running', 'waiting_human', 'done', 'failed', 'cancelled'];
@@ -47,14 +47,15 @@ export function checkWorkingDirectory(cwd, writable = false) {
   throw fail(`无法使用工作目录：${cwd}。请检查目录、链接和访问权限。`);
 }
 
-function cleanCwd(value, defaultCwd = '', workspaces = {}) {
-  const raw = typeof value === 'string' && value.trim() ? value.trim() : defaultCwd;
-  if (!raw) return '';
-  if (workspaces && Object.hasOwn(workspaces, raw)) {
-    return resolve(workspaces[raw]);
+function cleanCwd(value, workspaces, tasksDir, writable) {
+  const raw = cleanText(value, { required: true, label: '工作目录' });
+  const path = Object.hasOwn(workspaces, raw) ? workspaces[raw] : raw;
+  if (!isAbsolute(path)) throw fail('工作目录必须是绝对路径（或已配置的工作区别名）');
+  const cwd = resolve(path);
+  if (tasksDir && (cwd === tasksDir || cwd.startsWith(tasksDir + sep))) {
+    throw fail('任务目录为 SuperAgent 保留，请指定项目目录或继续原任务。');
   }
-  if (!isAbsolute(raw)) throw fail('工作目录必须是绝对路径（或已配置的工作区别名）');
-  return resolve(raw);
+  return checkWorkingDirectory(cwd, writable);
 }
 
 function cleanArtifacts(list) {
@@ -606,13 +607,12 @@ export class SuperagentStore {
     model,
     dedupeKey,
     role = 'worker',
-  } = {}) {
+  } = {}, { tasksDir, researcherCwd } = {}) {
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
     const cleanRole = typeof role === 'string' && role.trim() ? role.trim() : 'worker';
     if (!TASK_ROLES.includes(cleanRole)) throw fail(`无效的任务角色：${cleanRole}`);
 
-    const resolvedCwd = cleanCwd(cwd, this.getDefaultCwd(), this.getWorkspaces());
     const cleanProvider = cleanText(provider, { max: 100, required: false, label: '模型提供方' }) || null;
     const cleanModel = cleanText(model, { max: 120, required: false, label: '模型名称' }) || null;
     if ((cleanProvider && !cleanModel) || (!cleanProvider && cleanModel)) {
@@ -621,13 +621,20 @@ export class SuperagentStore {
     const cleanDedupe = cleanText(dedupeKey, { max: 120, required: false, label: '去重键' }) || null;
 
     const now = new Date().toISOString();
-    const id = `sa-${randomUUID().slice(0, 8)}`;
 
     return this.transaction(() => {
       if (cleanDedupe) {
         const existing = this.findActiveByDedupeKey(cleanDedupe);
         if (existing) return { ...existing, deduplicated: true };
       }
+
+      const id = `sa-${randomUUID().slice(0, 8)}`;
+      // A duplicate must keep its original directory even if the Main default changed.
+      if (cleanRole === 'researcher' && cwd === undefined) cwd = researcherCwd?.();
+      const independent = cleanRole === 'worker' && cwd === undefined;
+      if (independent && (!tasksDir || !isAbsolute(tasksDir))) throw fail('独立任务需要绝对路径的任务目录');
+      const resolvedCwd = independent ? join(tasksDir, id)
+        : cleanCwd(cwd, this.getWorkspaces(), tasksDir, cleanRole === 'worker');
 
       // Legacy worktree/review/dependency columns remain in SQLite for schema compatibility.
       this.db.prepare(`

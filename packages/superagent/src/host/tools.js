@@ -16,7 +16,7 @@ export function createMasterTools(runtime) {
         title: { type: 'string', required: true, description: 'Concise task title (<= 160 chars).' },
         brief: { type: 'string', required: true, description: 'Clear goal, context, desired format, and constraints for the worker.' },
         role: { type: 'string', enum: ['worker', 'researcher'], description: 'Execution role: worker (full file/shell access for organizing notes, documents, scripts) or researcher (read-only knowledge & web research). Defaults to worker.' },
-        cwd: { type: 'string', description: 'Optional absolute working directory path or configured workspace alias.' },
+        cwd: { type: 'string', description: 'Omit for a new Worker task folder or for a Researcher reading the current workspace. Supply an existing absolute project directory or configured alias only for an explicit target.' },
         provider: { type: 'string', description: 'Optional model provider id (must be paired with model).' },
         model: { type: 'string', description: 'Optional model id (must be paired with provider).' },
         dedupe_key: { type: 'string', description: 'Optional idempotency key; if an active task already shares this key, returns it instead of spawning a duplicate.' },
