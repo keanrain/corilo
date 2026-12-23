@@ -120,7 +120,15 @@ def check_panels(page, url, base):
         'cwd': str(base / 'coordinator'),
         'workspaces': ['Assistant'],
     }, overview['value']['masterLocation']
+    # A docked session panel is shared by DSH. Opening it in one chat
+    # must not expand the next chat or close its separate Tutor tab.
+    desktop = page.viewport_size
+    page.set_viewport_size({'width': 2100, 'height': 960})
     click('打开主对话')
+    toggle = page.locator('#dsh-session-panel-toggle-bound-main')
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
     card = page.locator('.corilo-sa-chat-row').filter(has_text='SQL lab')
     expect(card).to_contain_text('已掌握 0/2')
     expect(card).to_contain_text('待复习 1 项')
@@ -131,6 +139,7 @@ def check_panels(page, url, base):
     })
     assert denied.json()['ok'] is False
     assert denied.json()['error']['code'] == 'superagent/403', denied.text()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
     with page.expect_response(endpoint) as opened:
         card.get_by_role('button', name='进入学习', exact=True).click()
     result = opened.value.json()['value']
@@ -138,6 +147,8 @@ def check_panels(page, url, base):
     expect(page.locator('.la-chip')).to_contain_text('今日待复习 1 项')
     panel = page.locator('[data-sidebar-right-session="tutor-flow"] .la-learning')
     expect(panel.locator('.la-map')).to_be_visible(timeout=15000)
+    expect(page.locator('#dsh-session-panel-toggle-tutor-flow')).to_have_attribute('aria-expanded', 'false')
+    page.set_viewport_size(desktop)
     expect(panel.locator('.la-resume')).to_contain_text('Two visitors and three orders')
     expect(panel.locator('.la-progress')).to_have_text('已掌握 0/2')
     # Only the visible next step flows into Planner, never the hidden clue or work paths.

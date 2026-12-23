@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-`@corilo/dsh-todos` 0.14.1 uses Node.js `^24.22.3 || >=26.13.1` and DSH `0.3.0-rc.1`. Direct UI actions require no model key. Agent tools and the page share one personal task database, separate from DSH execution plans and Markdown checklists.
+`@corilo/dsh-todos` 0.14.2 uses Node.js `^24.22.3 || >=26.13.1` and DSH `0.3.0-rc.1`. Direct UI actions require no model key. Agent tools and the page share one personal task database, separate from DSH execution plans and Markdown checklists.
 
 ## Check the data version first
 
@@ -11,7 +11,7 @@
 | First Planner v3 instance | Set `root` to an empty directory. The bundled example and launcher use Planner v3 by default |
 | Existing Planner v3 instance | Keep the same directory. Existing `planner: true` settings can stay |
 | Existing Planner v2 data | **Keep Todos 0.10.1 and the original directory.** v3 cannot open or migrate v2 data. Try v3 in a separate configuration with an empty directory |
-| Existing v1 instance | Keep Todos 0.12.0 with the original directory and omit `planner`. 0.14.1 refuses to open or migrate v1. Preserve browser drafts and use a separate empty directory for v3 |
+| Existing v1 instance | Keep Todos 0.12.0 with the original directory and omit `planner`. 0.14.2 refuses to open or migrate v1. Preserve browser drafts and use a separate empty directory for v3 |
 
 ## Installation and startup
 
@@ -20,7 +20,7 @@ For Notes and Todos together from source, follow the [three-step setup](https://
 ```sh
 npm init -y
 npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.1
-npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.14.1.tgz
+npm install --save-exact --ignore-scripts /absolute/corilo-dsh-todos-0.14.2.tgz
 ```
 
 Save this **v3 configuration** as `todos.patch.yml`. Substitute absolute paths for the entry and data directory. Keep task storage separate from notes, history, credentials and session directories. With Notes, add `notesRoot` under `config` to reject overlapping paths. This setting does not restrict other host tools.

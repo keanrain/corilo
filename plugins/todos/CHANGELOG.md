@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.14.2
+
+- 灵动岛及其会话面板不再显示待办提醒和逾期任务。到期提醒仍可在待办页查看，站内提示和已授权的浏览器通知继续生效。
+  Remove task reminders and overdue items from the session panel and its island. Reminders remain available in Todos, with in-app alerts and browser notifications when permitted.
+
 ## 0.14.1
 
 - 移除左侧栏待办角标，会话面板仍可查看逾期任务和未读提醒。修正提醒样式使用的主题颜色。

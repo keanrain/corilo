@@ -34,6 +34,7 @@ test('standalone todo tarball installs production dependencies and boots real Ha
   const manifest = JSON.parse(await readFile(path.join(plugin, 'package.json'), 'utf8'));
   assert.equal(manifest.peerDependencies['@deepseek-ai/dsh'], '0.3.0-rc.1');
   assert.equal(manifest.dependencies['@deepseek-ai/dsh'], undefined);
+  assert.ok(!manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-session-panel'));
   const patch = path.join(base, 'todos.patch.yml');
   const example = await readFile(path.join(plugin, 'todos.patch.example.yml'), 'utf8');
   await writeFile(patch, example.replaceAll('/absolute/corilo-install', install).replaceAll('/absolute/corilo-instance', base));

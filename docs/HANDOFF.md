@@ -8,6 +8,12 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 待办提醒
+
+`ef1deeb` 移除了 Todos 在灵动岛和会话面板中的提醒与逾期任务。待办页仍可查看和处理提醒，站内提示与已授权的浏览器通知继续生效。后台通过汇总接口读取未读数，打开提醒页时再加载明细。
+
+Todos 的 78 项测试通过，涵盖真实 DSH 0.3.0-rc.1 启动、工具调用、独立安装和模拟通知。Chromium 通过语言切换、Planner、四插件联动及旧应用三套回归。浏览器通知权限与投递使用模拟对象验证。
+
 ## SuperAgent 主会话与任务工作目录
 
 在 `feat/superagent-task-workspaces` 上，`e7b8d5b` 分离主会话和定时任务的目录，`74dc8a9` 为独立 Worker 分配任务目录并处理会话失效。`d15b91c` 修复重试时丢失任务说明和追问的问题。定时任务显式指定的项目路径写入调度指令，已有主会话保留原目录。普通 `/dispatch` 使用任务目录，原地修改项目时用 `/dispatch --here 更新 README`。

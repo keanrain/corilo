@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.15
+
+- 侧栏入口和学习主题面板标题在中文界面显示「学习」，在英文界面显示「learn」。切换聊天时灵动岛侧栏默认收起，仍可手动展开。
+  The sidebar and topics panel now show “学习” in Chinese and “learn” in English. The docked session panel starts closed when switching chats and can be opened manually.
+
 ## 0.4.0-alpha.14
 
 - 侧栏与插件市场使用 Learn anything，会话预设和面板使用 Tutor。简化学习路线与复习文案，新阶段先显示知识点总数。
