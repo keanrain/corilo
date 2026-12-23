@@ -47,10 +47,12 @@ try {
   await rename(dest, join(work, 'original'));
   await dataCommand(['restore', '--directory', dest, '--from', backup, '--apply']);
   await access(join(dest, 'data/learning/topics', check.managed[0], 'learner.sqlite'));
-  await runProfile({
+  const { requests } = await runProfile({
     ...profile, work: join(work, 'reopen'), reuseProfile: true, mock: { turns: [report('continued.md')] },
     env: { ...profile.env, TEST_RESTORE: '1' },
   });
+  assert.ok(requests.some(req => JSON.stringify(req.messages).includes('Continue the report in continued.md.')),
+    'explicit retry delivered the original follow-up to the restored Worker');
   console.log('Restored DSH profile retained the Main Session, Worker files, tutor session, learning progress, materials and memory.');
 } finally { await rm(work, { recursive: true, force: true }); }
 

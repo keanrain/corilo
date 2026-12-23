@@ -29,6 +29,13 @@ test('creating a playbook or custom schedule cannot put a new Main session in th
       : await runtime.createSchedule({ title: 'Custom', prompt: 'Review', kind: 'daily', time: '09:00', cwd: tmpdir() });
     assert.deepEqual(created, [process.cwd()]);
     assert.deepEqual(result.target, { kind: 'session', sessionId: 'main' });
+    assert.ok(result.prompt.includes('Project cwd: ' + JSON.stringify(tmpdir())));
+    assert.match(result.prompt, /superagent_dispatch/);
+    const implicit = playbook
+      ? await runtime.createPlaybookSchedule({ playbookId: 'daily-briefing' })
+      : await runtime.createSchedule({ title: 'Custom', prompt: 'Review', kind: 'daily', time: '09:00' });
+    assert.doesNotMatch(implicit.prompt, /Project cwd:/);
+    await assert.rejects(runtime.createPlaybookSchedule({ playbookId: 'daily-briefing', cwd: 'relative' }), /绝对路径/);
   }
 });
 

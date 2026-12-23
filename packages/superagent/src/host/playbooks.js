@@ -302,6 +302,13 @@ export function formatTiming(entry, locale = 'en') {
   return kind;
 }
 
+// A DSH session target cannot override the bound Main session's directory.
+export function schedulePrompt(prompt, masterSessionId, cwd) {
+  if (!masterSessionId || !cwd) return prompt;
+  return prompt + '\n\nProject cwd: ' + JSON.stringify(cwd)
+    + '\nUse absolute paths under this project for project files. Pass this cwd to superagent_dispatch for work on this project.';
+}
+
 export function buildPlaybookScheduleRequest(
   playbookId,
   { timeZone = 'Asia/Shanghai', time, weekdays, cwd, topic, locale, masterSessionId, masterPreset } = {},
@@ -351,7 +358,7 @@ export function buildPlaybookScheduleRequest(
 
   return {
     title,
-    prompt: playbook.buildPrompt({ cwd: cleanCwd, topic: cleanTopic, locale: lang }),
+    prompt: schedulePrompt(playbook.buildPrompt({ cwd: cleanCwd, topic: cleanTopic, locale: lang }), masterSessionId, cleanCwd),
     timing,
     target,
   };

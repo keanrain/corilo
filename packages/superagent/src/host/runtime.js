@@ -7,6 +7,7 @@ import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemory
 import {
   buildPlaybookScheduleRequest,
   buildScheduleTiming,
+  schedulePrompt,
   formatTiming,
   matchPlaybookId,
   PLAYBOOKS,
@@ -18,7 +19,7 @@ import {
   formatWorkerFollowupMessage,
   formatWorkerInitialMessage,
 } from './prompts.js';
-import { checkWorkingDirectory, fail, SuperagentError } from './store.js';
+import { checkWorkingDirectory, cleanCwd, fail, SuperagentError } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { formatTiming } from './playbooks.js';
@@ -674,7 +675,7 @@ export class SuperagentRuntime {
             this.store.queueMessageToWorker(
               task.id,
               `上一轮遇到瞬时错误（${msg}），这是第 ${updated.transientRetries}/3 次自动续跑，请检查当前进度后继续执行。`,
-              { delayMs },
+              { delayMs, automatic: true },
             );
             void this.pumpEffects();
           } catch {}
@@ -724,6 +725,7 @@ export class SuperagentRuntime {
           this.store.queueMessageToWorker(
             latest.id,
             '你刚才结束了本轮回复，但还没有调用 `superagent_report`。纯文本回复不会被视为任务汇报，请立即调用 `superagent_report` 提交结果（`ready`）、阶段进展（`progress`）或需要确认的问题（`blocked`）。',
+            { automatic: true },
           );
           void this.pumpEffects();
         } catch {}
@@ -1037,6 +1039,13 @@ export class SuperagentRuntime {
     };
   }
 
+  scheduleDirectory(cwd, masterId) {
+    if (cwd != null && (typeof cwd !== 'string' || cwd.trim())) {
+      return cleanCwd(cwd, this.store.getWorkspaces(), join(this.dataRoot, 'tasks'), false);
+    }
+    return masterId ? '' : this.store.getDefaultCwd() || this.defaultCwd;
+  }
+
   async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic, locale } = {}) {
     const svc = this.scheduleService;
     if (!svc || typeof svc.create !== 'function') {
@@ -1054,7 +1063,7 @@ export class SuperagentRuntime {
       timeZone,
       time,
       weekdays,
-      cwd: cwd || this.store.getDefaultCwd() || this.defaultCwd,
+      cwd: this.scheduleDirectory(cwd, masterId),
       topic,
       locale,
       masterSessionId: masterId,
@@ -1187,14 +1196,14 @@ export class SuperagentRuntime {
       masterId = ensured.sessionId;
     }
 
-    const cleanCwd = (typeof cwd === 'string' && cwd.trim()) || this.store.getDefaultCwd() || this.defaultCwd;
+    const project = this.scheduleDirectory(cwd, masterId);
     const target = masterId
       ? { kind: 'session', sessionId: masterId }
       : {
         kind: 'new_once',
         create: {
           ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
-          ...(cleanCwd ? { cwd: cleanCwd } : {}),
+          ...(project ? { cwd: project } : {}),
         },
       };
 
@@ -1202,7 +1211,7 @@ export class SuperagentRuntime {
       return await svc.create(
         {
           title: cleanTitle,
-          prompt: cleanPrompt,
+          prompt: schedulePrompt(cleanPrompt, masterId, project),
           timing: normalizedTiming,
           target,
         },
@@ -1483,20 +1492,12 @@ export class SuperagentRuntime {
           if (handled) this.store.completeEffect(effect.id);
         } catch (error) {
           const msg = error?.message || String(error);
-          if (effect.kind === 'launch_worker' || effect.kind === 'deliver_worker') {
-            const task = this.store.getTask(effect.payload.taskId);
-            const summary = task && this.workerFailure(error, task);
-            if (summary) {
-              if (['queued', 'running'].includes(task.status)) {
-                this.store.recordReport(task.id, { kind: 'failed', summary });
-                this.pumpAgain = true;
-              }
-              this.store.completeEffect(effect.id);
-              continue;
-            }
+          const task = effect.kind !== 'relay_main' && this.store.getTask(effect.taskId);
+          const rejection = task && this.workerFailure(error, task);
+          if (!rejection) this.logger.warn?.(`Effect ${effect.id} (${effect.kind}) failed: ${msg}`);
+          if (this.store.failEffect(effect.id, msg, { rejection, submitted: effect.submitted })) {
+            this.pumpAgain = true;
           }
-          this.logger.warn?.(`Effect ${effect.id} (${effect.kind}) failed: ${msg}`);
-          this.store.failEffect(effect.id, msg);
         }
       }
     } finally {
@@ -1549,7 +1550,8 @@ export class SuperagentRuntime {
       const receipt = await send();
       if (receipt?.childId && receipt.childId !== sessionId) {
         await receipt.dispose?.();
-        throw new WorkerSessionError('执行对话初始化失败：DSH 返回的会话与预留会话不一致。');
+        // A receipt is not a rejection. The other child may already be working.
+        throw new Error('DSH 返回的会话与预留会话不一致。');
       }
       this.acceptWorkerLaunch(sessionId);
     } finally {
@@ -1635,13 +1637,11 @@ export class SuperagentRuntime {
                 await subagents.selectModel(sessionId, { provider, model }, { kind: 'user' }, this.abort.signal);
               } catch {}
             }
-            const text = formatWorkerInitialMessage(task, {
-              retry: Boolean(effect.payload.retry),
-              note: effect.payload.note || '',
-            });
+            const text = formatWorkerInitialMessage(task, effect.payload);
             try {
               const live = this.ctx.get('agents')?.get(sessionId);
               if (live) await this.prepareWorkerAgent(live, task);
+              effect.submitted = true;
               await this.launchNativeWorker(task, sessionId, existingParentId, () =>
                 subagents.sendMessage(parentResolved.agent, sessionId, [{ type: 'text', text }], { signal: this.abort.signal }));
               return true;
@@ -1650,6 +1650,7 @@ export class SuperagentRuntime {
               // Only explicit retries may replace an unusable child. A normal
               // follow-up must never silently replay the original assignment.
               if (effect.payload.retry && (unavailableSession(err?.code) || err instanceof WorkerSessionError)) {
+                effect.submitted = false;
                 sessionId = null;
               } else {
                 throw err;
@@ -1681,12 +1682,10 @@ export class SuperagentRuntime {
           }
 
           this.prepareTaskDirectory(task);
-          const text = formatWorkerInitialMessage(task, {
-            retry: Boolean(effect.payload.retry),
-            note: effect.payload.note || '',
-          });
+          const text = formatWorkerInitialMessage(task, { ...effect.payload, fresh: true });
           const childId = randomUUID();
           try {
+            effect.submitted = true;
             await this.launchNativeWorker(task, childId, masterId, () => subagents.startActivation({
               provider: 'spawn',
               parent: masterAgent,
@@ -1729,10 +1728,11 @@ export class SuperagentRuntime {
         await sc.rename({ sessionId, title: `${roleTag} ${task.title}` });
       } catch {}
 
-      const text = formatWorkerInitialMessage(this.store.getTask(task.id), {
-        retry: Boolean(effect.payload.retry),
-        note: effect.payload.note || '',
+      const text = formatWorkerInitialMessage(task, {
+        ...effect.payload,
+        fresh: sessionId !== task.workerSessionId,
       });
+      effect.submitted = true;
       await sc.prompt(
         {
           requestId: `sa-launch-${effect.id}-${randomUUID().slice(0, 6)}`,
@@ -1763,6 +1763,7 @@ export class SuperagentRuntime {
         const live = this.ctx.get('agents')?.get(task.workerSessionId);
         if (live) await this.prepareWorkerAgent(live, task);
         try {
+          effect.submitted = true;
           await subagents.sendMessage(
             parentResolved.agent,
             task.workerSessionId,
@@ -1780,6 +1781,7 @@ export class SuperagentRuntime {
       if (resolved?.error) throw new WorkerSessionError(resolved.error.message || '无法连接执行对话');
       await this.prepareWorkerAgent(resolved?.agent, task);
 
+      effect.submitted = true;
       await sc.prompt(
         {
           requestId: `sa-msg-${effect.id}`,

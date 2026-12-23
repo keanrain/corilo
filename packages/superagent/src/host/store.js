@@ -47,7 +47,7 @@ export function checkWorkingDirectory(cwd, writable = false) {
   throw fail(`无法使用工作目录：${cwd}。请检查目录、链接和访问权限。`);
 }
 
-function cleanCwd(value, workspaces, tasksDir, writable) {
+export function cleanCwd(value, workspaces, tasksDir, writable) {
   const raw = cleanText(value, { required: true, label: '工作目录' });
   const path = Object.hasOwn(workspaces, raw) ? workspaces[raw] : raw;
   if (!isAbsolute(path)) throw fail('工作目录必须是绝对路径（或已配置的工作区别名）');
@@ -256,6 +256,8 @@ export class SuperagentStore {
   }
 
   transaction(fn) {
+    // Effect settlement and its task report must commit together.
+    if (this.db.isTransaction) return fn();
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -1008,7 +1010,7 @@ export class SuperagentStore {
     });
   }
 
-  queueMessageToWorker(taskId, message, { delayMs = 0 } = {}) {
+  queueMessageToWorker(taskId, message, { delayMs = 0, automatic = false } = {}) {
     const text = cleanText(message, { max: 12000, required: true, label: '消息内容' });
     const now = new Date().toISOString();
 
@@ -1017,6 +1019,7 @@ export class SuperagentStore {
       if (!task) throw fail('任务不存在', 404);
       if (task.status === 'cancelled') throw fail('已取消的任务无法发送消息，请先重试', 409);
 
+      if (task.status === 'failed') this.discardUndelivered(taskId);
       if (!task.workerSessionId) {
         const nextBrief = `${task.brief}\n\n[补充说明]\n${text}`;
         this.db.prepare("UPDATE tasks SET brief = ?, decision_options_json = '[]', updated_at = ? WHERE id = ?").run(nextBrief, now, taskId);
@@ -1037,11 +1040,17 @@ export class SuperagentStore {
       this.enqueueEffect('deliver_worker', taskId, {
         taskId,
         workerSessionId: task.workerSessionId,
+        ...(automatic ? { automatic } : {}),
         text,
       }, delayMs);
 
       return this.getTask(taskId);
     });
+  }
+
+  discardUndelivered(taskId) {
+    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE task_id = ? AND status = 'undelivered'")
+      .run(new Date().toISOString(), taskId);
   }
 
   retryTask(taskId, note = '') {
@@ -1068,10 +1077,15 @@ export class SuperagentStore {
         WHERE id = ?
       `).run(now, taskId);
 
+      // Move only known unsent instructions into this explicit retry, in original order.
+      const unsent = this.db.prepare("SELECT payload_json FROM effects WHERE task_id = ? AND status = 'undelivered' ORDER BY rowid")
+        .all(taskId).map(row => JSON.parse(row.payload_json));
+      this.discardUndelivered(taskId);
+      const notes = task.status === 'failed' ? unsent.map(payload => payload.text || payload.note) : [];
       this.enqueueEffect('launch_worker', taskId, {
         taskId,
         retry: true,
-        note: cleanNote,
+        note: [...notes, cleanNote].filter(Boolean).join('\n\n'),
       });
 
       return this.getTask(taskId);
@@ -1103,7 +1117,7 @@ export class SuperagentStore {
       this.db.prepare(`
         UPDATE effects
         SET status = 'done', updated_at = ?
-        WHERE task_id = ? AND status = 'pending' AND kind IN ('launch_worker', 'deliver_worker')
+        WHERE task_id = ? AND status IN ('pending', 'undelivered') AND kind IN ('launch_worker', 'deliver_worker')
       `).run(now, taskId);
 
       this.db.prepare(`
@@ -1171,23 +1185,41 @@ export class SuperagentStore {
   }
 
   completeEffect(id) {
-    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE id = ? AND status = 'pending'").run(new Date().toISOString(), id);
   }
 
-  failEffect(id, errorMessage, { maxAttempts = 6 } = {}) {
-    const row = this.db.prepare('SELECT attempts FROM effects WHERE id = ?').get(id);
-    if (!row) return;
-    const attempts = row.attempts + 1;
-    const dead = attempts >= maxAttempts;
-    const backoffMs = Math.min(60_000, 2000 * (2 ** Math.min(attempts - 1, 5)));
-    this.db.prepare(`
-      UPDATE effects
-      SET status = ?,
-          attempts = ?,
-          next_at = ?,
-          last_error = ?,
-          updated_at = ?
-      WHERE id = ?
-    `).run(dead ? 'dead' : 'pending', attempts, Date.now() + backoffMs, String(errorMessage || '').slice(0, 1000), new Date().toISOString(), id);
+  failEffect(id, errorMessage, { maxAttempts = 6, rejection, submitted = false } = {}) {
+    return this.transaction(() => {
+      const effect = hydrateEffect(this.db.prepare("SELECT * FROM effects WHERE id = ? AND status = 'pending'").get(id));
+      if (!effect) return false;
+      const attempts = effect.attempts + 1;
+      // Native worker submissions have no idempotency key. Only retry before handoff.
+      const unknown = submitted && !rejection;
+      const terminal = rejection || unknown || attempts >= maxAttempts;
+      const backoffMs = Math.min(60_000, 2000 * (2 ** Math.min(attempts - 1, 5)));
+      const now = new Date().toISOString();
+      this.db.prepare(`
+        UPDATE effects SET status = ?, attempts = ?, next_at = ?, last_error = ?, updated_at = ? WHERE id = ?
+      `).run(terminal ? 'dead' : 'pending', attempts, Date.now() + backoffMs, String(errorMessage || '').slice(0, 1000), now, id);
+      if (!terminal || effect.kind === 'relay_main') return false;
+
+      const task = this.getTask(effect.taskId);
+      if (!task || !['queued', 'running'].includes(task.status)) return false;
+      if (effect.kind === 'deliver_worker' && task.workerSessionId !== effect.payload.workerSessionId) return false;
+
+      // Save rejected user instructions and any follow-ups still waiting behind them.
+      if (!unknown && !effect.payload.automatic && (effect.payload.text || effect.payload.note)) {
+        this.db.prepare("UPDATE effects SET status = 'undelivered' WHERE id = ?").run(id);
+      }
+      this.db.prepare(`
+        UPDATE effects SET status = CASE WHEN json_extract(payload_json, '$.automatic') THEN 'done' ELSE 'undelivered' END,
+          updated_at = ? WHERE task_id = ? AND kind = 'deliver_worker' AND status = 'pending'
+      `).run(now, task.id);
+      const summary = rejection || (unknown
+        ? '执行请求已发出，无法确认是否送达。请先检查执行对话和任务文件，确认进度后再决定是否补发。'
+        : `执行请求连续 ${attempts} 次未能发出，请检查服务后重试。`);
+      this.recordReport(task.id, { kind: 'failed', summary });
+      return true;
+    });
   }
 }

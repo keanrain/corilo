@@ -1,6 +1,6 @@
 // Loaded inside a real Web profile with a synthetic provider.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { send } from '../../packages/learn-anything/test/boot/driver/session.mjs';
@@ -44,7 +44,7 @@ async function check(ctx) {
     const task = await post('tasks/read', { id: taskId });
     assert.equal(task.cwd, join(root, 'assistant/tasks', taskId));
     assert.equal(readFileSync(join(task.cwd, task.artifacts[0].path), 'utf8').trim(), 'Worker wrote report.md');
-    await post('tasks/message', { id: taskId, message: 'Continue the report.' });
+    await post('tasks/retry', { id: taskId });
     await verifyReport(taskId, 'continued.md');
     return;
   }
@@ -53,15 +53,31 @@ async function check(ctx) {
   assert.equal((await topics.summary(topicId)).total, 2);
   const { id } = await post('tasks/dispatch', { title: 'Report', brief: 'Write the report.' });
   await verifyReport(id, 'report.md');
+  const dir = join(root, 'assistant/tasks', id);
+  renameSync(dir, dir + '.moved');
+  try {
+    await post('tasks/message', { id, message: 'Continue the report in continued.md.' });
+    const failed = await waitForTask(id);
+    assert.equal(failed.status, 'failed');
+    assert.ok(failed.error.includes(dir));
+  } finally {
+    renameSync(dir + '.moved', dir);
+  }
+  await coordinator.whenIdle();
   writeFileSync(process.env.TEST_SESSIONS, JSON.stringify({ ...sessions, taskId: id }));
 
-  async function verifyReport(id, name) {
+  async function waitForTask(id) {
     const deadline = Date.now() + 20_000;
     let task;
     do {
       await delay(150);
       task = await post('tasks/read', { id });
     } while (['running', 'queued'].includes(task.status) && Date.now() < deadline);
+    return task;
+  }
+
+  async function verifyReport(id, name) {
+    const task = await waitForTask(id);
     assert.equal(task.status, 'done', task.lastSummary);
     assert.equal(task.cwd, join(root, 'assistant/tasks', id));
     assert.equal(task.artifacts.at(-1)?.path, name);

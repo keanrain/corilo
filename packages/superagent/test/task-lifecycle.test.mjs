@@ -15,7 +15,7 @@ function fixture(t) {
     subagents: {
       getProvider: () => ({}),
       async startActivation(spec) { activations.push(spec); return { childId: spec.childId }; },
-      async sendMessage(_parent, id) { messages.push(id); },
+      async sendMessage(_parent, id, content) { messages.push({ id, text: content[0].text }); },
     },
     sessionController: {
       async resolveAgent(id) { return { agent: { id } }; },
@@ -75,6 +75,7 @@ test('worker folders wait for native capacity and survive replacing a child on e
   assert.equal(activations[1].parent.id, 'new-main');
   assert.notEqual(activations[1].childId, activations[0].childId);
   assert.equal(activations[1].cwd, task.cwd);
+  assert.match(activations[1].prompt[0].text, /Write report/);
   assert.equal(readFileSync(file, 'utf8'), 'v1');
   store.cancelTask(task.id);
   assert.equal(existsSync(file), true);
@@ -86,7 +87,9 @@ test('a missing original directory blocks both delivery and retry until restored
   await pump();
   const saved = join(root, 'moved');
   renameSync(task.cwd, saved);
-  store.queueMessageToWorker(task.id, 'follow up');
+  store.queueMessageToWorker(task.id, 'first correction');
+  store.queueMessageToWorker(task.id, 'second correction');
+  store.queueMessageToWorker(task.id, 'internal nudge', { automatic: true });
   await pump();
   assert.equal(store.getTask(task.id).status, 'failed');
   assert.ok(store.getTask(task.id).error.includes(task.cwd));
@@ -97,9 +100,16 @@ test('a missing original directory blocks both delivery and retry until restored
   assert.equal(activations.length, 1);
   assert.deepEqual(messages, []);
   renameSync(saved, task.cwd);
+  store.retryTask(task.id, 'latest note');
+  await pump();
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].id, activations[0].childId);
+  assert.match(messages[0].text, /first correction\n\nsecond correction\n\nlatest note/);
+  assert.doesNotMatch(messages[0].text, /Write report|internal nudge/);
+  store.recordReport(task.id, { kind: 'ready', summary: 'Fixed' });
   store.retryTask(task.id);
   await pump();
-  assert.deepEqual(messages, [activations[0].childId]);
+  assert.doesNotMatch(messages[1].text, /correction|latest note/);
 });
 
 test('first launch rejects foreign files, a deleted project, and linked parent directories', async t => {
@@ -123,6 +133,12 @@ test('first launch rejects foreign files, a deleted project, and linked parent d
   assert.equal(store.getTask(linked.id).status, 'failed');
   assert.equal(existsSync(join(root, linked.id)), false);
   assert.deepEqual(activations, []);
+
+  renameSync(join(root, 'other'), project);
+  store.retryTask(explicit.id, 'Check files first');
+  await pump();
+  assert.equal(activations[0].cwd, project);
+  assert.match(activations[0].prompt[0].text, /Write report.*Check files first/s);
 });
 
 for (const code of ['NOT_FOUND', 'CONTINUATION_UNAVAILABLE', 'UNAUTHORIZED', 'NOT_RESUMABLE', 'session/not-found']) {
@@ -137,7 +153,12 @@ for (const code of ['NOT_FOUND', 'CONTINUATION_UNAVAILABLE', 'UNAUTHORIZED', 'NO
     assert.equal(store.getTask(task.id).status, 'failed');
     assert.equal(store.getDecisionInbox()[0].id, task.id);
     assert.equal(activations.length, 1);
-    assert.equal(store.db.prepare("SELECT status FROM effects WHERE kind='deliver_worker'").get().status, 'done');
+    assert.equal(store.db.prepare("SELECT status FROM effects WHERE kind='deliver_worker'").get().status, 'undelivered');
+    if (code === 'NOT_RESUMABLE') {
+      store.retryTask(task.id);
+      await pump();
+      assert.match(activations[1].prompt[0].text, /Write report.*follow up/s);
+    }
     if (code === 'UNAUTHORIZED') {
       store.retryTask(task.id);
       await pump();
@@ -153,14 +174,65 @@ test('a busy service leaves the delivery queued and transient errors still back 
   await pump();
   const delivery = store.db.prepare("SELECT status, attempts FROM effects WHERE kind='deliver_worker'");
   store.queueMessageToWorker(task.id, 'follow up');
-  let code = 'CAPACITY_EXCEEDED';
-  services.subagents.sendMessage = async () => { throw Object.assign(new Error(code), { code }); };
+  services.subagents.sendMessage = async () => { throw Object.assign(new Error('busy'), { code: 'CAPACITY_EXCEEDED' }); };
   await pump();
   assert.deepEqual({ ...delivery.get() }, { status: 'pending', attempts: 0 });
-  code = 'ETIMEDOUT';
+  const resolve = services.sessionController.resolveAgent;
+  services.sessionController.resolveAgent = async () => { throw new Error('ETIMEDOUT'); };
   await pump();
   assert.deepEqual({ ...delivery.get() }, { status: 'pending', attempts: 1 });
   assert.equal(store.getTask(task.id).status, 'running');
+  services.sessionController.resolveAgent = resolve;
+  let calls = 0;
+  services.subagents.sendMessage = async () => { calls++; throw new Error('ETIMEDOUT'); };
+  store.db.prepare("UPDATE effects SET next_at = 0 WHERE kind = 'deliver_worker'").run();
+  await pump();
+  await pump();
+  assert.equal(calls, 1);
+  assert.match(store.getTask(task.id).error, /无法确认是否送达/);
+  const sent = [];
+  services.subagents.sendMessage = async (_parent, _id, content) => sent.push(content[0].text);
+  store.retryTask(task.id);
+  await pump();
+  assert.doesNotMatch(sent[0], /follow up/);
+});
+
+for (const kind of ['launch_worker', 'deliver_worker']) {
+  test(kind + ' stops after six pre-submission failures and requests a decision', async t => {
+    const { queue, pump, services, store, activations, messages } = fixture(t);
+    const task = queue();
+    if (kind === 'deliver_worker') {
+      await pump();
+      store.queueMessageToWorker(task.id, 'check appendix');
+    }
+    const resolve = services.sessionController.resolveAgent;
+    services.sessionController.resolveAgent = async () => { throw new Error('temporary outage'); };
+    for (let i = 1; i <= 6; i++) {
+      store.db.prepare('UPDATE effects SET next_at = 0 WHERE kind = ?').run(kind);
+      await pump();
+      if (i < 6) assert.notEqual(store.getTask(task.id).status, 'failed');
+    }
+    assert.equal(store.getTask(task.id).status, 'failed');
+    assert.equal(store.getDecisionInbox()[0].id, task.id);
+    assert.match(store.getTask(task.id).error, /连续 6 次/);
+    assert.ok(!store.dueEffects(Infinity).some(effect => effect.kind === kind));
+    services.sessionController.resolveAgent = resolve;
+    store.retryTask(task.id);
+    await pump();
+    if (kind === 'deliver_worker') assert.match(messages[0].text, /check appendix/);
+    else assert.match(activations[0].prompt[0].text, /Write report/);
+  });
+}
+
+test('a timeout after requesting a new native child does not launch it twice', async t => {
+  const { queue, pump, services, store } = fixture(t);
+  const task = queue();
+  let calls = 0;
+  services.subagents.startActivation = async () => { calls++; throw new Error('ETIMEDOUT'); };
+  await pump();
+  assert.equal(store.getTask(task.id).status, 'failed');
+  assert.ok(!store.dueEffects(Infinity).some(effect => effect.kind === 'launch_worker'));
+  assert.equal(calls, 1);
 });
 
 test('follow-up cannot write in a different live directory even if the original still exists', async t => {
@@ -174,4 +246,78 @@ test('follow-up cannot write in a different live directory even if the original 
   await pump();
   assert.match(store.getTask(task.id).error, /工作目录已改变/);
   assert.deepEqual(messages, []);
+});
+
+test('a cancelled delivery and a failed Main relay cannot overwrite later task state', async t => {
+  const { queue, pump, services, store, messages } = fixture(t);
+  const task = queue();
+  await pump();
+  const send = services.subagents.sendMessage;
+  services.subagents.sendMessage = async () => {
+    store.cancelTask(task.id);
+    store.retryTask(task.id, 'resume explicitly');
+    throw new Error('late failure');
+  };
+  store.queueMessageToWorker(task.id, 'cancel this');
+  await pump();
+  assert.equal(store.getTask(task.id).status, 'queued');
+  services.subagents.sendMessage = send;
+  await pump();
+  assert.match(messages[0].text, /resume explicitly/);
+  assert.doesNotMatch(messages[0].text, /cancel this/);
+  store.recordReport(task.id, { kind: 'ready', summary: 'Complete' });
+  const relay = store.dueEffects().find(effect => effect.kind === 'relay_main');
+  store.failEffect(relay.id, 'Main unavailable', { maxAttempts: 1 });
+  assert.equal(store.getTask(task.id).status, 'done');
+});
+
+test('session-controller fallback sends the brief only to a fresh retry session', async t => {
+  const { root, queue, pump, services, store } = fixture(t);
+  delete services.subagents;
+  const tools = [];
+  const agent = {
+    id: 'fallback',
+    meta: { agentPreset: 'superagent-worker' },
+    ctx: {
+      tools: { register(tool) { tools.push(tool); }, getAll: () => tools },
+      systemPrompt: { section() {} },
+    },
+  };
+  services.sessionController.create = async () => ({ sessionId: agent.id });
+  services.sessionController.resolveAgent = async id => ({ agent: id === agent.id ? agent : { id } });
+  const prompts = [];
+  services.sessionController.prompt = async req => {
+    if (req.sessionId === 'fallback') prompts.push(req.content[0].text);
+  };
+  const project = join(root, 'project');
+  mkdirSync(project);
+  const task = queue({ cwd: project });
+  renameSync(project, project + '.moved');
+  await pump();
+  renameSync(project + '.moved', project);
+  store.retryTask(task.id);
+  await pump();
+  assert.match(prompts[0], /Write report/);
+  store.recordReport(task.id, { kind: 'failed', summary: 'stopped' });
+  store.retryTask(task.id, 'resume with care');
+  await pump();
+  assert.match(prompts[1], /resume with care/);
+  assert.doesNotMatch(prompts[1], /Write report/);
+});
+
+test('a mismatched retry receipt cannot trigger a second native activation', async t => {
+  const { queue, pump, services, store, activations } = fixture(t);
+  const task = queue();
+  await pump();
+  store.recordReport(task.id, { kind: 'failed', summary: 'Interrupted' });
+  let disposed = false;
+  services.subagents.sendMessage = async () => ({
+    childId: 'unexpected',
+    dispose() { disposed = true; },
+  });
+  store.retryTask(task.id);
+  await pump();
+  assert.ok(disposed);
+  assert.equal(activations.length, 1);
+  assert.match(store.getTask(task.id).error, /无法确认是否送达/);
 });

@@ -119,12 +119,13 @@ export function buildWorkerPrompt(task) {
   return lines.join('\n');
 }
 
-export function formatWorkerInitialMessage(task, { retry = false, note = '' } = {}) {
+export function formatWorkerInitialMessage(task, { retry = false, fresh = false, note = '' } = {}) {
   if (retry) {
     const parts = [
       `[Superagent Retry] Task \`${task.id}\`: ${task.title}`,
       'Inspect the current workspace and prior progress before continuing; do not repeat already completed side effects.',
     ];
+    if (fresh) parts.push('', 'Original assignment:', task.brief);
     if (note) parts.push('', `Additional instructions:\n${note}`);
     parts.push('', 'Remember to call `superagent_report` when ready, blocked, or failed.');
     return parts.join('\n');

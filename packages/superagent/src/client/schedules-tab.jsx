@@ -164,7 +164,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         time,
         locale: isZh ? 'zh' : 'en',
         ...(pb.defaultKind === 'weekly' ? { weekdays } : {}),
-        ...(cwd ? { cwd } : {}),
+        ...(pb.needsCwd && cwd ? { cwd } : {}),
         ...(topic.trim() ? { topic: topic.trim() } : {}),
       });
       setConfiguringId(current => current === pb.id ? '' : current);

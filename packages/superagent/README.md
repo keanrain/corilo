@@ -51,7 +51,8 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.8.1.tgz
 - 新主对话默认使用实例的 `workspace/`。独立安装默认使用宿主启动目录。在设置里指定的目录优先于插件 `defaultCwd`，清空设置后恢复配置值或默认值。已有会话保留原目录。
 - `/dispatch 整理一份行业报告` 会在 Worker 开始执行时创建 `assistant/tasks/<任务编号>/`。独立安装使用 SuperAgent 数据目录下的 `tasks/<任务编号>/`。每个可写任务默认有自己的目录，主对话的默认目录不再决定独立任务的写入位置。
 - `/dispatch --here 更新 README` 使用当前会话的工作目录。通过 `superagent_dispatch` 或 `tasks/dispatch` 指定已有项目时，传入绝对路径或已配置的别名 `cwd`。多个任务指定同一项目会共享文件。只读调研省略 `cwd` 时依次使用调用方、运行中的已绑定主会话、主助手默认目录。
-- 追问和重试沿用原目录。如果目录丢失，先恢复到原路径，再从「需要你处理」中重试。原会话失效时，先核对已有成果再决定是否重试。取消任务和清空记录都会保留磁盘文件。
+- 追问和重试沿用原目录。目录丢失时，先恢复到原路径，再从「需要你处理」中重试。重试会带上明确未送达的追问。需要新建执行对话时，还会附上原任务说明。若提示无法确认是否送达，请先核对对话和文件，再决定是否补发。取消任务和清空记录都会保留磁盘文件。
+- 通过 `schedules/create` 或 `schedules/playbook` 指定项目 `cwd` 时，绑定的主对话保留原目录。定时指令会写明项目绝对路径，并要求分派项目工作时传入该路径。
 - 目录决定相对路径的起点，文件访问仍由 DSH 管理。实例备份会拒绝工作目录中的软链接、硬链接和特殊文件。请将带链接的依赖环境放在实例外，并另行备份外部项目。
 
 ## 调度与数据
@@ -106,7 +107,8 @@ New Main sessions use `workspace/` in a managed instance or the host startup dir
 
 - `/dispatch Write a market report` creates `assistant/tasks/<task-id>/` when the Worker starts. Standalone installations use `tasks/<task-id>/` inside the SuperAgent data directory. A new writable task gets its own directory even when you set a Main directory.
 - `/dispatch --here Update README` targets the current session directory. Pass an absolute project path or configured alias as `cwd` to `superagent_dispatch` or `tasks/dispatch` for an existing project. Two tasks targeting that project share files. Read-only research without a target uses the caller's directory, the live bound Main directory, or the Main default, in that order.
-- Follow-ups and retries keep the original directory. Restore a missing directory at the same path before retrying. Review prior work before retrying a lost session. Cancelling a task or clearing its record leaves its files on disk.
+- Follow-ups and retries keep the original directory. Restore a missing directory at the same path before retrying. Retry includes follow-ups confirmed undelivered. A new Worker session also receives the original brief. If delivery is uncertain, check the conversation and files before resending. Cancelling a task or clearing its record leaves its files on disk.
+- A project `cwd` passed to `schedules/create` or `schedules/playbook` leaves the bound Main directory unchanged. The schedule prompt identifies the absolute project path and asks Main to pass it to Workers handling that project.
 - DSH controls file access. Instance snapshots reject links and special files in working directories. Keep linked dependency trees outside the instance and back up external projects separately.
 
 ## 源码开发 / Development
