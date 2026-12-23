@@ -32,7 +32,7 @@ try {
       { name: 'ingest_material', input: { path: 'lesson.md' } },
       { name: 'learn_map', input: map },
       { name: 'learn_note', input: { action: 'save', kpId: 'count', intuition: 'Count orders.' } },
-    ], answer: 'Saved.' }] },
+    ], answer: 'Saved.' }, report('report.md')] },
   });
   const check = await dataCommand(['check', '--directory', paths.instance]);
   assert.equal(check.initialized, 1);
@@ -48,8 +48,15 @@ try {
   await dataCommand(['restore', '--directory', dest, '--from', backup, '--apply']);
   await access(join(dest, 'data/learning/topics', check.managed[0], 'learner.sqlite'));
   await runProfile({
-    ...profile, work: join(work, 'reopen'), reuseProfile: true, mock: { turns: [] },
+    ...profile, work: join(work, 'reopen'), reuseProfile: true, mock: { turns: [report('continued.md')] },
     env: { ...profile.env, TEST_RESTORE: '1' },
   });
-  console.log('Restored DSH profile retained the Main Session, tutor session, learning progress, materials and memory.');
+  console.log('Restored DSH profile retained the Main Session, Worker files, tutor session, learning progress, materials and memory.');
 } finally { await rm(work, { recursive: true, force: true }); }
+
+function report(path) {
+  return { plan: [
+    { name: 'write', input: { file_path: path, content: 'Worker wrote ' + path } },
+    { name: 'superagent_report', input: { status: 'ready', summary: 'Saved ' + path, artifacts: [{ label: 'Report', path }] } },
+  ] };
+}

@@ -82,10 +82,13 @@ try {
   assert.ok(existsSync(dbPath), 'superagent.db should be persisted on disk');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbPath, { readOnly: true });
-  const tasks = db.prepare('SELECT id, title, status, role, total_tokens FROM tasks').all();
+  const tasks = db.prepare('SELECT id, title, status, role, cwd, total_tokens FROM tasks').all();
   db.close();
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].status, 'done');
+  assert.equal(tasks[0].cwd, join(dirname(dbPath), 'tasks', tasks[0].id));
+  assert.equal(readFileSync(join(tasks[0].cwd, 'boot-report.md'), 'utf8').trim(), 'Native worker report');
+  assert.equal(existsSync(join(work, 'ws', 'boot-report.md')), false);
   assert.ok(tasks[0].total_tokens > 0, `expected > 0 tokens logged in SQLite, got ${tasks[0].total_tokens}`);
 
   const workerReqs = requests.filter((r) => String(JSON.stringify(r.system || '')).includes('Superagent Worker Assignment'));

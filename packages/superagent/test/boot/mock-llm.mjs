@@ -22,6 +22,12 @@ function decide(j) {
   const userMsgsText = JSON.stringify((j.messages || []).filter((m) => m.role === 'user'));
 
   if (sys.includes('Superagent Worker Assignment')) {
+    if (!called.includes('write')) {
+      return [{
+        type: 'tool_use', id: `tu_${n}_write`, name: 'write',
+        input: { file_path: 'boot-report.md', content: 'Native worker report' },
+      }];
+    }
     if (!called.includes('superagent_report')) {
       return [{
         type: 'tool_use',
@@ -30,7 +36,7 @@ function decide(j) {
         input: {
           status: 'ready',
           summary: 'Boot worker completed and verified task cleanly.',
-          artifacts: [{ label: 'Boot Report', path: '/tmp/boot-report.md', kind: 'file' }],
+          artifacts: [{ label: 'Boot Report', path: 'boot-report.md', kind: 'file' }],
         },
       }];
     }

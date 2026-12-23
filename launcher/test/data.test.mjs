@@ -62,6 +62,34 @@ test('new instances isolate the stores and an offline snapshot verifies every by
   await assert.rejects(access(target));
 });
 
+test('SuperAgent extraction includes task files, rejects links and leaves main documents out', async t => {
+  const { paths, run, base, backup } = await fixture(t);
+  const db = new SuperagentStore(join(paths.superagent, 'superagent.sqlite'));
+  const task = db.createTask({ title: 'Test', brief: 'Verify snapshot' }, { tasksDir: join(paths.assistant, 'tasks') });
+  db.close();
+  await mkdir(task.cwd, { recursive: true });
+  await mkdir(paths.workspace);
+  const file = join(task.cwd, 'report.md');
+  const linkPath = join(task.cwd, 'link');
+  await writeFile(file, 'worker');
+  await writeFile(join(paths.workspace, 'report.md'), 'main');
+  for (const make of [symlink, link]) {
+    await make(file, linkPath);
+    await assert.rejects(run('backup', '--output', backup), /link/);
+    await assert.rejects(access(backup));
+    await rm(linkPath);
+  }
+  await run('backup', '--output', backup);
+  const target = join(base, 'extracted');
+  await dataCommand(['restore', '--from', backup, '--directory', target, '--plugin', 'superagent', '--apply']);
+  assert.equal(await readFile(join(target, 'assistant/tasks', task.id, 'report.md'), 'utf8'), 'worker');
+  await assert.rejects(access(join(target, 'workspace')));
+  const copy = new DatabaseSync(join(target, 'data/superagent/superagent.sqlite'), { readOnly: true });
+  try {
+    assert.equal(copy.prepare('SELECT cwd FROM tasks WHERE id = ?').get(task.id).cwd, task.cwd);
+  } finally { copy.close(); }
+});
+
 test('explicit migration preserves workspace paths, sessions, plugin identity and an exact rollback copy', async t => {
   const { paths, run, root, base, backup } = await fixture(t, true);
   assert.equal(environment(paths).CORILO_INSTANCE_ROOT, undefined);

@@ -46,6 +46,14 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.8.1.tgz
 
 在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.14` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
 
+### 任务文件放在哪里
+
+- 新主对话默认使用实例的 `workspace/`。独立安装默认使用宿主启动目录。在设置里指定的目录优先于插件 `defaultCwd`，清空设置后恢复配置值或默认值。已有会话保留原目录。
+- `/dispatch 整理一份行业报告` 会在 Worker 开始执行时创建 `assistant/tasks/<任务编号>/`。独立安装使用 SuperAgent 数据目录下的 `tasks/<任务编号>/`。每个可写任务默认有自己的目录，主对话的默认目录不再决定独立任务的写入位置。
+- `/dispatch --here 更新 README` 使用当前会话的工作目录。通过 `superagent_dispatch` 或 `tasks/dispatch` 指定已有项目时，传入绝对路径或已配置的别名 `cwd`。多个任务指定同一项目会共享文件。只读调研省略 `cwd` 时依次使用调用方、运行中的已绑定主会话、主助手默认目录。
+- 追问和重试沿用原目录。如果目录丢失，先恢复到原路径，再从「需要你处理」中重试。原会话失效时，先核对已有成果再决定是否重试。取消任务和清空记录都会保留磁盘文件。
+- 目录决定相对路径的起点，文件访问仍由 DSH 管理。实例备份会拒绝工作目录中的软链接、硬链接和特殊文件。请将带链接的依赖环境放在实例外，并另行备份外部项目。
+
 ## 调度与数据
 
 - **概览**提供快速提问栏、当前关注目标（`superagent_goals`）以及按「需要你处理、进行中、近期完成」分组的后台任务（已取消记录默认折叠）。主对话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
@@ -91,6 +99,15 @@ Install Tutor `0.4.0-alpha.14` in the same DSH Web profile to open topics, resum
 With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main chat workspace behavior is unchanged.
 
 The standalone default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
+
+### Task files
+
+New Main sessions use `workspace/` in a managed instance or the host startup directory in a standalone installation. A saved directory overrides the plugin's `defaultCwd`. Clear the setting to use the configured or built-in default. Existing sessions keep their directories.
+
+- `/dispatch Write a market report` creates `assistant/tasks/<task-id>/` when the Worker starts. Standalone installations use `tasks/<task-id>/` inside the SuperAgent data directory. A new writable task gets its own directory even when you set a Main directory.
+- `/dispatch --here Update README` targets the current session directory. Pass an absolute project path or configured alias as `cwd` to `superagent_dispatch` or `tasks/dispatch` for an existing project. Two tasks targeting that project share files. Read-only research without a target uses the caller's directory, the live bound Main directory, or the Main default, in that order.
+- Follow-ups and retries keep the original directory. Restore a missing directory at the same path before retrying. Review prior work before retrying a lost session. Cancelling a task or clearing its record leaves its files on disk.
+- DSH controls file access. Instance snapshots reject links and special files in working directories. Keep linked dependency trees outside the instance and back up external projects separately.
 
 ## 源码开发 / Development
 
