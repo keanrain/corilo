@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.8.1.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.3.0-rc.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.9.0.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.8.1.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.9.0.tgz
 ```
 
 包内 `cordis.patch.yml` 注册主对话、执行和只读调研三个预设。若手动配置 DSH，请保留整份补丁中的预设。源码的 `init:corilo` 只配置 Notes 与 Todos。
