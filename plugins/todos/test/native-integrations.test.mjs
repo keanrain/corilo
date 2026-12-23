@@ -687,7 +687,7 @@ test("package.json injects settings-general and built lib/client.js registers se
   assert.equal(icon.disposed, true);
 });
 
-test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scopes activityDismissMap, filters/caps @task, emits Undo/todo toasts, and enforces ProposeTodosCard validation parity", async () => {
+test("built lib/client.js guards syncFromPlanner, keeps reminders out of the session panel, filters/caps @task, emits reminder/todo toasts, and enforces ProposeTodosCard validation parity", async () => {
   const pkgRoot = fileURLToPath(new URL("../", import.meta.url));
   const pkg = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
   assert.ok(pkg.files.includes("smart-date.mjs"), "package.json files must include smart-date.mjs");
@@ -774,7 +774,6 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
   const eventHandlers = new Map();
   let taskTriggerSource = null;
   let actionCardSpec = null;
-  let reminderActivity = null;
 
   const ctx = {
     effect(fn) {
@@ -783,17 +782,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       return () => { if (typeof cleanup === "function") cleanup(); };
     },
     inject(deps, fn) {
-      if (deps.includes("sessionPanelActivities")) {
-        fn({
-          effect: this.effect,
-          sessionPanelActivities: {
-            register(spec) {
-              reminderActivity = spec;
-              return () => {};
-            },
-          },
-        });
-      }
+      assert.ok(!deps.includes("sessionPanelActivities"), "Todos must not register session activities");
       if (Array.isArray(deps) && deps.includes("inputTriggers")) {
         fn({
           effect: (e) => { const c = e(); if (typeof c === "function") effects.push(c); },
@@ -854,9 +843,9 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     },
   };
 
-  const updateCalls = [];
   const listQueries = [];
   const claimPages = [];
+  let reminderListRequests = 0;
   let claimItems = [
     { id: "notif-1", source: { id: "task-1", title: "Overdue & reminded", status: "open" }, missed: false },
   ];
@@ -904,10 +893,8 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       };
     }
     if (method === "reminders/list") {
+      reminderListRequests++;
       return { ok: true, json: async () => ({ ok: true, value: { items: unreadItems } }) };
-    }
-    if (method === "reminders/read") {
-      return { ok: true, json: async () => ({ ok: true, value: { ok: true } }) };
     }
     if (method === "tasks/list") {
       listQueries.push(body);
@@ -942,26 +929,6 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
           }),
         };
       }
-      return {
-        ok: true,
-        json: async () => ({
-          ok: true,
-          value: {
-            id: body.id,
-            title: "Task to defer",
-            status: "open",
-            priority: "normal",
-            startAt: "2026-12-10",
-            endAt: null,
-            allDay: true,
-            reminderAt: "2026-12-10T01:00:00Z",
-          },
-        }),
-      };
-    }
-    if (method === "tasks/update") {
-      updateCalls.push(body);
-      return { ok: true, json: async () => ({ ok: true, value: { id: body.id, ...body.patch } }) };
     }
     return { ok: true, json: async () => ({ ok: true, value: {} }) };
   };
@@ -971,15 +938,13 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     const section = registeredSlots.find((s) => s.options?.name === "settings.section" && s.options?.id === "corilo-todos");
     const controller = section.options.inject().controller;
 
-    // 1. Deduplicated badgeCount + calm reminder toast (success = true)
+    // Background reminders use the summary and toast without publishing task details.
     await controller.ensureApi();
     await controller.poll({ claim: true });
-    // task-1 is BOTH overdue AND unread reminder; task-2 is unread reminder -> unique count is 2 (not 3)!
-    assert.equal(controller.getSnapshot().badgeCount, 2);
-    assert.equal(reminderActivity.showOnIsland, false);
-    const activityItems = reminderActivity.observe("sess-A").getSnapshot();
-    assert.deepEqual(Array.from(activityItems, (item) => item.id), ["task-1", "task-2"]);
-    assert.ok(activityItems.every((item) => item.status === "attention"));
+    assert.equal(controller.getSnapshot().overdueCount, 1);
+    assert.equal(controller.getSnapshot().summary.unreadReminders, 2);
+    assert.equal(reminderListRequests, 0);
+    assert.ok(!registeredSlots.some(slot => slot.options?.name?.startsWith("conversation.session.panel.activity.")));
     const reminderToast = toasts.find((t) => t.text === "Overdue & reminded");
     assert.ok(reminderToast, "Claimed reminder should emit a toast");
     assert.equal(reminderToast.success, true, "Reminder toast must use calm success=true tone");
@@ -1001,7 +966,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     assert.match(toasts[0].text, /5 条待办提醒已到期/);
     assert.equal(notifications.length, 1);
     assert.equal(notifications[0].title, toasts[0].text);
-    assert.equal(reminderActivity.observe("sess-A").getSnapshot().length, 5);
+    assert.equal(controller.getSnapshot().summary.unreadReminders, 5);
     await toasts[0].action.run();
     const destination = controller.consumePendingOpenTask();
     assert.equal(destination.description, "open reminders");
@@ -1015,13 +980,6 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
     unreadItems = initialUnread;
     await controller.poll({ claim: false });
 
-    // 2. Session-scoped activityDismissMap + inject(sessionId) + compact icon-only row action
-    const actionsSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.actions");
-    const contentSlot = registeredSlots.find((s) => s.options?.name === "conversation.session.panel.activity.item.content");
-    assert.deepEqual(Object.keys(actionsSlot.options.inject("sess-A")).sort(), ["controller", "sessionId"]);
-    assert.equal(actionsSlot.options.inject("sess-A").sessionId, "sess-A");
-    assert.equal(contentSlot.options.inject("sess-B").sessionId, "sess-B");
-
     const { renderToStaticMarkup } = await import("react-dom/server");
     const settingsHtml = renderToStaticMarkup(React.createElement(section.Component, { controller }));
     assert.match(settingsHtml, /任务和提醒保存在本机/);
@@ -1031,72 +989,14 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       0,
       "Todos client must not register sidebar.panellist.trailing badge",
     );
-    const actionHtml = renderToStaticMarkup(
-      React.createElement(actionsSlot.Component, {
-        itemId: "task-1",
-        controller,
-        sessionId: "sess-A",
-      }),
-    );
-    assert.equal((actionHtml.match(/<button\b/g) || []).length, 1, "Collapsed activity row must render only one compact icon button");
-    assert.match(actionHtml, /class="corilo-todos-activity-icon-btn"/);
-    assert.match(actionHtml, /aria-label="完成：Overdue &amp; reminded"/);
-    assert.match(actionHtml, /<svg\b/);
-    assert.doesNotMatch(actionHtml, />完成</, "Collapsed row must not render inline text buttons");
-    assert.doesNotMatch(actionHtml, />明天</, "Collapsed row must not render inline defer text button");
 
-    let dismissedA = 0;
-    let dismissedB = 0;
-    const unregA = controller.registerActivityDismiss("sess-A", "item-1", () => { dismissedA++; });
-    const unregB = controller.registerActivityDismiss("sess-B", "item-1", () => { dismissedB++; });
-    controller.dismissActivityOverlay("sess-A", "item-1");
-    assert.equal(dismissedA, 1);
-    assert.equal(dismissedB, 0, "Dismissing sess-A must never dismiss sess-B");
-    unregA();
-    unregB();
-
-    // 3. /todo command/executed emits localized toast with Open Todos action
+    // /todo command/executed emits localized toast with Open Todos action
     toasts.length = 0;
     eventHandlers.get("command/executed")?.("sess-A", "todo", { kind: "success", text: "Added" });
     const cmdToast = toasts.find((t) => t.action?.label === "打开待办");
     assert.ok(cmdToast, "/todo command/executed must emit a toast with 打开待办 action");
 
-    // 4. Island complete & defer emit Undo toasts that revert state
-    toasts.length = 0;
-    updateCalls.length = 0;
-    await controller.completeActivityItem({
-      id: "task-1",
-      taskId: "task-1",
-      task: { id: "task-1", title: "Overdue & reminded", status: "open" },
-      notificationIds: ["notif-1"],
-    });
-    const completeUndo = toasts.find((t) => t.action?.label === "撤销");
-    assert.ok(completeUndo, "completeActivityItem must emit an Undo toast");
-    await completeUndo.action.run();
-    assert.deepEqual(updateCalls.at(-1), { id: "task-1", patch: { status: "open" } });
-
-    toasts.length = 0;
-    updateCalls.length = 0;
-    await controller.rescheduleActivityItemToTomorrow({
-      id: "task-defer",
-      taskId: "task-defer",
-      task: { id: "task-defer", title: "Task to defer", status: "open" },
-      notificationIds: [],
-    });
-    const deferUndo = toasts.find((t) => t.action?.label === "撤销");
-    assert.ok(deferUndo, "rescheduleActivityItemToTomorrow must emit an Undo toast");
-    await deferUndo.action.run();
-    assert.deepEqual(updateCalls.at(-1), {
-      id: "task-defer",
-      patch: {
-        startAt: "2026-12-10",
-        endAt: null,
-        allDay: true,
-        reminderAt: "2026-12-10T01:00:00Z",
-      },
-    });
-
-    // 5. syncFromPlanner pollAgain when called while poll() is in flight + syncGen stale-response guard
+    // syncFromPlanner pollAgain when called while poll() is in flight + syncGen stale-response guard
     await controller.poll({ claim: false });
     let releaseFirstSummary;
     let firstSummaryStarted;
@@ -1161,14 +1061,14 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       todayItems: [],
       mutated: true,
     });
-    assert.equal(controller.getSnapshot().badgeCount, 0);
+    assert.equal(controller.getSnapshot().overdueCount, 0);
     releaseStaleToday();
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(controller.getSnapshot().badgeCount, 0, "Stale syncFromPlanner follow-up must be ignored by syncGen");
-    assert.equal(controller.getSnapshot().overdueTasks.length, 0);
+    assert.equal(controller.getSnapshot().overdueCount, 0, "Stale syncFromPlanner follow-up must be ignored by syncGen");
+    assert.equal(controller.getSnapshot().todayTasks.length, 0);
     fetchHandler = origFetch;
 
-    // 6. @task prefix filtering, bare-@ cap (10, overdue/today first), TaskTriggerIcon, rich serialize, openReference error toast
+    // @task prefix filtering, bare-@ cap (10, overdue/today first), TaskTriggerIcon, rich serialize, openReference error toast
     for (const excluded of ["note", "notes", "笔记", "note:abc", "notes:foo", "笔记:计划"]) {
       const res = await taskTriggerSource.candidates(null, { query: excluded, signal: undefined });
       assert.equal(res.length, 0, `@${excluded} must exclude task candidates`);
@@ -1204,7 +1104,7 @@ test("built lib/client.js deduplicates badgeCount, guards syncFromPlanner, scope
       "openReference failure must surface an error toast",
     );
 
-    // 7. ProposeTodosCard client validation parity via taskValue()
+    // ProposeTodosCard client validation parity via taskValue()
     assert.ok(actionCardSpec && typeof actionCardSpec.Body === "function");
     const fallbackEl = React.createElement("div", { id: "fallback" }, "fallback");
     const renderCard = (props) => {

@@ -2,7 +2,6 @@ import { claimReminderBatch, OPEN_REMINDERS, readNotificationPermission } from '
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { uiError, uiText, useTodosLocale } from './i18n.mjs';
 import { createPlannerApi, PLANNER_READ_TIMEOUT_MS } from './planner-api.mjs';
-import { Temporal, dayAt } from './planner-dates.mjs';
 import { plannerRelativeDateLabel } from './planner-present.mjs';
 import { deviceZone } from './planner-zone.mjs';
 import { taskValue } from '../task-service.mjs';
@@ -12,21 +11,6 @@ const BARE_TRIGGER_TASK_CAP = 10;
 const MAX_SERIALIZED_BODY_BYTES = 4096;
 
 let selectionClickNonce = 0;
-
-export function computeBadgeCount(overdueTasks = [], unreadNotifications = [], unreadReminders = 0) {
-  const ids = new Set();
-  for (const task of overdueTasks) {
-    if (task?.id) ids.add(task.id);
-  }
-  for (const notification of unreadNotifications) {
-    const key = notification?.source?.id || notification?.id;
-    if (key) ids.add(key);
-  }
-  if (unreadNotifications.length === 0 && unreadReminders > 0) {
-    return ids.size + unreadReminders;
-  }
-  return ids.size;
-}
 
 export function parseTaskTriggerQuery(rawQuery) {
   const trimmed = typeof rawQuery === 'string' ? rawQuery.trim() : '';
@@ -140,138 +124,6 @@ function selectionRequestId(title, body, nonce = `${Date.now().toString(36)}-${+
   return `sel-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}-${input.length}-${nonce}`;
 }
 
-function tomorrowPatchForTask(task, zone) {
-  const nowIso = Temporal.Now.instant().toString();
-  const today = dayAt(nowIso, zone);
-  const tomorrow = Temporal.PlainDate.from(today).add({ days: 1 }).toString();
-
-  if (task.allDay || !task.startAt) {
-    const patch = { startAt: tomorrow, allDay: true, endAt: null };
-    if (task.allDay && task.startAt) {
-      if (task.endAt) {
-        const days = Temporal.PlainDate.from(task.startAt).until(task.endAt).days;
-        patch.endAt = Temporal.PlainDate.from(tomorrow).add({ days }).toString();
-      }
-      if (task.reminderAt) {
-        const deltaDays = Temporal.PlainDate.from(task.startAt).until(tomorrow).days;
-        patch.reminderAt = Temporal.Instant.from(task.reminderAt)
-          .toZonedDateTimeISO(zone)
-          .add({ days: deltaDays })
-          .toInstant()
-          .toString();
-      }
-    }
-    return patch;
-  }
-
-  const origZdt = Temporal.Instant.from(task.startAt).toZonedDateTimeISO(zone);
-  const nextZdt = Temporal.PlainDate.from(tomorrow).toZonedDateTime({
-    timeZone: zone,
-    plainTime: origZdt.toPlainTime(),
-  });
-  const nextStart = nextZdt.toInstant().toString();
-  const patch = { startAt: nextStart, allDay: false, endAt: null };
-  if (task.endAt) {
-    const durationMs =
-      Temporal.Instant.from(task.endAt).epochMilliseconds -
-      Temporal.Instant.from(task.startAt).epochMilliseconds;
-    patch.endAt = nextZdt.toInstant().add({ milliseconds: durationMs }).toString();
-  }
-  if (task.reminderAt) {
-    const offsetMs =
-      Temporal.Instant.from(task.reminderAt).epochMilliseconds -
-      Temporal.Instant.from(task.startAt).epochMilliseconds;
-    patch.reminderAt = nextZdt.toInstant().add({ milliseconds: offsetMs }).toString();
-  }
-  return patch;
-}
-
-function buildActivityProjection(state, language) {
-  const zone = deviceZone();
-  const byId = new Map();
-  const items = [];
-
-  for (const notification of state.unreadNotifications) {
-    const source = notification.source;
-    if (!source?.id) continue;
-    const key = source.id;
-    let entry = byId.get(key);
-    if (!entry) {
-      entry = {
-        id: key,
-        taskId: source.id,
-        task: source,
-        notificationIds: [],
-        missed: false,
-        reminderAt: notification.createdAt || source.reminderAt || null,
-        isReminder: true,
-        isOverdue: false,
-      };
-      byId.set(key, entry);
-    }
-    entry.notificationIds.push(notification.id);
-    if (notification.missed) entry.missed = true;
-    if (!entry.reminderAt) entry.reminderAt = notification.createdAt || source.reminderAt || null;
-  }
-
-  for (const task of state.overdueTasks) {
-    if (!task?.id) continue;
-    let entry = byId.get(task.id);
-    if (!entry) {
-      entry = {
-        id: task.id,
-        taskId: task.id,
-        task,
-        notificationIds: [],
-        missed: false,
-        reminderAt: task.reminderAt || null,
-        isReminder: false,
-        isOverdue: true,
-      };
-      byId.set(task.id, entry);
-    } else {
-      entry.task = task;
-      entry.isOverdue = true;
-    }
-  }
-
-  for (const entry of byId.values()) {
-    const { task, isReminder, isOverdue, missed, reminderAt } = entry;
-    const statusText =
-      isReminder && isOverdue
-        ? uiText('提醒与逾期')
-        : isReminder
-          ? uiText(missed ? '离线期间到期' : '提醒已触发')
-          : uiText('逾期截止');
-    const dueLabel = formatDueText(task, language, zone);
-    const reminderLabel = reminderAt ? plannerRelativeDateLabel(reminderAt, language, zone) : '';
-    const descLines = [];
-    if (dueLabel) descLines.push(`${uiText('日期')}: ${dueLabel}`);
-    if (isReminder && reminderLabel) descLines.push(`${uiText('提醒')}: ${reminderLabel}`);
-    if (task.listName) descLines.push(`${uiText('清单')}: ${task.listName}`);
-    if (task.priority && task.priority !== 'normal') {
-      descLines.push(`${uiText('优先级')}: ${priorityLabel(task.priority)}`);
-    }
-    if (task.body) descLines.push(task.body.slice(0, 160));
-    const timeLabel = reminderLabel || dueLabel || null;
-
-    items.push({
-      id: entry.id,
-      status: 'attention',
-      text: task.title,
-      time: timeLabel,
-      action: { kind: 'expand' },
-      details: {
-        title: task.title,
-        statusText,
-        description: descLines.length ? descLines : undefined,
-      },
-    });
-  }
-
-  return { items, byId };
-}
-
 export function createTodosRootController(ctx, probe) {
   let disposed = false;
   let apiIdentity = null;
@@ -289,7 +141,6 @@ export function createTodosRootController(ctx, probe) {
   const externalMutationListeners = new Set();
   const openTaskListeners = new Set();
   const taskTitleCache = new Map();
-  const activityDismissMap = new Map();
 
   const initialProbe = probe.snapshot();
   let lastPolledIdentity = null;
@@ -299,12 +150,8 @@ export function createTodosRootController(ctx, probe) {
     probeError: initialProbe.error || '',
     lastError: '',
     summary: null,
-    unreadNotifications: [],
-    overdueTasks: [],
     todayTasks: [],
-    unreadReminders: 0,
     overdueCount: 0,
-    badgeCount: 0,
   };
 
   function emit() {
@@ -386,6 +233,15 @@ export function createTodosRootController(ctx, probe) {
     return claiming;
   }
 
+  function todayState(todayTasks) {
+    let overdueCount = 0;
+    for (const task of todayTasks) {
+      if (task.classification?.overdue) overdueCount++;
+      if (task.id && task.title) taskTitleCache.set(task.id, task.title);
+    }
+    return { todayTasks, overdueCount };
+  }
+
   async function poll({ claim = true } = {}) {
     if (disposed) return;
     const snap = probe.snapshot();
@@ -415,49 +271,18 @@ export function createTodosRootController(ctx, probe) {
           return;
         }
 
-        const hasUnread = (summary?.unreadReminders ?? 0) > 0;
-        const hasTodayOrOverdue = (summary?.views?.today ?? 0) > 0;
-
-        let unreadNotifications = [];
         let todayTasks = [];
-        if (hasUnread || hasTodayOrOverdue) {
-          const [unreadRes, todayRes] = await Promise.all([
-            hasUnread
-              ? call('reminders/list', { unread: true }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS))
-              : Promise.resolve({ items: [] }),
-            hasTodayOrOverdue
-              ? call('tasks/list', { view: 'today', timeZone }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS))
-              : Promise.resolve({ items: [] }),
-          ]);
+        if (summary?.views?.today > 0) {
+          const res = await call('tasks/list', { view: 'today', timeZone }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS));
           if (disposed || gen !== syncGen) {
             if (claimedAny && !disposed) {
               for (const listener of externalMutationListeners) listener();
             }
             return;
           }
-          unreadNotifications = unreadRes?.items ?? [];
-          todayTasks = todayRes?.items ?? [];
+          todayTasks = res?.items ?? [];
         }
-
-        const overdueTasks = todayTasks.filter((t) => Boolean(t.classification?.overdue));
-        for (const t of todayTasks) {
-          if (t?.id && t?.title) taskTitleCache.set(t.id, t.title);
-        }
-        const unreadReminders = summary?.unreadReminders ?? unreadNotifications.length;
-        const overdueCount = overdueTasks.length;
-
-        setState({
-          identity,
-          probeError: '',
-          lastError: '',
-          summary,
-          unreadNotifications,
-          overdueTasks,
-          todayTasks,
-          unreadReminders,
-          overdueCount,
-          badgeCount: computeBadgeCount(overdueTasks, unreadNotifications, unreadReminders),
-        });
+        setState({ identity, probeError: '', lastError: '', summary, ...todayState(todayTasks) });
 
         if (claimedAny) {
           for (const listener of externalMutationListeners) listener();
@@ -484,97 +309,27 @@ export function createTodosRootController(ctx, probe) {
     const gen = ++syncGen;
     const snap = probe.snapshot();
     const identity = snap.value ?? state.identity;
-    const hasUnread = (summary.unreadReminders ?? 0) > 0;
-    const hasTodayOrOverdue = (summary.views?.today ?? 0) > 0;
-
-    let nextTodayTasks = state.todayTasks;
-    let nextOverdueTasks = state.overdueTasks;
-    let needTodayFetch = false;
-
-    if (Array.isArray(todayItems)) {
-      nextTodayTasks = todayItems;
-      nextOverdueTasks = todayItems.filter((t) => Boolean(t.classification?.overdue));
-      for (const t of todayItems) {
-        if (t?.id && t?.title) taskTitleCache.set(t.id, t.title);
-      }
-    } else if (!hasTodayOrOverdue) {
-      nextTodayTasks = [];
-      nextOverdueTasks = [];
-    } else {
-      needTodayFetch =
-        mutated ||
-        (state.summary?.views?.today ?? -1) !== (summary.views?.today ?? 0) ||
-        state.todayTasks.length === 0;
+    const count = summary.views?.today ?? 0;
+    const patch = { identity, probeError: '', lastError: '', summary };
+    if (Array.isArray(todayItems) || count === 0) {
+      setState({ ...patch, ...todayState(todayItems ?? []) });
+      return;
     }
 
-    let nextUnreadNotifications = state.unreadNotifications;
-    let needUnreadFetch = false;
-    if (!hasUnread) {
-      nextUnreadNotifications = [];
-    } else {
-      needUnreadFetch =
-        mutated ||
-        (state.summary?.unreadReminders ?? -1) !== (summary.unreadReminders ?? 0) ||
-        state.unreadNotifications.length === 0;
+    const needTodayFetch = mutated || state.summary?.views?.today !== count || !state.todayTasks.length;
+    setState(patch);
+    if (!needTodayFetch || !identity) return;
+    if (polling) {
+      pollAgain = true;
+      return;
     }
-
-    const unreadReminders = summary.unreadReminders ?? nextUnreadNotifications.length;
-    const overdueCount = nextOverdueTasks.length;
-
-    setState({
-      identity,
-      probeError: '',
-      lastError: '',
-      summary,
-      unreadNotifications: nextUnreadNotifications,
-      overdueTasks: nextOverdueTasks,
-      todayTasks: nextTodayTasks,
-      unreadReminders,
-      overdueCount,
-      badgeCount: computeBadgeCount(nextOverdueTasks, nextUnreadNotifications, unreadReminders),
-    });
-
-    if ((needTodayFetch || needUnreadFetch) && identity) {
-      if (polling) {
-        pollAgain = true;
-      } else {
-        const call = getApi(identity);
-        const timeZone = deviceZone();
-        void Promise.all([
-          needUnreadFetch
-            ? call('reminders/list', { unread: true }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS)).catch(() => null)
-            : Promise.resolve(null),
-          needTodayFetch
-            ? call('tasks/list', { view: 'today', timeZone }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS)).catch(() => null)
-            : Promise.resolve(null),
-        ]).then(([unreadRes, todayRes]) => {
-          if (disposed || gen !== syncGen || state.identity !== identity) return;
-          const patch = {};
-          if (unreadRes) {
-            patch.unreadNotifications = unreadRes.items ?? [];
-          }
-          if (todayRes) {
-            const items = todayRes.items ?? [];
-            patch.todayTasks = items;
-            patch.overdueTasks = items.filter((t) => Boolean(t.classification?.overdue));
-            patch.overdueCount = patch.overdueTasks.length;
-            for (const t of items) {
-              if (t?.id && t?.title) taskTitleCache.set(t.id, t.title);
-            }
-          }
-          if (Object.keys(patch).length > 0) {
-            const finalOverdueTasks = patch.overdueTasks ?? state.overdueTasks;
-            const finalUnreadNotifications = patch.unreadNotifications ?? state.unreadNotifications;
-            patch.badgeCount = computeBadgeCount(
-              finalOverdueTasks,
-              finalUnreadNotifications,
-              state.unreadReminders,
-            );
-            setState(patch);
-          }
-        });
-      }
-    }
+    const call = getApi(identity);
+    void call('tasks/list', { view: 'today', timeZone: deviceZone() }, AbortSignal.timeout(PLANNER_READ_TIMEOUT_MS))
+      .catch(() => null)
+      .then(res => {
+        if (!res || disposed || gen !== syncGen || state.identity !== identity) return;
+        setState(todayState(res.items ?? []));
+      });
   }
 
   function notifyExternalMutation() {
@@ -584,106 +339,6 @@ export function createTodosRootController(ctx, probe) {
 
   function notifyPlannerMutation() {
     void poll({ claim: false });
-  }
-
-  function activityDismissKey(sessionId, itemId) {
-    return `${sessionId ?? ''}:${itemId ?? ''}`;
-  }
-
-  function registerActivityDismiss(sessionId, itemId, dismiss) {
-    let sid = sessionId;
-    let iid = itemId;
-    let fn = dismiss;
-    if (typeof itemId === 'function' && dismiss === undefined) {
-      sid = '';
-      iid = sessionId;
-      fn = itemId;
-    }
-    if (!iid || typeof fn !== 'function') return () => {};
-    const key = activityDismissKey(sid, iid);
-    activityDismissMap.set(key, fn);
-    return () => {
-      if (activityDismissMap.get(key) === fn) {
-        activityDismissMap.delete(key);
-      }
-    };
-  }
-
-  function dismissActivityOverlay(sessionId, itemId) {
-    let sid = sessionId;
-    let iid = itemId;
-    if (itemId === undefined) {
-      sid = '';
-      iid = sessionId;
-    }
-    const exactKey = iid ? activityDismissKey(sid, iid) : null;
-    let fn = exactKey ? activityDismissMap.get(exactKey) : undefined;
-    if (!fn && sid) {
-      const prefix = `${sid}:`;
-      for (const [key, candidate] of activityDismissMap) {
-        if (key.startsWith(prefix)) {
-          fn = candidate;
-          break;
-        }
-      }
-    }
-    try {
-      fn?.();
-    } catch {}
-  }
-
-  async function completeActivityItem(entry) {
-    if (!entry) return;
-    const call = await ensureApi();
-    const wasOpen = entry.task?.status !== 'done';
-    if (wasOpen) {
-      await call('tasks/update', { id: entry.taskId, patch: { status: 'done' } });
-    }
-    for (const notificationId of entry.notificationIds) {
-      await call('reminders/read', { id: notificationId }).catch(() => {});
-    }
-    notifyExternalMutation();
-    if (wasOpen) {
-      const title = entry.task?.title || taskTitleCache.get(entry.taskId) || '';
-      notifyToast(uiText('已完成：{title}', { title }), true, {
-        label: uiText('撤销'),
-        failureLabel: uiText('撤销失败'),
-        run: async () => {
-          const undoCall = await ensureApi();
-          await undoCall('tasks/update', { id: entry.taskId, patch: { status: 'open' } });
-          notifyExternalMutation();
-        },
-      });
-    }
-  }
-
-  async function rescheduleActivityItemToTomorrow(entry) {
-    if (!entry) return;
-    const call = await ensureApi();
-    const zone = deviceZone();
-    const latest = await call('tasks/read', { id: entry.taskId });
-    const previousSchedule = {
-      startAt: latest.startAt ?? null,
-      endAt: latest.endAt ?? null,
-      allDay: Boolean(latest.allDay),
-      reminderAt: latest.reminderAt ?? null,
-    };
-    const patch = tomorrowPatchForTask(latest, zone);
-    await call('tasks/update', { id: entry.taskId, patch });
-    for (const notificationId of entry.notificationIds) {
-      await call('reminders/read', { id: notificationId }).catch(() => {});
-    }
-    notifyExternalMutation();
-    const title = latest?.title || entry.task?.title || taskTitleCache.get(entry.taskId) || '';
-    notifyToast(uiText('已推迟到明天：{title}', { title }), true, {
-      label: uiText('撤销'),
-      failureLabel: uiText('撤销失败'),
-      run: async () => {
-        const undoCall = await ensureApi();
-        await undoCall('tasks/update', { id: entry.taskId, patch: previousSchedule });
-        notifyExternalMutation();
-      },
-    });
   }
 
   // Subscribe to optional layout & contextMenus services dynamically.
@@ -749,35 +404,6 @@ export function createTodosRootController(ctx, probe) {
     }
   }, POLL_INTERVAL_MS);
 
-  // Cached activity projection keyed by state + locale revision.
-  let cachedState = null;
-  let cachedLocaleRev = -1;
-  let cachedProjection = { items: [], byId: new Map() };
-
-  function getActivityProjection() {
-    const localeSnap = ctx.locale?.getSnapshot?.();
-    const rev = localeSnap?.revision ?? 0;
-    const lang = localeSnap?.active ?? 'zh';
-    if (state !== cachedState || rev !== cachedLocaleRev) {
-      cachedState = state;
-      cachedLocaleRev = rev;
-      cachedProjection = buildActivityProjection(state, lang);
-    }
-    return cachedProjection;
-  }
-
-  const activityObservable = {
-    getSnapshot: () => getActivityProjection().items,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      const offLocale = ctx.locale?.subscribe?.(listener);
-      return () => {
-        listeners.delete(listener);
-        offLocale?.();
-      };
-    },
-  };
-
   return {
     getSnapshot: () => state,
     subscribe: (listener) => {
@@ -797,13 +423,7 @@ export function createTodosRootController(ctx, probe) {
     notifyToast,
     notifyExternalMutation,
     notifyPlannerMutation,
-    registerActivityDismiss,
-    dismissActivityOverlay,
-    completeActivityItem,
-    rescheduleActivityItemToTomorrow,
     taskTitleCache,
-    activityObservable,
-    getActivityEntry: (itemId) => getActivityProjection().byId.get(itemId),
     subscribeExternalMutation: (listener) => {
       externalMutationListeners.add(listener);
       return () => externalMutationListeners.delete(listener);
@@ -829,18 +449,8 @@ export function createTodosRootController(ctx, probe) {
       listeners.clear();
       externalMutationListeners.clear();
       openTaskListeners.clear();
-      activityDismissMap.clear();
     },
   };
-}
-
-function TodoActivityIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-  );
 }
 
 function TaskTriggerIcon({ size = 16, className }) {
@@ -860,132 +470,6 @@ function TaskTriggerIcon({ size = 16, className }) {
       <rect x="4" y="4" width="16" height="16" rx="3" />
       <path d="m8 12 3 3 5-6" />
     </svg>
-  );
-}
-
-function ActivityCheckIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.65"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3.25 8.5 6.5 11.75 12.75 4.75" />
-    </svg>
-  );
-}
-
-function TodoActivityItemActions({ itemId, dismissOverlay, controller, sessionId }) {
-  useTodosLocale();
-  useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (typeof dismissOverlay !== 'function') return;
-    return controller.registerActivityDismiss?.(sessionId, itemId, dismissOverlay);
-  }, [controller, sessionId, itemId, dismissOverlay]);
-
-  const entry = controller.getActivityEntry(itemId);
-  if (!entry) return null;
-
-  const taskTitle = entry.task?.title || '';
-  const completeLabel = uiText('完成：{title}', { title: taskTitle });
-
-  async function runAction(fn) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } catch (error) {
-      controller.notifyToast(uiError(error?.message, '操作失败'), false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <span className="corilo-todos-activity-actions" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className="corilo-todos-activity-icon-btn"
-        title={completeLabel}
-        aria-label={completeLabel}
-        disabled={busy}
-        onClick={(e) => {
-          e.stopPropagation();
-          void runAction(() => controller.completeActivityItem(entry));
-        }}
-      >
-        <ActivityCheckIcon />
-      </button>
-    </span>
-  );
-}
-
-function TodoActivityItemContent({ itemId, dismissOverlay, controller, sessionId }) {
-  const language = useTodosLocale();
-  useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const entry = controller.getActivityEntry(itemId);
-  if (!entry) return null;
-
-  const zone = deviceZone();
-  const { task, isReminder, isOverdue, missed, reminderAt } = entry;
-  const dueLabel = formatDueText(task, language, zone);
-  const reminderLabel = reminderAt ? plannerRelativeDateLabel(reminderAt, language, zone) : '';
-
-  return (
-    <div className="corilo-todos-activity-content">
-      <div className="corilo-todos-activity-meta">
-        {isReminder && (
-          <span className="corilo-todos-activity-tag">
-            {uiText(missed ? '离线期间到期' : '提醒已触发')}
-            {reminderLabel ? ` · ${reminderLabel}` : ''}
-          </span>
-        )}
-        {isOverdue && (
-          <span className="corilo-todos-activity-tag">
-            {uiText('逾期截止')}
-            {dueLabel ? ` · ${dueLabel}` : ''}
-          </span>
-        )}
-        {!isOverdue && dueLabel && (
-          <span className="corilo-todos-activity-tag">{dueLabel}</span>
-        )}
-        {task.listName && (
-          <span className="corilo-todos-activity-tag">{task.listName}</span>
-        )}
-        {task.priority && task.priority !== 'normal' && (
-          <span className="corilo-todos-activity-tag">{priorityLabel(task.priority)}</span>
-        )}
-      </div>
-      {task.body ? <p className="corilo-todos-activity-body">{task.body}</p> : null}
-      <div className="corilo-todos-activity-footer">
-        <button
-          type="button"
-          className="corilo-todos-activity-btn"
-          onClick={() => {
-            if (typeof dismissOverlay === 'function') {
-              try {
-                dismissOverlay();
-              } catch {}
-            } else {
-              controller.dismissActivityOverlay?.(sessionId, entry.id);
-            }
-            void controller.openTask(entry.taskId).catch((error) => {
-              controller.notifyToast(uiError(error?.message, '打开失败'), false);
-            });
-          }}
-        >
-          {uiText('打开待办')}
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -1035,53 +519,7 @@ function AddSelectionToTodosAction({ readText, clearSelection, dismiss, controll
 }
 
 export function registerNativeIntegrations(ctx, controller) {
-  // 1. Reminders remain actionable in the session panel, but do not
-  // represent work running in the current conversation.
-  ctx.inject(['sessionPanelActivities'], (scope) => {
-    scope.effect(() =>
-      scope.sessionPanelActivities.register({
-        id: 'corilo-todos-reminders',
-        title: () => uiText('待办提醒'),
-        order: 180,
-        showOnIsland: false,
-        observe: () => controller.activityObservable,
-      }),
-    );
-  });
-
-  ctx.slots.inject('conversation.session.panel.activity.icon', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.session.panel.activity.icon',
-        key: 'corilo-todos-reminders',
-      },
-      TodoActivityIcon,
-    ),
-  );
-
-  ctx.slots.inject('conversation.session.panel.activity.item.actions', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.session.panel.activity.item.actions',
-        key: 'corilo-todos-reminders',
-        inject: (sessionId) => ({ controller, sessionId }),
-      },
-      TodoActivityItemActions,
-    ),
-  );
-
-  ctx.slots.inject('conversation.session.panel.activity.item.content', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.session.panel.activity.item.content',
-        key: 'corilo-todos-reminders',
-        inject: (sessionId) => ({ controller, sessionId }),
-      },
-      TodoActivityItemContent,
-    ),
-  );
-
-  // 3. Bare /todo command decoration -> popupSelect of today/overdue tasks + Open Todos.
+  // Bare /todo command decoration -> popupSelect of today/overdue tasks + Open Todos.
   ctx.inject(['commandUi'], (scope) => {
     scope.effect(() =>
       scope.commandUi.decorate({
@@ -1149,7 +587,7 @@ export function registerNativeIntegrations(ctx, controller) {
     );
   });
 
-  // 4. @task input trigger source with required ReferenceCodec and openReference.
+  // @task input trigger source with required ReferenceCodec and openReference.
   ctx.inject(['inputTriggers'], (scope) => {
     scope.effect(() =>
       scope.inputTriggers.registerSource({
@@ -1252,7 +690,7 @@ export function registerNativeIntegrations(ctx, controller) {
     );
   });
 
-  // 5. Chat text selection action: "Add to Todos".
+  // Chat text selection action: "Add to Todos".
   ctx.slots.inject('conversation.chat.selection-actions', () =>
     ctx.slots.register(
       {
@@ -1265,7 +703,7 @@ export function registerNativeIntegrations(ctx, controller) {
     ),
   );
 
-  // 6. Action Card UI for corilo_propose_todos.
+  // Action Card UI for corilo_propose_todos.
   function BoundProposeTodosCard(props) {
     return <ProposeTodosCard {...props} controller={controller} />;
   }
@@ -1279,7 +717,7 @@ export function registerNativeIntegrations(ctx, controller) {
     );
   });
 
-  // 7. Native DSH Settings section & icon (guarded so minimal tests without settings shell never fail).
+  // Native DSH Settings section & icon (guarded so minimal tests without settings shell never fail).
   ctx.effect(() => {
     if (!ctx.slots?.inject) return;
     const disposeSection = ctx.slots.inject('settings.section', () =>
@@ -1391,8 +829,8 @@ export function TodosNativeSettingsSection({ close, controller }) {
     {
       key: 'unread',
       label: uiText('未读提醒'),
-      value: hasStats ? snap.unreadReminders : '—',
-      alert: hasStats && snap.unreadReminders > 0,
+      value: hasStats ? snap.summary.unreadReminders ?? 0 : '—',
+      alert: hasStats && snap.summary.unreadReminders > 0,
     },
     {
       key: 'upcoming',
