@@ -12,7 +12,7 @@ export const inject = ['tools', 'systemPrompt'];
 
 export const Config = z.object({
   root: z.string().description('Absolute directory for the Superagent SQLite database. Defaults to the Corilo instance or ~/.dsh/corilo-superagent.'),
-  defaultCwd: z.string().description('Optional default absolute working directory for Main and Worker Sessions.'),
+  defaultCwd: z.string().description('Absolute directory for new Main sessions and the fallback for read-only research. Independent Workers get task directories.'),
   maxConcurrent: z.natural().min(1).max(20).default(3).description('Maximum concurrent running Worker Sessions.'),
   workerPreset: z.string().default('superagent-worker').description('DSH agent preset id for Worker Sessions.'),
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
@@ -34,17 +34,18 @@ export function storagePaths(config = {}, instance = process.env.CORILO_INSTANCE
   const root = resolve(instance);
   const dbRoot = join(root, 'data', 'superagent');
   const dataRoot = join(root, 'assistant');
-  for (const dir of [root, join(root, 'data'), dbRoot, dataRoot]) {
+  const workspaceRoot = join(root, 'workspace');
+  for (const dir of [root, join(root, 'data'), dbRoot, dataRoot, workspaceRoot]) {
     const stat = lstatSync(dir, { throwIfNoEntry: false });
     if (dir === root && !stat) throw new Error('Missing Corilo instance directory');
     if (stat && (!stat.isDirectory() || realpathSync(dir) !== dir)) throw new Error('Unsafe Corilo instance directory');
   }
   if ([dbRoot, dataRoot, join(root, 'superagent')].some(dir => lstatSync(join(dir, 'superagent.db'), { throwIfNoEntry: false }))) throw new Error('Legacy SuperAgent database requires explicit offline migration');
-  return { dataRoot, dbPath: join(dbRoot, 'superagent.sqlite') };
+  return { dataRoot, dbPath: join(dbRoot, 'superagent.sqlite'), workspaceRoot };
 }
 
 export async function apply(ctx, config = {}) {
-  const { dataRoot, dbPath } = storagePaths(config);
+  const { dataRoot, dbPath, workspaceRoot } = storagePaths(config);
 
   const store = new SuperagentStore(dbPath, {
     maxConcurrent: config.maxConcurrent ?? 3,
@@ -53,7 +54,7 @@ export async function apply(ctx, config = {}) {
 
   const runtime = new SuperagentRuntime(ctx, store, {
     dataRoot,
-    defaultCwd: config.defaultCwd || '',
+    workspaceRoot,
     workerPreset: config.workerPreset || 'superagent-worker',
     researcherPreset: config.researcherPreset || 'superagent-researcher',
     masterPreset: config.masterPreset || 'superagent-coordinator',

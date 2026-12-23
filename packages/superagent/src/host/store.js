@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { schema, checkSchema } from './schema.js';
-import { existsSync, mkdirSync, lstatSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -32,6 +32,19 @@ function cleanText(value, { max = 2000, required = false, label = '文本' } = {
   if (required && !trimmed) throw fail(`${label}不能为空`);
   if ([...trimmed].length > max) throw fail(`${label}长度超过限制（最多 ${max} 字符）`);
   return trimmed;
+}
+
+export function checkWorkingDirectory(cwd, writable = false) {
+  if (!isAbsolute(cwd)) throw fail('工作目录必须是绝对路径');
+  try {
+    if (lstatSync(cwd).isDirectory() && realpathSync(cwd) === cwd) {
+      accessSync(cwd, constants.R_OK | constants.X_OK | (writable ? constants.W_OK : 0));
+      return cwd;
+    }
+  } catch {
+    // Report the intended directory without exposing filesystem error details.
+  }
+  throw fail(`无法使用工作目录：${cwd}。请检查目录、链接和访问权限。`);
 }
 
 function cleanCwd(value, defaultCwd = '', workspaces = {}) {
@@ -186,7 +199,9 @@ function todayKey(date = new Date()) {
 export class SuperagentStore {
   constructor(dbPath, { maxConcurrent = 3, defaultCwd = '' } = {}) {
     this.dbPath = dbPath;
-    this.defaultCwd = defaultCwd ? resolve(defaultCwd) : '';
+    const configured = defaultCwd.trim();
+    if (configured && !isAbsolute(configured)) throw fail('默认工作目录必须是绝对路径');
+    this.defaultCwd = configured ? resolve(configured) : '';
     if (dbPath !== ':memory:') {
       mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
       for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -220,7 +235,6 @@ export class SuperagentStore {
     initMeta.run('paused', '0');
     initMeta.run('max_concurrent', String(Math.max(1, Math.min(20, Number(defaultMaxConcurrent) || 3))));
     initMeta.run('max_runtime_minutes', '60');
-    initMeta.run('default_cwd', this.defaultCwd);
     initMeta.run('default_provider', '');
     initMeta.run('default_model', '');
     initMeta.run('researcher_provider', '');
@@ -411,7 +425,7 @@ export class SuperagentStore {
   }
 
   getDefaultCwd() {
-    return this.getMeta('default_cwd', this.defaultCwd) || this.defaultCwd;
+    return this.getMeta('default_cwd') || this.defaultCwd;
   }
 
   getMaxRuntimeMinutes() {
@@ -451,7 +465,8 @@ export class SuperagentStore {
       paused: this.isPaused(),
       maxConcurrent: this.getMaxConcurrent(),
       maxRuntimeMinutes: this.getMaxRuntimeMinutes(),
-      defaultCwd: this.getDefaultCwd(),
+      // The settings form edits only the saved override, never a computed default.
+      defaultCwd: this.getMeta('default_cwd'),
       defaultProvider: this.getMeta('default_provider', ''),
       defaultModel: this.getMeta('default_model', ''),
       researcherProvider: this.getMeta('researcher_provider', ''),

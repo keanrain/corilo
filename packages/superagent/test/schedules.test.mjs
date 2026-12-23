@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
 import {
   PLAYBOOKS,
   buildPlaybookScheduleRequest,
@@ -8,6 +9,28 @@ import {
 import { SuperagentStore } from '../src/host/store.js';
 import { SuperagentRuntime } from '../src/host/runtime.js';
 import { registerSuperagentApi } from '../src/host/api.js';
+
+test('creating a playbook or custom schedule cannot put a new Main session in the scheduled project', async t => {
+  for (const playbook of [true, false]) {
+    const store = new SuperagentStore(':memory:', { defaultCwd: process.cwd() });
+    t.after(() => store.close());
+    if (!playbook) store.setMasterSessionId('archived');
+    const created = [];
+    const runtime = new SuperagentRuntime({
+      workspaceRegistry: { archivedSessionIds: ['archived'] },
+      schedule: { async create(req) { return req; } },
+      sessionController: {
+        async create({ cwd }) { created.push(cwd); return { sessionId: 'main' }; },
+        async resolveAgent(id) { return { agent: { id } }; },
+      },
+    }, store);
+    const result = playbook
+      ? await runtime.createPlaybookSchedule({ playbookId: 'daily-briefing', cwd: tmpdir() })
+      : await runtime.createSchedule({ title: 'Custom', prompt: 'Review', kind: 'daily', time: '09:00', cwd: tmpdir() });
+    assert.deepEqual(created, [process.cwd()]);
+    assert.deepEqual(result.target, { kind: 'session', sessionId: 'main' });
+  }
+});
 
 test('playbooks fix topic-radar weekly schedule and upgrade daily-briefing with Todos & Tutor even with cwd', () => {
   const radar = PLAYBOOKS.find((p) => p.id === 'topic-radar');

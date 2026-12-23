@@ -1,7 +1,8 @@
 import { isCancelDecision } from '../decision.js';
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
 import {
   buildPlaybookScheduleRequest,
@@ -17,7 +18,7 @@ import {
   formatWorkerFollowupMessage,
   formatWorkerInitialMessage,
 } from './prompts.js';
-import { fail } from './store.js';
+import { checkWorkingDirectory, fail } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { formatTiming } from './playbooks.js';
@@ -58,7 +59,8 @@ export class SuperagentRuntime {
   constructor(ctx, store, options = {}) {
     this.ctx = ctx;
     this.store = store;
-    this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
+    this.workspaceRoot = options.workspaceRoot;
+    this.defaultCwd = options.defaultCwd || store.defaultCwd || this.workspaceRoot || process.cwd();
     this.dataRoot = options.dataRoot
       || (store.dbPath && store.dbPath !== ':memory:' ? dirname(store.dbPath) : ':memory:');
     this.workerPreset = options.workerPreset || 'superagent-worker';
@@ -815,10 +817,26 @@ export class SuperagentRuntime {
     return created;
   }
 
+  prepareMainCwd(cwd = '') {
+    if (typeof cwd !== 'string') throw fail('主对话工作目录必须是绝对路径');
+    const raw = cwd.trim() || this.store.getDefaultCwd() || this.defaultCwd;
+    if (!isAbsolute(raw)) throw fail('主对话工作目录必须是绝对路径');
+    const target = resolve(raw);
+    // Only the launcher's own document directory may be created implicitly.
+    if (target === this.workspaceRoot) {
+      checkWorkingDirectory(dirname(target));
+      try {
+        mkdirSync(target, { mode: 0o700, recursive: true });
+      } catch {
+        throw fail(`无法准备主对话工作目录：${target}。请检查目录和访问权限。`);
+      }
+    }
+    return checkWorkingDirectory(target);
+  }
+
   async createMasterSession(sc, cwd) {
-    const targetCwd = cwd || this.store.getDefaultCwd() || this.defaultCwd;
     const createReq = {
-      ...(targetCwd ? { cwd: targetCwd } : {}),
+      cwd: this.prepareMainCwd(cwd),
       ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
     };
     const previous = this.store.getMasterSessionId();
@@ -1009,7 +1027,7 @@ export class SuperagentRuntime {
 
     let masterId = this.store.getMasterSessionId();
     if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession({ cwd });
+      const ensured = await this.ensureMasterSession();
       masterId = ensured.sessionId;
     }
 
@@ -1147,7 +1165,7 @@ export class SuperagentRuntime {
 
     let masterId = this.store.getMasterSessionId();
     if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession({ cwd });
+      const ensured = await this.ensureMasterSession();
       masterId = ensured.sessionId;
     }
 
@@ -1387,6 +1405,7 @@ export class SuperagentRuntime {
       masterSessionId,
       masterArchived: Boolean(this.archivedAncestor(masterSessionId)),
       masterLocation: this.masterLocation(masterSessionId),
+      mainCwdFallback: this.defaultCwd,
       masterPreset: this.masterPreset,
       workerPreset: this.workerPreset,
       researcherPreset: this.researcherPreset,
@@ -1601,7 +1620,7 @@ export class SuperagentRuntime {
         const preset = this.resolvePresetForTask(task);
 
         if (this.supportsNativeSubagents()) {
-          const { masterId, masterAgent } = await this.resolveMasterAgent({ cwd: targetCwd });
+          const { masterId, masterAgent } = await this.resolveMasterAgent();
           const archived = this.archivedWorkerReason(null, masterId);
           if (archived) throw new WorkerSessionError(archived);
           if (typeof subagents.capacityOf === 'function') {
