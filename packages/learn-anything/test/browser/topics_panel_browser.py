@@ -36,6 +36,7 @@ def check_topics_panel(page, url, base):
     # 1. Left-sidebar Learn entry and due badge ('1' from seeded SQL topic).
     nav_btn = page.locator('button:has([data-testid="learn-topics-nav-icon"])').first
     expect(nav_btn).to_be_visible(timeout=15000)
+    expect(nav_btn).to_have_accessible_name('学习')
     badge = page.locator('[data-testid="learn-topics-badge"]').first
     expect(badge).to_be_visible(timeout=15000)
     expect(badge.locator('[aria-hidden="true"]')).to_have_text('1')
@@ -46,6 +47,7 @@ def check_topics_panel(page, url, base):
     panel = page.locator('.la-topics-panel')
     expect(panel).to_be_visible(timeout=15000)
 
+    expect(panel.locator('h1')).to_have_text('学习')
     sql_row = panel.locator('[data-topic-status="review"]').filter(has_text='SQL')
     expect(sql_row).to_be_visible(timeout=15000)
     expect(sql_row).to_contain_text('已掌握 0/2')
@@ -218,7 +220,8 @@ def check_topics_panel(page, url, base):
     page.get_by_role('button', name='中文', exact=True).click()
     page.get_by_role('menuitem', name='English', exact=True).click()
     page.get_by_role('button', name='Close', exact=True).last.click()
-    expect(panel.locator('h1')).to_have_text('Learn anything')
+    expect(nav_btn).to_have_accessible_name('learn')
+    expect(panel.locator('h1')).to_have_text('learn')
     expect(panel.locator('[data-action="new-topic"]')).to_contain_text('New topic')
 
     for width, height in [(390, 844), (320, 680)]:

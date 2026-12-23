@@ -429,10 +429,41 @@ export function LearningIslandItemActions({ itemId, sessionId, dismissOverlay, c
   return null
 }
 
+// DSH shares one dock preference across chats. Use the native toggle once
+// when a chat has room to dock, leaving manual changes and overlays alone.
+function collapseOnSessionChange(ctx, mounted) {
+  const entry = ctx.slots.entries('conversation.session.header.utilities')
+    .find(item => item.options.id === 'session-panel')
+  const panel = entry?.inject?.()
+  if (!panel?.hooks?.dockable || !panel.hooks.visibility || !panel.toggle) return
+  const { dockable, visibility } = panel.hooks
+  let handledSession
+  function update() {
+    const id = mounted.getSnapshot()
+    const room = dockable.getSnapshot().get(id)
+    if (room === undefined) {
+      handledSession = undefined
+      return
+    }
+    if (id === handledSession) return
+    const { pinned } = visibility.getSnapshot()
+    if (pinned && !room) return
+    handledSession = id
+    if (pinned) panel.toggle(id)
+  }
+  const offSession = mounted.subscribe(update)
+  const offLayout = dockable.subscribe(update)
+  update()
+  return () => { offSession(); offLayout() }
+}
+
 export function registerLearningIsland(ctx, slot, tabId = 'corilo-learn', localeNs = 'coriloLearn') {
   const controller = createLearningIslandController(ctx, tabId, localeNs)
 
   if (typeof ctx?.inject === 'function') {
+    ctx.inject(['sidebarRight', 'sessionPanelActivities'], scope => {
+      if (scope.sidebarRight?.mounted) scope.effect(() => collapseOnSessionChange(ctx, scope.sidebarRight.mounted))
+    })
     ctx.inject(['sessionPanelActivities'], scope => {
       if (typeof scope.sessionPanelActivities?.register !== 'function') return
       scope.effect(() => scope.sessionPanelActivities.register({

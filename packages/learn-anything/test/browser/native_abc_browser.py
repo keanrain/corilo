@@ -178,8 +178,9 @@ def check_abc(page, url, base):
     expect(toggle).to_be_visible(timeout=15000)
     expect(toggle).not_to_have_attribute('data-running', '')
     assert not re.search(r'\d', toggle.inner_text()), f'Uncounted island leaked digits: {toggle.inner_text()}'
-    if toggle.get_attribute('aria-expanded') != 'true':
-        toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
 
     refresh_text = page.get_by_text('有待复习内容', exact=True)
     refresh_cta = page.get_by_role('button', name='复习', exact=True)
@@ -240,6 +241,7 @@ def check_abc(page, url, base):
 
     page.get_by_text('SQL 进阶实验', exact=True).first.click()
     expect(page.locator('.la-apprentice')).to_be_visible()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
     expect(page.locator('[data-stage-goal]')).to_have_count(0)
     assert not errors, 'Browser runtime errors detected:\n' + '\n'.join(errors)
 
