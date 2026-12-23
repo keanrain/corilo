@@ -7,9 +7,9 @@ Choose a prerelease on [GitHub Releases](https://github.com/keanrain/corilo/rele
 | Product selector | Directory and installation guide | Version | Before installing |
 |---|---|---|---|
 | `notes` | [plugins/notes](../plugins/notes/README.md) | 0.15.5 | The package CLI creates a Notes-only instance |
-| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.14.1 | Planner v3 only. Keep 0.12.0 for v1 and 0.10.1 for v2 |
+| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.14.2 | Planner v3 only. Keep 0.12.0 for v1 and 0.10.1 for v2 |
 | `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.9.0 | Requires an existing DSH profile |
-| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.4.0-alpha.14 | Requires an existing Web profile |
+| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.4.0-alpha.15 | Requires an existing Web profile |
 
 ## Verify and install
 
