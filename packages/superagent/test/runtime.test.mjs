@@ -516,7 +516,7 @@ test('learning is available at step capture and a peer claim blocks the entire t
   await assert.rejects(pending, { status: 403 });
   assert.equal(list(), undefined);
 
-  const task = store.createTask({ title: 'Worker', brief: 'Worker session' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Worker', brief: 'Worker session' });
   store.markTaskLaunching(task.id, main.id);
   runtime.setMasterSession(main.id);
   assert.equal(list(), undefined);
@@ -534,7 +534,7 @@ test('a managed child with stale coordinator composition selects its role before
   const store = new superagent.SuperagentStore(':memory:');
   const runtime = new superagent.SuperagentRuntime(ctx, store, { researcherPreset: 'custom-reader' });
   t.after(async () => { runtime.stop(); store.close(); await ctx.fiber.dispose(); });
-  const task = store.createTask({ title: 'Read', brief: 'Inspect', role: 'researcher' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Read', brief: 'Inspect', role: 'researcher' });
   const child = { id: 'child', ctx, session: {
     id: 'child', header: { origin: 'subagent', parentSession: 'main', agentPreset: 'custom-reader' },
   } };
@@ -596,7 +596,7 @@ test('DSH blocks an archived parent mid-turn, then explicit retry replaces the c
   const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
   t.after(() => { runtime.stop(); store.close(); });
   runtime.setMasterSession(old.id);
-  const task = store.createTask({ title: 'Archive race', brief: 'Probe DSH admission' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Archive race', brief: 'Probe DSH admission' });
   store.markTaskLaunching(task.id, child.id, { parentSessionId: old.id });
   runtime.handleSessionEvent(child.session, { type: 'turn/start' });
   archivedSessionIds.push(old.id);
@@ -652,7 +652,7 @@ test('a legacy waiting_human task stays paused until retry and never resumes und
   const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
   t.after(() => { runtime.stop(); store.close(); });
   runtime.setMasterSession('old');
-  const task = store.createTask({ title: 'Prior task', brief: 'Check progress first' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Prior task', brief: 'Check progress first' });
   store.markTaskLaunching(task.id, 'old-child', { parentSessionId: 'nested' });
   store.recordReport(task.id, { kind: 'blocked', summary: 'Missing report', humanAction: 'Continue?' });
   assert.equal(runtime.archivedAncestor('fork'), null);
@@ -676,8 +676,9 @@ test('recovery prefers the dispatching coordinator, never chooses by list order 
     workspaceRegistry: { archivedSessionIds: ['old'] },
     sessionController: { resolveAgent: async id => ({ agent: id === one.id ? one : two }) },
   };
-  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
-  t.after(() => { runtime.stop(); store.close(); });
+  const dataRoot = mkdtempSync(join(tmpdir(), 'sa-recovery-'));
+  const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store, { dataRoot });
+  t.after(() => { runtime.stop(); store.close(); rmSync(dataRoot, { recursive: true, force: true }); });
   runtime.setMasterSession('old');
   await assert.rejects(runtime.ensureMasterSession(), /多个.*重新绑定主对话/);
   assert.equal(store.getMasterSessionId(), 'old');
@@ -737,7 +738,7 @@ test('an archived parent or a missing report tool fails before admission and rel
   const runtime = new superagent.SuperagentRuntime({ get: key => services[key] }, store);
   t.after(() => { runtime.stop(); store.close(); });
   runtime.setMasterSession(main.id);
-  const task = store.createTask({ title: 'Probe', brief: 'Check dispatch' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Probe', brief: 'Check dispatch' });
   await runtime.pumpEffects();
   assert.equal(launches, 0);
   assert.equal(store.getTask(task.id).status, 'failed');
@@ -758,7 +759,7 @@ test('no model reply or a stopped turn never triggers a nudge; real unreported r
   const runtime = new superagent.SuperagentRuntime({ get: () => null }, store);
   t.after(() => { runtime.stop(); store.close(); });
   for (const reason of ['blocked', 'aborted', 'interrupted', 'completed', 'answered']) {
-    const task = store.createTask({ title: reason, brief: 'Probe turn accounting' });
+    const task = store.createTask({ cwd: tmpdir(), title: reason, brief: 'Probe turn accounting' });
     const session = { id: reason };
     store.markTaskLaunching(task.id, session.id);
     const turn = () => {
@@ -1012,7 +1013,7 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
     signal: new AbortController().signal,
   });
   assert.equal(runRes.kind, 'success');
-  assert.equal(runRes.text, '已派发 / Dispatched · Refactor auth middleware');
+  assert.match(runRes.text, /已派发 .*sa-[a-f0-9]+ .*独立目录 .*Refactor auth middleware/);
   assert.match(dispatchCmd.description, /查看任务状态/);
   assert.match(dispatchCmd.input.hint, /任务描述 .*task brief/);
 
@@ -1026,6 +1027,28 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
   assert.equal(statusJson.value.queued, 1);
   assert.equal(statusJson.value.tasks[0].title, 'Refactor auth middleware');
   assert.equal(statusJson.value.tasks[0].role, 'worker');
+
+  const readTask = async (id) => {
+    const route = routes.get('/api/corilo-superagent/tasks/read');
+    const response = await route.fetch(new Request('http://localhost/api/corilo-superagent/tasks/read', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }),
+    }));
+    return (await response.json()).value;
+  };
+  const queued = await readTask(statusJson.value.tasks[0].id);
+  assert.equal(queued.cwd, join(dataDir, 'tasks', queued.id));
+  assert.equal(existsSync(queued.cwd), false);
+  const dispatch = (rawInput, cwd) => dispatchCmd.handler({ rawInput, agent: { id: 'sess-user', cwd } });
+  for (const [input, cwd] of [['--here', dataDir], ['--here edit', 'relative'], ['--here edit', undefined]]) {
+    assert.equal((await dispatch(input, cwd)).kind, 'error');
+  }
+  const here = await dispatch('--here Update project', dataDir);
+  assert.equal(here.kind, 'success');
+  const targeted = await readTask(here.text.match(/sa-[a-f0-9]+/)[0]);
+  assert.equal(targeted.cwd, dataDir);
+  assert.equal(targeted.title, 'Update project');
+  const literal = await dispatch('--hereafter', dataDir);
+  assert.match(literal.text, /独立目录 .*--hereafter/);
 
   // Subagent session is rejected by /dispatch
   const subagentRes = await dispatchCmd.handler({
@@ -1092,7 +1115,7 @@ test('Master Session scope.tools.guard blocks send_message/interrupt_agent/wait_
   assert.equal(runtime.decorateAgent(masterAgent), true);
 
   // Create a running SuperAgent worker task
-  const task = store.createTask({ title: 'Guarded worker', brief: 'Run tests' });
+  const task = store.createTask({ cwd: tmpdir(), title: 'Guarded worker', brief: 'Run tests' });
   store.markTaskLaunching(task.id, 'worker-sess-1', { parentSessionId: 'sess-master' });
   liveAgents.set('worker-sess-1', {
     id: 'worker-sess-1',
@@ -1212,7 +1235,7 @@ test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog
   assert.equal(runtime.decorateAgent(masterAgent), true);
 
   // 1. Cold/evicted SuperAgent worker (NOT in liveAgents!) resolved by short name "agent-1" via subagentCatalog
-  const coldTask = store.createTask({ title: 'Cold Worker Task', brief: 'Finished earlier' });
+  const coldTask = store.createTask({ cwd: tmpdir(), title: 'Cold Worker Task', brief: 'Finished earlier' });
   store.markTaskLaunching(coldTask.id, 'worker-cold-1', { parentSessionId: 'sess-master' });
   store.recordReport(coldTask.id, { kind: 'ready', summary: 'Done' });
   assert.equal(liveAgents.has('worker-cold-1'), false, 'worker-cold-1 must not be in live agents');
@@ -1253,7 +1276,7 @@ test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog
   );
 
   // 3. Bare wait_agent MUST be blocked while a task is still queued (countRunning === 0)
-  const queuedTask = store.createTask({ title: 'Queued Task', brief: 'Waiting to launch' });
+  const queuedTask = store.createTask({ cwd: tmpdir(), title: 'Queued Task', brief: 'Waiting to launch' });
   assert.equal(store.countRunning(), 0);
   assert.equal(store.getStats().queued, 1);
   const queuedWaitDenial = ctx.tools.checkGuards({
@@ -1325,7 +1348,7 @@ test('idle escalation pauses task with plain Chinese copy and decideTask cancels
   // Choosing 取消任务 cancels the task directly
   const cancelled = await runtime.decideTask(task.id, '取消任务');
   assert.equal(cancelled.status, 'cancelled');
-  const other = store.createTask({ title: 'English choice', brief: 'Cancel via decision card' });
+  const other = store.createTask({ cwd: dir, title: 'English choice', brief: 'Cancel via decision card' });
   assert.equal((await runtime.decideTask(other.id, { choice: 'Cancel task' })).status, 'cancelled');
 });
 
@@ -1355,9 +1378,9 @@ test('legacy 0.6.8 queued tasks with depends_on_json wait for upstream and fail 
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const upstream = store.createTask({ title: 'Upstream task', brief: 'first' });
-  const downstream = store.createTask({ title: 'Downstream task', brief: 'second' });
-  const missingDepTask = store.createTask({ title: 'Missing dep task', brief: 'third' });
+  const upstream = store.createTask({ cwd: dir, title: 'Upstream task', brief: 'first' });
+  const downstream = store.createTask({ cwd: dir, title: 'Downstream task', brief: 'second' });
+  const missingDepTask = store.createTask({ cwd: dir, title: 'Missing dep task', brief: 'third' });
   store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify([upstream.id]), downstream.id);
   store.db.prepare('UPDATE tasks SET depends_on_json = ? WHERE id = ?').run(JSON.stringify(['sa-missing']), missingDepTask.id);
   store.db.prepare("DELETE FROM effects WHERE task_id = ?").run(upstream.id);

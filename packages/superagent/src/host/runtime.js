@@ -1,11 +1,13 @@
 import { isCancelDecision } from '../decision.js';
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline';
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { lstatSync, mkdirSync, readdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { appendMemorySection, memoryPromptExcerpt, readMemoryFile, resolveMemoryPath, writeMemoryFile } from './memory.js';
 import {
   buildPlaybookScheduleRequest,
   buildScheduleTiming,
+  schedulePrompt,
   formatTiming,
   matchPlaybookId,
   PLAYBOOKS,
@@ -17,7 +19,7 @@ import {
   formatWorkerFollowupMessage,
   formatWorkerInitialMessage,
 } from './prompts.js';
-import { fail } from './store.js';
+import { checkWorkingDirectory, cleanCwd, fail, SuperagentError } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { formatTiming } from './playbooks.js';
@@ -29,6 +31,8 @@ export function isTransientError(message) {
 }
 
 class WorkerSessionError extends Error {}
+
+const unavailableSession = code => ['NOT_FOUND', 'CONTINUATION_UNAVAILABLE', 'NOT_RESUMABLE', 'session/not-found'].includes(code);
 
 function isChildSession(header) {
   return header?.origin === 'subagent' || Boolean(header?.parentSession) || (header?.delegationDepth ?? 0) > 0;
@@ -58,7 +62,8 @@ export class SuperagentRuntime {
   constructor(ctx, store, options = {}) {
     this.ctx = ctx;
     this.store = store;
-    this.defaultCwd = options.defaultCwd || store.defaultCwd || process.cwd();
+    this.workspaceRoot = options.workspaceRoot;
+    this.defaultCwd = options.defaultCwd || store.defaultCwd || this.workspaceRoot || process.cwd();
     this.dataRoot = options.dataRoot
       || (store.dbPath && store.dbPath !== ':memory:' ? dirname(store.dbPath) : ':memory:');
     this.workerPreset = options.workerPreset || 'superagent-worker';
@@ -432,6 +437,13 @@ export class SuperagentRuntime {
     if (!agent?.ctx?.tools || !agent.ctx.systemPrompt) {
       throw new WorkerSessionError(`执行对话初始化失败：${expected} 会话缺少工具或系统提示服务。`);
     }
+    if (task.workerSessionId === agent.id) {
+      // Native children keep the parent cwd in their immutable session header.
+      const current = (agent.session && this.ctx.get('workingDirectory')?.get(agent.session)) || agent.cwd;
+      if (current && current !== task.cwd) {
+        throw new WorkerSessionError(`执行对话工作目录已改变，请核对原目录后重试：${task.cwd}`);
+      }
+    }
     // A saved header can name a preset even when the live scope has none.
     // Use DSH's selection API so a locked session is never silently rebound.
     const presets = this.ctx.get('agentPresets');
@@ -663,7 +675,7 @@ export class SuperagentRuntime {
             this.store.queueMessageToWorker(
               task.id,
               `上一轮遇到瞬时错误（${msg}），这是第 ${updated.transientRetries}/3 次自动续跑，请检查当前进度后继续执行。`,
-              { delayMs },
+              { delayMs, automatic: true },
             );
             void this.pumpEffects();
           } catch {}
@@ -713,6 +725,7 @@ export class SuperagentRuntime {
           this.store.queueMessageToWorker(
             latest.id,
             '你刚才结束了本轮回复，但还没有调用 `superagent_report`。纯文本回复不会被视为任务汇报，请立即调用 `superagent_report` 提交结果（`ready`）、阶段进展（`progress`）或需要确认的问题（`blocked`）。',
+            { automatic: true },
           );
           void this.pumpEffects();
         } catch {}
@@ -815,10 +828,26 @@ export class SuperagentRuntime {
     return created;
   }
 
+  prepareMainCwd(cwd = '') {
+    if (typeof cwd !== 'string') throw fail('主对话工作目录必须是绝对路径');
+    const raw = cwd.trim() || this.store.getDefaultCwd() || this.defaultCwd;
+    if (!isAbsolute(raw)) throw fail('主对话工作目录必须是绝对路径');
+    const target = resolve(raw);
+    // Only the launcher's own document directory may be created implicitly.
+    if (target === this.workspaceRoot) {
+      checkWorkingDirectory(dirname(target));
+      try {
+        mkdirSync(target, { mode: 0o700, recursive: true });
+      } catch {
+        throw fail(`无法准备主对话工作目录：${target}。请检查目录和访问权限。`);
+      }
+    }
+    return checkWorkingDirectory(target);
+  }
+
   async createMasterSession(sc, cwd) {
-    const targetCwd = cwd || this.store.getDefaultCwd() || this.defaultCwd;
     const createReq = {
-      ...(targetCwd ? { cwd: targetCwd } : {}),
+      cwd: this.prepareMainCwd(cwd),
       ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
     };
     const previous = this.store.getMasterSessionId();
@@ -869,8 +898,17 @@ export class SuperagentRuntime {
     return masterAgent;
   }
 
+  currentCwd(agent) {
+    if (!agent) return undefined;
+    const current = agent.session && this.ctx.get?.('workingDirectory')?.get?.(agent.session);
+    return current || agent.cwd || agent.session?.header?.cwd;
+  }
+
   async dispatchTask(args, caller) {
-    const task = this.store.createTask(args);
+    const task = this.store.createTask(args, {
+      tasksDir: join(this.dataRoot, 'tasks'),
+      researcherCwd: () => this.currentCwd(caller) || this.currentCwd(this.getLiveMasterAgent()) || this.prepareMainCwd(),
+    });
     if (caller) this.recoverArchivedMaster(caller);
     if (!task.deduplicated) void this.pumpEffects();
     return this.enrichTask(task);
@@ -1001,6 +1039,13 @@ export class SuperagentRuntime {
     };
   }
 
+  scheduleDirectory(cwd, masterId) {
+    if (cwd != null && (typeof cwd !== 'string' || cwd.trim())) {
+      return cleanCwd(cwd, this.store.getWorkspaces(), join(this.dataRoot, 'tasks'), false);
+    }
+    return masterId ? '' : this.store.getDefaultCwd() || this.defaultCwd;
+  }
+
   async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic, locale } = {}) {
     const svc = this.scheduleService;
     if (!svc || typeof svc.create !== 'function') {
@@ -1009,7 +1054,7 @@ export class SuperagentRuntime {
 
     let masterId = this.store.getMasterSessionId();
     if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession({ cwd });
+      const ensured = await this.ensureMasterSession();
       masterId = ensured.sessionId;
     }
 
@@ -1018,7 +1063,7 @@ export class SuperagentRuntime {
       timeZone,
       time,
       weekdays,
-      cwd: cwd || this.store.getDefaultCwd() || this.defaultCwd,
+      cwd: this.scheduleDirectory(cwd, masterId),
       topic,
       locale,
       masterSessionId: masterId,
@@ -1147,18 +1192,18 @@ export class SuperagentRuntime {
 
     let masterId = this.store.getMasterSessionId();
     if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession({ cwd });
+      const ensured = await this.ensureMasterSession();
       masterId = ensured.sessionId;
     }
 
-    const cleanCwd = (typeof cwd === 'string' && cwd.trim()) || this.store.getDefaultCwd() || this.defaultCwd;
+    const project = this.scheduleDirectory(cwd, masterId);
     const target = masterId
       ? { kind: 'session', sessionId: masterId }
       : {
         kind: 'new_once',
         create: {
           ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
-          ...(cleanCwd ? { cwd: cleanCwd } : {}),
+          ...(project ? { cwd: project } : {}),
         },
       };
 
@@ -1166,7 +1211,7 @@ export class SuperagentRuntime {
       return await svc.create(
         {
           title: cleanTitle,
-          prompt: cleanPrompt,
+          prompt: schedulePrompt(cleanPrompt, masterId, project),
           timing: normalizedTiming,
           target,
         },
@@ -1387,6 +1432,7 @@ export class SuperagentRuntime {
       masterSessionId,
       masterArchived: Boolean(this.archivedAncestor(masterSessionId)),
       masterLocation: this.masterLocation(masterSessionId),
+      mainCwdFallback: this.defaultCwd,
       masterPreset: this.masterPreset,
       workerPreset: this.workerPreset,
       researcherPreset: this.researcherPreset,
@@ -1417,6 +1463,18 @@ export class SuperagentRuntime {
     };
   }
 
+  workerFailure(error, task) {
+    const code = error?.code;
+    if (error instanceof WorkerSessionError || (error instanceof SuperagentError && error.status === 400)) return error.message;
+    if (code === 'UNAUTHORIZED') return '无权访问执行对话，请核对权限后重试。';
+    if (unavailableSession(code)) return `原对话已无法继续（${code}），请检查任务进展后重试。`;
+    if (code === 'WORKING_DIRECTORY_UNAVAILABLE') return `无法进入任务工作目录，请恢复原目录或检查权限后重试：${task.cwd}`;
+    if (['PRESET_UNAVAILABLE', 'agent-preset/not-found', 'agent-preset/invalid'].includes(code)) {
+      return `执行对话初始化失败（${code}），请检查预设 ${this.resolvePresetForTask(task)} 后重试。`;
+    }
+    return null;
+  }
+
   async pumpEffects() {
     if (this.stopped) return;
     if (this.pumping) {
@@ -1433,23 +1491,13 @@ export class SuperagentRuntime {
           const handled = await this.executeEffect(effect);
           if (handled) this.store.completeEffect(effect.id);
         } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error);
-          if (effect.kind === 'launch_worker' || effect.kind === 'deliver_worker') {
-            const presetError = ['PRESET_UNAVAILABLE', 'agent-preset/not-found', 'agent-preset/invalid'].includes(error?.code);
-            if (error instanceof WorkerSessionError || presetError || error?.code === 'NOT_RESUMABLE') {
-              const task = this.store.getTask(effect.payload.taskId);
-              if (task && ['queued', 'running'].includes(task.status)) {
-                const summary = error instanceof WorkerSessionError ? msg
-                  : `执行对话初始化失败（${error.code}），请检查预设 ${this.resolvePresetForTask(task)} 后重试。`;
-                this.store.recordReport(task.id, { kind: 'failed', summary });
-                this.pumpAgain = true;
-              }
-              this.store.completeEffect(effect.id);
-              continue;
-            }
+          const msg = error?.message || String(error);
+          const task = effect.kind !== 'relay_main' && this.store.getTask(effect.taskId);
+          const rejection = task && this.workerFailure(error, task);
+          if (!rejection) this.logger.warn?.(`Effect ${effect.id} (${effect.kind}) failed: ${msg}`);
+          if (this.store.failEffect(effect.id, msg, { rejection, submitted: effect.submitted })) {
+            this.pumpAgain = true;
           }
-          this.logger.warn?.(`Effect ${effect.id} (${effect.kind}) failed: ${msg}`);
-          this.store.failEffect(effect.id, msg);
         }
       }
     } finally {
@@ -1502,11 +1550,35 @@ export class SuperagentRuntime {
       const receipt = await send();
       if (receipt?.childId && receipt.childId !== sessionId) {
         await receipt.dispose?.();
-        throw new WorkerSessionError('执行对话初始化失败：DSH 返回的会话与预留会话不一致。');
+        // A receipt is not a rejection. The other child may already be working.
+        throw new Error('DSH 返回的会话与预留会话不一致。');
       }
       this.acceptWorkerLaunch(sessionId);
     } finally {
       this.pendingWorkerTasks.delete(sessionId);
+    }
+  }
+
+  prepareTaskDirectory(task) {
+    const { cwd, workerSessionId } = task;
+    const tasksDir = join(this.dataRoot, 'tasks');
+    const firstLaunch = !task.startedAt && !workerSessionId && task.role === 'worker' && isAbsolute(cwd)
+      && dirname(cwd) === tasksDir && cwd === join(tasksDir, task.id);
+    try {
+      if (!firstLaunch) {
+        checkWorkingDirectory(cwd, task.role === 'worker');
+        return;
+      }
+      // Validate each parent before descending into a managed path.
+      checkWorkingDirectory(dirname(this.dataRoot));
+      for (const dir of [this.dataRoot, tasksDir, cwd]) {
+        if (!lstatSync(dir, { throwIfNoEntry: false })) mkdirSync(dir, { mode: 0o700 });
+        checkWorkingDirectory(dir, true);
+      }
+      if (readdirSync(cwd).length) throw new WorkerSessionError(`新任务目录已有文件，请核对后重试：${cwd}`);
+    } catch (cause) {
+      if (cause instanceof WorkerSessionError) throw cause;
+      throw new WorkerSessionError(`任务工作目录不可用，请恢复原目录或检查权限后重试：${cwd}`, { cause });
     }
   }
 
@@ -1549,14 +1621,15 @@ export class SuperagentRuntime {
       const existingParentId = this.resolveWorkerParentId(sessionId);
       if (effect.payload.retry && this.archivedAncestor(existingParentId)) sessionId = null;
       if (sessionId) {
+        this.prepareTaskDirectory(task);
         const archived = this.archivedWorkerReason(sessionId, existingParentId);
         if (archived) throw new WorkerSessionError(archived);
         if (existingParentId && subagents && typeof subagents.sendMessage === 'function') {
           const parentResolved = await sc.resolveAgent(existingParentId);
-          if (parentResolved?.error?.code === 'session/not-found') {
+          if (effect.payload.retry && parentResolved?.error?.code === 'session/not-found') {
             sessionId = null;
           } else if (parentResolved?.error || !parentResolved?.agent) {
-            throw new Error(parentResolved?.error?.message || '无法恢复主对话');
+            throw parentResolved?.error || new WorkerSessionError('无法恢复主对话');
           } else {
             this.decorateAgent(parentResolved.agent);
             if (provider && model && typeof subagents.selectModel === 'function') {
@@ -1564,13 +1637,11 @@ export class SuperagentRuntime {
                 await subagents.selectModel(sessionId, { provider, model }, { kind: 'user' }, this.abort.signal);
               } catch {}
             }
-            const text = formatWorkerInitialMessage(task, {
-              retry: Boolean(effect.payload.retry),
-              note: effect.payload.note || '',
-            });
+            const text = formatWorkerInitialMessage(task, effect.payload);
             try {
               const live = this.ctx.get('agents')?.get(sessionId);
               if (live) await this.prepareWorkerAgent(live, task);
+              effect.submitted = true;
               await this.launchNativeWorker(task, sessionId, existingParentId, () =>
                 subagents.sendMessage(parentResolved.agent, sessionId, [{ type: 'text', text }], { signal: this.abort.signal }));
               return true;
@@ -1578,8 +1649,8 @@ export class SuperagentRuntime {
               if (err?.code === 'CAPACITY_EXCEEDED') return false;
               // Only explicit retries may replace an unusable child. A normal
               // follow-up must never silently replay the original assignment.
-              if (err?.code === 'NOT_FOUND' || err?.code === 'CONTINUATION_UNAVAILABLE' || err?.code === 'UNAUTHORIZED'
-                || err?.code === 'NOT_RESUMABLE' || err instanceof WorkerSessionError) {
+              if (effect.payload.retry && (unavailableSession(err?.code) || err instanceof WorkerSessionError)) {
+                effect.submitted = false;
                 sessionId = null;
               } else {
                 throw err;
@@ -1588,20 +1659,19 @@ export class SuperagentRuntime {
           }
         } else {
           const resolved = await sc.resolveAgent(sessionId);
-          if (resolved?.error?.code === 'session/not-found') {
+          if (effect.payload.retry && resolved?.error?.code === 'session/not-found') {
             sessionId = null;
           } else if (resolved?.error) {
-            throw new Error(resolved.error.message || '无法恢复执行对话');
+            throw resolved.error;
           }
         }
       }
 
       if (!sessionId) {
-        const targetCwd = task.worktreePath || task.cwd || this.store.getDefaultCwd() || this.defaultCwd;
         const preset = this.resolvePresetForTask(task);
 
         if (this.supportsNativeSubagents()) {
-          const { masterId, masterAgent } = await this.resolveMasterAgent({ cwd: targetCwd });
+          const { masterId, masterAgent } = await this.resolveMasterAgent();
           const archived = this.archivedWorkerReason(null, masterId);
           if (archived) throw new WorkerSessionError(archived);
           if (typeof subagents.capacityOf === 'function') {
@@ -1611,17 +1681,16 @@ export class SuperagentRuntime {
             } catch {}
           }
 
-          const text = formatWorkerInitialMessage(task, {
-            retry: Boolean(effect.payload.retry),
-            note: effect.payload.note || '',
-          });
+          this.prepareTaskDirectory(task);
+          const text = formatWorkerInitialMessage(task, { ...effect.payload, fresh: true });
           const childId = randomUUID();
           try {
+            effect.submitted = true;
             await this.launchNativeWorker(task, childId, masterId, () => subagents.startActivation({
               provider: 'spawn',
               parent: masterAgent,
               childId,
-              ...(targetCwd ? { cwd: targetCwd } : {}),
+              cwd: task.cwd,
               ...(preset ? { agentPreset: preset } : {}),
               label: `${roleTag} ${task.title}`.slice(0, 160),
               prompt: [{ type: 'text', text }],
@@ -1636,8 +1705,9 @@ export class SuperagentRuntime {
           }
         }
 
+        this.prepareTaskDirectory(task);
         const created = await sc.create({
-          ...(targetCwd ? { cwd: targetCwd } : {}),
+          cwd: task.cwd,
           ...(preset ? { agentPreset: preset } : {}),
         });
         sessionId = created.sessionId;
@@ -1658,10 +1728,11 @@ export class SuperagentRuntime {
         await sc.rename({ sessionId, title: `${roleTag} ${task.title}` });
       } catch {}
 
-      const text = formatWorkerInitialMessage(this.store.getTask(task.id), {
-        retry: Boolean(effect.payload.retry),
-        note: effect.payload.note || '',
+      const text = formatWorkerInitialMessage(task, {
+        ...effect.payload,
+        fresh: sessionId !== task.workerSessionId,
       });
+      effect.submitted = true;
       await sc.prompt(
         {
           requestId: `sa-launch-${effect.id}-${randomUUID().slice(0, 6)}`,
@@ -1682,15 +1753,17 @@ export class SuperagentRuntime {
       const parentId = this.resolveWorkerParentId(task.workerSessionId);
       const archived = this.archivedWorkerReason(task.workerSessionId, parentId);
       if (archived) throw new WorkerSessionError(archived);
+      this.prepareTaskDirectory(task);
       if (parentId && subagents && typeof subagents.sendMessage === 'function') {
         const parentResolved = await sc.resolveAgent(parentId);
         if (parentResolved?.error || !parentResolved?.agent) {
-          throw new Error(parentResolved?.error?.message || '无法连接主对话');
+          throw parentResolved?.error || new WorkerSessionError('无法连接主对话');
         }
         this.decorateAgent(parentResolved.agent);
         const live = this.ctx.get('agents')?.get(task.workerSessionId);
         if (live) await this.prepareWorkerAgent(live, task);
         try {
+          effect.submitted = true;
           await subagents.sendMessage(
             parentResolved.agent,
             task.workerSessionId,
@@ -1708,6 +1781,7 @@ export class SuperagentRuntime {
       if (resolved?.error) throw new WorkerSessionError(resolved.error.message || '无法连接执行对话');
       await this.prepareWorkerAgent(resolved?.agent, task);
 
+      effect.submitted = true;
       await sc.prompt(
         {
           requestId: `sa-msg-${effect.id}`,

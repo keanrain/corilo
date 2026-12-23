@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { schema, checkSchema } from './schema.js';
-import { existsSync, mkdirSync, lstatSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { accessSync, constants, existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const TASK_STATUSES = ['queued', 'running', 'waiting_human', 'done', 'failed', 'cancelled'];
@@ -34,14 +34,28 @@ function cleanText(value, { max = 2000, required = false, label = '文本' } = {
   return trimmed;
 }
 
-function cleanCwd(value, defaultCwd = '', workspaces = {}) {
-  const raw = typeof value === 'string' && value.trim() ? value.trim() : defaultCwd;
-  if (!raw) return '';
-  if (workspaces && Object.hasOwn(workspaces, raw)) {
-    return resolve(workspaces[raw]);
+export function checkWorkingDirectory(cwd, writable = false) {
+  if (!isAbsolute(cwd)) throw fail('工作目录必须是绝对路径');
+  try {
+    if (lstatSync(cwd).isDirectory() && realpathSync(cwd) === cwd) {
+      accessSync(cwd, constants.R_OK | constants.X_OK | (writable ? constants.W_OK : 0));
+      return cwd;
+    }
+  } catch {
+    // Report the intended directory without exposing filesystem error details.
   }
-  if (!isAbsolute(raw)) throw fail('工作目录必须是绝对路径（或已配置的工作区别名）');
-  return resolve(raw);
+  throw fail(`无法使用工作目录：${cwd}。请检查目录、链接和访问权限。`);
+}
+
+export function cleanCwd(value, workspaces, tasksDir, writable) {
+  const raw = cleanText(value, { required: true, label: '工作目录' });
+  const path = Object.hasOwn(workspaces, raw) ? workspaces[raw] : raw;
+  if (!isAbsolute(path)) throw fail('工作目录必须是绝对路径（或已配置的工作区别名）');
+  const cwd = resolve(path);
+  if (tasksDir && (cwd === tasksDir || cwd.startsWith(tasksDir + sep))) {
+    throw fail('任务目录为 SuperAgent 保留，请指定项目目录或继续原任务。');
+  }
+  return checkWorkingDirectory(cwd, writable);
 }
 
 function cleanArtifacts(list) {
@@ -186,7 +200,9 @@ function todayKey(date = new Date()) {
 export class SuperagentStore {
   constructor(dbPath, { maxConcurrent = 3, defaultCwd = '' } = {}) {
     this.dbPath = dbPath;
-    this.defaultCwd = defaultCwd ? resolve(defaultCwd) : '';
+    const configured = defaultCwd.trim();
+    if (configured && !isAbsolute(configured)) throw fail('默认工作目录必须是绝对路径');
+    this.defaultCwd = configured ? resolve(configured) : '';
     if (dbPath !== ':memory:') {
       mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
       for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -220,7 +236,6 @@ export class SuperagentStore {
     initMeta.run('paused', '0');
     initMeta.run('max_concurrent', String(Math.max(1, Math.min(20, Number(defaultMaxConcurrent) || 3))));
     initMeta.run('max_runtime_minutes', '60');
-    initMeta.run('default_cwd', this.defaultCwd);
     initMeta.run('default_provider', '');
     initMeta.run('default_model', '');
     initMeta.run('researcher_provider', '');
@@ -241,6 +256,8 @@ export class SuperagentStore {
   }
 
   transaction(fn) {
+    // Effect settlement and its task report must commit together.
+    if (this.db.isTransaction) return fn();
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -411,7 +428,7 @@ export class SuperagentStore {
   }
 
   getDefaultCwd() {
-    return this.getMeta('default_cwd', this.defaultCwd) || this.defaultCwd;
+    return this.getMeta('default_cwd') || this.defaultCwd;
   }
 
   getMaxRuntimeMinutes() {
@@ -451,7 +468,8 @@ export class SuperagentStore {
       paused: this.isPaused(),
       maxConcurrent: this.getMaxConcurrent(),
       maxRuntimeMinutes: this.getMaxRuntimeMinutes(),
-      defaultCwd: this.getDefaultCwd(),
+      // The settings form edits only the saved override, never a computed default.
+      defaultCwd: this.getMeta('default_cwd'),
       defaultProvider: this.getMeta('default_provider', ''),
       defaultModel: this.getMeta('default_model', ''),
       researcherProvider: this.getMeta('researcher_provider', ''),
@@ -591,13 +609,12 @@ export class SuperagentStore {
     model,
     dedupeKey,
     role = 'worker',
-  } = {}) {
+  } = {}, { tasksDir, researcherCwd } = {}) {
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
     const cleanRole = typeof role === 'string' && role.trim() ? role.trim() : 'worker';
     if (!TASK_ROLES.includes(cleanRole)) throw fail(`无效的任务角色：${cleanRole}`);
 
-    const resolvedCwd = cleanCwd(cwd, this.getDefaultCwd(), this.getWorkspaces());
     const cleanProvider = cleanText(provider, { max: 100, required: false, label: '模型提供方' }) || null;
     const cleanModel = cleanText(model, { max: 120, required: false, label: '模型名称' }) || null;
     if ((cleanProvider && !cleanModel) || (!cleanProvider && cleanModel)) {
@@ -606,13 +623,20 @@ export class SuperagentStore {
     const cleanDedupe = cleanText(dedupeKey, { max: 120, required: false, label: '去重键' }) || null;
 
     const now = new Date().toISOString();
-    const id = `sa-${randomUUID().slice(0, 8)}`;
 
     return this.transaction(() => {
       if (cleanDedupe) {
         const existing = this.findActiveByDedupeKey(cleanDedupe);
         if (existing) return { ...existing, deduplicated: true };
       }
+
+      const id = `sa-${randomUUID().slice(0, 8)}`;
+      // A duplicate must keep its original directory even if the Main default changed.
+      if (cleanRole === 'researcher' && cwd === undefined) cwd = researcherCwd?.();
+      const independent = cleanRole === 'worker' && cwd === undefined;
+      if (independent && (!tasksDir || !isAbsolute(tasksDir))) throw fail('独立任务需要绝对路径的任务目录');
+      const resolvedCwd = independent ? join(tasksDir, id)
+        : cleanCwd(cwd, this.getWorkspaces(), tasksDir, cleanRole === 'worker');
 
       // Legacy worktree/review/dependency columns remain in SQLite for schema compatibility.
       this.db.prepare(`
@@ -986,7 +1010,7 @@ export class SuperagentStore {
     });
   }
 
-  queueMessageToWorker(taskId, message, { delayMs = 0 } = {}) {
+  queueMessageToWorker(taskId, message, { delayMs = 0, automatic = false } = {}) {
     const text = cleanText(message, { max: 12000, required: true, label: '消息内容' });
     const now = new Date().toISOString();
 
@@ -995,6 +1019,7 @@ export class SuperagentStore {
       if (!task) throw fail('任务不存在', 404);
       if (task.status === 'cancelled') throw fail('已取消的任务无法发送消息，请先重试', 409);
 
+      if (task.status === 'failed') this.discardUndelivered(taskId);
       if (!task.workerSessionId) {
         const nextBrief = `${task.brief}\n\n[补充说明]\n${text}`;
         this.db.prepare("UPDATE tasks SET brief = ?, decision_options_json = '[]', updated_at = ? WHERE id = ?").run(nextBrief, now, taskId);
@@ -1015,11 +1040,17 @@ export class SuperagentStore {
       this.enqueueEffect('deliver_worker', taskId, {
         taskId,
         workerSessionId: task.workerSessionId,
+        ...(automatic ? { automatic } : {}),
         text,
       }, delayMs);
 
       return this.getTask(taskId);
     });
+  }
+
+  discardUndelivered(taskId) {
+    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE task_id = ? AND status = 'undelivered'")
+      .run(new Date().toISOString(), taskId);
   }
 
   retryTask(taskId, note = '') {
@@ -1046,10 +1077,15 @@ export class SuperagentStore {
         WHERE id = ?
       `).run(now, taskId);
 
+      // Move only known unsent instructions into this explicit retry, in original order.
+      const unsent = this.db.prepare("SELECT payload_json FROM effects WHERE task_id = ? AND status = 'undelivered' ORDER BY rowid")
+        .all(taskId).map(row => JSON.parse(row.payload_json));
+      this.discardUndelivered(taskId);
+      const notes = task.status === 'failed' ? unsent.map(payload => payload.text || payload.note) : [];
       this.enqueueEffect('launch_worker', taskId, {
         taskId,
         retry: true,
-        note: cleanNote,
+        note: [...notes, cleanNote].filter(Boolean).join('\n\n'),
       });
 
       return this.getTask(taskId);
@@ -1081,7 +1117,7 @@ export class SuperagentStore {
       this.db.prepare(`
         UPDATE effects
         SET status = 'done', updated_at = ?
-        WHERE task_id = ? AND status = 'pending' AND kind IN ('launch_worker', 'deliver_worker')
+        WHERE task_id = ? AND status IN ('pending', 'undelivered') AND kind IN ('launch_worker', 'deliver_worker')
       `).run(now, taskId);
 
       this.db.prepare(`
@@ -1149,23 +1185,41 @@ export class SuperagentStore {
   }
 
   completeEffect(id) {
-    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+    this.db.prepare("UPDATE effects SET status = 'done', updated_at = ? WHERE id = ? AND status = 'pending'").run(new Date().toISOString(), id);
   }
 
-  failEffect(id, errorMessage, { maxAttempts = 6 } = {}) {
-    const row = this.db.prepare('SELECT attempts FROM effects WHERE id = ?').get(id);
-    if (!row) return;
-    const attempts = row.attempts + 1;
-    const dead = attempts >= maxAttempts;
-    const backoffMs = Math.min(60_000, 2000 * (2 ** Math.min(attempts - 1, 5)));
-    this.db.prepare(`
-      UPDATE effects
-      SET status = ?,
-          attempts = ?,
-          next_at = ?,
-          last_error = ?,
-          updated_at = ?
-      WHERE id = ?
-    `).run(dead ? 'dead' : 'pending', attempts, Date.now() + backoffMs, String(errorMessage || '').slice(0, 1000), new Date().toISOString(), id);
+  failEffect(id, errorMessage, { maxAttempts = 6, rejection, submitted = false } = {}) {
+    return this.transaction(() => {
+      const effect = hydrateEffect(this.db.prepare("SELECT * FROM effects WHERE id = ? AND status = 'pending'").get(id));
+      if (!effect) return false;
+      const attempts = effect.attempts + 1;
+      // Native worker submissions have no idempotency key. Only retry before handoff.
+      const unknown = submitted && !rejection;
+      const terminal = rejection || unknown || attempts >= maxAttempts;
+      const backoffMs = Math.min(60_000, 2000 * (2 ** Math.min(attempts - 1, 5)));
+      const now = new Date().toISOString();
+      this.db.prepare(`
+        UPDATE effects SET status = ?, attempts = ?, next_at = ?, last_error = ?, updated_at = ? WHERE id = ?
+      `).run(terminal ? 'dead' : 'pending', attempts, Date.now() + backoffMs, String(errorMessage || '').slice(0, 1000), now, id);
+      if (!terminal || effect.kind === 'relay_main') return false;
+
+      const task = this.getTask(effect.taskId);
+      if (!task || !['queued', 'running'].includes(task.status)) return false;
+      if (effect.kind === 'deliver_worker' && task.workerSessionId !== effect.payload.workerSessionId) return false;
+
+      // Save rejected user instructions and any follow-ups still waiting behind them.
+      if (!unknown && !effect.payload.automatic && (effect.payload.text || effect.payload.note)) {
+        this.db.prepare("UPDATE effects SET status = 'undelivered' WHERE id = ?").run(id);
+      }
+      this.db.prepare(`
+        UPDATE effects SET status = CASE WHEN json_extract(payload_json, '$.automatic') THEN 'done' ELSE 'undelivered' END,
+          updated_at = ? WHERE task_id = ? AND kind = 'deliver_worker' AND status = 'pending'
+      `).run(now, task.id);
+      const summary = rejection || (unknown
+        ? '执行请求已发出，无法确认是否送达。请先检查执行对话和任务文件，确认进度后再决定是否补发。'
+        : `执行请求连续 ${attempts} 次未能发出，请检查服务后重试。`);
+      this.recordReport(task.id, { kind: 'failed', summary });
+      return true;
+    });
   }
 }

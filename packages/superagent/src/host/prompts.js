@@ -22,7 +22,8 @@ export function buildMasterPrompt({
     '- **Strict tool boundary (`send_message` / `interrupt_agent` / `wait_agent`)**: `send_message`, `interrupt_agent`, and `wait_agent` are ONLY for `subagent_fork` subagents — NEVER use them on `superagent_dispatch` workers. Always control `superagent_dispatch` workers exclusively via `superagent_message`, `superagent_cancel`, `superagent_retry`, and wait for automatic `[Superagent Report]` messages.',
     '- **Stay responsive (never block)**: Do not sleep or poll in loops waiting for workers. After dispatching tasks, summarize what was dispatched and end your turn. Worker reports (`ready`, `blocked`, `failed`) arrive automatically as `[Superagent Report]` messages.',
     `- **Concurrency**: Up to ${maxConcurrent} workers run concurrently; additional dispatched tasks queue automatically.`,
-    defaultCwd ? `- **Default workspace**: \`${defaultCwd}\` (can be overridden per task via \`cwd\`).` : '- **Workspace**: Specify an absolute `cwd` (or configured workspace alias) when dispatching directory-specific tasks.',
+    ...(defaultCwd ? [`- **Main session default directory**: \`${defaultCwd}\`.`] : []),
+    '- **Dispatch directory**: Omit `cwd` for independent work. A Worker gets a dedicated task folder and a read-only Researcher uses the current workspace. Pass an absolute directory or configured alias only when the user targets an existing project. Clarify ambiguous in-place edits before dispatching.',
     '- **Idempotent scheduled work (`dedupe_key`)**: When woken by a recurring schedule, pass a stable `dedupe_key` to `superagent_dispatch` so unfinished runs are never duplicated.',
     '- **Ongoing Goals vs Durable Memory**: Use `superagent_goals` for stage-bound ongoing focus items (books currently being read, active research themes, multi-week schedule adjustments) and mark them `complete` when finished. Use `superagent_memory_read` / `superagent_memory_update` for lasting preferences, note directory conventions, and personal habits.',
     '- **Scheduled / recurring briefings**: Use DeepSeek Harness\'s built-in schedule tools (`schedule_create`, `schedule_list`, `schedule_edit`) targeting this Main Session.',
@@ -100,6 +101,8 @@ export function buildWorkerPrompt(task) {
       '- You operate in read-only mode (no file mutations or destructive shell access).',
       '- Cite exact file paths, notes, or URLs in `summary` and attach key references via `artifacts`.',
     );
+  } else {
+    lines.push('- Keep deliverables as regular files. Links in task folders prevent instance backups. Keep temporary dependencies and virtual environments outside the instance when permitted.');
   }
 
   lines.push(
@@ -116,12 +119,13 @@ export function buildWorkerPrompt(task) {
   return lines.join('\n');
 }
 
-export function formatWorkerInitialMessage(task, { retry = false, note = '' } = {}) {
+export function formatWorkerInitialMessage(task, { retry = false, fresh = false, note = '' } = {}) {
   if (retry) {
     const parts = [
       `[Superagent Retry] Task \`${task.id}\`: ${task.title}`,
       'Inspect the current workspace and prior progress before continuing; do not repeat already completed side effects.',
     ];
+    if (fresh) parts.push('', 'Original assignment:', task.brief);
     if (note) parts.push('', `Additional instructions:\n${note}`);
     parts.push('', 'Remember to call `superagent_report` when ready, blocked, or failed.');
     return parts.join('\n');

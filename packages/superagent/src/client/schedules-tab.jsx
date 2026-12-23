@@ -134,7 +134,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         ? existing.weekdays
         : (pb.defaultWeekdays || [1, 2, 3, 4, 5]),
     );
-    let prefilledCwd = data?.settings?.defaultCwd || Object.values(workspaces)[0] || '';
+    let prefilledCwd = data?.settings?.defaultCwd || data?.mainCwdFallback || '';
     if (pb.needsCwd && existing?.prompt) {
       const cwdMatch = /cwd:\s*"([^"]+)"/.exec(existing.prompt);
       if (cwdMatch?.[1]) prefilledCwd = cwdMatch[1];
@@ -164,7 +164,7 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
         time,
         locale: isZh ? 'zh' : 'en',
         ...(pb.defaultKind === 'weekly' ? { weekdays } : {}),
-        ...(cwd ? { cwd } : {}),
+        ...(pb.needsCwd && cwd ? { cwd } : {}),
         ...(topic.trim() ? { topic: topic.trim() } : {}),
       });
       setConfiguringId(current => current === pb.id ? '' : current);

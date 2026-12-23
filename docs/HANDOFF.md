@@ -8,6 +8,14 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## SuperAgent 主会话与任务工作目录
+
+在 `feat/superagent-task-workspaces` 上，`e7b8d5b` 分离主会话和定时任务的目录，`74dc8a9` 为独立 Worker 分配任务目录并处理会话失效。`d15b91c` 修复重试时丢失任务说明和追问的问题。定时任务显式指定的项目路径写入调度指令，已有主会话保留原目录。普通 `/dispatch` 使用任务目录，原地修改项目时用 `/dispatch --here 更新 README`。
+
+- Linux、Node.js 24.22.3、DSH 0.3.0-rc.1。SuperAgent 与启动器的 86 项自动化测试通过。使用本地模拟模型，独立安装的原生 Worker 通过相对路径写入文件。受管实例通过 `npm run test:data:boot`。移走目录导致追问失败，放回目录并备份、还原实例后，仅凭任务编号重试。模型请求包含原追问，Worker 在原目录写出 `continued.md`。
+- Chromium 通过概览、原生子会话右栏、四插件联动及旧应用三套浏览器回归。跨目录同名文件测试替换了任务详情返回的成果列表，由真实 DSH 打开文件。尚未使用线上模型或实体手机。
+- 子会话失效、权限不足或已运行任务的目录丢失时，先检查任务详情和已有文件，恢复原目录或权限后再点重试。发送前临时故障连续六次失败会进入「需要你处理」。发送后超时或回执会话不符时不会自动重发，先核对进度再决定是否补发。单独提取 SuperAgent 供检查时，绝对路径保持原值，另行保留外部项目和 DSH 状态。
+
 ## 简化学习记录转存、待办和侧栏交互
 
 分支 `refactor/simplify-plugin-handoffs` 基于 `2eb90d8`。以下变更取代此前的笔记关联和批量转存流程。更新前保存页面中的草稿，重启后刷新页面。原有 Notes 文件和学习记录保留，无需迁移。

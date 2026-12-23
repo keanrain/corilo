@@ -126,7 +126,7 @@ test('superagent_decision action card settles waiting_human -> running, records 
   assert.deepEqual(missingRes, { status: 'refused', reason: 'not_found' });
 
   // Non-waiting task (queued) -> refused not_waiting
-  const task = store.createTask({ title: 'Decision Task', brief: 'Wait for user choice' });
+  const task = store.createTask({ cwd: process.cwd(), title: 'Decision Task', brief: 'Wait for user choice' });
   const queuedRes = await kind.act(
     fakeAgent,
     { cardId: 'card-queued', action: SUPERAGENT_DECISION_ACTION, details: { taskId: task.id, options: ['Go'] } },
@@ -204,7 +204,7 @@ test('superagent_decision action card settles waiting_human -> running, records 
   assert.equal(recorded.length, 1);
 
   // Runtime decideTask failure settles with phase: 'failed' and error message, allowing retry
-  const task2 = store.createTask({ title: 'Decision Task 2', brief: 'Test failure handling' });
+  const task2 = store.createTask({ cwd: process.cwd(), title: 'Decision Task 2', brief: 'Test failure handling' });
   store.markTaskLaunching(task2.id, 'sess-worker-2', { parentSessionId: 'sess-master' });
   store.recordReport(task2.id, { kind: 'blocked', summary: 'Blocked', humanAction: 'Pick', options: ['Retry'] });
   const origDecide = runtime.decideTask.bind(runtime);

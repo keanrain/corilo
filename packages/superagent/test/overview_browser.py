@@ -338,19 +338,28 @@ def check_open_failure(page, panel):
 def check_artifact(page, panel, base):
     page.set_viewport_size({'width': 1250, 'height': 800})
     panel.get_by_role('tab').first.click()
-    file = base / 'coordinator' / 'sample #1.md'
-    file.write_text('Synthetic deliverable', encoding='utf-8')
+    name = 'sample #1.md'
+    (base / 'coordinator' / name).write_text('Main copy', encoding='utf-8')
+    # Supply two completed-task locations to the panel. The DSH resource reader is real.
+    for suffix in ('A', 'B'):
+        folder = base / 'assistant' / 'tasks' / ('sa-' + suffix)
+        folder.mkdir(parents=True)
+        expected = 'Deliverable ' + suffix
+        (folder / name).write_text(expected, encoding='utf-8')
 
-    def with_artifact(route):
-        response = route.fetch()
-        payload = response.json()
-        payload['value'].update(cwd=str(file.parent), artifacts=[dict(label='Sample', path=file.name)])
-        route.fulfill(response=response, json=payload)
+        def with_artifact(route):
+            response = route.fetch()
+            payload = response.json()
+            payload['value'].update(cwd=str(folder), artifacts=[dict(label='Sample', path=name)])
+            route.fulfill(response=response, json=payload)
 
-    page.route('**/api/corilo-superagent/tasks/read', with_artifact, times=1)
-    panel.locator('.corilo-sa-row-title button').first.click()
-    panel.get_by_role('button', name='打开文件').click()
-    expect(page.locator('[data-sidebar-right-session="bound-main"][data-sidebar-right-open]')).to_contain_text('Synthetic deliverable', timeout=15000)
+        page.route('**/api/corilo-superagent/tasks/read', with_artifact, times=1)
+        panel.locator('.corilo-sa-row-title button').first.click()
+        panel.get_by_role('button', name='打开文件').click()
+        sidebar = page.locator('[data-sidebar-right-session="bound-main"][data-sidebar-right-open]')
+        expect(sidebar).to_contain_text(expected, timeout=15000)
+        if suffix == 'A':
+            page.get_by_role('button', name='SuperAgent', exact=True).click()
 
 
 def check_schedules(page, panel):

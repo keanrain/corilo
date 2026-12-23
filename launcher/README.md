@@ -45,6 +45,7 @@ npm run data:corilo -- restore --from /srv/backups/snapshot-1 --directory /srv/i
 
 - `status` 列出预期路径和是否存在。未启用或首次写入前的库可以缺省。`check` 在副本上连同 WAL 检查数据库完整性、表结构、外键和身份。两者范围限于实例布局，不扫描用户主目录或任意 DSH 配置。
 - `backup` 复制整个实例树并复核 SHA-256 清单。备份可能含明文密钥、会话与个人资料，请限制访问。校验可发现文件变化，请只恢复可信备份。实例外的自定义库、项目、工作区和独立 profile 要另行备份。已识别的外置记忆或外置主题会阻止备份。普通链接、特殊文件和指向源码仓库的插件链接会被拒绝。已安装 profile 的 `node_modules` 只允许内部相对符号链接，包文件的硬链接会转为普通副本。
+- `--plugin superagent` 提取包含 `assistant/tasks/` 下的任务文件和协调库。主对话的 `workspace/`、DSH 会话与调度只随完整实例恢复。任务记录保存绝对路径，异地提取仅供检查。带链接的依赖目录（如部分 Python 虚拟环境）会阻止整实例备份，请放在实例外。
 - `restore` 默认只验证和预览。`--plugin notes|todos|superagent|learning` 只提取对应目录供检查，不覆盖或合并现有数据。自定义记忆、历史 Notes 主题和 DSH 会话可能分属其他目录。整实例恢复保留所有绝对路径。换目录的副本仅供检查。要重新运行，停服并另存现有目录后恢复到原路径，保持源码路径、版本和 profile 一致，执行 `check:corilo` 和 `data:corilo -- check` 后再启动。
 
 ## 旧实例离线迁移

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrate } from '../src/host/migrate.js';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -65,7 +65,7 @@ test('store validates inputs and enforces blocked/decisionOptions/retry/cancel t
   assert.throws(() => store.createTask({ title: 'x', brief: 'y', provider: 'deepseek' }), { status: 400 });
   assert.throws(() => store.createTask({ title: 'x', brief: 'y', role: 'invalid-role' }), { status: 400 });
 
-  const task = store.createTask({ title: '测试任务', brief: '执行测试' });
+  const task = store.createTask({ cwd: tmpdir(), title: '测试任务', brief: '执行测试' });
   store.markTaskLaunching(task.id, 'sess-w2');
 
   // blocked requires humanAction
@@ -173,7 +173,7 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
 
   // Queued task shows concurrency_limit while t1 is running
   store.markTaskLaunching(t1.id, 'w-1');
-  const t2 = store.createTask({ title: '并行阻塞', brief: 'concurrency' });
+  const t2 = store.createTask({ cwd: tmpdir(), title: '并行阻塞', brief: 'concurrency' });
   const enriched = store.listTasks({ status: 'all' });
   const t2Enriched = enriched.find((x) => x.id === t2.id);
   assert.equal(t2Enriched.queueReason, 'concurrency_limit');
@@ -201,8 +201,8 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
   assert.equal(store.getStats().inbox, 1);
 
   // Queued task stays visible ahead of finished history even under tight limit
-  const tQueued = store.createTask({ title: '排队整理', brief: 'keep visible' });
-  const tCancelled = store.createTask({ title: '取消项', brief: 'noise' });
+  const tQueued = store.createTask({ cwd: tmpdir(), title: '排队整理', brief: 'keep visible' });
+  const tCancelled = store.createTask({ cwd: tmpdir(), title: '取消项', brief: 'noise' });
   store.cancelTask(tCancelled.id, '不再需要');
 
   const topTwo = store.listTasks({ status: 'all', limit: 2 }).map((x) => x.id);
@@ -333,9 +333,9 @@ test('store persists and manages ongoing goals (save, list, complete, delete)', 
 
 test('clearFinishedTasks also deletes associated effects rows', (t) => {
   const { store } = withTempStore(t);
-  const active = store.createTask({ title: 'Active task', brief: 'keep' });
-  const done = store.createTask({ title: 'Done task', brief: 'remove' });
-  const cancelled = store.createTask({ title: 'Cancelled task', brief: 'remove' });
+  const active = store.createTask({ cwd: tmpdir(), title: 'Active task', brief: 'keep' });
+  const done = store.createTask({ cwd: tmpdir(), title: 'Done task', brief: 'remove' });
+  const cancelled = store.createTask({ cwd: tmpdir(), title: 'Cancelled task', brief: 'remove' });
   store.markTaskLaunching(done.id, 'w-done');
   store.recordReport(done.id, { kind: 'ready', summary: 'finished' });
   store.cancelTask(cancelled.id, 'dropped');
@@ -353,4 +353,39 @@ test('clearFinishedTasks also deletes associated effects rows', (t) => {
   store.clearFinishedTasks();
   assert.equal(countEffects(done.id), 0);
   assert.ok(countEffects(active.id) > 0);
+});
+
+test('store reserves a task directory only for a new independent worker', (t) => {
+  const { store, dir } = withTempStore(t, { defaultCwd: tmpdir() });
+  const tasks = join(dir, 'tasks');
+  const args = { title: 'Report', brief: 'Write report.md', dedupeKey: 'one' };
+  const first = store.createTask(args, { tasksDir: tasks });
+  assert.equal(first.cwd, join(tasks, first.id));
+  assert.equal(store.getTask(first.id).cwd, first.cwd);
+  store.updateSettings({ defaultCwd: dir });
+  const duplicate = store.createTask({ ...args, cwd: join(dir, 'gone') }, { tasksDir: tasks });
+  assert.equal(duplicate.deduplicated, true);
+  assert.equal(duplicate.cwd, first.cwd);
+  const second = store.createTask({ ...args, dedupeKey: 'two' }, { tasksDir: tasks });
+  assert.notEqual(second.cwd, first.cwd);
+  assert.equal(store.dueEffects().length, 2);
+  store.cancelTask(second.id);
+  assert.equal(existsSync(tasks), false);
+});
+
+test('invalid explicit targets never create a directory, task or effect', (t) => {
+  const { store, dir, dbPath } = withTempStore(t);
+  const tasks = join(dir, 'tasks');
+  const target = join(tasks, 'sa-other');
+  mkdirSync(target, { recursive: true });
+  symlinkSync(tasks, join(dir, 'linked'), 'dir');
+  const missing = join(dir, 'missing');
+  store.updateSettings({ workspaces: { unknownDir: missing, reserved: target } });
+  for (const cwd of [null, false, '', 'relative', 'unknownDir', missing, dbPath, join(dir, 'linked'),
+    join(dir, 'linked', 'sa-other'), tasks, target, 'reserved']) {
+    assert.throws(() => store.createTask({ title: 'Probe', brief: 'Check cwd', cwd }, { tasksDir: tasks }), { status: 400 });
+  }
+  assert.equal(existsSync(missing), false);
+  assert.equal(store.getStats().queued, 0);
+  assert.equal(store.dueEffects().length, 0);
 });

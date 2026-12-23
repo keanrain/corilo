@@ -49,6 +49,8 @@ def check(page, url, base):
 
     assert task is not None, 'Worker subagent did not launch within timeout'
     assert task['workerParentSessionId'] == 'bound-main', task
+    assert task['cwd'] == str(base / 'coordinator')
+    assert not (base / 'assistant' / 'tasks' / task_id).exists()
     worker_id = task['workerSessionId']
 
     # 3. Ordinary left sidebar must omit the subagent worker (never placed under Ungrouped / 未分组).

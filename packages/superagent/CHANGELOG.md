@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- 新建的可写任务默认使用独立目录。要修改当前项目，请用 `/dispatch --here` 或显式指定项目 `cwd`。定时任务和 Worker 的项目路径不会改变主对话的工作目录。
+  New writable tasks use separate directories by default. Use `/dispatch --here` for the current project or specify a project `cwd`. Scheduled projects and Workers leave the Main session directory unchanged.
+- 重试沿用原目录，并带上确认未送达的追问。新建执行对话时会附上原任务说明。若发送后无法确认结果，系统会提示检查对话和文件，避免自动重复执行。
+  Retries keep the original directory and include follow-ups confirmed undelivered. A replacement Worker receives the original brief. If delivery is uncertain, check the conversation and files before resending.
+
 ## 0.8.1
 
 - 修复使用相对目录或读取记忆元数据失败时的路径处理。记忆面板显示文件路径、具体错误和重试按钮，并提示宿主缺少版本信息的情况。

@@ -149,7 +149,7 @@ export function SettingsTab({
         : decodeModel(resSelectVal);
 
       await apiCall('settings/update', {
-        defaultCwd: defaultCwd.trim(),
+        ...(defaultCwd.trim() !== (data?.settings?.defaultCwd || '') ? { defaultCwd: defaultCwd.trim() } : {}),
         maxConcurrent: Number(maxConcurrent),
         maxRuntimeMinutes: Number(maxRuntimeMinutes),
         maxTaskTokens: Number(maxTaskTokens),
@@ -319,7 +319,7 @@ export function SettingsTab({
           </label>
           <label>
             {t('settingsDefaultCwd')}
-            <input value={defaultCwd} placeholder={t('taskCwdPlaceholder')} disabled={busy} onChange={(e) => setDefaultCwd(e.target.value)} />
+            <input value={defaultCwd} placeholder={data?.mainCwdFallback || t('taskCwdPlaceholder')} disabled={busy} onChange={(e) => setDefaultCwd(e.target.value)} />
           </label>
         </div>
 

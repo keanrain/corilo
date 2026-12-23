@@ -12,7 +12,7 @@ export const inject = ['tools', 'systemPrompt'];
 
 export const Config = z.object({
   root: z.string().description('Absolute directory for the Superagent SQLite database. Defaults to the Corilo instance or ~/.dsh/corilo-superagent.'),
-  defaultCwd: z.string().description('Optional default absolute working directory for Main and Worker Sessions.'),
+  defaultCwd: z.string().description('Absolute directory for new Main sessions and the fallback for read-only research. Independent Workers get task directories.'),
   maxConcurrent: z.natural().min(1).max(20).default(3).description('Maximum concurrent running Worker Sessions.'),
   workerPreset: z.string().default('superagent-worker').description('DSH agent preset id for Worker Sessions.'),
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
@@ -34,17 +34,18 @@ export function storagePaths(config = {}, instance = process.env.CORILO_INSTANCE
   const root = resolve(instance);
   const dbRoot = join(root, 'data', 'superagent');
   const dataRoot = join(root, 'assistant');
-  for (const dir of [root, join(root, 'data'), dbRoot, dataRoot]) {
+  const workspaceRoot = join(root, 'workspace');
+  for (const dir of [root, join(root, 'data'), dbRoot, dataRoot, workspaceRoot]) {
     const stat = lstatSync(dir, { throwIfNoEntry: false });
     if (dir === root && !stat) throw new Error('Missing Corilo instance directory');
     if (stat && (!stat.isDirectory() || realpathSync(dir) !== dir)) throw new Error('Unsafe Corilo instance directory');
   }
   if ([dbRoot, dataRoot, join(root, 'superagent')].some(dir => lstatSync(join(dir, 'superagent.db'), { throwIfNoEntry: false }))) throw new Error('Legacy SuperAgent database requires explicit offline migration');
-  return { dataRoot, dbPath: join(dbRoot, 'superagent.sqlite') };
+  return { dataRoot, dbPath: join(dbRoot, 'superagent.sqlite'), workspaceRoot };
 }
 
 export async function apply(ctx, config = {}) {
-  const { dataRoot, dbPath } = storagePaths(config);
+  const { dataRoot, dbPath, workspaceRoot } = storagePaths(config);
 
   const store = new SuperagentStore(dbPath, {
     maxConcurrent: config.maxConcurrent ?? 3,
@@ -53,7 +54,7 @@ export async function apply(ctx, config = {}) {
 
   const runtime = new SuperagentRuntime(ctx, store, {
     dataRoot,
-    defaultCwd: config.defaultCwd || '',
+    workspaceRoot,
     workerPreset: config.workerPreset || 'superagent-worker',
     researcherPreset: config.researcherPreset || 'superagent-researcher',
     masterPreset: config.masterPreset || 'superagent-coordinator',
@@ -89,7 +90,7 @@ export async function apply(ctx, config = {}) {
       definitionId: '@corilo/superagent:dispatch',
       name: 'dispatch',
       description: '查看任务状态，或交给 SuperAgent 后台执行 / Check status or dispatch a background task',
-      input: { hint: '[任务描述 / task brief]' },
+      input: { hint: '[--here] [任务描述 / task brief]' },
       handler: async (invocation) => {
         if (invocation?.signal?.aborted) {
           return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
@@ -103,28 +104,25 @@ export async function apply(ctx, config = {}) {
           const summary = runtime.getStatusSummary();
           return {
             kind: 'success',
-            text: `SuperAgent · 运行中 ${summary.running} running · 排队 ${summary.queued} queued · 待处理 ${summary.inbox} pending. /dispatch <任务描述 / task brief>`,
+            text: `SuperAgent · 运行中 ${summary.running} running · 排队 ${summary.queued} queued · 待处理 ${summary.inbox} pending. /dispatch [--here] <任务描述 / task brief>`,
           };
         }
-        const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        const title = [...(lines[0] || raw)].slice(0, 160).join('');
-        const rawCwd = invocation?.agent?.cwd || invocation?.agent?.session?.header?.cwd || '';
-        const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd.trim()) ? rawCwd.trim() : undefined;
-        if (invocation?.signal?.aborted) {
-          return { kind: 'error', text: '已取消派发 / Dispatch cancelled.' };
-        }
+        const here = /^--here(?:\s|$)/.test(raw);
+        const brief = here ? raw.slice('--here'.length).trim() : raw;
+        if (!brief) return { kind: 'error', text: '请在 --here 后输入任务描述。Add a task brief after --here.' };
+        const title = [...brief.split(/\r?\n/, 1)[0].trim()].slice(0, 160).join('');
         try {
-          const task = await runtime.dispatchTask({
-            title,
-            brief: raw,
-            role: 'worker',
-            ...(cwd ? { cwd } : {}),
-          }, invocation.agent);
+          const cwd = here ? runtime.currentCwd(invocation.agent) : undefined;
+          if (here && (typeof cwd !== 'string' || !isAbsolute(cwd))) {
+            return { kind: 'error', text: '无法确定当前工作目录。No current workspace for --here.' };
+          }
+          const task = await runtime.dispatchTask({ title, brief, role: 'worker', cwd }, invocation.agent);
           return {
             kind: 'success',
-            text: `已派发 / Dispatched · ${task.title}`,
+            text: `已派发 / Dispatched · ${task.id} · ${here ? '当前目录 / Here' : '独立目录 / Task folder'} · ${task.title}`,
           };
-        } catch {
+        } catch (error) {
+          if (error?.code === 'superagent/400') return { kind: 'error', text: error.message };
           return {
             kind: 'error',
             text: '未能派发任务，请检查任务内容和工作区后重试。Dispatch failed. Check the task brief and workspace, then retry.',
