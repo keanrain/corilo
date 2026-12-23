@@ -21,7 +21,9 @@ npm run pack:learn-anything
 dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.14.tgz
 ```
 
-Restart that DSH instance. Open **Learn anything** in the left sidebar to create, filter, rename or resume learning topics (with a live badge when topics are due for review), or create a session directly in any learning workspace and select the single tutor preset, **Tutor** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
+Restart that DSH instance. Open **learn** in the left sidebar to create, filter, rename or resume learning topics (with a live badge when topics are due for review), or create a session directly in any learning workspace and select the single tutor preset, **Tutor** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
+
+With this plugin enabled, switching chats closes the docked session panel. Click the session island in the header to reopen it. The separate Tutor, file and terminal tabs keep their own state.
 
 ## Working with the tutor
 
@@ -117,7 +119,7 @@ The host manages the service credentials. Missing services, timeouts and malform
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.8.1` in the same DSH Web profile and authorize its bound main chat. Ask it to create a statistics topic, continue it or summarize progress. It shares the same topic registry as the left-sidebar **Learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound main chat can use the topic integration. A shared participant’s message disables the learning tools for that turn.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.8.1` in the same DSH Web profile and authorize its bound main chat. Ask it to create a statistics topic, continue it or summarize progress. It shares the same topic registry as the left-sidebar **learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound main chat can use the topic integration. A shared participant’s message disables the learning tools for that turn.
 
 When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry continues using `/var/lib/deepseek-harness/corilo/instance/learning/` if present (or if its parent directory is writable by the DSH account), and otherwise defaults to `$DSH_HOME/corilo-learn-anything/topics` (`~/.dsh/corilo-learn-anything/topics` when `DSH_HOME` is unset). Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. You can also set an explicit absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
 
