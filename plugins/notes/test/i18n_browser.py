@@ -34,12 +34,17 @@ def run():
                         errors = []
                         page.on('pageerror', lambda error: errors.append(str(error)))
                         page.goto(url)
-                        first = page.get_by_role('button', name=re.compile('^(Continue|继续)$'))
-                        first.or_(page.get_by_role('button', name=re.compile('^(Close|关闭)$'))).first.wait_for()
-                        if first.is_visible():
-                            first.click()
-                        page.get_by_role('button', name=re.compile('^(Close|关闭)$')).click()
                         english = locale == 'en-US'
+                        if english:
+                            page.get_by_role('button', name=re.compile('^(Continue|继续)$')).click()
+                        close_btn = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
+                        notes_btn = page.get_by_role('button', name='Notes' if english else '笔记', exact=True)
+                        notes_btn.wait_for()
+                        try:
+                            close_btn.wait_for(state='visible', timeout=1500)
+                            close_btn.click()
+                        except Exception:
+                            pass
                         def switch_language():
                             page.get_by_role('button', name='Account menu' if english else '账号菜单', exact=True).click()
                             page.get_by_role('menuitem', name='Settings' if english else '设置', exact=True).click()
@@ -47,7 +52,7 @@ def run():
                             page.get_by_role('menuitem', name='中文' if english else 'English', exact=True).click()
                             page.get_by_role('button', name='关闭' if english else 'Close', exact=True).last.click()
 
-                        page.get_by_role('button', name='Notes' if english else '笔记', exact=True).click()
+                        notes_btn.click()
                         iframe = page.locator('iframe')
                         expect(iframe).to_have_attribute('title', 'Corilo Notes library' if english else 'Corilo 笔记库')
                         frame = iframe.content_frame

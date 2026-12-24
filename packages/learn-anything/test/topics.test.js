@@ -20,7 +20,10 @@ async function fixture(t) {
   const ctx = {
     get: (name) => name === 'workspaceRegistry' ? {
       archivedSessionIds: archives,
-      async create(path) { return { path, async attachSession(id) { attached.set(id, path) } } },
+      environments: { mainDirectory: (id) => id.slice('env:'.length) },
+      async create(path) {
+        return { defaultEnvironmentId: `env:${path}`, async attachSession(id) { attached.set(id, path) } }
+      },
     } : undefined,
     sessions: { get: (id) => sessions.get(id), flush: async () => true },
     sessionQuery: {

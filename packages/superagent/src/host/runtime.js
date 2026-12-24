@@ -103,6 +103,28 @@ function extractSessionError(event) {
   return null;
 }
 
+function workspaceDirectories(wr, ws) {
+  if (!ws || typeof ws !== 'object') return [];
+  const envId = ws.defaultEnvironmentId;
+  const envs = wr?.environments;
+  if (envId && envs) {
+    try {
+      const resources = envs.get?.(envId)?.resources;
+      if (Array.isArray(resources)) {
+        const dirs = resources
+          .filter((r) => r?.kind === 'dir' && typeof r.path === 'string' && r.path)
+          .map((r) => r.path);
+        if (dirs.length) return dirs;
+      }
+    } catch {}
+    try {
+      const main = envs.mainDirectory?.(envId);
+      if (typeof main === 'string' && main) return [main];
+    } catch {}
+  }
+  return typeof ws.path === 'string' && ws.path ? [ws.path] : [];
+}
+
 function extractTokenUsage(event) {
   const usage = event.data?.usage ?? event.usage;
   if (!usage || typeof usage !== 'object') return null;
@@ -144,6 +166,7 @@ export class SuperagentRuntime {
         : DEFAULT_DECISION_TIMEOUT_MS,
     };
     this.decisionService = null;
+    this.auxiliaryDecisionService = null;
     this.inMemoryContent = '';
     this.pumping = false;
     this.pumpAgain = false;
@@ -167,8 +190,16 @@ export class SuperagentRuntime {
     this.decisionService = service ?? null;
   }
 
+  setAuxiliaryDecisionService(service) {
+    this.auxiliaryDecisionService = service ?? null;
+  }
+
+  activeDecisionService() {
+    return this.decisionService ?? this.auxiliaryDecisionService ?? null;
+  }
+
   decisionsEnabled() {
-    return this.decisionConfig?.enabled === true && typeof this.decisionService?.decide === 'function';
+    return this.decisionConfig?.enabled === true && typeof this.activeDecisionService()?.decide === 'function';
   }
 
   async classifyDispatchRole(brief, signal) {
@@ -176,7 +207,7 @@ export class SuperagentRuntime {
     return classifyRole({
       brief,
       config: this.decisionConfig,
-      service: this.decisionService,
+      service: this.activeDecisionService(),
       signal,
       logger: this.logger,
     });
@@ -977,7 +1008,7 @@ export class SuperagentRuntime {
       brief: task.brief,
       lastMessage,
       config: this.decisionConfig,
-      service: this.decisionService,
+      service: this.activeDecisionService(),
       signal: this.abort.signal,
       logger: this.logger,
     }).catch(() => null);
@@ -1171,7 +1202,7 @@ export class SuperagentRuntime {
           summary: report.summary,
           artifacts: report.artifacts,
           config: this.decisionConfig,
-          service: this.decisionService,
+          service: this.activeDecisionService(),
           signal: this.abort.signal,
           logger: this.logger,
         }).catch(() => null);
@@ -1307,18 +1338,36 @@ export class SuperagentRuntime {
     if (wr && typeof wr.list === 'function') {
       try {
         const list = wr.list();
-        workspaces = (Array.isArray(list) ? list : [])
-          .filter((ws) => ws && ws.path)
-          .map((ws) => ({
+        const items = Array.isArray(list) ? list : [];
+        workspaces = await Promise.all(items.map(async (ws) => {
+          const directories = workspaceDirectories(wr, ws);
+          const mainDir = directories[0];
+          if (!mainDir) return null;
+          const resources = directories.map((p) => ({ kind: 'dir', path: p }));
+          const missing = typeof wr.environments?.unavailable === 'function'
+            ? await wr.environments.unavailable(resources).catch(() => [])
+            : [];
+          const unavailableDirectories = missing.map((r) => r.path);
+          const status = unavailableDirectories.includes(mainDir) ? 'missing' : (ws.status?.kind || 'ok');
+          return {
             id: ws.id,
-            path: ws.path,
-            title: ws.title || ws.path,
-            status: ws.status?.kind || 'ok',
-          }));
+            path: mainDir,
+            directories,
+            unavailableDirectories,
+            title: ws.title || mainDir,
+            status,
+          };
+        }));
+        workspaces = workspaces.filter(Boolean);
       } catch {}
     }
 
     const scheduleAvailable = Boolean(this.scheduleService);
+    const decisionBackend = this.decisionService
+      ? 'gemini-decisions'
+      : this.auxiliaryDecisionService
+        ? 'auxiliary-model'
+        : 'none';
 
     return {
       models,
@@ -1329,6 +1378,7 @@ export class SuperagentRuntime {
       schedule: scheduleAvailable,
       actionCards: Boolean(this.ctx.get?.('actionCards')),
       learningTopics: Boolean(this.learningTopics),
+      decisionBackend,
     };
   }
 
@@ -1337,6 +1387,16 @@ export class SuperagentRuntime {
       return cleanCwd(cwd, this.store.getWorkspaces(), join(this.dataRoot, 'tasks'), false);
     }
     return masterId ? '' : this.store.getDefaultCwd() || this.defaultCwd;
+  }
+
+  async resolveWorkspaceIdForPath(cwd) {
+    if (!cwd || typeof this.workspaceRegistry?.resolveByPath !== 'function') return undefined;
+    try {
+      const matched = await this.workspaceRegistry.resolveByPath(cwd);
+      return matched?.id || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async createPlaybookSchedule({ playbookId, timeZone, time, weekdays, cwd, topic, locale } = {}) {
@@ -1352,11 +1412,14 @@ export class SuperagentRuntime {
     }
 
     const playbook = PLAYBOOKS.find((p) => p.id === playbookId);
+    const resolvedCwd = this.scheduleDirectory(cwd, masterId);
+    const workspaceId = masterId ? undefined : await this.resolveWorkspaceIdForPath(resolvedCwd);
     const req = buildPlaybookScheduleRequest(playbookId, {
       timeZone,
       time,
       weekdays,
-      cwd: this.scheduleDirectory(cwd, masterId),
+      cwd: resolvedCwd,
+      workspaceId,
       topic,
       locale,
       masterSessionId: masterId,
@@ -1490,13 +1553,14 @@ export class SuperagentRuntime {
     }
 
     const project = this.scheduleDirectory(cwd, masterId);
+    const workspaceId = masterId ? undefined : await this.resolveWorkspaceIdForPath(project);
     const target = masterId
       ? { kind: 'session', sessionId: masterId }
       : {
         kind: 'new_once',
         create: {
           ...(this.masterPreset ? { agentPreset: this.masterPreset } : {}),
-          ...(project ? { cwd: project } : {}),
+          ...(workspaceId ? { workspaceId } : project ? { cwd: project } : {}),
         },
       };
 
@@ -1717,7 +1781,9 @@ export class SuperagentRuntime {
       location.cwd = this.ctx.get?.('sessions')?.get?.(id)?.header?.cwd || null;
       const list = this.workspaceRegistry?.list?.();
       if (Array.isArray(list) && list.every(ws => Array.isArray(ws?.sessionIds))) {
-        location.workspaces = list.filter(ws => ws.sessionIds.includes(id)).map(ws => ws.title || ws.path);
+        location.workspaces = list
+          .filter(ws => ws.sessionIds.includes(id))
+          .map(ws => ws.title || workspaceDirectories(this.workspaceRegistry, ws)[0] || ws.id);
       }
     } catch {
       // A missing host service must not hide the queue or imply detachment.

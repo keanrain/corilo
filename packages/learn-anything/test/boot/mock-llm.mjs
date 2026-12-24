@@ -45,6 +45,10 @@ export async function startMock(config, directory) {
       return text(typeof answer === 'function' ? answer(request) : answer)
     }
     step++
+    if (call.text !== undefined) {
+      const value = typeof call.text === 'function' ? call.text(request) : call.text
+      return text(typeof value === 'string' ? value : JSON.stringify(value))
+    }
     const input = typeof call.input === 'function' ? call.input(request) : call.input
     return { type: 'tool_use', id: 'tu_' + requests.length, name: call.name, input: input ?? {} }
   }

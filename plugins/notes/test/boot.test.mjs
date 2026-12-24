@@ -37,7 +37,8 @@ test('published dsh web profile loads the external notes plugin and executes its
         const notesRoot=${JSON.stringify(path.join(root,'notes'))};
         await new Promise(resolve=>setTimeout(resolve,1500));
         const resolved=await ctx.workspaceController.create({path:notesRoot});
-        await writeFile(${JSON.stringify(proof)},JSON.stringify({workspace:resolved,names,text:read.text,paths:list.items.map(x=>x.path)}));
+        const auxRegistered=Boolean(ctx.get('auxiliaryModel')?.list?.().some(t=>t.id==='corilo-notes-rerank'));
+        await writeFile(${JSON.stringify(proof)},JSON.stringify({workspace:resolved,auxRegistered,names,text:read.text,paths:list.items.map(x=>x.path)}));
       }
     `);
     const patch=path.join(root,'notes.patch.yml');
@@ -62,6 +63,7 @@ test('published dsh web profile loads the external notes plugin and executes its
     assert.ok(evidence,'Published host did not register/execute notes tools');
     assert.ok(address,'Published Web profile did not start');
     assert.equal(evidence.workspace.created,false,'notes plugin already registered its root as a DSH workspace');
+    assert.equal(evidence.auxRegistered,true,'notes plugin must register its auxiliary-model slot');
     assert.equal(path.resolve(evidence.workspace.workspace.path),path.resolve(await realpath(path.join(root,'notes'))));
     assert.equal(evidence.names.length,4);assert.equal(evidence.text,'Real Harness host');assert.deepEqual(evidence.paths,['boot.md','未命名.md']);
     assert.equal(await readFile(path.join(root,'notes','未命名.md'),'utf8'),'');

@@ -4,6 +4,15 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.16.0
+
+- 升级固定宿主至 DSH `0.4.0-alpha.1`（Node.js `^24.22.3 || >=26.13.1`），并将关联服务注入键从 `'remote.workspaceFiles'` 迁移至 `'remote:workspaceFiles'`。
+  Upgrade pinned host to DSH `0.4.0-alpha.1` (Node.js `^24.22.3 || >=26.13.1`) and migrate the associated service inject key from `'remote.workspaceFiles'` to `'remote:workspaceFiles'`.
+- 绑定 DSH 原生 `@deepseek-ai/dsh-auxiliary-model` 任务槽位 `corilo-notes-rerank`；在默认关闭的 `useDecisions` 启用且宿主缺少 `geminiDecisions` 时，回退至原生辅助模型 + `ctx.llm` 执行笔记搜索重排。
+  Bind the native `@deepseek-ai/dsh-auxiliary-model` slot `corilo-notes-rerank`; when opt-in `useDecisions` is enabled and `geminiDecisions` is absent, fall back to the native auxiliary model + `ctx.llm` for note search reranking.
+- 兼容说明：将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
+  Compatibility note: upgrading an existing `0.3.0-rc.1` DSH instance to `0.4.0-alpha.1` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
+
 ## 0.15.7
 
 - 新增两阶段知识入库与认知冲突雷达（`corilo_notes_stage_draft` 暂存 `inbox/`、`corilo_notes_check_conflicts` 冲突检测、`corilo_notes_promote_draft` 带预览、版本校验、frontmatter 合并与可选 `archive_superseded` 归档转正），并在客户端增加快速入口。

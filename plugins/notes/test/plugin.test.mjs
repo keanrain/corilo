@@ -840,6 +840,62 @@ test('corilo_notes_search reranks via optional geminiDecisions only when useDeci
   await enabledFiber.dispose();
 });
 
+test('corilo_notes_search falls back to native auxiliaryModel + llm when geminiDecisions is absent', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-aux-fallback-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  let llmCalls = 0;
+  ctx.provide('llm', {
+    async prepareCall(cfg, _signal, configure) {
+      llmCalls++;
+      const resolved = configure ? configure(cfg, { id: 'deepseek-flash', supportedReasoningEfforts: ['off'] }) : cfg;
+      return {
+        config: resolved,
+        async *stream() {
+          yield {
+            type: 'text-delta',
+            text: JSON.stringify({ answers: { h_0: { score: 1 }, h_1: { score: 3 } } }),
+          };
+          yield { type: 'finish', reason: { kind: 'stop' } };
+        },
+      };
+    },
+  });
+  ctx.provide('agentDefaultModel', {
+    currentSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-flash' }),
+  });
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  const disabledFiber = await ctx.plugin(notes, { root });
+  await call('corilo_notes_save', { path: 'a-first.md', text: 'topic keyword', expected: null });
+  await call('corilo_notes_save', { path: 'z-best.md', text: 'topic complete answer', expected: null });
+  const baseline = await call('corilo_notes_search', { query: 'topic' });
+  assert.equal(baseline.isError, false);
+  assert.equal(llmCalls, 0);
+  await disabledFiber.dispose();
+
+  const enabledFiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const reranked = await call('corilo_notes_search', { query: 'topic' });
+  assert.equal(reranked.isError, false, JSON.stringify(reranked));
+  assert.equal(llmCalls, 1);
+  assert.equal(reranked.value.items[0].path, 'z-best.md');
+  await enabledFiber.dispose();
+});
+
 test('corilo_notes_search applies per-file diversity before reranking and edge-weighted ordering unless raw=true', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-diversity-'));
   const ctx = new Context();

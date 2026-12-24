@@ -26,20 +26,22 @@ export function extractStructured(settled) {
     raw = settled.output.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n').trim()
   }
   if (!raw) return null
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
+  const unwrapped = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+  try { return JSON.parse(unwrapped) } catch {}
+  const start = unwrapped.indexOf('{')
+  const end = unwrapped.lastIndexOf('}')
   if (start < 0 || end <= start) return null
-  try { return JSON.parse(raw.slice(start, end + 1)) } catch { return null }
+  try { return JSON.parse(unwrapped.slice(start, end + 1)) } catch { return null }
 }
 
-/** True when the caller may spawn a child: a top-level tutor agent with a schema-capable `spawn` provider. */
+/** True when the caller may spawn a child: a top-level tutor agent with an available `spawn` provider. */
 export function canSpawnJson(subagents, agent) {
   if (!subagents || typeof subagents.startActivation !== 'function' || !agent) return false
   const header = agent.session?.header
   if (header?.origin === 'subagent' || header?.delegationDepth > 0) return false
   if (typeof subagents.getProvider === 'function') {
     const provider = subagents.getProvider('spawn')
-    if (!provider || (provider.capabilities && !provider.capabilities.outputSchema)) return false
+    if (!provider) return false
   }
   return true
 }
@@ -66,6 +68,9 @@ export async function runSubagentJson({ subagents, agent, cwd, label, promptText
 
   try {
     const depth = Number.isSafeInteger(agent.session?.header?.delegationDepth) ? agent.session.header.delegationDepth : 0
+    const finalPrompt = schema
+      ? `${promptText}\n\n请只输出一个严格符合以下 JSON Schema 的 JSON 对象，不要调用任何工具，也不要输出额外解释：\n${JSON.stringify(schema)}`
+      : promptText
     const startPromise = Promise.resolve(subagents.startActivation({
       provider: 'spawn',
       label: String(label ?? 'Learn Anything').slice(0, 64),
@@ -75,8 +80,7 @@ export async function runSubagentJson({ subagents, agent, cwd, label, promptText
       childId: randomUUID(),
       maxDepth: Math.max(1, depth + 1),
       signal: combined,
-      prompt: [{ type: 'text', text: promptText }],
-      outputSchema: schema,
+      prompt: [{ type: 'text', text: finalPrompt }],
     })).then(started => {
       if (finished) { void dispose(started); return null }
       activation = started
@@ -93,6 +97,9 @@ export async function runSubagentJson({ subagents, agent, cwd, label, promptText
     if (signal?.aborted) throw abortReason(signal)
     if (timeout.signal.aborted) return { ok: false, reason: 'timeout' }
     if (settled?.stopReason === 'aborted') return { ok: false, reason: 'subagent_aborted' }
+    if (settled?.stopReason && !['completed', 'end_turn', 'stop'].includes(settled.stopReason)) {
+      return { ok: false, reason: 'subagent_error' }
+    }
     const value = extractStructured(settled)
     return value && typeof value === 'object' ? { ok: true, value } : { ok: false, reason: 'invalid_subagent_output' }
   } catch (error) {

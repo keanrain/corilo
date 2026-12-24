@@ -2,7 +2,7 @@
 
 [简体中文](TECHNICAL_DESIGN.md) | **English**
 
-This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. Install SuperAgent and Learn Anything in the same Web profile to share learning topics.
+This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. Install SuperAgent and Learn Anything in the same Web profile to share learning topics.
 
 ## From UI to storage
 

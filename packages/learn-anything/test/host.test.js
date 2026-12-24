@@ -710,6 +710,7 @@ test('top-level decision settings persist to decisions.json, expose status route
     decisionsIncludeRepoBlocks: false,
     decisionTimeoutMs: 3000,
     serviceAvailable: true,
+    backend: 'gemini-decisions',
     active: false,
     lastStatus: null,
   })

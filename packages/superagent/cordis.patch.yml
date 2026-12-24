@@ -13,6 +13,9 @@
         heartbeatHostWatch: false
         heartbeatPollMinutes: 15
 
+    - id: auxiliary-model-corilo-superagent-decisions
+      name: '@deepseek-ai/dsh-auxiliary-model/slot'
+
     - id: preset-superagent-coordinator
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -21,6 +24,8 @@
         description: SuperAgent 主对话：负责理解目标、把耗时调研或整理任务交给后台执行、管理个人记忆与定时简报。
         order: 5
         plugins:
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -52,8 +57,6 @@
           - id: delegation
             name: cordis:group
             group: true
-            isolate:
-              workflowEngine: true
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
@@ -92,6 +95,8 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: You are an autonomous personal assistant worker powered by the {{model}} model, helping with knowledge organization, document processing, research, and scheduling support.
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -149,8 +154,6 @@
           - id: delegation
             name: cordis:group
             group: true
-            isolate:
-              workflowEngine: true
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
@@ -196,6 +199,8 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: You are a read-only personal research and analysis worker powered by the {{model}} model.
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

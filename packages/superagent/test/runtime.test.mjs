@@ -105,7 +105,16 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   let attached = [];
   ctx.provide('workspaceRegistry');
   ctx.set('workspaceRegistry', {
-    list() { return [{ id: 'ws-1', path: '/tmp', title: 'temp-ws', sessionIds: attached, status: { kind: 'ok' } }]; },
+    environments: {
+      get(id) {
+        if (id !== 'env-1') return undefined;
+        return { id, resources: [{ kind: 'dir', path: '/tmp' }] };
+      },
+      mainDirectory(id) { return id === 'env-1' ? '/tmp' : undefined; },
+      async unavailable() { return []; },
+    },
+    async resolveByPath(p) { return p === '/tmp' ? { id: 'ws-1' } : undefined; },
+    list() { return [{ id: 'ws-1', defaultEnvironmentId: 'env-1', title: 'temp-ws', sessionIds: attached }]; },
   });
 
   const schedules = [
@@ -1513,6 +1522,68 @@ test('opt-in geminiDecisions routes read-only /dispatch, tailors silent turn nud
   assert.ok(relay?.payload?.qualityNote);
   const relayMsg = formatMasterRelayMessage({ taskId: readyTask.id, title: readyTask.title, ...relay.payload });
   assert.match(relayMsg, /\*\*Quality Check\*\*/);
+});
+
+test('getCapabilities reports multi-directory workspace environments and missing status; schedule fallback uses workspaceId', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'superagent-multidir-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const store = new superagent.SuperagentStore(':memory:');
+  t.after(() => store.close());
+
+  let createdReq = null;
+  ctx.provide('workspaceRegistry');
+  ctx.set('workspaceRegistry', {
+    environments: {
+      get: (id) => id === 'env-multi'
+        ? { id, resources: [{ kind: 'dir', path: dir }, { kind: 'dir', path: '/extra-ref' }] }
+        : undefined,
+      mainDirectory: (id) => id === 'env-multi' ? dir : undefined,
+      unavailable: async (resources) => resources.filter((r) => r.path === dir),
+    },
+    resolveByPath: async (p) => p === dir ? { id: 'ws-multi' } : undefined,
+    list: () => [{ id: 'ws-multi', defaultEnvironmentId: 'env-multi', title: 'Multi', sessionIds: [] }],
+  });
+  ctx.provide('schedule');
+  ctx.set('schedule', {
+    async catalog() { return []; },
+    async create(req) { createdReq = req; return { id: 's-1', ...req }; },
+  });
+
+  const rt = new superagent.SuperagentRuntime(ctx, store, { dataRoot: ':memory:', pollIntervalMs: 60_000 });
+  t.after(() => rt.stop());
+
+  let auxCalls = 0;
+  let geminiCalls = 0;
+  rt.setAuxiliaryDecisionService({
+    backend: 'auxiliary-model',
+    async decide() { auxCalls++; return { answers: { readonly_research: { noul: 0.9 }, needs_write_or_shell: { noul: 0.1 } } }; },
+  });
+  const capsAux = await rt.getCapabilities();
+  assert.equal(capsAux.decisionBackend, 'auxiliary-model');
+  assert.equal(capsAux.workspaces.length, 1);
+  assert.deepEqual(capsAux.workspaces[0].directories, [dir, '/extra-ref']);
+  assert.deepEqual(capsAux.workspaces[0].unavailableDirectories, [dir]);
+  assert.equal(capsAux.workspaces[0].status, 'missing');
+
+  rt.decisionConfig = { enabled: true, timeoutMs: 3000 };
+  assert.equal(await rt.classifyDispatchRole('read docs'), 'researcher');
+  assert.equal(auxCalls, 1);
+
+  rt.setDecisionService({
+    async decide() { geminiCalls++; return { answers: { readonly_research: { noul: 0.9 }, needs_write_or_shell: { noul: 0.1 } } }; },
+  });
+  assert.equal((await rt.getCapabilities()).decisionBackend, 'gemini-decisions');
+  assert.equal(await rt.classifyDispatchRole('read docs'), 'researcher');
+  assert.equal(geminiCalls, 1);
+  assert.equal(auxCalls, 1, 'geminiDecisions takes precedence over auxiliary-model');
+
+  // Schedule fallback with no master session uses workspaceId and omits cwd.
+  await rt.createPlaybookSchedule({ playbookId: 'daily-briefing', cwd: dir });
+  assert.equal(createdReq.target.kind, 'new_once');
+  assert.equal(createdReq.target.create.workspaceId, 'ws-multi');
+  assert.equal(createdReq.target.create.cwd, undefined);
 });
 
 test('worker report relay isolates untrusted data and relay-only turns block privileged tools until user input', async (t) => {

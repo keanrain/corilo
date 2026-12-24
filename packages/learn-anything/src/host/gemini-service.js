@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 const active = new AsyncLocalStorage()
 const configurations = []
 const services = []
+const auxiliaryServices = []
 const loggers = []
 const statuses = new WeakMap()
 let lastStatus = null
@@ -39,10 +40,19 @@ export function getDecisionConfig() {
 export function useGeminiDecisions(service) {
   return register(services, service)
 }
+export function useAuxiliaryDecisions(service) {
+  return register(auxiliaryServices, service)
+}
 export function getGeminiDecisions() {
   const scoped = active.getStore()
   if (scoped) return scoped.service
-  return services.findLast(entry => typeof entry.value?.decide === 'function')?.value ?? null
+  return services.findLast(entry => typeof entry.value?.decide === 'function')?.value
+    ?? auxiliaryServices.findLast(entry => typeof entry.value?.decide === 'function')?.value
+    ?? null
+}
+export function getDecisionBackend(service = getGeminiDecisions()) {
+  if (!service || typeof service.decide !== 'function') return 'none'
+  return service.backend === 'auxiliary-model' ? 'auxiliary-model' : 'gemini-decisions'
 }
 export function useDecisionLogger(logger) {
   if (!logger) return () => {}

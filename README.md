@@ -11,11 +11,11 @@ Corilo provides four independent plugins for **DeepSeek Harness (DSH)**. Harness
 | Delegate work, review results and make decisions in a Main Session | [SuperAgent](packages/superagent/README.md) · `@corilo/superagent` | Install separately in DSH |
 | Plan a course, practice, verify understanding and review over time | [Learn Anything](packages/learn-anything/README.en.md) · `@corilo/learn-anything` | Install separately in DSH |
 
-Already using DSH? Pick the packages you need from [GitHub Releases](https://github.com/keanrain/corilo/releases), [verify the downloads](docs/RELEASING.en.md) and follow each plugin’s setup guide. This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything.
+Already using DSH? Pick the packages you need from [GitHub Releases](https://github.com/keanrain/corilo/releases), [verify the downloads](docs/RELEASING.en.md) and follow each plugin’s setup guide. This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything.
 
 ## Start in three steps
 
-To try **Notes + Todos** from source, use Node.js `^24.22.3 || >=26.13.1` and the DSH `0.3.0-rc.1` dependencies pinned in each lockfile. Run these commands at the repository root with a new absolute instance path outside the checkout.
+To try **Notes + Todos** from source, use Node.js `^24.22.3 || >=26.13.1` and the DSH `0.4.0-alpha.1` dependencies pinned in each lockfile. Run these commands at the repository root with a new absolute instance path outside the checkout.
 
 Todos runs Planner v3 without a `planner` flag. Reuse an existing v3 directory or start with an empty one. Keep v1 and v2 databases in their original directories with Todos 0.12.0 and 0.10.1 respectively. See [Todos compatibility](plugins/todos/README.en.md).
 

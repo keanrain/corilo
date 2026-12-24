@@ -93,6 +93,7 @@ async function check(ctx, calls) {
   for (const name of ['dsh-bash-sandbox', 'dsh-tool-bash', 'dsh-time-context']) {
     assert.ok(modules.includes('@deepseek-ai/' + name), name + ' must be active in the tutor preset')
   }
+  assert.ok(ctx.get('auxiliaryModel')?.list?.().some(t => t.id === 'corilo-learn-decisions'), 'learn auxiliary-model slot must be registered')
   const schedule = ctx.get('schedule')
   await checkReminders(schedule, agent.session.id)
   const old = readSqliteSnapshot(database)

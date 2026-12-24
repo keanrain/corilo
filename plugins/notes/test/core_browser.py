@@ -36,7 +36,12 @@ with tempfile.TemporaryDirectory(prefix='corilo-review-') as temp:
                 errors=[]; page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(url)
                 page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click()
-                page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click()
+                close_btn=page.get_by_role('button',name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
+                try:
+                    close_btn.wait_for(state='visible',timeout=1500)
+                    close_btn.click()
+                except Exception:
+                    pass
                 page.get_by_role('button',name='笔记',exact=True).click()
                 iframe=page.locator('iframe');expect(iframe).to_be_visible()
                 frame=iframe.content_frame

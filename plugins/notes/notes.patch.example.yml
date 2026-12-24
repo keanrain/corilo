@@ -9,3 +9,9 @@
         # decisionTimeoutMs: 3000
         # enableIngestionTools: true
         # enableAuditTools: false
+    # Optional: override the native DSH auxiliary model used when useDecisions is true
+    # (and geminiDecisions is not installed).
+    # - id: auxiliary-model-corilo-notes-rerank
+    #   name: '@deepseek-ai/dsh-auxiliary-model/slot'
+    #   config:
+    #     model: auxiliary

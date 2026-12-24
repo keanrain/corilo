@@ -4,7 +4,12 @@ import { NotesStore } from './storage.mjs';
 import { registerNotesApi } from './api.mjs';
 import { WorkspaceStore } from './workspace-store.mjs';
 import { registerWorkspaceApi } from './workspace-api.mjs';
-import { DEFAULT_DECISION_TIMEOUT_MS, rerankNoteSearchItems } from './decision.mjs';
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  bindNotesAuxiliarySlot,
+  createAuxiliaryDecisionService,
+  rerankNoteSearchItems,
+} from './decision.mjs';
 import { stageDraft, checkCognitiveConflicts, promoteDraft } from './ingestion.mjs';
 import { diversifySearchItems, orderEdgeWeighted } from './library.mjs';
 import { verifyCitations, diagnoseLibrary } from './audit.mjs';
@@ -14,7 +19,7 @@ export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
   interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 对笔记搜索结果语义重排及晋升前认知冲突雷达检测。查询词与命中片段可能含私密笔记，默认关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型对笔记搜索结果语义重排及晋升前认知冲突雷达检测。查询词与命中片段可能含私密笔记，默认关闭。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
   enableIngestionTools: z.boolean().default(true).description('启用双阶段入库与认知冲突雷达工具（stage_draft / check_conflicts / promote_draft）。默认开启。'),
   enableAuditTools: z.boolean().default(false).description('启用只读引用核验与知识库体检工具（verify_citations / diagnose）。默认关闭以减少默认工具数量。'),
@@ -338,11 +343,26 @@ function registerNoteCommand(ctx, store) {
 export async function apply(ctx, config) {
   const logger = ctx.logger('corilo-notes');
   let decisionService = null;
+  let hasLlm = false;
+  const auxiliarySlot = bindNotesAuxiliarySlot(ctx);
+  const auxiliaryService = auxiliarySlot
+    ? createAuxiliaryDecisionService({
+        ctx,
+        slot: auxiliarySlot,
+        getPrimaryModel: () => ctx.get?.('agentDefaultModel')?.currentSelection?.(),
+      })
+    : null;
   if (typeof ctx.inject === 'function') {
     try {
       ctx.inject(['geminiDecisions'], scope => {
         decisionService = scope.geminiDecisions;
         scope.effect?.(() => () => { decisionService = null; });
+      })?.catch?.(() => {});
+    } catch {}
+    try {
+      ctx.inject(['llm'], scope => {
+        hasLlm = true;
+        scope.effect?.(() => () => { hasLlm = false; });
       })?.catch?.(() => {});
     } catch {}
   }
@@ -351,7 +371,7 @@ export async function apply(ctx, config) {
       enabled: config.useDecisions === true,
       timeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
     },
-    service: decisionService,
+    service: decisionService ?? (hasLlm ? auxiliaryService : null),
     logger,
   });
   const toolModules = {

@@ -8,7 +8,7 @@
 
 ## 安装
 
-这是 `@corilo/learn-anything@0.4.0-alpha.17` 的本地构建说明。使用已有的 **DSH `0.3.0-rc.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。需要跨插件操作时，请用同一提交的源码分别构建并安装对应插件。
+这是 `@corilo/learn-anything@0.4.0-alpha.18` 的本地构建说明。使用已有的 **DSH `0.4.0-alpha.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。需要跨插件操作时，请用同一提交的源码分别构建并安装对应插件。
 
 升级前先停止访问工作区的服务，备份原 DSH profile、会话和完整工作区。旧版 DSH 及插件留在原处，在副本中先检查旧课、笔记与提醒。请勿让两个版本同时写同一工作区。若有自定义 profile 补丁，先核对是否仍引用旧考官、校验员、题卡或旧设置。
 
@@ -18,7 +18,7 @@
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.17.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.18.tgz
 ```
 
 重启该 DSH 实例后，可直接在左侧栏打开「学习」总览面板新建或继续学习主题（有到期回访时左侧栏会显示待复习主题数），也可以在任意工作区新建会话并选择唯一的学习预设「Tutor」(`learn-tutor`)。模型、权限和会话沿用 DSH 的配置。插件不创建专用 profile，不改默认预设或会话日志。
@@ -109,11 +109,11 @@ FROM orders WHERE status = 'paid';
 
 每个知识点最多保留 30 条可见证据。移出列表后，另保留最多 256 个请求 ID 的哈希和最多 256 个五分钟内的内容哈希。重试时复用原请求 ID。超出保留范围后不能保证去重。
 
-## 可选的 Gemini Decisions
+## 可选的辅助决策（Gemini Decisions / DSH 原生辅助模型）
 
 [顶层插件](cordis.patch.yml) `learn-anything-ui`（`@corilo/learn-anything`）的默认配置是 `useDecisions: false`、`decisionsIncludeRepoBlocks: false`、`decisionTimeoutMs: 3000`。也可以直接在左侧「学习」面板的辅助决策设置中切换开关、调整超时并查看最近调用状态；更改会保存到主题根目录旁的 `decisions.json`。关闭时插件不向该辅助服务发送数据。正常导师对话、工具结果、联网检索和远程仓库下载仍遵循各自的 DSH 与网络配置。
 
-只有宿主另行提供 `geminiDecisions` 并显式开启时，才用于候选材料重排、独立表现复核和易混节点筛选。查询、非仓库教材片段、节点直觉、表现摘要、作品路径和近期对话可能含手动粘贴的源码或敏感信息。导入的仓库块还需单独开启 `decisionsIncludeRepoBlocks`。**私有或敏感项目建议保持关闭。**
+显式开启后，优先使用宿主提供的 `geminiDecisions`；若宿主未提供，则回退至原生 `@deepseek-ai/dsh-auxiliary-model`（槽位 `corilo-learn-decisions`，可在 DSH 插件设置页选择模型）+ `ctx.llm`。该能力用于候选材料重排、独立表现复核和易混节点筛选。查询、非仓库教材片段、节点直觉、表现摘要、作品路径和近期对话可能含手动粘贴的源码或敏感信息。导入的仓库块还需单独开启 `decisionsIncludeRepoBlocks`。**私有或敏感项目建议保持关闭。**
 
 插件不存储该服务的密钥。服务缺失、结果异常或超时会记录警告日志并回到本地排序与导师记录。标准安装未发现伴生服务，本次仅用模拟服务测试接口，未验证真实 Gemini 的效果。
 

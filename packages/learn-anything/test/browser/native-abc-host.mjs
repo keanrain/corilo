@@ -56,7 +56,7 @@ const turns = [
     ],
     answer: '已导入教程并建立两阶段学习地图。',
   },
-  // Turn 1 (driver): material_preread -> spawn child calls structured_output with a fake ref to prove sanitization
+  // Turn 1 (driver): material_preread -> spawn child returns raw JSON text with a fake ref to prove sanitization
   {
     plan: [
       {
@@ -64,8 +64,7 @@ const turns = [
         input: req => ({ materialId: extractMaterialId(req), focus: 'WHERE 条件', maxNodes: 3 }),
       },
       {
-        name: 'structured_output',
-        input: req => {
+        text: req => {
           const id = extractMaterialId(req)
           return {
             overview: '完整 SQL 教程概览（来自 DSH spawn 子智能体）。',
@@ -141,8 +140,7 @@ const turns = [
     plan: [
       { name: 'learn_apprentice', input: { kpId: 'where', task: 'score 列依次是 90、NULL、70。WHERE score <> 80 会返回几行？' } },
       {
-        name: 'structured_output',
-        input: {
+        text: {
           steps: [
             { text: 'WHERE 逐行过滤', basis: 'note', quote: 'WHERE 在聚合前先按行过滤' },
             { text: 'NULL 比较不返回真，所以 NULL 行被过滤', basis: 'note', quote: 'NULL 比较不返回真' },
@@ -152,8 +150,7 @@ const turns = [
         },
       },
       {
-        name: 'structured_output',
-        input: {
+        text: {
           expertAnswer: 'EXPERT_SECRET_ANSWER_777',
           unsupportedSteps: [],
           noteGaps: [{ text: '讲解没说清 NULL 与任何比较运算（包括 <>）都得到 UNKNOWN', severity: 'must' }],

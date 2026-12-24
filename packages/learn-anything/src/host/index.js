@@ -8,6 +8,7 @@ import { z as zod } from 'zod'
 import {
   DEFAULT_DECISION_TIMEOUT_MS,
   configureDecisions,
+  getGeminiDecisions,
   useDecisionLogger,
   useGeminiDecisions,
   withDecisionConfig,
@@ -353,7 +354,7 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => scope.commands.register({
       name: 'review',
       description: '选择知识点复习 / Review a concept',
-      handler: invocation => executeReviewCommand(invocation, undefined, { config: currentDecisions(), service }),
+      handler: invocation => executeReviewCommand(invocation, undefined, { config: currentDecisions(), service: service ?? getGeminiDecisions() }),
     }), 'learn-anything.command-review')
   })
 
@@ -381,7 +382,8 @@ export async function apply(ctx, config = {}) {
         }
         if (tool.name === 'learn_review' && args.action === 'record') checkPracticeEvidence(session, args)
         const decisions = currentDecisions()
-        const decisionsActive = decisions.enabled && typeof service?.decide === 'function'
+        const activeService = service ?? getGeminiDecisions()
+        const decisionsActive = decisions.enabled && typeof activeService?.decide === 'function'
         const env = {
           cwd, sessionId: session.id, callId, signal, now: () => new Date(), decisionsActive,
           agent: exec.agent, subagents: ctx.get?.('subagents'),
@@ -405,7 +407,7 @@ export async function apply(ctx, config = {}) {
           signal?.throwIfAborted()
           return { ...response, stats, ...(sources?.length ? { sources } : {}) }
         }
-        const result = await withDecisionConfig({ ...decisions, service, logger }, () =>
+        const result = await withDecisionConfig({ ...decisions, service: activeService, logger }, () =>
           withToolTransaction(tool, args, cwd, run))
         // Host side effects follow successful commits only.
         if (result.didSaveGoal && titles) {

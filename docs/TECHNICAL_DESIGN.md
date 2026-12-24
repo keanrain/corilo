@@ -2,7 +2,7 @@
 
 **简体中文** | [English](TECHNICAL_DESIGN.en.md)
 
-当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.3.0-rc.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
 
 ## 从界面到数据
 

@@ -143,10 +143,35 @@ export function SettingsTab({
     setAliasRows((prev) => [...prev, { alias, path }]);
   }
 
+  function workspaceDirs(ws) {
+    if (Array.isArray(ws?.directories) && ws.directories.length > 0) return ws.directories;
+    return ws?.path ? [ws.path] : [];
+  }
+
   function addDshWorkspace(ws) {
-    const baseName = (ws.title || ws.path.split('/').filter(Boolean).pop() || 'ws').replace(/[/\\]/g, '-');
-    if (aliasRows.some((r) => r.path === ws.path)) return;
-    addAliasRow(baseName, ws.path);
+    const dirs = workspaceDirs(ws);
+    if (!dirs.length) return;
+    const baseName = (ws.title || dirs[0].split(/[/\\]/).filter(Boolean).pop() || 'ws').replace(/[/\\]/g, '-');
+    setAliasRows((prev) => {
+      const next = [...prev];
+      const existingPaths = new Set(next.map((r) => r.path));
+      const existingAliases = new Set(next.map((r) => r.alias));
+      const uniqueAlias = (candidate) => {
+        let name = candidate;
+        let idx = 2;
+        while (existingAliases.has(name)) { name = `${candidate}-${idx++}`; }
+        existingAliases.add(name);
+        return name;
+      };
+      dirs.forEach((dir, i) => {
+        if (existingPaths.has(dir)) return;
+        const leaf = dir.split(/[/\\]/).filter(Boolean).pop() || `dir-${i + 1}`;
+        const alias = i === 0 ? uniqueAlias(baseName) : uniqueAlias(`${baseName}/${leaf}`.replace(/[/\\]+/g, '-'));
+        next.push({ alias, path: dir });
+        existingPaths.add(dir);
+      });
+      return next;
+    });
   }
 
   async function save(e) {
@@ -417,7 +442,8 @@ export function SettingsTab({
             <div className="corilo-sa-chip-suggestions" style={{ marginTop: 8 }}>
               <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)' }}>{t('dshWorkspacesDetected')}:</span>
               {caps.workspaces.map((ws) => {
-                const added = aliasRows.some((r) => r.path === ws.path);
+                const dirs = workspaceDirs(ws);
+                const added = dirs.length > 0 && dirs.every((dir) => aliasRows.some((r) => r.path === dir));
                 return (
                   <button
                     key={ws.id}
@@ -426,7 +452,7 @@ export function SettingsTab({
                     disabled={busy || added}
                     onClick={() => addDshWorkspace(ws)}
                   >
-                    <Plus size={11} />{ws.title}
+                    <Plus size={11} />{ws.title}{dirs.length > 1 ? ` (${dirs.length})` : ''}
                   </button>
                 );
               })}

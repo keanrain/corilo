@@ -111,7 +111,7 @@ export async function runHostPerceptionTick(runtime, { nowMs = Date.now(), signa
           dueReviews: 0,
         },
         config: runtime.decisionConfig,
-        service: runtime.decisionService,
+        service: runtime.activeDecisionService(),
         signal: signal || runtime.abort.signal,
         logger: runtime.logger,
       });
@@ -272,7 +272,7 @@ export async function checkHeartbeat(runtime, {
         dueReviews: safeDueReviews,
       },
       config: runtime.decisionConfig,
-      service: runtime.decisionService,
+      service: runtime.activeDecisionService(),
       signal,
       logger: runtime.logger,
     });

@@ -6,7 +6,11 @@ import { SuperagentStore } from './store.js';
 import { SuperagentRuntime } from './runtime.js';
 import { registerSuperagentApi } from './api.js';
 import { registerSuperagentActionCards } from './action-cards.js';
-import { DEFAULT_DECISION_TIMEOUT_MS } from './decision-service.js';
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  bindSuperagentAuxiliarySlot,
+  createAuxiliaryDecisionService,
+} from './decision-service.js';
 
 export const name = 'corilo-superagent';
 export const inject = ['tools', 'systemPrompt'];
@@ -19,7 +23,7 @@ export const Config = z.object({
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
   reviewerPreset: z.string().description('Deprecated no-op kept for backward config compatibility.'),
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 用于 /dispatch 只读路由、静默收尾分类与交付轻量质检。默认关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型用于 /dispatch 只读路由、静默收尾分类与交付轻量质检。默认关闭。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
   heartbeatMuteValve: z.boolean().default(false).description('开启定时心跳静音阀：无实质变更与待处理事项时静默跳过简报，可在面板实时切换。默认关闭。'),
   heartbeatHostWatch: z.boolean().default(false).description('开启宿主零唤醒后台感知：定时在宿主侧比对状态快照，无实质变化时不唤醒主模型，仅在有变化或待处理事项时投递观察。默认关闭。'),
@@ -71,11 +75,26 @@ export async function apply(ctx, config = {}) {
     decisionTimeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
   });
 
+  const auxiliarySlot = bindSuperagentAuxiliarySlot(ctx);
+  const auxiliaryService = auxiliarySlot
+    ? createAuxiliaryDecisionService({
+        ctx,
+        slot: auxiliarySlot,
+        getPrimaryModel: () => ctx.get?.('agentDefaultModel')?.currentSelection?.(),
+      })
+    : null;
+
   if (typeof ctx.inject === 'function') {
     try {
       ctx.inject(['geminiDecisions'], (scope) => {
         runtime.setDecisionService(scope.geminiDecisions);
         scope.effect?.(() => () => runtime.setDecisionService(null));
+      })?.catch?.(() => {});
+    } catch {}
+    try {
+      ctx.inject(['llm'], (scope) => {
+        runtime.setAuxiliaryDecisionService(auxiliaryService);
+        scope.effect?.(() => () => runtime.setAuxiliaryDecisionService(null));
       })?.catch?.(() => {});
     } catch {}
   }
