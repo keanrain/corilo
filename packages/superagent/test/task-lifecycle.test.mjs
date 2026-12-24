@@ -36,7 +36,7 @@ function fixture(t) {
     await runtime.pumpEffects();
     if (runtime.pumping) await t.waitFor(() => assert.ok(!runtime.pumping));
   }
-  return { root, dataRoot, queue, pump, services, activations, messages, store };
+  return { root, dataRoot, queue, pump, services, activations, messages, store, runtime };
 }
 
 test('concurrent tasks can publish the same filename without overwriting each other', async t => {
@@ -321,3 +321,23 @@ test('a mismatched retry receipt cannot trigger a second native activation', asy
   assert.equal(activations.length, 1);
   assert.match(store.getTask(task.id).error, /无法确认是否送达/);
 });
+
+test('relay_main marks effect dead and exposes undeliveredRelays when master session is missing', async t => {
+  const { queue, pump, services, store, runtime } = fixture(t);
+  const task = queue();
+  await pump();
+  store.recordReport(task.id, { kind: 'ready', summary: 'Finished cleanly' });
+  const relay = store.dueEffects().find(effect => effect.kind === 'relay_main');
+  assert.ok(relay);
+  services.sessionController.resolveAgent = async () => ({ error: { code: 'session/not-found' } });
+  await pump();
+  const row = store.db.prepare('SELECT status, last_error FROM effects WHERE id = ?').get(relay.id);
+  assert.equal(row.status, 'dead');
+  assert.match(row.last_error, /主对话不存在/);
+  assert.equal(store.countDeadRelays(), 1);
+  assert.equal(store.listDeadRelays()[0].id, relay.id);
+  assert.equal(runtime.getStatusSummary().undeliveredRelays, 1);
+  assert.equal((await runtime.getOverview()).undeliveredRelays, 1);
+  assert.equal(store.getTask(task.id).status, 'done');
+});
+

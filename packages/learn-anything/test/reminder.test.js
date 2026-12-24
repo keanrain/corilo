@@ -21,11 +21,16 @@ function fakeSchedule() {
     },
     async catalog() { return rows.map((r) => ({ ...r })) },
     async edit({ id, action, expectedUpdatedAt, patch }, actorSessionId) {
-      const row = rows.find((r) => r.id === id)
-      if (!row) return { id, code: 'schedule_not_found' }
+      const idx = rows.findIndex((r) => r.id === id)
+      if (idx === -1) return { id, code: 'schedule_not_found' }
+      const row = rows[idx]
       assert.ok(actorSessionId)
-      assert.equal(action, 'update')
       assert.equal(expectedUpdatedAt, row.updatedAt)
+      if (action === 'delete') {
+        rows.splice(idx, 1)
+        return { id, deleted: true }
+      }
+      assert.equal(action, 'update')
       row.time = `${patch.timing.daily.time}.000`
       if (patch.prompt) row.prompt = patch.prompt
       row.status = patch.active ? 'active' : 'paused'
@@ -302,3 +307,40 @@ test('only explicit scheduling upgrades an untouched legacy prompt', async (t) =
   await assert.rejects(reminders.ensure(cwd, 'second', '10:00', AbortSignal.abort()), { name: 'AbortError' })
   assert.equal(task.time, '09:00:00.000')
 })
+
+test('ensure validates store before creating a reminder and deletes newly created schedule if saving binding fails', async (t) => {
+  // 1. Legacy unmigrated JSON workspace fails before calling schedule.create
+  const legacyCwd = await mkdtemp(join(tmpdir(), 'learn-reminder-legacy-'))
+  t.after(() => rm(legacyCwd, { recursive: true, force: true }))
+  await mkdir(join(legacyCwd, '.learn'))
+  await writeFile(join(legacyCwd, '.learn', 'course.json'), '{}')
+  const legacySchedule = fakeSchedule()
+  await assert.rejects(
+    createReminders(legacySchedule, defaults).ensure(legacyCwd, 'sess-legacy', '08:00'),
+    { code: 'MIGRATION_REQUIRED' },
+  )
+  assert.equal(legacySchedule.rows.length, 0, 'must not create a schedule for an unmigrated store')
+
+  // 2. Write failure after schedule.create compensates by deleting the newly created schedule
+  const failCwd = await sqlWorkspace(t)
+  const failSchedule = fakeSchedule()
+  const origCreate = failSchedule.create.bind(failSchedule)
+  const deletedIds = []
+  const origEdit = failSchedule.edit.bind(failSchedule)
+  failSchedule.edit = async (req, actor) => {
+    if (req.action === 'delete') deletedIds.push(req.id)
+    return origEdit(req, actor)
+  }
+  failSchedule.create = async (...args) => {
+    const rec = await origCreate(...args)
+    // Simulate a conflicting migration lock appearing between schedule.create and binding save
+    await writeFile(join(failCwd, '.learn', '.migration.lock'), '{}')
+    return rec
+  }
+  await assert.rejects(
+    createReminders(failSchedule, defaults).ensure(failCwd, 'sess-fail', '09:30'),
+  )
+  assert.equal(deletedIds.length, 1, 'must compensate by deleting the orphaned schedule')
+  assert.equal(failSchedule.rows.length, 0, 'no orphan schedule may remain')
+})
+

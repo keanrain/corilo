@@ -4,12 +4,21 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
-## 0.4.0-alpha.17
+## 0.4.0-alpha.18
 
 - 升级固定宿主至 DSH `0.4.0-alpha.1`；适配 `subagent` 移除 `outputSchema`/`structured_output`（改为在提示词内嵌 JSON Schema、支持围栏 JSON 提取并校验 `stopReason`），以及 `topics.js` 改用 `workspaceRegistry.environments.mainDirectory`。
   Upgrade pinned host to DSH `0.4.0-alpha.1`; adapt `preread.js` and `subagent-json.js` to the removal of `subagent` `outputSchema`/`structured_output` (prompt-embedded JSON Schema, fenced JSON extraction and `stopReason` checks) and update `topics.js` to use `workspaceRegistry.environments.mainDirectory`.
 - 接入原生 `@deepseek-ai/dsh-auxiliary-model` 任务槽位 `corilo-learn-decisions`（由 `plugins.bundle.settings` 自动呈现原生模型设置 UI），在默认关闭的 `useDecisions` 启用且宿主缺少 `geminiDecisions` 时回退至原生辅助模型 + `ctx.llm`；保留苏格拉底式 `preset-learn-tutor` 不接入 `dsh-progress-updates`。
   Adopt the native `@deepseek-ai/dsh-auxiliary-model` slot `corilo-learn-decisions` (with native bundle settings UI), falling back to the native auxiliary model + `ctx.llm` when opt-in `useDecisions` is enabled and `geminiDecisions` is absent; keep Socratic `preset-learn-tutor` free of `dsh-progress-updates`.
+
+## 0.4.0-alpha.17
+
+- 加固 `ingest_material` 与学习数据保护：`repo-git.js` 拦截私网/回环/保留 IP（含 IPv4-mapped 与 `::/96`）、本地域名、非 443 端口及 DNS 解析到内网的 SSRF；本地文件改为按类型限额（文本 16 MiB、EPUB/PDF 64 MiB）的分块有界读取并将 PDF 提取移至独立 Worker 线程（支持超时与取消）；`protectLearningData` 扩展覆盖托管记录目录、`topics.sqlite`/`decisions.json` 及内联脚本写操作。
+  Harden `ingest_material` and learning data protection: block private/reserved IPs (including IPv4-mapped and `::/96`), local domains, non-443 ports, and DNS-to-private SSRF in `repo-git.js`; enforce per-kind size limits (16 MiB text, 64 MiB EPUB/PDF) with bounded chunked reads and off-main-thread Worker PDF parsing (with timeout and cancellation); and expand `protectLearningData` to cover managed record roots, `topics.sqlite`/`decisions.json`, and inline script mutations.
+- 修复每日复习提醒创建的孤儿日程风险：`reminder.js` 创建原生日程前先校验存储状态，写入绑定失败时自动尽力删除刚创建的日程。
+  Prevent orphan daily reminders: validate workspace store paths before calling `schedule.create` and best-effort delete the newly created schedule if persisting the binding fails.
+- 为可选的 `geminiDecisions` 请求增加发送前确定性脱敏（`redactForDecisions`，含将 `rerankMaterialBlocks` 纳入统一脱敏截断路径）。
+  Add deterministic pre-send redaction (`redactForDecisions`) for opt-in `geminiDecisions` calls, including routing `rerankMaterialBlocks` through the same redacted excerpt path.
 
 ## 0.4.0-alpha.16
 

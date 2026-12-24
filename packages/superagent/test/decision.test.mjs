@@ -169,3 +169,51 @@ test('createAuxiliaryDecisionService streams JSON, honors opt-in, and triggers 4
   assert.match(warns[0], /status=429/);
 });
 
+test('redactForDecisions strips credentials, tokens, PII, and home paths before sending to Decisions', async () => {
+  const { redactForDecisions } = await import('../src/host/decision-service.js');
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890';
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----';
+  const raw = [
+    'Review repo /home/alice/project and /Users/bob/notes',
+    'sk-proj1234567890abcdef ghp_1234567890abcdefghij1234 AIzaSyD1234567890abcdefghijklmno1234',
+    `Authorization: Bearer mySecretToken1234567890 and ${fakeJwt}`,
+    'https://admin:s3cr3t@example.com/repo?token=abc999&keep=1',
+    'password="supersecretpassword"',
+    'contact alice@example.com or +86 13812345678',
+    pem,
+  ].join('\n');
+
+  const redacted = redactForDecisions(raw);
+  for (const secret of [
+    'sk-proj1234567890abcdef',
+    'ghp_1234567890abcdefghij1234',
+    'AIzaSyD1234567890abcdefghijklmno1234',
+    'mySecretToken1234567890',
+    fakeJwt,
+    'admin:s3cr3t',
+    'token=abc999',
+    'supersecretpassword',
+    'alice@example.com',
+    '13812345678',
+    'MIIEowIBAAKCAQEA',
+    '/home/alice',
+    '/Users/bob',
+  ]) {
+    assert.ok(!redacted.includes(secret), `expected redacted text not to include ${secret}`);
+  }
+  assert.match(redacted, /keep=1/);
+  assert.match(redacted, /Review repo ~\/project and ~\/notes/);
+
+  let sent = '';
+  const service = {
+    async decide({ input }) {
+      sent = input;
+      return { answers: { readonly_research: { noul: 0.9 }, needs_write_or_shell: { noul: 0.1 } } };
+    },
+  };
+  await classifyDispatchRole({ brief: raw, config: { enabled: true }, service });
+  assert.ok(!sent.includes('supersecretpassword'));
+  assert.ok(!sent.includes('sk-proj1234567890abcdef'));
+  assert.ok(!sent.includes('alice@example.com'));
+});
+

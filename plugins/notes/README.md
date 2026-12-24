@@ -4,7 +4,7 @@
 
 Corilo-owned UI follows the DSH language setting (Chinese/English) without changing user content or drafts.
 
-**Version 0.15.6** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
+**Version 0.15.7** · [Quick start](QUICKSTART.en.md) · [中文快速开始](QUICKSTART.zh-CN.md) · MIT · Not published to npm.
 
 One plugin supplies the Files.md workspace inside Harness: files, Markdown notes,
 checklists, journals, split editing and media, for reading and editing notes only. The complete pinned upstream
@@ -27,7 +27,7 @@ For a received tarball, in a new installation directory:
 
 ```sh
 npm init -y
-npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.6.tgz
+npm install --ignore-scripts /absolute/corilo-dsh-notes-0.15.7.tgz
 npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
@@ -120,8 +120,15 @@ between the exported checklist and the database. Do not delete either source.
 
 ## Tools, provenance and verification
 
-The seven `corilo_notes_*` tools retain their identifiers: list, browse, search,
-read, create, save and rename; the capture tool was removed with the capture page. Agent saves personal checklists and journals
+Tools are organized into three modules (configured in `notes.patch.example.yml` and visible in Settings under **Enabled tool modules**):
+
+- **Core (9 tools, always enabled)**: `list`, `browse`, `search`, `read`, `create`, `save`, `rename`, `move`, and `trash`. By default `corilo_notes_search` applies per-file diversity (up to 2 prioritized hits per file, `ordering: "diversified"`). Only when optional semantic reranking actually runs does it attach 1-based `rank` and apply edge-weighted U-shaped ordering (`ordering: "edge_weighted"`). Pass `raw: true` for raw file order.
+- **Ingestion & Conflict Radar (`enableIngestionTools`, default `true`, 3 tools)**: `corilo_notes_stage_draft` (stages into `inbox/`, merges existing YAML frontmatter, attaches session provenance), `corilo_notes_check_conflicts`, and `corilo_notes_promote_draft` (defaults to `mode: "preview"`, supports `supersedes` and optional `archive_superseded: true`).
+- **Citations & Diagnostics (`enableAuditTools`, default `false`, 2 read-only tools)**: `corilo_notes_verify_citations` and `corilo_notes_diagnose` (bounded by `max_files` and aggregate read budget `max_total_bytes`).
+
+`useDecisions` defaults to `false`. When enabled, search reranking sends the query and up to 20 hit snippets (≤ 320 chars each) to the host `geminiDecisions` service, and Cognitive Conflict Radar sends the proposed note's title, domain, tags, and excerpt (≤ 700 chars) plus up to 5 candidate canonical notes' titles, domains, tags, and excerpts (≤ 700 chars each). Errors and timeouts never log private note content and fall back to offline heuristics.
+
+The capture tool was removed with the capture page. Agent saves personal checklists and journals
 as ordinary versioned Markdown; its execution-plan todo is a separate concept.
 Actual DeepSeek interaction requires its own validation and is not claimed by
 synthetic tool-pipeline tests.

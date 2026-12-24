@@ -10,14 +10,19 @@ import {
   createAuxiliaryDecisionService,
   rerankNoteSearchItems,
 } from './decision.mjs';
+import { stageDraft, checkCognitiveConflicts, promoteDraft } from './ingestion.mjs';
+import { diversifySearchItems, orderEdgeWeighted } from './library.mjs';
+import { verifyCitations, diagnoseLibrary } from './audit.mjs';
 
 export const name = 'corilo-notes';
 export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
   interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型对笔记搜索结果进行语义重排。查询词与命中片段可能含私密笔记，默认关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型对笔记搜索结果语义重排及晋升前认知冲突雷达检测。查询词与命中片段可能含私密笔记，默认关闭。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
+  enableIngestionTools: z.boolean().default(true).description('启用双阶段入库与认知冲突雷达工具（stage_draft / check_conflicts / promote_draft）。默认开启。'),
+  enableAuditTools: z.boolean().default(false).description('启用只读引用核验与知识库体检工具（verify_citations / diagnose）。默认关闭以减少默认工具数量。'),
 });
 
 const string = { type: 'string', required: true };
@@ -32,7 +37,9 @@ const check = signal => signal?.throwIfAborted();
 // These tools use the same storage service as the notes UI. They do not
 // replace Harness filesystem tools or introduce a new permission/approval layer.
 export function noteTools(store, options = {}) {
-  return [
+  const enableIngestion = options.enableIngestionTools !== false;
+  const enableAudit = options.enableAuditTools === true;
+  const tools = [
     defineTool({
       name: 'corilo_notes_list', description: 'List all Markdown files with content versions, bounded to 2000 entries and 8 MiB. Prefer corilo_notes_browse for large libraries; read a note before editing.',
       parameters: {},
@@ -50,21 +57,38 @@ export function noteTools(store, options = {}) {
       async execute(args, exec) { check(exec.signal); return store.browse({ ...args, signal: exec.signal }); },
     }),
     defineTool({
-      name: 'corilo_notes_search', description: 'Search literal words in Markdown filenames and content using ripgrep. Results include snippets and line numbers; truncated=true means there are additional matches. Never changes notes.',
-      parameters: { query: string }, output: output({ type: 'object', additionalProperties: true }),
+      name: 'corilo_notes_search', description: 'Search literal words in Markdown filenames and content using ripgrep. By default applies per-file diversity (max 2 prioritized hits per file; ordering="diversified"), and when optional semantic reranking runs also attaches 1-based rank and applies edge-weighted U-shaped ordering (top ranks at start and end; ordering="edge_weighted"); pass raw=true for raw file order. Results include snippets and line numbers; truncated=true means there are additional matches. Never changes notes.',
+      parameters: {
+        query: string,
+        raw: { type: 'boolean', description: 'Set true to return raw file-order matches without per-file diversity, semantic reranking, or edge-weighted ordering.' },
+      },
+      output: output({ type: 'object', additionalProperties: true }),
       async execute(args, exec) {
         check(exec.signal);
-        const result = await store.search({ ...args, signal: exec.signal });
-        if (result?.items?.length > 1 && typeof options.getDecisions === 'function') {
-          const items = await rerankNoteSearchItems({
+        const result = await store.search({ query: args.query, signal: exec.signal });
+        if (args.raw === true) {
+          return { ...result, ordering: 'raw' };
+        }
+        const diversified = diversifySearchItems(result?.items ?? [], { maxPerFile: 2 });
+        let reranked = false;
+        let items = diversified;
+        if (diversified.length > 1 && typeof options.getDecisions === 'function') {
+          const next = await rerankNoteSearchItems({
             query: args.query,
-            items: result.items,
+            items: diversified,
             ...options.getDecisions(),
             signal: exec.signal,
           });
-          return { ...result, items };
+          if (next !== diversified) {
+            reranked = true;
+            items = next.map((item, idx) => ({ ...item, rank: idx + 1 }));
+          }
         }
-        return result;
+        if (reranked) {
+          items = orderEdgeWeighted(items, { windowSize: 12 });
+          return { ...result, items, ordering: 'edge_weighted' };
+        }
+        return { ...result, items, ordering: 'diversified' };
       },
     }),
     defineTool({
@@ -107,6 +131,147 @@ export function noteTools(store, options = {}) {
       async execute(args, exec) { check(exec.signal); return store.softTrash({ ...args, signal: exec.signal }); },
     }),
   ];
+
+  if (enableIngestion) {
+    tools.push(
+      defineTool({
+        name: 'corilo_notes_stage_draft', description: 'Stage a rough note or capture as a draft Markdown card under inbox/YYYY-MM-DD-<slug>.md with YAML frontmatter (status: draft). Never overwrites existing drafts or canonical notes; returns relatedDrafts found in inbox/.',
+        parameters: {
+          title: { ...string, description: 'Concise note title (1-160 chars).' },
+          body: { ...string, description: 'Markdown body content for the draft.' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'Optional list of tags (max 20).' },
+          domain: { type: 'string', description: 'Optional domain/category label.' },
+          source: { type: 'string', description: 'Optional provenance note or reference.' },
+          target_hint: { type: 'string', description: 'Optional suggested canonical destination path (outside inbox/, not Chat.md/Later.md).' },
+        },
+        output: output({ type: 'object', additionalProperties: true }),
+        async execute(args, exec) {
+          check(exec.signal);
+          const explicitSource = typeof args.source === 'string' && args.source.trim() ? args.source.trim() : '';
+          const sessionId = typeof exec?.agent?.id === 'string' ? exec.agent.id.trim() : '';
+          const autoSource = !explicitSource && sessionId
+            ? `dsh-session:${sessionId.replace(/[\r\n]+/g, '').slice(0, 160)}`
+            : undefined;
+          return stageDraft(store, {
+            title: args.title,
+            body: args.body,
+            tags: args.tags,
+            domain: args.domain,
+            source: explicitSource || autoSource,
+            targetHint: args.target_hint,
+            signal: exec.signal,
+          });
+        },
+      }),
+      defineTool({
+        name: 'corilo_notes_check_conflicts', description: 'Read-only Cognitive Conflict Radar: compare a draft note or proposed content against existing canonical notes (excludes inbox/, Chat.md, Later.md). Uses opt-in Gemini Decisions when enabled, otherwise offline heuristic checks.',
+        parameters: {
+          draft_path: { type: 'string', description: 'Optional relative path to an existing note to check.' },
+          title: { type: 'string', description: 'Optional proposed title (overrides frontmatter).' },
+          text: { type: 'string', description: 'Optional proposed Markdown content (overrides reading draft_path).' },
+          domain: { type: 'string', description: 'Optional domain label.' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'Optional tags array.' },
+          exclude_path: { type: 'string', description: 'Optional relative path to exclude from comparison.' },
+        },
+        output: output({ type: 'object', additionalProperties: true }),
+        async execute(args, exec) {
+          check(exec.signal);
+          return checkCognitiveConflicts(store, {
+            draftPath: args.draft_path,
+            title: args.title,
+            text: args.text,
+            domain: args.domain,
+            tags: args.tags,
+            excludePath: args.exclude_path,
+            getDecisions: options.getDecisions,
+            signal: exec.signal,
+          });
+        },
+      }),
+      defineTool({
+        name: 'corilo_notes_promote_draft', description: 'Stage-2 promotion from inbox/ draft to a canonical Markdown note (status: canonical). Defaults to mode="preview" (zero writes) and runs Cognitive Conflict Radar. On mode="apply", blocks silently when high-risk conflicts are detected unless acknowledge_conflicts=true is passed; never overwrites an existing target path.',
+        parameters: {
+          draft_path: { ...string, description: 'Source draft path under inbox/.' },
+          draft_version: { ...string, description: 'Exact 64-char SHA-256 version returned when reading or staging the draft.' },
+          target_path: { ...string, description: 'Canonical destination path (outside inbox/, not Chat.md or Later.md).' },
+          text: { type: 'string', description: 'Optional revised Markdown body/frontmatter to write into the target.' },
+          supersedes: { type: 'array', items: { type: 'string' }, description: 'Optional relative paths of older canonical notes superseded by this note.' },
+          mode: { type: 'string', enum: ['preview', 'apply'], description: 'preview (default, read-only) or apply (writes target and archives draft).' },
+          acknowledge_conflicts: { type: 'boolean', description: 'Set true only after reviewing high-risk conflicts returned by preview/radar.' },
+          keep_draft: { type: 'boolean', description: 'Set true to keep the source inbox/ draft instead of moving it to recoverable trash.' },
+          archive_superseded: { type: 'boolean', description: 'Set true to also mark each path in supersedes as status: archived with superseded_by pointing to target_path (default false).' },
+        },
+        output: output({ type: 'object', additionalProperties: true }),
+        async execute(args, exec) {
+          check(exec.signal);
+          return promoteDraft(store, {
+            draftPath: args.draft_path,
+            draftVersion: args.draft_version,
+            targetPath: args.target_path,
+            text: args.text,
+            supersedes: args.supersedes,
+            mode: args.mode ?? 'preview',
+            acknowledgeConflicts: args.acknowledge_conflicts === true,
+            keepDraft: args.keep_draft === true,
+            archiveSuperseded: args.archive_superseded === true,
+            getDecisions: options.getDecisions,
+            signal: exec.signal,
+          });
+        },
+      }),
+    );
+  }
+
+  if (enableAudit) {
+    tools.push(
+      defineTool({
+        name: 'corilo_notes_verify_citations', description: 'Read-only citation verifier: check up to 20 cited note paths, optional line numbers, and quoted snippets against actual Markdown files in the knowledge base.',
+        parameters: {
+          claims: {
+            type: 'array',
+            required: true,
+            description: 'Array of 1-20 citation objects to verify.',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                path: { ...string, description: 'Relative Markdown path.' },
+                quote: { type: 'string', description: 'Optional quoted snippet to locate in the note.' },
+                line: { type: 'integer', description: 'Optional 1-indexed expected line number.' },
+              },
+            },
+          },
+        },
+        output: output({ type: 'object', additionalProperties: true }),
+        async execute(args, exec) {
+          check(exec.signal);
+          return verifyCitations(store, { claims: args.claims, signal: exec.signal });
+        },
+      }),
+      defineTool({
+        name: 'corilo_notes_diagnose', description: 'Read-only knowledge base health check: reports stale inbox/ drafts, duplicate canonical titles, broken supersedes links, large notes, and untitled notes.',
+        parameters: {
+          stale_draft_days: { type: 'integer', description: 'Days after which an inbox/ draft is flagged stale (default 14).' },
+          large_note_bytes: { type: 'integer', description: 'Size threshold in bytes for large notes (default 524288).' },
+          max_files: { type: 'integer', description: 'Max notes to scan (1-500, default 300).' },
+          max_total_bytes: { type: 'integer', description: 'Aggregate UTF-8 read budget in bytes across scanned notes (1024-67108864, default 16777216).' },
+        },
+        output: output({ type: 'object', additionalProperties: true }),
+        async execute(args, exec) {
+          check(exec.signal);
+          return diagnoseLibrary(store, {
+            staleDraftDays: args.stale_draft_days ?? 14,
+            largeNoteBytes: args.large_note_bytes ?? 512 * 1024,
+            maxFiles: args.max_files ?? 300,
+            maxTotalBytes: args.max_total_bytes ?? 16 * 1024 * 1024,
+            signal: exec.signal,
+          });
+        },
+      }),
+    );
+  }
+
+  return tools;
 }
 
 // Optional host service: Cordis has no optional-inject flag, so wait for it in a
@@ -209,11 +374,20 @@ export async function apply(ctx, config) {
     service: decisionService ?? (hasLlm ? auxiliaryService : null),
     logger,
   });
+  const toolModules = {
+    core: true,
+    ingestion: config.enableIngestionTools !== false,
+    audit: config.enableAuditTools === true,
+  };
   const store = await NotesStore.open(config.root);
-  for (const tool of noteTools(store, { getDecisions })) ctx.tools.register(tool);
+  for (const tool of noteTools(store, {
+    getDecisions,
+    enableIngestionTools: toolModules.ingestion,
+    enableAuditTools: toolModules.audit,
+  })) ctx.tools.register(tool);
   const workspace = await WorkspaceStore.open(store);
   await ctx.inject(['connection'], async scope => {
-    registerNotesApi(scope, store, { workspace });
+    registerNotesApi(scope, store, { workspace, toolModules });
     await registerWorkspaceApi(scope, workspace);
   });
   registerNoteCommand(ctx, store);

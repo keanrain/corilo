@@ -8,6 +8,10 @@
         researcherPreset: superagent-researcher
         useDecisions: false
         decisionTimeoutMs: 3000
+        # Seed defaults applied only on first startup against a fresh SQLite DB; edit live values in DSH Settings or API.
+        heartbeatMuteValve: false
+        heartbeatHostWatch: false
+        heartbeatPollMinutes: 15
 
     - id: auxiliary-model-corilo-superagent-decisions
       name: '@deepseek-ai/dsh-auxiliary-model/slot'

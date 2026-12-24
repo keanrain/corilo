@@ -396,4 +396,50 @@ test('createAuxiliaryDecisionService streams JSON, honors opt-in, and yields to 
   assert.equal(getGeminiDecisions(), aux)
 })
 
+test('redactForDecisions strips credentials, tokens, PII, and home paths including rerankMaterialBlocks', async () => {
+  const { redactForDecisions } = await import('../src/host/decision.js')
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890'
+  const raw = [
+    'Read /home/alice/course and /Users/bob/book',
+    'sk-proj1234567890abcdef ghp_1234567890abcdefghij1234 AIzaSyD1234567890abcdefghijklmno1234',
+    `Authorization: Bearer mySecretToken1234567890 ${fakeJwt}`,
+    'https://admin:s3cr3t@example.com/api?token=abc999&keep=1',
+    'password=supersecretpassword alice@example.com 13812345678',
+    '-----BEGIN RSA PRIVATE KEY-----\nPRIVATEKEYDATA\n-----END RSA PRIVATE KEY-----',
+  ].join('\n')
 
+  const redacted = redactForDecisions(raw)
+  for (const secret of [
+    'sk-proj1234567890abcdef',
+    'ghp_1234567890abcdefghij1234',
+    'AIzaSyD1234567890abcdefghijklmno1234',
+    'mySecretToken1234567890',
+    fakeJwt,
+    'admin:s3cr3t',
+    'token=abc999',
+    'supersecretpassword',
+    'alice@example.com',
+    '13812345678',
+    'PRIVATEKEYDATA',
+    '/home/alice',
+    '/Users/bob',
+  ]) {
+    assert.ok(!redacted.includes(secret), `expected redacted text not to include ${secret}`)
+  }
+  assert.match(redacted, /keep=1/)
+  assert.match(redacted, /~\/course/)
+
+  const svc = companion({ b_0: { score: 2 }, b_1: { score: 1 } })
+  await rerankMaterialBlocks({
+    query: 'closures password=supersecretpassword',
+    hits: [
+      { materialKind: 'text', score: 1, block: { title: 't', text: raw } },
+      { materialKind: 'text', score: 0.5, block: { title: 't2', text: 'clean' } },
+    ],
+    config,
+    service: svc,
+  })
+  assert.ok(!svc.calls[0].body.input.includes('supersecretpassword'))
+  assert.ok(!svc.calls[0].body.input.includes('sk-proj1234567890abcdef'))
+  assert.ok(!svc.calls[0].body.input.includes('alice@example.com'))
+})

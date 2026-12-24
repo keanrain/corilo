@@ -23,20 +23,20 @@ export const PLAYBOOKS = [
           '[Playbook:daily-briefing]',
           'As my personal SuperAgent assistant, compile today\'s morning briefing:',
           '1. Call `superagent_list` and `superagent_goals(action="list")` to review active tasks, decisions waiting for me (`waiting_human`), failed tasks, and ongoing personal focus goals.',
-          '2. Call `superagent_memory_read` to review lasting preferences from personal memory.',
-          '3. If personal todo tools are available in this session, call `corilo_todos_list` to check overdue and due-today tasks.',
-          '4. Only inside the authorized, bound SuperAgent Main chat (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
-          '5. Present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities aligned with my active goals, due todos/reviews, and any decisions waiting for me.',
+          '2. If personal todo tools are available in this session, call `corilo_todos_list` to check overdue and due-today tasks.',
+          '3. Only inside the authorized, bound SuperAgent Main chat (never from a subagent or unbound session), if learning tools are available, call `learning_topics_list` and `learning_summary` to summarize topics due for review today.',
+          '4. If `superagent_heartbeat_check` is available in this session, call `superagent_heartbeat_check(schedule_key="daily-briefing", due_todos=<count>, overdue_todos=<count>, due_reviews=<count>)`; if it returns `muted: true`, reply with a single quiet line (no long briefing, no worker dispatch) and stop.',
+          '5. Otherwise call `superagent_memory_read` to review lasting preferences, then present a concise briefing (at most 10 lines) covering Today\'s Top 3 Priorities aligned with my active goals, due todos/reviews, and any decisions waiting for me.',
         ].join('\n');
       }
       return [
         '[Playbook:daily-briefing]',
         '请作为个人助理完成今日晨间简报：',
         '1. 调用 `superagent_list` 与 `superagent_goals(action="list")` 检查当前运行中、待拍板（`waiting_human`）或失败的任务，以及正在推进的「当前关注目标」。',
-        '2. 调用 `superagent_memory_read` 读取个人记忆里的长期习惯与偏好。',
-        '3. 若当前会话已启用待办工具，调用 `corilo_todos_list` 检查已逾期（overdue）与今日到期（today）的个人待办事项。',
-        '4. 仅在已授权且绑定的 SuperAgent 主对话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
-        '5. 最后结合我的「当前关注目标」，给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。',
+        '2. 若当前会话已启用待办工具，调用 `corilo_todos_list` 检查已逾期（overdue）与今日到期（today）的个人待办事项。',
+        '3. 仅在已授权且绑定的 SuperAgent 主对话中（切勿在子代理或未授权会话调用），若学习工具可用，调用 `learning_topics_list` 与 `learning_summary` 汇总今日待复习主题与学习进度。',
+        '4. 若当前会话已启用 `superagent_heartbeat_check` 工具，调用 `superagent_heartbeat_check(schedule_key="daily-briefing", due_todos=<数量>, overdue_todos=<数量>, due_reviews=<数量>)`；若返回 `muted: true`，仅输出一行简短静默确认（不要展开长简报，也不要派发后台任务）即可结束。',
+        '5. 若未静音，再调用 `superagent_memory_read` 读取长期习惯与偏好，结合我的「当前关注目标」给我一份不超过 10 行的「今日 Top 3 优先事项 + 到期待办/复习提醒 + 需要你拍板的事项」简报。',
       ].join('\n');
     },
   },
@@ -57,17 +57,21 @@ export const PLAYBOOKS = [
         return [
           '[Playbook:weekly-review]',
           'Run the weekly review and digest:',
-          '1. Call `superagent_list(limit=100)` and `superagent_goals(action="list")` to gather this week\'s deliverables, open items, and ongoing focus goals.',
-          '2. Update progress notes on active goals via `superagent_goals(action="update", ...)` when appropriate; if lasting preference changes emerged, call `superagent_memory_update` to append a concise takeaway to personal memory.',
-          '3. Present a structured weekly digest covering this week\'s deliverables, active goal progress, and recommended priorities for next week.',
+          '1. If `superagent_heartbeat_check` is available in this session, call `superagent_heartbeat_check(schedule_key="weekly-review")`; if it returns `muted: true`, reply with a single quiet line and stop.',
+          '2. Call `superagent_list(limit=100)` and `superagent_goals(action="list")` to gather this week\'s deliverables, open items, and ongoing focus goals.',
+          '3. If Notes tools are available, call `corilo_notes_browse(query="inbox/")` to list draft notes waiting for review; propose promotion targets via `corilo_notes_promote_draft(mode="preview")` without silently overwriting canonical notes.',
+          '4. Update progress notes on active goals via `superagent_goals(action="update", ...)` when appropriate; if lasting preference changes emerged, call `superagent_memory_update` to append a concise takeaway to personal memory.',
+          '5. Present a structured weekly digest covering this week\'s deliverables, active goal progress, inbox draft proposals, and recommended priorities for next week.',
         ].join('\n');
       }
       return [
         '[Playbook:weekly-review]',
         '请执行每周复盘任务：',
-        '1. 调用 `superagent_list(limit=100)` 与 `superagent_goals(action="list")` 整理本周已完成、待决策任务与「当前关注目标」的推进情况。',
-        '2. 如有必要用 `superagent_goals(action="update", ...)` 更新关注目标进展备注；若发现长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
-        '3. 输出结构化周报（本周交付、关注目标进展与下周建议优先项）。',
+        '1. 若当前会话已启用 `superagent_heartbeat_check` 工具，先调用 `superagent_heartbeat_check(schedule_key="weekly-review")`；若返回 `muted: true`，仅输出一行简短静默确认即可结束。',
+        '2. 调用 `superagent_list(limit=100)` 与 `superagent_goals(action="list")` 整理本周已完成、待决策任务与「当前关注目标」的推进情况。',
+        '3. 若笔记工具可用，调用 `corilo_notes_browse(query="inbox/")` 盘点待整理的草稿笔记，仅以预览模式（`corilo_notes_promote_draft` 的 `mode="preview"`）提出归档晋升建议，切勿静默覆写正式笔记。',
+        '4. 如有必要用 `superagent_goals(action="update", ...)` 更新关注目标进展备注；若发现长期偏好变化，使用 `superagent_memory_update` 将精炼总结追加到个人记忆。',
+        '5. 输出结构化周报（本周交付、关注目标进展、收件箱草稿晋升建议与下周建议优先项）。',
       ].join('\n');
     },
   },

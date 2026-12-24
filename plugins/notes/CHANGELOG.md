@@ -13,6 +13,15 @@ This records currently distributable code, not an npm publication. Maintain chan
 - 兼容说明：将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
   Compatibility note: upgrading an existing `0.3.0-rc.1` DSH instance to `0.4.0-alpha.1` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
 
+## 0.15.7
+
+- 新增两阶段知识入库与认知冲突雷达（`corilo_notes_stage_draft` 暂存 `inbox/`、`corilo_notes_check_conflicts` 冲突检测、`corilo_notes_promote_draft` 带预览、版本校验、frontmatter 合并与可选 `archive_superseded` 归档转正），并在客户端增加快速入口。
+  Add two-stage knowledge ingestion and a cognitive conflict radar (`corilo_notes_stage_draft` into `inbox/`, `corilo_notes_check_conflicts`, and `corilo_notes_promote_draft` with preview, version checks, frontmatter merge, and optional `archive_superseded` archival), plus client quick actions.
+- 新增引用核查与笔记库体检工具（`corilo_notes_verify_citations` 支持精确/多行归一化匹配与越界行号全文搜索；`corilo_notes_diagnose` 支持字节预算检测），并为 `corilo_notes_search` 增加单文件去重多样性与边缘加权排序（未改变顺序时返回 `ordering: "diversified"`）。
+  Add citation verification and library health diagnostics (`corilo_notes_verify_citations` with multiline normalized matching and out-of-range fallback; `corilo_notes_diagnose` with byte budget caps) and per-file search diversity plus edge-weighted ordering (returning `ordering: "diversified"` unless reranking changes order).
+- 为可选的 `geminiDecisions` 接入增加发送前确定性脱敏（`redactForDecisions`，移除私钥、令牌、凭据、邮箱、手机号与本机主目录路径）。
+  Add deterministic pre-send redaction (`redactForDecisions`) to the opt-in `geminiDecisions` adapter to strip private keys, tokens, credentials, emails, phone numbers, and local home paths.
+
 ## 0.15.6
 
 - 新增带版本校验的 `corilo_notes_move`（支持跨目录移动）与 `corilo_notes_trash`（默认移入可恢复 `.corilo-trash/`），打通 `inbox → wiki/archive` 闭环。

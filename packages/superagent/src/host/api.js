@@ -156,6 +156,7 @@ export function superagentMethods(runtime) {
     'settings/update': [
       [
         'paused',
+        'heartbeatMuteValve',
         'maxConcurrent',
         'maxRuntimeMinutes',
         'maxTaskTokens',
@@ -169,6 +170,8 @@ export function superagentMethods(runtime) {
         'memoryPath',
         'workspaces',
         'customPrompt',
+        'heartbeatHostWatch',
+        'heartbeatPollMinutes',
       ],
       (args) => runtime.updateSettings(args),
     ],

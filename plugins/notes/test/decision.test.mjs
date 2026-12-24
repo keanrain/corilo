@@ -292,3 +292,56 @@ test('real Cordis LlmRuntime + AuxiliaryModel execute createAuxiliaryDecisionSer
   assert.match(warns[0], /Notes Auxiliary Model fallback:.*reason=rate_limit.*status=429/);
   assert.match(warns[1], /Notes Auxiliary Model cooling down/);
 });
+
+test('redactForDecisions strips credentials, tokens, PII, and home paths before sending to Decisions', async () => {
+  const { redactForDecisions } = await import('../decision.mjs');
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890';
+  const raw = [
+    'Notes in /home/alice/vault and /Users/bob/docs',
+    'sk-proj1234567890abcdef ghp_1234567890abcdefghij1234 AIzaSyD1234567890abcdefghijklmno1234',
+    `Authorization: Bearer mySecretToken1234567890 ${fakeJwt}`,
+    'https://admin:s3cr3t@example.com/api?token=abc999&page=2',
+    'password=supersecretpassword mail alice@example.com tel 13812345678',
+    '-----BEGIN PRIVATE KEY-----\nSECRETKEYDATA\n-----END PRIVATE KEY-----',
+  ].join('\n');
+
+  const redacted = redactForDecisions(raw);
+  for (const secret of [
+    'sk-proj1234567890abcdef',
+    'ghp_1234567890abcdefghij1234',
+    'AIzaSyD1234567890abcdefghijklmno1234',
+    'mySecretToken1234567890',
+    fakeJwt,
+    'admin:s3cr3t',
+    'token=abc999',
+    'supersecretpassword',
+    'alice@example.com',
+    '13812345678',
+    'SECRETKEYDATA',
+    '/home/alice',
+    '/Users/bob',
+  ]) {
+    assert.ok(!redacted.includes(secret), `expected redacted text not to include ${secret}`);
+  }
+  assert.match(redacted, /page=2/);
+  assert.match(redacted, /~\/vault/);
+
+  let sent = '';
+  await rerankNoteSearchItems({
+    query: 'alpha password=supersecretpassword',
+    items: [
+      { path: 'a.md', kind: 'content', text: raw },
+      { path: 'b.md', kind: 'content', text: 'ordinary note' },
+    ],
+    config: { enabled: true },
+    service: {
+      async decide({ input }) {
+        sent = input;
+        return { answers: { h_0: { score: 2 }, h_1: { score: 1 } } };
+      },
+    },
+  });
+  assert.ok(!sent.includes('supersecretpassword'));
+  assert.ok(!sent.includes('sk-proj1234567890abcdef'));
+  assert.ok(!sent.includes('alice@example.com'));
+});

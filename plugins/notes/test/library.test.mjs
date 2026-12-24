@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { NotesStore } from '../storage.mjs';
-import { listPage, searchNotes, libraryLimits } from '../library.mjs';
+import { listPage, searchNotes, libraryLimits, diversifySearchItems, orderEdgeWeighted } from '../library.mjs';
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'corilo-library-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -227,5 +227,23 @@ test('writeChunk returns false immediately if stdin closes synchronously during 
     assert.deepEqual(await rg.done, []);
   }
 });
+
+test('diversifySearchItems caps prioritized hits per file and orderEdgeWeighted arranges top ranks at edges', () => {
+  const noisy = Array.from({ length: 10 }, (_, i) => ({ path: 'a.md', line: i + 1, kind: 'content', text: `hit ${i}` }));
+  const others = ['b.md', 'c.md', 'd.md', 'e.md'].map(file => ({ path: file, line: 1, kind: 'content', text: file }));
+  const diversified = diversifySearchItems([...noisy, ...others], { maxPerFile: 2 });
+  assert.equal(diversified.length, 14);
+  assert.deepEqual(
+    diversified.slice(0, 6).map(x => `${x.path}:${x.line}`),
+    ['a.md:1', 'a.md:2', 'b.md:1', 'c.md:1', 'd.md:1', 'e.md:1'],
+  );
+  assert.deepEqual(diversified.slice(6).map(x => x.line), [3, 4, 5, 6, 7, 8, 9, 10]);
+
+  const ranked = [0, 1, 2, 3, 4, 5];
+  assert.deepEqual(orderEdgeWeighted(ranked, { windowSize: 12 }), [0, 2, 4, 5, 3, 1]);
+  assert.deepEqual(orderEdgeWeighted([0, 1, 2]), [0, 1, 2]);
+  assert.deepEqual(orderEdgeWeighted([0, 1, 2, 3, 4, 5], { windowSize: 4 }), [0, 2, 3, 1, 4, 5]);
+});
+
 
 
