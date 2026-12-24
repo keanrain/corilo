@@ -343,3 +343,57 @@ test('auditApprenticeFallback checks opt-in, thresholds, and returns Chinese mus
   assert.deepEqual(grounded.must, [])
 })
 
+test('createAuxiliaryDecisionService streams JSON, honors opt-in, and yields to geminiDecisions precedence', async t => {
+  const { createAuxiliaryDecisionService } = await import('../src/host/decision.js')
+  const { getDecisionBackend, useAuxiliaryDecisions } = await import('../src/host/gemini-service.js')
+  let calls = 0
+  const makeCtx = chunks => ({
+    get: key => key === 'llm' ? {
+      async prepareCall(cfg, _signal, configure) {
+        calls++
+        const resolved = configure ? configure(cfg, { id: 'deepseek-flash', supportedReasoningEfforts: ['off'] }) : cfg
+        return {
+          config: resolved,
+          async *stream() {
+            for (const c of chunks) yield c
+          },
+        }
+      },
+    } : null,
+  })
+  const slot = {
+    async resolve() {
+      return { route: { provider: 'deepseek-official', model: 'deepseek-flash' }, configure: c => c }
+    },
+  }
+  const aux = createAuxiliaryDecisionService({
+    ctx: makeCtx([
+      { type: 'text-delta', text: '```json\n{"answers":{"one":{"noul":0.91}}}\n```' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ]),
+    slot,
+  })
+  const releaseAux = useAuxiliaryDecisions(aux)
+  t.after(releaseAux)
+  assert.equal(getGeminiDecisions(), aux)
+  assert.equal(getDecisionBackend(), 'auxiliary-model')
+  assert.equal(await callDecisions(probe), null, 'opt-in disabled must never call auxiliary model')
+  assert.equal(calls, 0)
+  assert.equal((await callDecisions({ ...probe, config })).answers.one.noul, 0.91)
+  assert.equal(calls, 1)
+
+  const gem = companion(answers)
+  const releaseGem = useGeminiDecisions(gem)
+  try {
+    assert.equal(getGeminiDecisions(), gem)
+    assert.equal(getDecisionBackend(), 'gemini-decisions')
+    assert.equal((await callDecisions({ ...probe, config })).answers.one.noul, 0.91)
+    assert.equal(gem.calls.length, 1)
+    assert.equal(calls, 1, 'geminiDecisions takes precedence over auxiliary-model')
+  } finally {
+    releaseGem()
+  }
+  assert.equal(getGeminiDecisions(), aux)
+})
+
+

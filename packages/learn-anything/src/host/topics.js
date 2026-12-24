@@ -233,7 +233,10 @@ export function createLearningTopics(ctx, config = {}) {
     if (!registry) return
     // Blank Sessions need a registered Workspace to enable the composer.
     const workspace = await registry.create(directory(cwd), name)
-    if (workspace.path !== cwd) throw new Error('DSH workspace path changed')
+    const mainDir = workspace.defaultEnvironmentId && typeof registry.environments?.mainDirectory === 'function'
+      ? registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+      : workspace.path
+    if (mainDir !== cwd) throw new Error('DSH workspace path changed')
     await workspace.attachSession(sessionId)
   }
 

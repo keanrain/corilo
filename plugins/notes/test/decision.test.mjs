@@ -148,3 +148,147 @@ test('malformed responses fall back cleanly with warn log', async () => {
   assert.equal(warns.length, 1);
   assert.match(warns[0], /malformed response/);
 });
+
+test('createAuxiliaryDecisionService streams JSON, handles fences, propagates 429 cooldown, and handles malformed output', async () => {
+  const { createAuxiliaryDecisionService } = await import('../decision.mjs');
+  const items = makeHits(2);
+  let llmCalls = 0;
+  const makeCtx = (chunks) => ({
+    get: (key) => key === 'llm' ? {
+      async prepareCall(cfg, _signal, configure) {
+        llmCalls++;
+        const resolved = configure ? configure(cfg, { id: 'deepseek-flash', supportedReasoningEfforts: ['off'] }) : cfg;
+        return {
+          config: resolved,
+          async *stream() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } : null,
+  });
+  const slot = {
+    async resolve() {
+      return { route: { provider: 'deepseek-official', model: 'deepseek-flash' }, configure: (c) => c };
+    },
+  };
+
+  // Fenced JSON via text-delta
+  const okSvc = createAuxiliaryDecisionService({
+    ctx: makeCtx([
+      { type: 'text-delta', text: '```json\n{"answers":{"h_0":{"score":1},"h_1":{"score":3}}}\n```' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ]),
+    slot,
+  });
+  const ranked = await rerankNoteSearchItems({ query: 'focus', items, config: { enabled: true }, service: okSvc });
+  assert.equal(ranked[0].path, 'notes/doc-1.md');
+  assert.equal(llmCalls, 1);
+
+  // Disabled opt-in makes zero LLM calls
+  await rerankNoteSearchItems({ query: 'focus', items, config: { enabled: false }, service: okSvc });
+  assert.equal(llmCalls, 1);
+
+  // Error finish with status 429 triggers cooldown
+  const warns = [];
+  const rateSvc = createAuxiliaryDecisionService({
+    ctx: makeCtx([{ type: 'finish', reason: { kind: 'error', failure: { status: 429, code: 'RATE_LIMIT', message: 'slow down' } } }]),
+    slot,
+  });
+  assert.deepEqual(await rerankNoteSearchItems({ query: 'q', items, config: { enabled: true }, service: rateSvc, logger: { warn: m => warns.push(m) } }), items);
+  assert.equal(llmCalls, 2);
+  assert.deepEqual(await rerankNoteSearchItems({ query: 'q', items, config: { enabled: true }, service: rateSvc, logger: { warn: m => warns.push(m) } }), items);
+  assert.equal(llmCalls, 2, 'cooldown skips second LLM call');
+  assert.match(warns[0], /Notes Auxiliary Model fallback:.*status=429/);
+
+  // Malformed JSON falls back cleanly
+  const badSvc = createAuxiliaryDecisionService({
+    ctx: makeCtx([{ type: 'block-end', block: { type: 'text', text: 'not json at all' } }, { type: 'finish', reason: { kind: 'stop' } }]),
+    slot,
+  });
+  assert.deepEqual(await rerankNoteSearchItems({ query: 'q', items, config: { enabled: true }, service: badSvc, logger: { warn: m => warns.push(m) } }), items);
+  assert.match(warns.at(-1), /Notes Auxiliary Model returned malformed response/);
+});
+
+test('real Cordis LlmRuntime + AuxiliaryModel execute createAuxiliaryDecisionService end-to-end', async (t) => {
+  const { Context } = await import('@deepseek-ai/cordis');
+  const { LlmRuntime, LlmAdapter, LlmError } = await import('@deepseek-ai/dsh-llm');
+  const { AuxiliaryModel } = await import('@deepseek-ai/dsh-auxiliary-model');
+  const { bindNotesAuxiliarySlot, createAuxiliaryDecisionService } = await import('../decision.mjs');
+
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  await ctx.plugin(LlmRuntime);
+
+  let mode = 'ok';
+  let adapterCalls = 0;
+  let lastOptions = null;
+
+  class MockAdapter extends LlmAdapter {
+    providerInfo(provider) {
+      return { id: provider, name: provider };
+    }
+    async listModels(provider) {
+      return [{ provider, id: 'mock-flash', name: 'Mock Flash' }];
+    }
+    async resolveModel(provider, model) {
+      return {
+        provider,
+        id: model,
+        name: 'Mock Flash',
+        reasoning: { efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }] },
+      };
+    }
+    async *stream(options) {
+      adapterCalls++;
+      lastOptions = options;
+      if (mode === '429') {
+        throw new LlmError('rate limited', 'RATE_LIMIT', { status: 429 });
+      }
+      const payload = JSON.stringify({ answers: { h_0: { score: 0 }, h_1: { score: 3 }, h_2: { score: 2 } } });
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'text-delta', index: 0, text: payload };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: payload } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    }
+  }
+
+  ctx.llm.registerAdapter(['mock-provider'], new MockAdapter());
+  await ctx.plugin(AuxiliaryModel, {
+    model: 'automatic',
+    candidates: [{ provider: 'mock-provider', model: 'mock-flash' }],
+  });
+
+  const slot = bindNotesAuxiliarySlot(ctx);
+  assert.ok(slot, 'bindNotesAuxiliarySlot must succeed on a real Cordis Context');
+  const service = createAuxiliaryDecisionService({
+    ctx,
+    slot,
+    getPrimaryModel: () => ({ provider: 'mock-provider', model: 'mock-flash' }),
+  });
+
+  const items = makeHits(3);
+  const ranked = await rerankNoteSearchItems({
+    query: 'native auxiliary test',
+    items,
+    config: { enabled: true, timeoutMs: 3000 },
+    service,
+  });
+  assert.equal(adapterCalls, 1);
+  assert.equal(lastOptions.provider, 'mock-provider');
+  assert.equal(lastOptions.model, 'mock-flash');
+  assert.equal(lastOptions.reasoningEffort, 'off', 'defaultEffort lowest picks first supported effort');
+  assert.equal(lastOptions.maxTokens, 512);
+  assert.deepEqual(ranked.map(x => x.path), ['notes/doc-1.md', 'notes/doc-2.md', 'notes/doc-0.md']);
+
+  // Verify real LlmRuntime error normalization triggers Auxiliary Model cooldown.
+  mode = '429';
+  const warns = [];
+  const logger = { warn: m => warns.push(m) };
+  assert.deepEqual(await rerankNoteSearchItems({ query: 'q', items, config: { enabled: true }, service, logger }), items);
+  assert.equal(adapterCalls, 2);
+  assert.deepEqual(await rerankNoteSearchItems({ query: 'q', items, config: { enabled: true }, service, logger }), items);
+  assert.equal(adapterCalls, 2, '429 cooldown must suppress repeated adapter calls');
+  assert.match(warns[0], /Notes Auxiliary Model fallback:.*reason=rate_limit.*status=429/);
+  assert.match(warns[1], /Notes Auxiliary Model cooling down/);
+});

@@ -72,9 +72,11 @@ export function apply(ctx) {
       assert.equal(resolved.id, id, `preset ${id} must resolve`);
       assert.equal(resolved.broken, undefined, `preset ${id} must not be broken: ${resolved.broken}`);
     }
+    const auxModel = ctx.get('auxiliaryModel');
+    assert.ok(auxModel?.list?.().some((t) => t.id === 'corilo-superagent-decisions'), 'superagent auxiliary-model slot must be registered');
     console.error('[sa-driver] all 3 superagent presets resolved');
 
-    // Probe researcher preset to confirm read-only toolset
+    // Probe researcher preset to confirm read-only toolset and progress-updates plugin
     const probeResearcher = await ctx.get('sessionController').create({ agentPreset: 'superagent-researcher', cwd: process.cwd() });
     const researcherAgent = managed.get(probeResearcher.sessionId);
     const researcherTools = researcherAgent.ctx.tools.getAll(researcherAgent).map((t) => t.name);
@@ -82,6 +84,8 @@ export function apply(ctx) {
     assert.ok(!researcherTools.includes('edit'), 'researcher must lack edit tool');
     assert.ok(!researcherTools.includes('bash'), 'researcher must lack bash tool');
     assert.ok(researcherTools.includes('read') && researcherTools.includes('web_search'), 'researcher has read + web_search');
+    const [resComp] = presets.inspectCompositions(researcherAgent.ctx);
+    assert.ok(resComp.modules.some((m) => m.moduleName === '@deepseek-ai/dsh-progress-updates'), 'researcher preset must load dsh-progress-updates');
     console.error('[sa-driver] researcher read-only tool isolation verified:', researcherTools.join(','));
 
     // 2. Drive Main Session (Coordinator -> memory update -> dispatch -> Worker -> superagent_report -> Relay)

@@ -311,7 +311,7 @@ export function schedulePrompt(prompt, masterSessionId, cwd) {
 
 export function buildPlaybookScheduleRequest(
   playbookId,
-  { timeZone = 'Asia/Shanghai', time, weekdays, cwd, topic, locale, masterSessionId, masterPreset } = {},
+  { timeZone = 'Asia/Shanghai', time, weekdays, cwd, workspaceId, topic, locale, masterSessionId, masterPreset } = {},
 ) {
   const playbook = PLAYBOOKS.find((p) => p.id === playbookId);
   if (!playbook) throw fail(`未知剧本：${playbookId}`, 404);
@@ -352,7 +352,7 @@ export function buildPlaybookScheduleRequest(
       kind: 'new_once',
       create: {
         ...(masterPreset ? { agentPreset: masterPreset } : {}),
-        ...(cleanCwd ? { cwd: cleanCwd } : {}),
+        ...(workspaceId ? { workspaceId } : cleanCwd ? { cwd: cleanCwd } : {}),
       },
     };
 

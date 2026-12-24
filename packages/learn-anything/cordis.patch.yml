@@ -8,6 +8,8 @@
         useDecisions: false
         decisionsIncludeRepoBlocks: false
         decisionTimeoutMs: 3000
+    - id: auxiliary-model-corilo-learn-decisions
+      name: '@deepseek-ai/dsh-auxiliary-model/slot'
     - id: preset-learn-tutor
       name: '@deepseek-ai/dsh-agent-preset'
       config:

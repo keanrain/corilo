@@ -4,7 +4,7 @@
 
 ## Current architecture
 
-This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. New source instances load Notes and Todos Planner v3. Existing DSH users install `packages/superagent` and `packages/learn-anything` separately. Each has its own lockfile, build, tests and distribution. Keep the tutor plugin-only, with no standalone launcher, dedicated profile initialization or changes to the host’s default presets or logging. Only an authorized, bound SuperAgent Main Session may use the learning-topic integration.
+This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything. New source instances load Notes and Todos Planner v3. Existing DSH users install `packages/superagent` and `packages/learn-anything` separately. Each has its own lockfile, build, tests and distribution. Keep the tutor plugin-only, with no standalone launcher, dedicated profile initialization or changes to the host’s default presets or logging. Only an authorized, bound SuperAgent Main Session may use the learning-topic integration. Upgrading an existing `0.3.0-rc.1` DSH instance to `0.4.0-alpha.1` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
 
 Read the [documentation index](docs/README.md), [product](docs/PRODUCT.md), [specification](docs/PRODUCT-SPEC.md), [technical design](docs/TECHNICAL_DESIGN.md) and [interaction design](docs/DESIGN.md). English counterparts use `.en.md`. Current delivery scope takes precedence over historical proposals. Check [developer commands](docs/DEVELOPMENT.en.md) and tie [verification records](docs/HANDOFF.md) to their commits.
 

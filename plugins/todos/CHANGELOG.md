@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.0
+
+- 升级固定宿主与 peerDependencies 至 DSH `0.4.0-alpha.1`（Node.js `^24.22.3 || >=26.13.1`），保持 Planner v3 SQLite 数据库规则不变。
+  Upgrade pinned host and peer dependencies to DSH `0.4.0-alpha.1` (Node.js `^24.22.3 || >=26.13.1`) while keeping Planner v3 SQLite database rules unchanged.
+- 兼容说明：将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
+  Compatibility note: upgrading an existing `0.3.0-rc.1` DSH instance to `0.4.0-alpha.1` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
+
 ## 0.14.2
 
 - 灵动岛及其会话面板不再显示待办提醒和逾期任务。到期提醒仍可在待办页查看，站内提示和已授权的浏览器通知继续生效。

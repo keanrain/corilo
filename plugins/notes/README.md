@@ -14,7 +14,7 @@ Telegram service or separate model UI is started.
 
 ## Install and run
 
-Node.js `^24.22.3 || >=26.13.1`, Harness **0.3.0-rc.1**, fixed dependencies. From this checkout:
+Node.js `^24.22.3 || >=26.13.1`, Harness **0.4.0-alpha.1**, fixed dependencies. From this checkout:
 
 ```sh
 npm --prefix plugins/notes ci --ignore-scripts

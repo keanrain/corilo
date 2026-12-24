@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-四个插件分别安装和构建。当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.3.0-rc.1`。按目标选择入口。
+四个插件分别安装和构建。当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.1`。按目标选择入口。
 
 | 插件 | 源码与使用指南 | 启用方式 |
 |---|---|---|

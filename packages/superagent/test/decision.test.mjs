@@ -122,3 +122,50 @@ test('timeout and errors trigger cooldown with sanitized warn logs and AbortErro
     { name: 'AbortError' },
   );
 });
+
+test('createAuxiliaryDecisionService streams JSON, honors opt-in, and triggers 429 cooldown', async () => {
+  const { createAuxiliaryDecisionService } = await import('../src/host/decision-service.js');
+  let calls = 0;
+  const makeCtx = (chunks) => ({
+    get: (key) => key === 'llm' ? {
+      async prepareCall(cfg, _signal, configure) {
+        calls++;
+        const resolved = configure ? configure(cfg, { id: 'deepseek-flash', supportedReasoningEfforts: ['off'] }) : cfg;
+        return {
+          config: resolved,
+          async *stream() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } : null,
+  });
+  const slot = {
+    async resolve() {
+      return { route: { provider: 'deepseek-official', model: 'deepseek-flash' }, configure: (c) => c };
+    },
+  };
+  const okSvc = createAuxiliaryDecisionService({
+    ctx: makeCtx([
+      { type: 'text-delta', text: '```json\n{"answers":{"readonly_research":{"noul":0.95},"needs_write_or_shell":{"noul":0.1}}}\n```' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ]),
+    slot,
+  });
+  assert.equal(await classifyDispatchRole({ brief: 'summarize docs', config: { enabled: false }, service: okSvc }), null);
+  assert.equal(calls, 0);
+  assert.equal(await classifyDispatchRole({ brief: 'summarize docs', config: { enabled: true }, service: okSvc }), 'researcher');
+  assert.equal(calls, 1);
+
+  const warns = [];
+  const rateSvc = createAuxiliaryDecisionService({
+    ctx: makeCtx([{ type: 'finish', reason: { kind: 'error', failure: { status: 429, code: 'RATE_LIMIT', message: 'busy' } } }]),
+    slot,
+  });
+  assert.equal(await classifyDispatchRole({ brief: 'x', config: { enabled: true }, service: rateSvc, logger: { warn: m => warns.push(m) } }), null);
+  assert.equal(calls, 2);
+  assert.equal(await classifyDispatchRole({ brief: 'x', config: { enabled: true }, service: rateSvc, logger: { warn: m => warns.push(m) } }), null);
+  assert.equal(calls, 2, 'cooldown skips repeated calls');
+  assert.match(warns[0], /status=429/);
+});
+

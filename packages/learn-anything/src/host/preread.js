@@ -356,7 +356,7 @@ export function buildPrereadPrompt(meta, blocks, { focus, maxNodes, focusBlockIn
     'Analyze ONLY the material text included below; do NOT call shell, filesystem, web, or subagent tools.',
     `Produce a concise overview, 3–8 section clusters, and ONLY the first rolling stage (firstStageDraft with 2–${targetNodes} starter nodes — never a whole-book syllabus).`,
     'Only cite exact block IDs from the Table of Contents below (format `<materialId>#<n>`); never invent block IDs.',
-    'Finish ONLY by calling `structured_output`.',
+    'Return ONLY a single raw JSON object (no Markdown fences, no extra text): {"overview":"string","sections":[{"title":"string","blockRefs":["id#n"],"summary":"string"}],"firstStageDraft":{"stageTitle":"string","rationale":"string","nodes":[{"title":"string","sourceRefs":["id#n"],"goal":"string"}]}}.',
     '',
     '## Material Metadata',
     `- id: ${meta?.id ?? ''}`,
@@ -438,8 +438,15 @@ function extractCandidate(settled) {
     if (joined) rawText = joined
   }
   if (!rawText) return null
+  const unwrapped = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
   try {
-    return JSON.parse(rawText.trim())
+    return JSON.parse(unwrapped)
+  } catch {}
+  const start = unwrapped.indexOf('{')
+  const end = unwrapped.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  try {
+    return JSON.parse(unwrapped.slice(start, end + 1))
   } catch {
     return null
   }
@@ -532,7 +539,7 @@ export async function runSubagentPreread({
 
   if (typeof subagents.getProvider === 'function') {
     const provider = subagents.getProvider('spawn')
-    if (!provider || (provider.capabilities && !provider.capabilities.outputSchema)) {
+    if (!provider) {
       return fallback('subagents_unavailable')
     }
   }
@@ -571,7 +578,6 @@ export async function runSubagentPreread({
         maxDepth: Math.max(1, parentDepth + 1),
         signal: combined,
         prompt: [{ type: 'text', text: promptText }],
-        outputSchema: PREREAD_OUTPUT_SCHEMA,
       }),
     ).then(started => {
       if (finished) {
@@ -600,6 +606,9 @@ export async function runSubagentPreread({
     if (signal?.aborted) throw abortReason(signal)
     if (timeoutController.signal.aborted) return fallback('timeout')
     if (settled?.stopReason === 'aborted') return fallback('subagent_aborted')
+    if (settled?.stopReason && !['completed', 'end_turn', 'stop'].includes(settled.stopReason)) {
+      return fallback('subagent_error')
+    }
 
     const candidate = extractCandidate(settled)
     const sanitized = sanitizePrereadOutput(candidate, meta, targetNodes)

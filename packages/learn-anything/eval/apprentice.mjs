@@ -49,12 +49,18 @@ async function chat(system, user, attempt = 0) {
 const usage = { prompt: 0, completion: 0 }
 const track = u => { usage.prompt += u?.prompt_tokens ?? 0; usage.completion += u?.completion_tokens ?? 0 }
 
-/** Stand-in for the DSH spawn provider: same spec in, `{ structured }` out. */
+/** Stand-in for the DSH spawn provider: same spec in, final JSON output out. */
 const directSubagents = {
-  getProvider: () => ({ capabilities: { outputSchema: true } }),
+  getProvider: () => ({ capabilities: {} }),
   async startActivation(spec) {
-    const system = `只输出一个 JSON 对象，严格符合此 JSON Schema：${JSON.stringify(spec.outputSchema)}`
-    return { result: chat(system, spec.prompt[0].text).then(r => { track(r.usage); return { structured: r.json } }), async dispose() {} }
+    const system = '只输出一个合法 JSON 对象，不要调用任何工具，也不要输出额外解释。'
+    return {
+      result: chat(system, spec.prompt[0].text).then(r => {
+        track(r.usage)
+        return { stopReason: 'completed', output: [{ type: 'text', text: JSON.stringify(r.json) }] }
+      }),
+      async dispose() {},
+    }
   },
 }
 const agent = { session: { header: { origin: 'main' } } }

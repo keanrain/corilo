@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+- 升级固定宿主至 DSH `0.4.0-alpha.1`；移除已废弃的 `workflowEngine` 隔离与启动测试中的 `workflow-ptc`/`tool-workflow` 覆盖项。
+  Upgrade pinned host to DSH `0.4.0-alpha.1`; remove obsolete `workflowEngine` isolation and `workflow-ptc`/`tool-workflow` boot test overrides.
+- 接入原生 `@deepseek-ai/dsh-auxiliary-model` 任务槽位 `corilo-superagent-decisions`（由 `plugins.bundle.settings` 自动呈现原生模型设置 UI），在默认关闭的 `useDecisions` 启用且宿主缺少 `geminiDecisions` 时回退至原生辅助模型 + `ctx.llm`。
+  Adopt the native `@deepseek-ai/dsh-auxiliary-model` slot `corilo-superagent-decisions` (with native bundle settings UI), falling back to the native auxiliary model + `ctx.llm` when opt-in `useDecisions` is enabled and `geminiDecisions` is absent.
+- 为 `coordinator`、`worker` 与 `researcher` 三个预设接入 `@deepseek-ai/dsh-progress-updates`。
+  Add `@deepseek-ai/dsh-progress-updates` to the `coordinator`, `worker` and `researcher` presets.
+- 适配多目录工作区环境 `workspaceRegistry.environments`（`get`/`mainDirectory`/`unavailable`），并在 `schedule.create` 回退 `new_once` 目标时优先传递互斥的 `workspaceId`。
+  Adopt multi-directory `workspaceRegistry.environments` (`get`/`mainDirectory`/`unavailable`) and pass mutually exclusive `workspaceId` when matched in `schedule.create` `new_once` fallback targets.
+
 ## 0.9.1
 
 - 新增 `expect_restart`（将计划内重启中断的任务恢复为完成并回传主对话）与 `superagent_dismiss` / `tasks/dismiss`（仅清理已核实的终态失败项）。

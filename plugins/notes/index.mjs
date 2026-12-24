@@ -4,14 +4,19 @@ import { NotesStore } from './storage.mjs';
 import { registerNotesApi } from './api.mjs';
 import { WorkspaceStore } from './workspace-store.mjs';
 import { registerWorkspaceApi } from './workspace-api.mjs';
-import { DEFAULT_DECISION_TIMEOUT_MS, rerankNoteSearchItems } from './decision.mjs';
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  bindNotesAuxiliarySlot,
+  createAuxiliaryDecisionService,
+  rerankNoteSearchItems,
+} from './decision.mjs';
 
 export const name = 'corilo-notes';
 export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
   interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 对笔记搜索结果进行语义重排。查询词与命中片段可能含私密笔记，默认关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型对笔记搜索结果进行语义重排。查询词与命中片段可能含私密笔记，默认关闭。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
 });
 
@@ -173,11 +178,26 @@ function registerNoteCommand(ctx, store) {
 export async function apply(ctx, config) {
   const logger = ctx.logger('corilo-notes');
   let decisionService = null;
+  let hasLlm = false;
+  const auxiliarySlot = bindNotesAuxiliarySlot(ctx);
+  const auxiliaryService = auxiliarySlot
+    ? createAuxiliaryDecisionService({
+        ctx,
+        slot: auxiliarySlot,
+        getPrimaryModel: () => ctx.get?.('agentDefaultModel')?.currentSelection?.(),
+      })
+    : null;
   if (typeof ctx.inject === 'function') {
     try {
       ctx.inject(['geminiDecisions'], scope => {
         decisionService = scope.geminiDecisions;
         scope.effect?.(() => () => { decisionService = null; });
+      })?.catch?.(() => {});
+    } catch {}
+    try {
+      ctx.inject(['llm'], scope => {
+        hasLlm = true;
+        scope.effect?.(() => () => { hasLlm = false; });
       })?.catch?.(() => {});
     } catch {}
   }
@@ -186,7 +206,7 @@ export async function apply(ctx, config) {
       enabled: config.useDecisions === true,
       timeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
     },
-    service: decisionService,
+    service: decisionService ?? (hasLlm ? auxiliaryService : null),
     logger,
   });
   const store = await NotesStore.open(config.root);

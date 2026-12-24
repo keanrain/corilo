@@ -35,8 +35,9 @@ async function createHarness(t, { withTopics = true, config = {} } = {}) {
   const services = {
     workspaceRegistry: {
       archivedSessionIds: archives,
+      environments: { mainDirectory: (id) => id.slice('env:'.length) },
       async create(path) {
-        return { path, async attachSession(id) { attached.set(id, path) } }
+        return { defaultEnvironmentId: `env:${path}`, async attachSession(id) { attached.set(id, path) } }
       },
     },
   }

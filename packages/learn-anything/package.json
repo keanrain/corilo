@@ -1,6 +1,6 @@
 {
   "name": "@corilo/learn-anything",
-  "version": "0.4.0-alpha.16",
+  "version": "0.4.0-alpha.17",
   "description": "A workspace-based learning tutor for DeepSeek Harness with hands-on practice, personal notes and spaced review",
   "type": "module",
   "icon": "./icon.svg",
@@ -23,7 +23,7 @@
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.3.0-rc.1"
+    "dsh": "0.4.0-alpha.1"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -37,16 +37,17 @@
     "eval:apprentice": "node eval/apprentice.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.20.0",
+    "@deepseek-ai/schemastery": "3.20.2-alpha.3",
     "fflate": "^0.8.3",
     "ts-fsrs": "^5.4.2",
     "unpdf": "^1.8.1",
     "zod": "4.6.6"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1"
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1"
   },
   "dsh": {
     "bundle": {
@@ -73,12 +74,13 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
-    "@deepseek-ai/dsh-plugin-market-index": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-session-data": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-plugin-market-index": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-session-data": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.511.0",
     "react": "^19.3.1",

@@ -499,21 +499,26 @@ test('F5: material_preread uses subagent + disposes cleanup, filters hallucinate
   assert.deepEqual(semanticFallback.draft.firstStageDraft.nodes[0].sourceRefs, ['m-sem#5'])
 
   const subagentCapture = {
-    getProvider: () => ({ capabilities: { outputSchema: true } }),
+    getProvider: () => ({ capabilities: {} }),
     async startActivation(spec) {
+      assert.equal(spec.outputSchema, undefined)
       seenPrompt = spec.prompt[0].text
       return {
         childId: 'c-sem',
         result: Promise.resolve({
-          structuredOutput: {
-            overview: '已预读。',
-            sections: [{ title: '主题5', blockRefs: ['m-sem#5'], summary: '相关' }],
-            firstStageDraft: {
-              stageTitle: '起步',
-              rationale: '语义命中',
-              nodes: [{ title: '主题5', sourceRefs: ['m-sem#5'], goal: '理解核心' }],
-            },
-          },
+          stopReason: 'completed',
+          output: [{
+            type: 'text',
+            text: JSON.stringify({
+              overview: '已预读。',
+              sections: [{ title: '主题5', blockRefs: ['m-sem#5'], summary: '相关' }],
+              firstStageDraft: {
+                stageTitle: '起步',
+                rationale: '语义命中',
+                nodes: [{ title: '主题5', sourceRefs: ['m-sem#5'], goal: '理解核心' }],
+              },
+            }),
+          }],
         }),
         async dispose() {},
       }

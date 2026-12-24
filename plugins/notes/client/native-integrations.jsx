@@ -1234,7 +1234,7 @@ export function registerNativeIntegrations(ctx) {
   };
 
   // 4A. File context menu: Save to Notes (Deliverables, Document Preview, @ refs, file trees)
-  optionalInject(ctx, ['contextMenus', 'remote', 'remote.workspaceFiles'], scope => {
+  optionalInject(ctx, ['contextMenus', 'remote', 'remote:workspaceFiles'], scope => {
     scope.effect(() => scope.contextMenus.register({
       id: 'corilo-notes.save-file',
       target: 'file',
@@ -1254,7 +1254,7 @@ export function registerNativeIntegrations(ctx) {
   });
 
   // 4B. Document Preview toolbar action: Save to Notes
-  optionalInject(ctx, ['remote', 'remote.workspaceFiles'], scope => {
+  optionalInject(ctx, ['remote', 'remote:workspaceFiles'], scope => {
     scope.effect(() => ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
       name: 'sidebar.right.tab.document.actions',
       id: 'corilo-notes.save-document',

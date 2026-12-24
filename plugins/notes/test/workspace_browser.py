@@ -46,7 +46,15 @@ def run():
       else:
        route.continue_()
      page.route(workspace_fs,hold_first_read)
-     page.goto(url);page.get_by_role('button',name=re.compile('^(Continue|继续)$')).click();page.get_by_role('button',name=re.compile('^(Close|关闭)$')).click();page.get_by_role('button',name='笔记',exact=True).click()
+     page.goto(url)
+     page.get_by_role('button', name=re.compile('^(Continue|继续)$')).click()
+     close_btn = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
+     try:
+      close_btn.wait_for(state='visible', timeout=1500)
+      close_btn.click()
+     except Exception:
+      pass
+     page.get_by_role('button', name='笔记', exact=True).click()
      pending=page.get_by_text('正在打开笔记库…',exact=True)
      expect(pending).to_be_visible()
      deadline=time.monotonic()+15

@@ -2,7 +2,7 @@
 
 [简体中文](DEVELOPMENT.md) | **English**
 
-Run commands from the repository root with Node.js `^24.22.3 || >=26.13.1`. Each plugin has its own lockfile. This source tree targets DSH `0.3.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
+Run commands from the repository root with Node.js `^24.22.3 || >=26.13.1`. Each plugin has its own lockfile. This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything. The fifth lockfile at the root belongs to the legacy application. Plugin development can skip root dependency installation.
 
 ## Choose your change
 

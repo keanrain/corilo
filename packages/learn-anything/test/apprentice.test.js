@@ -41,14 +41,17 @@ function scriptedSubagents(script) {
   const disposed = []
   return {
     specs, disposed,
-    getProvider: () => ({ capabilities: { outputSchema: true } }),
+    getProvider: () => ({ capabilities: {} }),
     async startActivation(spec) {
       specs.push(spec)
       const key = spec.label.split(':')[0]
       const out = script[key]
       return {
         childId: spec.childId,
-        result: typeof out === 'function' ? out(spec) : out instanceof Error ? Promise.reject(out) : Promise.resolve({ structured: out }),
+        result: typeof out === 'function' ? out(spec) : out instanceof Error ? Promise.reject(out) : Promise.resolve({
+          stopReason: 'completed',
+          output: [{ type: 'text', text: JSON.stringify(out) }],
+        }),
         async dispose() { disposed.push(key) },
       }
     },
@@ -86,7 +89,8 @@ test('procedural run: apprentice then note-aware audit; fabricated quote flagged
   assert.equal(result.mode, 'apprentice')
   assert.equal(result.audit, 'expert')
   assert.deepEqual(subagents.specs.map(s => s.label.split(':')[0]), ['Apprentice', 'Audit'], 'no blind expert for procedural')
-  assert.ok(subagents.specs.every(s => s.provider === 'spawn' && s.maxDepth === 1 && s.outputSchema), 'bounded spawn with schema')
+  assert.ok(subagents.specs.every(s => s.provider === 'spawn' && s.maxDepth === 1 && s.outputSchema === undefined), 'bounded spawn without removed outputSchema')
+  assert.ok(subagents.specs.every(s => /JSON Schema/.test(s.prompt[0].text)), 'JSON schema guidance embedded in child prompt')
   assert.deepEqual(subagents.disposed.sort(), ['Apprentice', 'Audit'])
   assert.match(subagents.specs[0].prompt[0].text, /还没学过本节知识点「COUNT 与 NULL」/)
   assert.doesNotMatch(subagents.specs[0].prompt[0].text, /专家/, 'apprentice never sees expert material')

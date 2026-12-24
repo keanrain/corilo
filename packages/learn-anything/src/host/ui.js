@@ -6,12 +6,15 @@ import z from '@deepseek-ai/schemastery'
 import {
   DEFAULT_DECISION_TIMEOUT_MS,
   configureDecisions,
+  getDecisionBackend,
   getDecisionConfig,
   getDecisionStatus,
   getGeminiDecisions,
+  useAuxiliaryDecisions,
   useDecisionLogger,
   useGeminiDecisions,
 } from './gemini-service.js'
+import { bindLearnAuxiliarySlot, createAuxiliaryDecisionService } from './decision.js'
 import { instanceLayout } from './instance.js'
 import {
   computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot,
@@ -30,7 +33,7 @@ export const Config = z.object({
     cwd: z.string().required(),
     sessionId: z.string().description('Optional existing tutor Session to try on the first resume'),
   })).default([]),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions。检索词、教材片段、笔记直觉、学习摘要和近期对话可能含粘贴的源码或敏感内容，私有项目建议保持关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型。检索词、教材片段、笔记直觉、学习摘要和近期对话可能含粘贴的源码或敏感内容，私有项目建议保持关闭。'),
   decisionsIncludeRepoBlocks: z.boolean().default(false).description('允许向已启用的决策服务发送导入仓库的代码片段以重排检索结果。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求的超时时间（毫秒）。'),
 })
@@ -400,6 +403,7 @@ export function createDecisionSettingsController(ctx, config = {}, { logger } = 
   }
 
   let service = null
+  let auxiliaryService = null
   let releaseConfig = null
 
   function getConfig(legacyOverrides = {}) {
@@ -427,15 +431,20 @@ export function createDecisionSettingsController(ctx, config = {}, { logger } = 
     service = nextService ?? null
   }
 
+  function setAuxiliaryService(nextService) {
+    auxiliaryService = nextService ?? null
+  }
+
   function getState() {
     const cfg = getConfig()
-    const activeService = service ?? getGeminiDecisions()
+    const activeService = service ?? auxiliaryService ?? getGeminiDecisions()
     const serviceAvailable = typeof activeService?.decide === 'function'
     return {
       useDecisions: cfg.enabled,
       decisionsIncludeRepoBlocks: cfg.includeRepoBlocks,
       decisionTimeoutMs: cfg.timeoutMs,
       serviceAvailable,
+      backend: getDecisionBackend(activeService),
       active: cfg.enabled && serviceAvailable,
       lastStatus: getDecisionStatus(activeService),
     }
@@ -478,10 +487,11 @@ export function createDecisionSettingsController(ctx, config = {}, { logger } = 
     releaseConfig?.()
     releaseConfig = null
     service = null
+    auxiliaryService = null
   }
 
   syncGlobalConfig()
-  return { getConfig, getState, save, setService, dispose }
+  return { getConfig, getState, save, setService, setAuxiliaryService, dispose }
 }
 
 const decisionActions = {
@@ -539,12 +549,25 @@ export function apply(ctx, config = {}) {
   const decisionSettings = createDecisionSettingsController(ctx, config, { logger })
   ctx.effect(() => () => decisionSettings.dispose(), 'learn-anything-ui.decisions-config')
   ctx.provide?.('learnDecisionSettings', decisionSettings)
+  const auxiliarySlot = bindLearnAuxiliarySlot(ctx)
   ctx.inject?.(['geminiDecisions'], scope => {
     const svc = scope.geminiDecisions
     decisionSettings.setService(svc)
     scope.effect(() => useGeminiDecisions(svc), 'learn-anything-ui.geminiDecisions')
     scope.effect(() => () => decisionSettings.setService(null), 'learn-anything-ui.geminiDecisions-clear')
   })
+  if (auxiliarySlot) {
+    ctx.inject?.(['llm'], scope => {
+      const auxSvc = createAuxiliaryDecisionService({
+        ctx: scope,
+        slot: auxiliarySlot,
+        getPrimaryModel: () => ctx.get?.('agentDefaultModel')?.currentSelection?.(),
+      })
+      decisionSettings.setAuxiliaryService(auxSvc)
+      scope.effect(() => useAuxiliaryDecisions(auxSvc), 'learn-anything-ui.auxiliaryDecisions')
+      scope.effect(() => () => decisionSettings.setAuxiliaryService(null), 'learn-anything-ui.auxiliaryDecisions-clear')
+    })
+  }
   ctx.inject(['sessionController', 'sessionQuery', 'sessions'], scope => {
     const topics = createLearningTopics(scope, config)
     scope.effect(() => () => topics.close(), 'learn-anything.topic-registry')

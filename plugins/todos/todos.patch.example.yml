@@ -1,4 +1,4 @@
-# DeepSeek Harness 0.3.0-rc.1 external plugin overlay.
+# DeepSeek Harness 0.4.0-alpha.1 external plugin overlay.
 # Planner v3 only. Use a fresh directory or an existing v3 database.
 # Replace all absolute paths. Keep SQLite outside notes and Harness homes.
 - insert:
