@@ -5,12 +5,17 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 const active = new AsyncLocalStorage()
 const configurations = []
 const services = []
+const loggers = []
+const statuses = new WeakMap()
+let lastStatus = null
 
-function settings({ enabled = false, includeRepoBlocks = false, timeoutMs = 1200 } = {}) {
+export const DEFAULT_DECISION_TIMEOUT_MS = 3000
+
+function settings({ enabled = false, includeRepoBlocks = false, timeoutMs = DEFAULT_DECISION_TIMEOUT_MS } = {}) {
   return Object.freeze({
     enabled: enabled === true,
     includeRepoBlocks: includeRepoBlocks === true,
-    timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : 1200,
+    timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_DECISION_TIMEOUT_MS,
   })
 }
 const defaults = settings()
@@ -39,6 +44,38 @@ export function getGeminiDecisions() {
   if (scoped) return scoped.service
   return services.findLast(entry => typeof entry.value?.decide === 'function')?.value ?? null
 }
+export function useDecisionLogger(logger) {
+  if (!logger) return () => {}
+  return register(loggers, logger)
+}
+export function getDecisionLogger() {
+  const scoped = active.getStore()
+  if (scoped?.logger) return scoped.logger
+  return loggers.at(-1)?.value ?? null
+}
+export function recordDecisionStatus(status, service = getGeminiDecisions()) {
+  if (!status || typeof status !== 'object') return null
+  const entry = Object.freeze({
+    at: typeof status.at === 'string' ? status.at : new Date().toISOString(),
+    ok: status.ok === true,
+    reason: typeof status.reason === 'string' ? status.reason : 'unknown',
+    latencyMs: Number.isFinite(status.latencyMs) && status.latencyMs >= 0 ? Math.round(status.latencyMs) : 0,
+    statusCode: Number.isInteger(status.statusCode) ? status.statusCode : null,
+    timeoutMs: Number.isSafeInteger(status.timeoutMs) && status.timeoutMs > 0 ? status.timeoutMs : DEFAULT_DECISION_TIMEOUT_MS,
+    cooldownUntil: Number.isFinite(status.cooldownUntil) && status.cooldownUntil > 0 ? status.cooldownUntil : null,
+  })
+  if (service && typeof service === 'object') statuses.set(service, entry)
+  lastStatus = entry
+  return entry
+}
+export function getDecisionStatus(service = getGeminiDecisions()) {
+  if (service && typeof service === 'object') return statuses.get(service) ?? null
+  return lastStatus
+}
 export function withDecisionConfig(options, fn) {
-  return active.run({ config: settings(options), service: options.service ?? null }, fn)
+  return active.run({
+    config: settings(options),
+    service: options.service ?? null,
+    logger: options.logger ?? getDecisionLogger(),
+  }, fn)
 }

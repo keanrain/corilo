@@ -12,6 +12,7 @@
  * @module learn-anything/apprentice
  */
 import { DOMAINS, readMapSnapshot, readNoteSnapshot } from './model.js'
+import { auditApprenticeFallback } from './decision.js'
 import { runSubagentJson } from './subagent-json.js'
 
 const MAX_EXPLANATION = 4000
@@ -199,11 +200,15 @@ export async function runApprentice({ subagents, agent, cwd, kpTitle, explanatio
   attempt.steps.forEach((step, index) => {
     if (step.basis === 'note' && !step.quoteOk && !unsupported.has(index)) unsupported.set(index, '引用的句子不在讲解里')
   })
+  const decisionAudit = !judge
+    ? await auditApprenticeFallback({ kpTitle, explanation, task, attempt, signal })
+    : null
   return {
     mode: 'apprentice',
     audit: blind ? 'blind_expert' : 'expert',
     attempt,
     judge: judge ? { ...judge, unsupported: [...unsupported].map(([index, reason]) => ({ index, reason })) } : null,
+    ...(decisionAudit ? { decisionAudit } : {}),
     unsupported: [...unsupported].map(([index, reason]) => ({ index, reason })),
     judgeReason,
   }
@@ -221,7 +226,7 @@ export function apprenticeCard({ kpId, kpTitle, task, source, result }) {
     answer: attempt.answer,
     confidence: attempt.confidence,
     questions: attempt.gaps,
-    must: judge?.must ?? [],
+    must: judge?.must ?? result.decisionAudit?.must ?? [],
     consider: judge?.consider ?? [],
     unsupported: result.unsupported.map(s => s.index),
     audited: Boolean(judge),
@@ -254,6 +259,10 @@ export function formatApprenticeText({ kpTitle, source, result }) {
     if (judge.consider.length) lines.push('专家还会考虑（可选）：', ...judge.consider.map(g => `- ${g}`))
     if (result.unsupported.length) lines.push(`可疑步骤：${result.unsupported.map(s => `第 ${s.index + 1} 步（${s.reason}）`).join('；')}`)
     lines.push(`仅导师可见的专家答案（不要直接告诉学习者）：${judge.expertAnswer}`)
+  } else if (result.decisionAudit) {
+    lines.push(result.decisionAudit.must.length
+      ? `专家审核不可用（${result.judgeReason}）；已启用轻量决策复核兜底（${result.decisionAudit.verdict}）：${result.decisionAudit.must.join('；')}。仍请核对每一步引用。`
+      : `专家审核不可用（${result.judgeReason}）；已启用轻量决策复核兜底（未发现明显越界或遗漏），仍请核对每一步引用。`)
   } else {
     lines.push(`专家审核不可用（${result.judgeReason}）。请你自己核对每一步引用是否真在讲解里、答案是否依赖讲解没写的规则。`)
   }

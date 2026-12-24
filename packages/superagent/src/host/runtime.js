@@ -19,10 +19,27 @@ import {
   formatWorkerFollowupMessage,
   formatWorkerInitialMessage,
 } from './prompts.js';
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  auditReadyReport,
+  classifyDispatchRole as classifyRole,
+  classifySilentTurnEnd,
+} from './decision-service.js';
 import { checkWorkingDirectory, cleanCwd, fail, SuperagentError } from './store.js';
 import { createLearningTools, createMasterTools, createWorkerTools } from './tools.js';
 
 export { formatTiming } from './playbooks.js';
+
+function extractAssistantText(event) {
+  const content = event?.data?.message?.content ?? event?.data?.content;
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
+    .join('\n')
+    .trim();
+}
 
 const TRANSIENT_ERROR_RE = /\b(408|429|500|502|503|504)\b|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|rate.?limit|overloaded|temporarily unavailable|fetch failed|socket hang up|timed?\s*out/i;
 
@@ -77,6 +94,14 @@ export class SuperagentRuntime {
     this.pendingWorkerTasks = new Map(); // childSessionId -> { taskId, parentSessionId }
     this.awaitingAssistant = new Set(); // Worker sessions whose current turn has no assistant message yet
     this.reportedInTurn = new Set(); // taskId -> reported during current turn
+    this.lastAssistantText = new Map(); // sessionId -> bounded last assistant reply in current turn
+    this.decisionConfig = {
+      enabled: options.useDecisions === true,
+      timeoutMs: Number.isSafeInteger(options.decisionTimeoutMs) && options.decisionTimeoutMs > 0
+        ? options.decisionTimeoutMs
+        : DEFAULT_DECISION_TIMEOUT_MS,
+    };
+    this.decisionService = null;
     this.inMemoryContent = '';
     this.pumping = false;
     this.pumpAgain = false;
@@ -86,6 +111,25 @@ export class SuperagentRuntime {
     this.offScheduleChanged = null;
     this.abort = new AbortController();
     this.logger = typeof ctx.logger === 'function' ? ctx.logger('corilo-superagent') : console;
+  }
+
+  setDecisionService(service) {
+    this.decisionService = service ?? null;
+  }
+
+  decisionsEnabled() {
+    return this.decisionConfig?.enabled === true && typeof this.decisionService?.decide === 'function';
+  }
+
+  async classifyDispatchRole(brief, signal) {
+    if (!this.decisionsEnabled()) return null;
+    return classifyRole({
+      brief,
+      config: this.decisionConfig,
+      service: this.decisionService,
+      signal,
+      logger: this.logger,
+    });
   }
 
   start() {
@@ -571,6 +615,7 @@ export class SuperagentRuntime {
 
   releaseAgent(agent) {
     this.awaitingAssistant.delete(agent.id);
+    this.lastAssistantText.delete(agent.id);
     const disposers = this.bindings.get(agent);
     if (!disposers) return;
     this.bindings.delete(agent);
@@ -647,10 +692,13 @@ export class SuperagentRuntime {
     if (event.type === 'turn/start') {
       this.awaitingAssistant.add(session.id);
       this.reportedInTurn.delete(task.id);
+      this.lastAssistantText.delete(session.id);
       return;
     }
 
     if (event.type === 'assistant/message') {
+      const text = extractAssistantText(event);
+      if (text) this.lastAssistantText.set(session.id, text.slice(-1600));
       const usage = extractTokenUsage(event);
       if (usage) {
         const res = this.store.recordUsage(task.id, { ...usage, steps: 1 });
@@ -716,31 +764,71 @@ export class SuperagentRuntime {
       // Clean turn end without calling superagent_report: nudge once, then escalate to waiting_human.
       if (this.reportedInTurn.has(task.id)) {
         this.reportedInTurn.delete(task.id);
+        this.lastAssistantText.delete(session.id);
         return;
       }
+      const lastText = this.lastAssistantText.get(session.id) || '';
+      this.lastAssistantText.delete(session.id);
       const latest = this.store.getTask(task.id) ?? task;
-      if (latest.idleNudges < 1) {
-        this.store.incrementIdleNudges(latest.id);
-        try {
-          this.store.queueMessageToWorker(
-            latest.id,
-            '你刚才结束了本轮回复，但还没有调用 `superagent_report`。纯文本回复不会被视为任务汇报，请立即调用 `superagent_report` 提交结果（`ready`）、阶段进展（`progress`）或需要确认的问题（`blocked`）。',
-            { automatic: true },
-          );
-          void this.pumpEffects();
-        } catch {}
-      } else {
-        try {
-          this.store.recordReport(latest.id, {
-            kind: 'blocked',
-            summary: '任务停止回复，尚未提交结果，已暂停。',
-            humanAction: '请选择整理并提交目前的结果、继续执行原任务，或取消任务。',
-            options: ['整理当前结果并提交', '继续执行原任务', '取消任务'],
-          });
-          void this.pumpEffects();
-        } catch {}
+      if (this.decisionsEnabled() && lastText) {
+        void this.handleSilentTurnEndWithDecisions(latest.id, lastText);
+        return;
       }
+      this.applySilentTurnAction(latest, null);
     }
+  }
+
+  applySilentTurnAction(latest, classification) {
+    const kind = classification?.kind ?? null;
+    if (latest.idleNudges < 1) {
+      this.store.incrementIdleNudges(latest.id);
+      const nudgeText = kind === 'likely_done'
+        ? '你上一轮的回复看起来已完成任务，但还没有调用 `superagent_report`。请立即调用 `superagent_report(status="ready", summary=..., artifacts=[...])` 正式提交结果。'
+        : kind === 'asking_user'
+          ? '你上一轮似乎在向用户提问确认，但纯文本不会进入收件箱。请调用 `superagent_report(status="blocked", summary=..., human_action=..., options=[...])` 提交待确认问题。'
+          : kind === 'blocked_error'
+            ? '你上一轮似乎遇到了阻塞或错误，但还没有正式汇报。请调用 `superagent_report(status="failed" 或 "blocked", summary=...)` 说明卡点与当前状态。'
+            : '你刚才结束了本轮回复，但还没有调用 `superagent_report`。纯文本回复不会被视为任务汇报，请立即调用 `superagent_report` 提交结果（`ready`）、阶段进展（`progress`）或需要确认的问题（`blocked`）。';
+      try {
+        this.store.queueMessageToWorker(latest.id, nudgeText, { automatic: true });
+        void this.pumpEffects();
+      } catch {}
+      return;
+    }
+    const summary = kind === 'likely_done'
+      ? 'Worker 回复似乎已完成任务，但未调用汇报工具，已暂停等待确认。'
+      : kind === 'asking_user'
+        ? 'Worker 正在等待用户确认问题，但未提交正式阻塞汇报，已暂停。'
+        : kind === 'blocked_error'
+          ? 'Worker 似乎遇到阻塞或错误且未提交正式汇报，已暂停。'
+          : '任务停止回复，尚未提交结果，已暂停。';
+    try {
+      this.store.recordReport(latest.id, {
+        kind: 'blocked',
+        summary,
+        humanAction: '请选择整理并提交目前的结果、继续执行原任务，或取消任务。',
+        options: ['整理当前结果并提交', '继续执行原任务', '取消任务'],
+      });
+      void this.pumpEffects();
+    } catch {}
+  }
+
+  async handleSilentTurnEndWithDecisions(taskId, lastMessage) {
+    const task = this.store.getTask(taskId);
+    if (!task || task.status !== 'running') return;
+    const classification = await classifySilentTurnEnd({
+      title: task.title,
+      brief: task.brief,
+      lastMessage,
+      config: this.decisionConfig,
+      service: this.decisionService,
+      signal: this.abort.signal,
+      logger: this.logger,
+    }).catch(() => null);
+    if (this.stopped || this.reportedInTurn.has(taskId)) return;
+    const current = this.store.getTask(taskId);
+    if (!current || current.status !== 'running') return;
+    this.applySilentTurnAction(current, classification);
   }
 
   checkTimeouts(nowMs = Date.now()) {
@@ -916,9 +1004,30 @@ export class SuperagentRuntime {
 
   async handleWorkerReport(taskId, report) {
     this.reportedInTurn.add(taskId);
-    const result = this.store.recordReport(taskId, report);
+    let audit = null;
+    if (report?.kind === 'ready' && this.decisionsEnabled()) {
+      const current = this.store.getTask(taskId);
+      if (current) {
+        audit = await auditReadyReport({
+          title: current.title,
+          brief: current.brief,
+          summary: report.summary,
+          artifacts: report.artifacts,
+          config: this.decisionConfig,
+          service: this.decisionService,
+          signal: this.abort.signal,
+          logger: this.logger,
+        }).catch(() => null);
+      }
+    }
+    const payload = audit?.flagged && audit.note ? { ...report, qualityNote: audit.note } : report;
+    const result = this.store.recordReport(taskId, payload);
     void this.pumpEffects();
-    return { ...result, task: this.enrichTask(result.task) };
+    return {
+      ...result,
+      task: this.enrichTask(result.task),
+      ...(audit ? { qualityCheck: audit } : {}),
+    };
   }
 
   async messageWorker(taskId, message) {
@@ -964,6 +1073,12 @@ export class SuperagentRuntime {
     if (task.workerSessionId) {
       this.cancelWorkerSession(task.workerSessionId);
     }
+    void this.pumpEffects();
+    return this.enrichTask(task);
+  }
+
+  async dismissTask(taskId, reason = '') {
+    const task = this.store.dismissTask(taskId, reason);
     void this.pumpEffects();
     return this.enrichTask(task);
   }

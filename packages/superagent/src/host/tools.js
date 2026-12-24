@@ -20,6 +20,7 @@ export function createMasterTools(runtime) {
         provider: { type: 'string', description: 'Optional model provider id (must be paired with model).' },
         model: { type: 'string', description: 'Optional model id (must be paired with provider).' },
         dedupe_key: { type: 'string', description: 'Optional idempotency key; if an active task already shares this key, returns it instead of spawning a duplicate.' },
+        expect_restart: { type: 'boolean', description: 'Optional flag for planned host-restart tasks (e.g. dsh-restart). When the host comes back online, the interrupted task resolves as done with a relay report instead of sticking in failed.' },
       },
       output,
       async execute(args, exec) {
@@ -32,6 +33,7 @@ export function createMasterTools(runtime) {
           provider: args.provider,
           model: args.model,
           dedupeKey: args.dedupe_key,
+          expectRestart: args.expect_restart === true,
         }, exec?.agent);
       },
     }),
@@ -101,6 +103,19 @@ export function createMasterTools(runtime) {
       async execute(args, exec) {
         check(exec?.signal);
         return runtime.cancelTask(args.task_id, args.reason || '');
+      },
+    }),
+    defineTool({
+      name: 'superagent_dismiss',
+      description: 'Dismiss a verified terminal failed task (such as a confirmed planned-restart interruption) so it is cleared from the Decision Inbox with an audit reason. Refuses non-failed tasks.',
+      parameters: {
+        task_id: { type: 'string', required: true, description: 'Failed task id.' },
+        reason: { type: 'string', required: true, description: 'Short verification note explaining why this failed task is safe to dismiss.' },
+      },
+      output,
+      async execute(args, exec) {
+        check(exec?.signal);
+        return runtime.dismissTask(args.task_id, args.reason);
       },
     }),
     defineTool({

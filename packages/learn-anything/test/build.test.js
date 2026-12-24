@@ -23,5 +23,5 @@ test('the committed React client is reproducible from the JSX sources', () => {
 test('the DSH loader supplies React and the bundle contains no host schemas or old UI parser', () => {
   assert.match(bundle, /require\("react"\)/)
   assert.doesNotMatch(bundle, /zod|openui|posthog|learn-anything:view|dangerouslySetInnerHTML/i)
-  assert.ok(Buffer.byteLength(bundle) < 215_000)
+  assert.ok(Buffer.byteLength(bundle) < 230_000)
 })

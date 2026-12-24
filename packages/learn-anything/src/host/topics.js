@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { accessSync, constants as fsConstants, lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
+import { lstatSync, mkdirSync, realpathSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -9,34 +9,11 @@ import { readMapSnapshot } from './model.js'
 import { retargetReviewReminder } from './reminder.js'
 
 const TUTOR = 'learn-tutor'
-const INSTANCE = '/var/lib/deepseek-harness/corilo/instance'
-const LEARNING_ROOT = join(INSTANCE, 'learning')
-const HISTORICAL_NOTES = join(INSTANCE, 'notes')
 const queues = new Map()
 
-export function standaloneTopicsRoot(env = process.env, legacyInstance = INSTANCE) {
+export function standaloneTopicsRoot(env = process.env) {
   const dshHome = env.DSH_HOME?.trim()
   if (dshHome && isAbsolute(dshHome)) return join(resolve(dshHome), 'corilo-learn-anything', 'topics')
-  const legacyLearning = join(legacyInstance, 'learning')
-  try {
-    if (lstatSync(join(legacyInstance, 'data', 'learning', 'topics.sqlite'), { throwIfNoEntry: false })) {
-      return join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
-    }
-    const learningStat = lstatSync(legacyLearning, { throwIfNoEntry: false })
-    if (learningStat?.isDirectory()) {
-      accessSync(legacyLearning, fsConstants.R_OK | fsConstants.W_OK | fsConstants.X_OK)
-      return legacyLearning
-    }
-    if (!learningStat) {
-      const instanceStat = lstatSync(legacyInstance, { throwIfNoEntry: false })
-      if (instanceStat?.isDirectory()) {
-        accessSync(legacyInstance, fsConstants.W_OK | fsConstants.X_OK)
-        return legacyLearning
-      }
-    }
-  } catch {
-    // EACCES/EPERM/ENOTDIR/EROFS on the legacy host directory must not crash standalone startup.
-  }
   return join(homedir(), '.dsh', 'corilo-learn-anything', 'topics')
 }
 
@@ -79,12 +56,13 @@ function contains(parent, child) {
   return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep))
 }
 
-function topicName(value) {
+export function normalizeTopicName(value) {
   if (typeof value !== 'string') throw new Error('Topic name is required')
   const name = value.trim().normalize('NFKC').replace(/\s+/gu, ' ')
   if (!name || name.length > 120 || /[\p{Cc}\p{Cf}]/u.test(name)) throw new Error('Topic name must be 1–120 characters')
   return name
 }
+const topicName = normalizeTopicName
 
 function getTopicInput(topicId) {
   if (typeof topicId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(topicId)) throw new Error('Invalid learning topic ID')
@@ -196,9 +174,6 @@ export function createLearningTopics(ctx, config = {}) {
           if (!isAbsolute(entry.cwd ?? '')) throw new Error('Existing learning workspaces require an absolute host configuration path')
           const cwd = directory(resolve(entry.cwd))
           if (managed && cwd !== join(dirname(root), 'notes')) throw new Error('Managed instances may register only their own historical notes workspace')
-          if (!managed && root === LEARNING_ROOT && cwd !== HISTORICAL_NOTES) {
-            throw new Error('Only the historical notes workspace can be registered outside the managed learning directory')
-          }
           saveTopic(topicName(entry.name), cwd, entry.sessionId || null)
         }
       })
@@ -226,7 +201,7 @@ export function createLearningTopics(ctx, config = {}) {
 
   function workspace(topic) {
     const cwd = directory(topic.cwd)
-    const historical = managed ? cwd === join(dirname(root), 'notes') : root === LEARNING_ROOT ? cwd === HISTORICAL_NOTES : !contains(root, cwd)
+    const historical = managed ? cwd === join(dirname(root), 'notes') : !contains(root, cwd)
     if (!historical && cwd !== join(root, topic.id)) throw new Error('Learning workspace is outside its topic directory')
     if (managed && !historical) recordRoot(cwd, managed)
     return cwd

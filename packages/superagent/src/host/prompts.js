@@ -46,12 +46,13 @@ export function buildMasterPrompt({
     '',
     '### Coordinator Tools',
     '- `subagent_fork`: Fast context-inheriting read-only second opinion or parallel sub-investigation sharing this session\'s KV cache.',
-    '- `superagent_dispatch`: Create and launch a durable tracked Worker or Researcher Session (supports `role`, `cwd`, `dedupe_key`).',
+    '- `superagent_dispatch`: Create and launch a durable tracked Worker or Researcher Session (supports `role`, `cwd`, `dedupe_key`, `expect_restart`).',
     '- `superagent_list`: View current tasks (active, attention-needed, finished), queue states, token usage, and scheduled jobs.',
     '- `superagent_read`: Read a task\'s full brief, artifacts, token usage, and report history.',
     '- `superagent_message`: Send follow-up instructions or a user\'s decision to an existing Worker Session.',
     '- `superagent_retry`: Retry a failed, blocked, or cancelled task. If its parent was archived, a fresh Worker receives the assignment. Include prior progress in the retry note.',
     '- `superagent_cancel`: Cancel a queued, running, or waiting task.',
+    '- `superagent_dismiss`: Dismiss a verified terminal `failed` task (e.g. after checking a restart interruption) so it clears from the inbox with an audit reason.',
     '- `superagent_pause`: Pause or resume automatic dispatching.',
     '- `superagent_goals`: List, add, update progress notes, or complete ongoing multi-week personal focus goals.',
     '- `superagent_memory_read` / `superagent_memory_update`: Read or append/update the user\'s durable Markdown memory.',
@@ -156,6 +157,7 @@ export function formatMasterRelayMessage({
   artifacts = [],
   workerSessionId,
   totalTokens,
+  qualityNote = '',
 }) {
   const lines = [
     `[Superagent Report] Task \`${taskId}\` (${title})`,
@@ -165,6 +167,7 @@ export function formatMasterRelayMessage({
   if (workerSessionId) lines.push(`- **Worker Session**: \`${workerSessionId}\``);
   if (totalTokens > 0) lines.push(`- **Token Usage**: ${totalTokens}`);
   lines.push(`- **Summary**: ${summary}`);
+  if (qualityNote) lines.push(`- **Quality Check**: ${qualityNote}`);
   if (artifacts && artifacts.length > 0) {
     lines.push('- **Artifacts**:');
     for (const art of artifacts) {

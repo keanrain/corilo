@@ -1,11 +1,14 @@
 /** Explicit, offline learner-store migration. Never invoked by plugin startup. */
-import { recordRoot as rootOf } from './instance.js'
+import { bindTopic, instanceLayout, recordRoot as rootOf } from './instance.js'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, readFile, link, unlink, realpath } from 'node:fs/promises'
-import { resolve, join, relative, sep, dirname, basename } from 'node:path'
-import { randomBytes, createHash } from 'node:crypto'
+import { lstat, mkdir, open, readdir, link, unlink, realpath, rm } from 'node:fs/promises'
+import { resolve, join, relative, sep, dirname, basename, isAbsolute } from 'node:path'
+import { randomBytes, randomUUID, createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { withRecoveryLease, canonicalRecoveryWorkspace } from './recovery-lock.js'
 import { createSqliteSnapshot, readSqliteSnapshot, inspectSqlite, snapshotDigest, snapshotCounts } from './sqlite-store.js'
+import { topicSchema, checkTopicSchema } from './topic-schema.js'
+import { normalizeTopicName, standaloneTopicsRoot } from './topics.js'
 
 const FORMAT = 'corilo-learner-migration-v1'
 const activeMigrations = new Set()
@@ -322,4 +325,242 @@ export async function recoverStore(cwd, options = {}) {
   }
   if (migration) return recoverMigration(cwd, options)
   fail('No interrupted learner-store initialization or migration was found')
+}
+
+const isContained = (parent, child) => {
+  const rel = relative(parent, child)
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep))
+}
+
+async function collectMaterials(materialsDir) {
+  if (!(await directory(materialsDir, true))) return []
+  const items = []
+  const walk = async (dir, relBase = '') => {
+    for (const entry of (await readdir(dir)).sort()) {
+      const fullPath = join(dir, entry)
+      const relPath = relBase ? join(relBase, entry) : entry
+      const info = await lstat(fullPath)
+      if (info.isSymbolicLink()) fail('Materials must not contain symbolic links')
+      if (info.isDirectory()) {
+        await walk(fullPath, relPath)
+      } else if (info.isFile()) {
+        if (info.nlink !== 1) fail('Materials must not contain hard links')
+        items.push({ relPath, fullPath, size: info.size })
+      } else {
+        fail('Materials must contain only ordinary files and directories')
+      }
+    }
+  }
+  await walk(materialsDir)
+  return items
+}
+
+async function ensureDirTree(target) {
+  const absolute = resolve(target)
+  let existing = absolute
+  for (;;) {
+    try {
+      await lstat(existing)
+      break
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      existing = dirname(existing)
+    }
+  }
+  await directory(existing)
+  await mkdir(absolute, { recursive: true, mode: 0o700 })
+  await directory(absolute)
+}
+
+async function inspectRegistryFile(registry) {
+  const info = await lstat(registry).catch((e) => { if (e.code === 'ENOENT') return null; throw e })
+  if (info && (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1)) {
+    fail('Learning topic registry must be an unlinked ordinary file')
+  }
+  for (const suffix of ['-shm', '-wal', '-journal']) {
+    const extra = await lstat(registry + suffix).catch((e) => { if (e.code === 'ENOENT') return null; throw e })
+    if (extra && (!info || !extra.isFile() || extra.isSymbolicLink() || extra.nlink !== 1)) {
+      fail('Unsafe topic registry sidecar')
+    }
+  }
+  return Boolean(info)
+}
+
+/** Import an existing workspace's .learn/ (SQLite or legacy JSON) into a new independent topic.
+ * Never modifies the source workspace. Previews by default; pass apply: true to write and register.
+ */
+export async function importTopic({ from, name, topicsRoot, apply = false } = {}) {
+  if (typeof from !== 'string' || !from.trim()) fail('import-topic requires --from pointing to a source workspace')
+  const displayName = normalizeTopicName(name)
+  const nameKey = displayName.toLowerCase()
+  const sourceWorkspace = await realpath(resolve(from))
+  await directory(sourceWorkspace)
+  const sourceRoot = rootOf(sourceWorkspace)
+  await directory(sourceRoot)
+  await noLock(sourceRoot)
+
+  let sourceBackend = 'legacy'
+  let snapshot
+  const sourceDb = join(sourceRoot, 'learner.sqlite')
+  if (!(await absent(sourceDb))) {
+    await ordinaryFile(sourceDb)
+    const read = readSqliteSnapshot(sourceDb)
+    if (!(await backendIdentity(sourceRoot, read.instanceId))) {
+      fail('Learner backend identity is missing or mismatched; inspect the source workspace before importing')
+    }
+    validateSnapshot(read.snapshot)
+    snapshot = read.snapshot
+    sourceBackend = 'sqlite'
+  } else if (await backendIdentity(sourceRoot)) {
+    fail('Authoritative learner database is missing; cannot import stale retained JSON')
+  } else {
+    const legacy = await legacySnapshot(sourceRoot)
+    if (!legacy.files.length) fail('No learner records found in source workspace')
+    snapshot = legacy.snapshot
+  }
+
+  const materials = await collectMaterials(join(sourceWorkspace, '.learn', 'materials'))
+  const materialsSummary = { files: materials.length, bytes: materials.reduce((sum, item) => sum + item.size, 0) }
+
+  const instance = instanceLayout()
+  if (topicsRoot !== undefined && (typeof topicsRoot !== 'string' || !isAbsolute(topicsRoot))) {
+    fail('--topics-root must be an absolute directory path')
+  }
+  const root = resolve(topicsRoot || instance?.workspaces || standaloneTopicsRoot())
+  const managed = instance?.workspaces === root ? instance : null
+  if (isContained(root, sourceWorkspace) || isContained(sourceWorkspace, root)) {
+    fail('Source workspace must be separate from the target topics directory')
+  }
+  if (managed && (isContained(managed.records, sourceWorkspace) || isContained(sourceWorkspace, managed.records))) {
+    fail('Source workspace must be separate from the managed topic records directory')
+  }
+  if (!managed && root === join(dirname(root), 'learning') && !(await absent(join(dirname(root), 'data/learning/topics.sqlite')))) {
+    fail('Managed topic registry requires its original Corilo instance')
+  }
+  if (managed && !(await absent(join(root, 'topics.sqlite')))) {
+    fail('Legacy topics require explicit offline migration')
+  }
+
+  const registry = join(managed?.records ?? root, 'topics.sqlite')
+  const registryExists = await inspectRegistryFile(registry)
+  if (registryExists) {
+    const ro = new DatabaseSync(registry, { readOnly: true, timeout: 5000 })
+    try {
+      if (managed) checkTopicSchema(ro)
+      const duplicate = ro.prepare('SELECT id FROM topics WHERE name_key = ?').get(nameKey)
+      if (duplicate) fail('A topic with this name already exists. Choose a distinct name.')
+    } finally {
+      ro.close()
+    }
+  }
+
+  const plan = {
+    action: 'import-topic',
+    preview: !apply,
+    source: sourceWorkspace,
+    sourceBackend,
+    name: displayName,
+    nameKey,
+    topicsRoot: root,
+    registry,
+    managed: Boolean(managed),
+    counts: counts(snapshot),
+    digest: snapshotDigest(snapshot),
+    materials: materialsSummary,
+  }
+  if (!apply) return plan
+
+  await ensureDirTree(root)
+  if (managed) await ensureDirTree(join(managed.records, 'topics'))
+
+  const topicId = randomUUID()
+  const targetCwd = join(root, topicId)
+  const targetRecordRoot = managed ? join(managed.records, 'topics', topicId) : join(targetCwd, '.learn')
+  let createdWorkspace = false
+  let createdRecords = false
+  let registered = false
+
+  try {
+    await mkdir(targetCwd, { mode: 0o700 })
+    createdWorkspace = true
+    if (managed) {
+      bindTopic(managed, topicId)
+      createdRecords = true
+    } else {
+      await mkdir(targetRecordRoot, { mode: 0o700 })
+      createdRecords = true
+    }
+    const targetDb = join(targetRecordRoot, 'learner.sqlite')
+    const created = createSqliteSnapshot(targetDb, snapshot)
+    const roundTrip = readSqliteSnapshot(targetDb).snapshot
+    if (created.integrity !== 'ok' || snapshotDigest(roundTrip) !== plan.digest || JSON.stringify(counts(roundTrip)) !== JSON.stringify(plan.counts)) {
+      fail('Imported topic database failed integrity/roundtrip verification')
+    }
+    await writeExclusive(
+      join(targetRecordRoot, '.backend.json'),
+      JSON.stringify({ version: 1, backend: 'sqlite', instanceId: created.instanceId }, null, 2) + '\n',
+    )
+
+    if (materials.length > 0) {
+      const targetMaterials = join(targetCwd, '.learn', 'materials')
+      const dirsToSync = new Set([targetMaterials])
+      await ensureDirTree(targetMaterials)
+      for (const item of materials) {
+        const dest = join(targetMaterials, item.relPath)
+        const parent = dirname(dest)
+        await ensureDirTree(parent)
+        dirsToSync.add(parent)
+        const bytes = await readBytes(item.fullPath)
+        await writeExclusive(dest, bytes)
+      }
+      for (const dir of [...dirsToSync].sort((a, b) => b.length - a.length)) await syncDirectory(dir)
+    }
+
+    await syncDirectory(targetRecordRoot)
+    await syncDirectory(targetCwd)
+    await syncDirectory(root)
+    if (managed) await syncDirectory(join(managed.records, 'topics'))
+
+    const existedAtWrite = await inspectRegistryFile(registry)
+    const db = new DatabaseSync(registry)
+    try {
+      db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;')
+      if (managed) {
+        if (existedAtWrite) checkTopicSchema(db)
+        db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;')
+      }
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        if (!managed || !existedAtWrite) db.exec(topicSchema)
+        const duplicate = db.prepare('SELECT id FROM topics WHERE name_key = ?').get(nameKey)
+        if (duplicate) fail('A topic with this name already exists. Choose a distinct name.')
+        db.prepare('INSERT INTO topics (id, name, name_key, cwd, last_session_id) VALUES (?, ?, ?, ?, NULL)')
+          .run(topicId, displayName, nameKey, targetCwd)
+        db.exec('COMMIT')
+        registered = true
+      } catch (error) {
+        try { db.exec('ROLLBACK') } catch {}
+        throw error
+      }
+    } finally {
+      db.close()
+    }
+    await syncDirectory(dirname(registry))
+
+    return {
+      ...plan,
+      preview: false,
+      topicId,
+      cwd: targetCwd,
+      database: targetDb,
+      instanceId: created.instanceId,
+      integrity: created.integrity,
+    }
+  } catch (error) {
+    if (!registered) {
+      if (createdWorkspace) await rm(targetCwd, { recursive: true, force: true }).catch(() => {})
+      if (managed && createdRecords) await rm(targetRecordRoot, { recursive: true, force: true }).catch(() => {})
+    }
+    throw error
+  }
 }

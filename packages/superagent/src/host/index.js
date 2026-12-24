@@ -6,6 +6,7 @@ import { SuperagentStore } from './store.js';
 import { SuperagentRuntime } from './runtime.js';
 import { registerSuperagentApi } from './api.js';
 import { registerSuperagentActionCards } from './action-cards.js';
+import { DEFAULT_DECISION_TIMEOUT_MS } from './decision-service.js';
 
 export const name = 'corilo-superagent';
 export const inject = ['tools', 'systemPrompt'];
@@ -18,6 +19,8 @@ export const Config = z.object({
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
   reviewerPreset: z.string().description('Deprecated no-op kept for backward config compatibility.'),
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 用于 /dispatch 只读路由、静默收尾分类与交付轻量质检。默认关闭。'),
+  decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
 });
 
 // The launcher opts into instance storage. Preserve explicit standalone roots.
@@ -58,7 +61,18 @@ export async function apply(ctx, config = {}) {
     workerPreset: config.workerPreset || 'superagent-worker',
     researcherPreset: config.researcherPreset || 'superagent-researcher',
     masterPreset: config.masterPreset || 'superagent-coordinator',
+    useDecisions: config.useDecisions === true,
+    decisionTimeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
   });
+
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['geminiDecisions'], (scope) => {
+        runtime.setDecisionService(scope.geminiDecisions);
+        scope.effect?.(() => () => runtime.setDecisionService(null));
+      })?.catch?.(() => {});
+    } catch {}
+  }
 
   ctx.effect(() => {
     runtime.start();
@@ -116,10 +130,15 @@ export async function apply(ctx, config = {}) {
           if (here && (typeof cwd !== 'string' || !isAbsolute(cwd))) {
             return { kind: 'error', text: '无法确定当前工作目录。No current workspace for --here.' };
           }
-          const task = await runtime.dispatchTask({ title, brief, role: 'worker', cwd }, invocation.agent);
+          const routed = await runtime.classifyDispatchRole(brief, invocation?.signal);
+          const role = routed || 'worker';
+          const task = await runtime.dispatchTask({ title, brief, role, cwd }, invocation.agent);
+          const locationLabel = role === 'researcher'
+            ? (here ? '只读调研 · 当前目录 / Researcher · Here' : '只读调研 / Researcher')
+            : (here ? '当前目录 / Here' : '独立目录 / Task folder');
           return {
             kind: 'success',
-            text: `已派发 / Dispatched · ${task.id} · ${here ? '当前目录 / Here' : '独立目录 / Task folder'} · ${task.title}`,
+            text: `已派发 / Dispatched · ${task.id} · ${locationLabel} · ${task.title}`,
           };
         } catch (error) {
           if (error?.code === 'superagent/400') return { kind: 'error', text: error.message };

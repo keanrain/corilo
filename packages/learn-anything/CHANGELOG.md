@@ -4,6 +4,15 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.16
+
+- 将 `useDecisions` / `decisionsIncludeRepoBlocks` / `decisionTimeoutMs` 解耦至顶层 `learn-anything-ui` 配置并在学习面板提供开关持久化（`decisions.json`）；默认超时由 `1200ms` 放宽至 `3000ms` 并补充去重脱敏告警与最近状态。
+  Move `useDecisions` / `decisionsIncludeRepoBlocks` / `decisionTimeoutMs` to top-level `learn-anything-ui` config with a learning-panel toggle persisted to `decisions.json`; raise the default timeout from `1200ms` to `3000ms` with deduplicated sanitized warnings and last-call status.
+- 清理 `topics.js` 中的历史硬编码路径回退，新增 `corilo-learn-store import-topic` 子命令（默认预览、`--apply` 一致性导出并登记 `topics.sqlite`）。
+  Remove legacy hardcoded path fallbacks from `topics.js` and add `corilo-learn-store import-topic` (preview by default, `--apply` for consistent export and `topics.sqlite` registration).
+- 扩展可选 `geminiDecisions` 接入：`material_preread` 语义选块（遵循仓库隐私开关）、降低易混淆伙伴触发阈值并在 `/review` 透传展示对比建议，以及专家审核子代理不可用时的轻量学徒复核兜底（不伪造专家答案）。
+  Extend opt-in `geminiDecisions` support with `material_preread` semantic block ranking (respecting the repo privacy toggle), lowered confusable-partner threshold surfaced in `/review`, and lightweight apprentice fallback auditing when the expert audit subagent is unavailable (without fabricating `expertAnswer`).
+
 ## 0.4.0-alpha.15
 
 - 侧栏入口和学习主题面板标题在中文界面显示「学习」，在英文界面显示「learn」。切换聊天时灵动岛侧栏默认收起，仍可手动展开。

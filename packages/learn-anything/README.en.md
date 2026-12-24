@@ -8,7 +8,7 @@ Choose **Tutor** in DeepSeek Harness (DSH) and start with a problem you have. As
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.15` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. For cross-plugin actions, build the plugins you need from the same commit and install each one separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.16` locally. Use an existing **DSH `0.3.0-rc.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. For cross-plugin actions, build the plugins you need from the same commit and install each one separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.15.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.16.tgz
 ```
 
 Restart that DSH instance. Open **learn** in the left sidebar to create, filter, rename or resume learning topics (with a live badge when topics are due for review), or create a session directly in any learning workspace and select the single tutor preset, **Tutor** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.
@@ -111,24 +111,24 @@ Each topic retains up to 30 visible observations. For evicted observations the p
 
 ## Optional Gemini Decisions
 
-In the [preset](cordis.patch.yml), `@corilo/learn-anything/tools` defaults to `useDecisions: false`, `decisionsIncludeRepoBlocks: false` and `decisionTimeoutMs: 1200`. When disabled, the tutor sends nothing to this auxiliary service. Normal model conversations, tool results, web searches and remote repository downloads retain their own DSH and network settings.
+At the top level in [cordis.patch.yml](cordis.patch.yml), `learn-anything-ui` (`@corilo/learn-anything`) defaults to `useDecisions: false`, `decisionsIncludeRepoBlocks: false` and `decisionTimeoutMs: 3000`. You can also toggle it, adjust the timeout and inspect the last call status from the left-sidebar **learn** panel; overrides are saved to `decisions.json` alongside the topics registry. When disabled, the tutor sends nothing to this auxiliary service. Normal model conversations, tool results, web searches and remote repository downloads retain their own DSH and network settings.
 
 If a host separately supplies `geminiDecisions` and you opt in, the service can rerank materials, check claims of independent work and identify easily confused topics. Queries, non-repository passages, topic explanations, summaries, artifact paths and recent conversation excerpts may contain sensitive text or pasted code. Imported repository blocks require the additional `decisionsIncludeRepoBlocks` setting. **Keep the service off for private work.**
 
-The host manages the service credentials. Missing services, timeouts and malformed answers fall back to local ranking and tutor observations. The standard installation inspected here lacked this companion. A mock service exercised the interface. Live Gemini behavior remains unverified.
+The host manages the service credentials. Missing services, timeouts and malformed answers log a warning and fall back to local ranking and tutor observations. The standard installation inspected here lacked this companion. A mock service exercised the interface. Live Gemini behavior remains unverified.
 
 ## Continue learning from SuperAgent
 
-Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.9.0` in the same DSH Web profile and authorize its bound main chat. Ask it to create a statistics topic, continue it or summarize progress. It shares the same topic registry as the left-sidebar **learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound main chat can use the topic integration. A shared participant’s message disables the learning tools for that turn.
+Install [SuperAgent](https://github.com/keanrain/corilo/tree/main/packages/superagent) `0.9.1` in the same DSH Web profile and authorize its bound main chat. Ask it to create a statistics topic, continue it or summarize progress. It shares the same topic registry as the left-sidebar **learn** panel. Select **Enter learning** or **30s review** to open the tutor. By default it resumes the earlier session, or choose **New chat** for a fresh tutor session. Due reviews take priority, with the bookmark available separately. On the Agent side, only the authorized, bound main chat can use the topic integration. A shared participant’s message disables the learning tools for that turn.
 
-When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry continues using `/var/lib/deepseek-harness/corilo/instance/learning/` if present (or if its parent directory is writable by the DSH account), and otherwise defaults to `$DSH_HOME/corilo-learn-anything/topics` (`~/.dsh/corilo-learn-anything/topics` when `DSH_HOME` is unset). Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. You can also set an explicit absolute `topicsRoot`. In a default deployment, an operator can register the historical notes workspace in a profile patch, keeping its course and materials in place.
+When neither `CORILO_INSTANCE_ROOT` nor `topicsRoot` is set, the registry defaults to `$DSH_HOME/corilo-learn-anything/topics` (`~/.dsh/corilo-learn-anything/topics` when `DSH_HOME` is unset). Its `topics.sqlite` stores registrations and request receipts. New topics use stable `<topicId>/` directories across renames. Back up the registry and its referenced workspaces. You can also set an explicit absolute `topicsRoot`, or import an existing workspace `.learn/` into a new independent topic with `corilo-learn-store import-topic --from <dir> --name <title> [--apply]`. In a default deployment, an operator can register a historical workspace in a profile patch, keeping its course and materials in place.
 
 ```yaml
 - id: learn-anything-ui
   config:
     existingTopics:
       - name: Statistics
-        cwd: /var/lib/deepseek-harness/corilo/instance/notes
+        cwd: /absolute/path/to/legacy/notes
         # sessionId: optional existing tutor session ID
 ```
 

@@ -22,7 +22,7 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const fiber=await ctx.plugin(notes,{root});
-  assert.equal(ctx.tools.getAll().length,7);
+  assert.equal(ctx.tools.getAll().length,9);
   const pipeline=new ToolExecutionPipeline(ctx, ctx.tools);
   let callId=0;
   const call=async(name,args,signal=new AbortController().signal)=>{
@@ -56,6 +56,16 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   assert.equal(await readFile(path.join(root,renamed.value.path),'utf8'),'更新');
   assert.equal((await call('corilo_notes_read',{path:read.value.path})).isError,true);
   assert.equal((await call('corilo_notes_rename',{path:renamed.value.path,to:'other.md',expected:updated.value.version})).isError,true);
+  const moved=await call('corilo_notes_move',{path:renamed.value.path,to:'archive/已归档.md',expected:renamed.value.version});
+  assert.equal(moved.isError,false,JSON.stringify(moved));
+  assert.equal(moved.value.path,'archive/已归档.md');
+  assert.equal(await readFile(path.join(root,'archive/已归档.md'),'utf8'),'更新');
+  const inboxNote=await call('corilo_notes_save',{path:'inbox/待清理.md',text:'待移入回收站',expected:null});
+  assert.equal(inboxNote.isError,false,JSON.stringify(inboxNote));
+  const trashed=await call('corilo_notes_trash',{path:'inbox/待清理.md',expected:inboxNote.value.version});
+  assert.equal(trashed.isError,false,JSON.stringify(trashed));
+  assert.equal(await readFile(path.join(root,trashed.value.trashPath),'utf8'),'待移入回收站');
+  assert.equal((await call('corilo_notes_read',{path:'inbox/待清理.md'})).isError,true);
   const created=await call('corilo_notes_create',{});
   assert.equal(created.isError,false,JSON.stringify(created));
   assert.equal(created.value.path,'未命名.md');
@@ -95,7 +105,7 @@ test('registers the notes root as a DSH workspace through the optional workspace
   const { ctx, root } = await bootWithWorkspaceController(t, { create: async request => { calls.push(request); return { workspace: { id: 'w' }, created: true }; } });
   await waitFor(() => calls.length > 0, 'workspace create');
   assert.deepEqual(calls, [{ path: root }]);
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
 });
 
 test('the configuration rejects removed and unknown interfaces', () => {
@@ -105,7 +115,7 @@ test('the configuration rejects removed and unknown interfaces', () => {
 
 test('works unchanged when workspaceController is absent', async t => {
   const { ctx } = await bootWithWorkspaceController(t, null);
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
 });
 
 test('a failing workspace registration only warns and keeps the tools', async t => {
@@ -113,9 +123,9 @@ test('a failing workspace registration only warns and keeps the tools', async t 
   const { ctx } = await bootWithWorkspaceController(t, { create: async () => { attempted++; throw new Error('boom'); } });
   await waitFor(() => attempted > 0, 'workspace create attempt');
   await new Promise(resolve => setTimeout(resolve, 50));
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
   const sync = await bootWithWorkspaceController(t, { create() { throw new Error('sync boom'); } });
-  assert.equal(sync.ctx.tools.getAll().length, 7);
+  assert.equal(sync.ctx.tools.getAll().length, 9);
 });
 
 test('a default installation serves only Files.md', async t => {
@@ -131,7 +141,7 @@ test('a default installation serves only Files.md', async t => {
   const routes = new Map();
   ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
   await ctx.plugin(notes, { root });
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
   await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');
   const identity = await (await routes.get('/api/corilo-notes/identity').fetch(new Request('http://host/api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))).json();
   assert.equal(identity.value.interface, 'filesmd');
@@ -157,7 +167,7 @@ test('/note host command creates and appends timestamped entries to Later.md wit
     },
   });
   const fiber = await ctx.plugin(notes, { root });
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
   await waitFor(() => registered.has('note'), '/note command registration');
   const command = registered.get('note');
   assert.equal(command.name, 'note');
@@ -775,4 +785,57 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   errHarness.dispose();
 });
 
+test('corilo_notes_search reranks via optional geminiDecisions only when useDecisions is true', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-decisions-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
 
+  let decideCalls = 0;
+  const service = {
+    async decide(request) {
+      decideCalls++;
+      const parsed = JSON.parse(request.input);
+      const answers = {};
+      parsed.hits.forEach((hit, i) => {
+        answers[`h_${i}`] = { score: hit.path === 'z-answer.md' ? 3 : 1, confidence: 0.9 };
+      });
+      return { answers };
+    },
+  };
+  ctx.provide('geminiDecisions', service);
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  // Default opt-in disabled: never invokes geminiDecisions.
+  const disabledFiber = await ctx.plugin(notes, { root });
+  await call('corilo_notes_save', { path: 'a-keyword.md', text: 'budget keyword only', expected: null });
+  await call('corilo_notes_save', { path: 'z-answer.md', text: 'budget final decision summary', expected: null });
+  const baseline = await call('corilo_notes_search', { query: 'budget' });
+  assert.equal(baseline.isError, false, JSON.stringify(baseline));
+  assert.equal(decideCalls, 0);
+  const firstPathBefore = baseline.value.items[0].path;
+  assert.equal(firstPathBefore, 'a-keyword.md');
+  await disabledFiber.dispose();
+
+  // Opt-in enabled: reranks hits after store.search() completes.
+  const enabledFiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  await waitFor(() => true, 'plugin ready');
+  // Allow async inject callback to attach geminiDecisions.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const reranked = await call('corilo_notes_search', { query: 'budget' });
+  assert.equal(reranked.isError, false, JSON.stringify(reranked));
+  assert.equal(decideCalls, 1);
+  assert.equal(reranked.value.items[0].path, 'z-answer.md');
+  await enabledFiber.dispose();
+});

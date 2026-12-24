@@ -56,6 +56,56 @@ test('store persists tasks, reports, meta, and recovers interrupted tasks across
   assert.equal(after.reports[1].kind, 'system');
 });
 
+test('planned restart task recovers as done with relay_main report and leaves non-planned tasks failed', (t) => {
+  const { dbPath, store } = withTempStore(t);
+  const planned = store.createTask({
+    title: '重启服务',
+    brief: '执行 dsh-restart',
+    cwd: '/tmp',
+    expectRestart: true,
+  });
+  assert.equal(planned.expectRestart, true);
+  assert.equal(store.isPlannedRestart(planned.id), true);
+  store.markTaskLaunching(planned.id, 'sess-planned');
+
+  const unplanned = store.createTask({
+    title: '普通任务',
+    brief: '意外中断验证',
+    cwd: '/tmp',
+  });
+  assert.equal(unplanned.expectRestart, false);
+  store.markTaskLaunching(unplanned.id, 'sess-unplanned');
+
+  assert.throws(() => store.createTask({ title: 'bad', brief: 'bad', cwd: '/tmp', expectRestart: 'yes' }), { status: 400 });
+
+  store.close();
+  const reopened = new SuperagentStore(dbPath);
+  t.after(() => reopened.close());
+
+  assert.equal(reopened.recoverInterrupted(), 2);
+
+  const afterPlanned = reopened.getTaskWithReports(planned.id);
+  assert.equal(afterPlanned.status, 'done');
+  assert.equal(afterPlanned.error, '');
+  assert.equal(reopened.isPlannedRestart(planned.id), false);
+  assert.equal(afterPlanned.reports.at(-1).kind, 'ready');
+  assert.match(afterPlanned.reports.at(-1).summary, /计划内主机重启/);
+  const relayEffects = reopened.dueEffects().filter((eff) => eff.kind === 'relay_main' && eff.taskId === planned.id);
+  assert.equal(relayEffects.length, 1);
+
+  const afterUnplanned = reopened.getTaskWithReports(unplanned.id);
+  assert.equal(afterUnplanned.status, 'failed');
+  assert.match(afterUnplanned.error, /主机重启/);
+
+  // dismissTask clears only terminal failed tasks with an audit report
+  assert.throws(() => reopened.dismissTask(planned.id, 'not failed'), { status: 409 });
+  const dismissed = reopened.dismissTask(unplanned.id, '已核实服务正常，忽略历史中断');
+  assert.equal(dismissed.status, 'cancelled');
+  assert.equal(dismissed.lastSummary, '已核实服务正常，忽略历史中断');
+  assert.equal(reopened.getTaskWithReports(unplanned.id).reports.at(-1).kind, 'system');
+  assert.throws(() => reopened.dismissTask(unplanned.id, 'already dismissed'), { status: 409 });
+});
+
 test('store validates inputs and enforces blocked/decisionOptions/retry/cancel transitions', (t) => {
   const { store } = withTempStore(t);
 

@@ -1,6 +1,6 @@
 {
   "name": "@corilo/dsh-notes",
-  "version": "0.15.5",
+  "version": "0.15.6",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
   },
   "files": [
     "index.mjs",
+    "decision.mjs",
     "storage.mjs",
     "api.mjs",
     "lib/client.js",

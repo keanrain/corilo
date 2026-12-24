@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { apply, Config, extractRecentTurnSnippet, formatTutorContextSnapshot } from '../src/host/index.js'
 import { paths, requireKp, readJson, withWorkspaceWrite } from '../src/host/store.js'
 import { readSqliteSnapshot } from '../src/host/sqlite-store.js'
-import { registerLearningApi } from '../src/host/ui.js'
+import { Config as UiConfig, createDecisionSettingsController, registerLearningApi } from '../src/host/ui.js'
 
 const plan = {
   action: 'save', goal: 'Count buyers', domain: 'procedural',
@@ -74,7 +74,13 @@ test('one tutor preset, three opt-in settings, ten native tools and a single cli
   const patch = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
   assert.equal(patch.match(/@deepseek-ai\/dsh-agent-preset/g)?.length, 1)
   assert.match(patch, /id: learn-tutor\b/)
-  assert.deepEqual(Config({}), { useDecisions: false, decisionsIncludeRepoBlocks: false, decisionTimeoutMs: 1200 })
+  assert.deepEqual(Config({}), {})
+  assert.deepEqual(UiConfig({}), {
+    existingTopics: [],
+    useDecisions: false,
+    decisionsIncludeRepoBlocks: false,
+    decisionTimeoutMs: 3000,
+  })
   const { tools, projections, sections, call } = await workspace(t)
   assert.deepEqual([...tools.keys()].sort(), [
     'ingest_material', 'learn_apprentice', 'learn_feedback', 'learn_map', 'learn_note', 'learn_question', 'learn_review', 'learn_visual', 'material_list', 'material_preread', 'material_read', 'material_search',
@@ -242,11 +248,12 @@ const missing = { status: 404, code: 'NOT_FOUND' }
 const conflict = { status: 409, code: 'REVISION_CONFLICT' }
 const noteId = { kpId: 'buyers' }
 
-test('only eleven authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
+test('only thirteen authenticated, streaming POST routes exist, with session-scoped routes requiring a live tutor preset', async (t) => {
   const { ctx, cwd, request, routes, session, sessions } = await workspace(t)
   const sessionNames = ['map/read', 'map/save', 'material/prepare-reader', 'note/export', 'note/read', 'question/interact', 'status/read']
   const topicNames = ['topics/create', 'topics/list', 'topics/open', 'topics/rename']
-  assert.deepEqual([...routes.keys()].sort(), [...sessionNames, ...topicNames].sort().map(path => '/api/learn-anything/' + path))
+  const decisionNames = ['decisions/read', 'decisions/save']
+  assert.deepEqual([...routes.keys()].sort(), [...sessionNames, ...topicNames, ...decisionNames].sort().map(path => '/api/learn-anything/' + path))
   sessions.set('wrong', { header: { cwd, agentPreset: 'standard' } })
   sessions.set('child', { header: { ...session.header, origin: 'subagent' } })
   sessions.set('nested', { header: { ...session.header, delegationDepth: 1 } })
@@ -671,4 +678,65 @@ test('apply registers system-prompt/assemble to inject learn-anything:state for 
   assert.equal(stateCtx.text.includes('SECRET_OPEN_QUESTION'), false)
   assert.equal(cwd.length > 0, true)
   assert.deepEqual(warnings, [])
+})
+
+test('top-level decision settings persist to decisions.json, expose status routes, and take effect dynamically', async (t) => {
+  const geminiDecisions = {
+    async decide() {
+      return { answers: { only_echoed_hint: { noul: 0.9 }, lacks_independent_evidence: { noul: 0 } } }
+    },
+  }
+  const { ctx, cwd, request, call, events } = await workspace(t, {}, { geminiDecisions })
+  const topicsRoot = join(cwd, 'topics')
+  const settings = createDecisionSettingsController(ctx, { topicsRoot })
+  t.after(() => settings.dispose())
+  settings.setService(geminiDecisions)
+  ctx.learnDecisionSettings = settings
+
+  const rawDecision = (path, body, { status = 200, code } = {}) =>
+    request(path, {}, { raw: JSON.stringify(body), status, code })
+
+  const initial = await rawDecision('decisions/read', {})
+  assert.deepEqual(initial, {
+    useDecisions: false,
+    decisionsIncludeRepoBlocks: false,
+    decisionTimeoutMs: 3000,
+    serviceAvailable: true,
+    active: false,
+    lastStatus: null,
+  })
+
+  await call('learn_map', plan)
+  events.push(learner('Two customers'))
+  const before = await call('learn_note', { action: 'save', kpId: 'buyers', intuition: 'Before toggle' })
+  assert.equal(before.stats.decisionsActive, false)
+
+  await rawDecision('decisions/save', { decisionTimeoutMs: 50 }, { status: 400, code: 'INVALID_REQUEST' })
+  await rawDecision('decisions/save', { useDecisions: 'yes' }, { status: 400, code: 'INVALID_REQUEST' })
+
+  const updated = await rawDecision('decisions/save', {
+    useDecisions: true,
+    decisionsIncludeRepoBlocks: true,
+    decisionTimeoutMs: 3500,
+  })
+  assert.equal(updated.useDecisions, true)
+  assert.equal(updated.decisionsIncludeRepoBlocks, true)
+  assert.equal(updated.decisionTimeoutMs, 3500)
+  assert.equal(updated.active, true)
+  assert.deepEqual(settings.getConfig({ enabled: false, timeoutMs: 1200 }), {
+    enabled: true,
+    includeRepoBlocks: true,
+    timeoutMs: 3500,
+  })
+
+  const reopened = createDecisionSettingsController(ctx, { topicsRoot })
+  t.after(() => reopened.dispose())
+  assert.deepEqual(reopened.getConfig(), {
+    enabled: true,
+    includeRepoBlocks: true,
+    timeoutMs: 3500,
+  })
+
+  const note = await call('learn_note', { action: 'read', kpId: 'buyers' })
+  assert.equal(note.stats.decisionsActive, true)
 })

@@ -327,3 +327,59 @@ test('dispatch separates Worker folders from Researcher context across API and t
   assert.equal(existsSync(join(dataRoot, 'tasks')), false);
   assert.equal(store.getMasterSessionId(), master.id);
 });
+
+test('tasks/dismiss endpoint and superagent_dismiss tool clear only verified failed tasks', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'corilo-sa-dismiss-'));
+  const dataRoot = join(root, 'data');
+  const workspaceRoot = join(root, 'workspace');
+  const store = new SuperagentStore(':memory:');
+  const runtime = new SuperagentRuntime({ get: () => undefined }, store, { dataRoot, workspaceRoot });
+  t.after(() => {
+    runtime.stop();
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  store.updateSettings({ paused: true });
+
+  const methods = superagentMethods(runtime);
+  const tools = createMasterTools(runtime);
+  const dispatchTool = tools.find((item) => item.name === 'superagent_dispatch');
+  const dismissTool = tools.find((item) => item.name === 'superagent_dismiss');
+  assert.ok(dismissTool, 'superagent_dismiss tool is registered');
+
+  const planned = await dispatchTool.execute({
+    title: 'Planned restart',
+    brief: 'Run dsh-restart',
+    expect_restart: true,
+  }, {});
+  assert.equal(planned.expectRestart, true);
+  assert.equal(store.isPlannedRestart(planned.id), true);
+
+  const apiPlanned = await methods['tasks/dispatch'][1]({
+    title: 'API planned restart',
+    brief: 'Run dsh-restart',
+    expectRestart: true,
+  });
+  assert.equal(apiPlanned.expectRestart, true);
+
+  const normal = await methods['tasks/dispatch'][1]({
+    title: 'Failed task',
+    brief: 'Will fail after restart',
+  });
+  store.markTaskLaunching(normal.id, 'sess-w-fail');
+  store.recoverInterrupted();
+  assert.equal(store.getTask(normal.id).status, 'failed');
+
+  await assert.rejects(() => methods['tasks/dismiss'][1]({ id: planned.id, reason: 'still queued' }), { status: 409 });
+
+  const dismissed = await dismissTool.execute({ task_id: normal.id, reason: 'verified healthy after restart' }, {});
+  assert.equal(dismissed.status, 'cancelled');
+  assert.equal(dismissed.lastSummary, 'verified healthy after restart');
+
+  const second = await methods['tasks/dispatch'][1]({ title: 'Failed again', brief: 'fail' });
+  store.markTaskLaunching(second.id, 'sess-w-fail-2');
+  store.recoverInterrupted();
+  const apiDismissed = await methods['tasks/dismiss'][1]({ id: second.id, reason: 'dismissed via API' });
+  assert.equal(apiDismissed.status, 'cancelled');
+  assert.equal(apiDismissed.lastSummary, 'dismissed via API');
+});

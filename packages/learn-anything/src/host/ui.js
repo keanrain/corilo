@@ -1,7 +1,18 @@
 /** Authenticated tutor routes. Workspace paths come exclusively from live host sessions. */
 import { randomUUID } from 'node:crypto'
+import { lstatSync, mkdirSync, openSync, closeSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, fsyncSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import z from '@deepseek-ai/schemastery'
-import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  configureDecisions,
+  getDecisionConfig,
+  getDecisionStatus,
+  getGeminiDecisions,
+  useDecisionLogger,
+  useGeminiDecisions,
+} from './gemini-service.js'
+import { instanceLayout } from './instance.js'
 import {
   computeLearnStats, exportNoteMarkdown, readMapSnapshot, readNoteSnapshot, saveMapSnapshot,
 } from './model.js'
@@ -9,16 +20,19 @@ import { ensureMaterialReader } from './ingest.js'
 import { registerLearnActionCardsHost } from './action-cards.js'
 import { withWorkspaceWrite } from './store.js'
 import { interact } from './practice.js'
-import { createLearningTopics } from './topics.js'
+import { createLearningTopics, standaloneTopicsRoot } from './topics.js'
 
 export const name = 'learn-anything-ui'
 export const Config = z.object({
-  topicsRoot: z.string().description('Optional absolute directory for standalone learning topics. Defaults to the Corilo instance, /var/lib/deepseek-harness/corilo/instance/learning when present, or ~/.dsh/corilo-learn-anything/topics.'),
+  topicsRoot: z.string().description('Optional absolute directory for standalone learning topics. Defaults to the Corilo instance or ~/.dsh/corilo-learn-anything/topics.'),
   existingTopics: z.array(z.object({
     name: z.string().required(),
     cwd: z.string().required(),
     sessionId: z.string().description('Optional existing tutor Session to try on the first resume'),
   })).default([]),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions。检索词、教材片段、笔记直觉、学习摘要和近期对话可能含粘贴的源码或敏感内容，私有项目建议保持关闭。'),
+  decisionsIncludeRepoBlocks: z.boolean().default(false).description('允许向已启用的决策服务发送导入仓库的代码片段以重排检索结果。'),
+  decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求的超时时间（毫秒）。'),
 })
 
 const MAX_BODY = 256_000
@@ -119,7 +133,11 @@ async function handle(ctx, action, request) {
   if (!only(args, action.fields) || (expectsRevision && !nonempty(args.expected)) || (action.valid && !action.valid(args))) {
     return invalid()
   }
-  const options = { session: ctx.sessions.get(sessionId), decisionsActive: getDecisionConfig().enabled && Boolean(getGeminiDecisions()) }
+  const decisionSettings = ctx.get?.('learnDecisionSettings')
+  const decisionsActive = decisionSettings
+    ? Boolean(decisionSettings.getState().active)
+    : (getDecisionConfig().enabled && Boolean(getGeminiDecisions()))
+  const options = { session: ctx.sessions.get(sessionId), decisionsActive }
   try {
     const run = async () => {
       request.signal.throwIfAborted()
@@ -285,6 +303,215 @@ async function handleTopic(ctx, action, request) {
   }
 }
 
+const MIN_DECISION_TIMEOUT_MS = 100
+const MAX_DECISION_TIMEOUT_MS = 60_000
+
+function ensurePlainDir(dir) {
+  let existing = dir
+  for (;;) {
+    try {
+      lstatSync(existing)
+      break
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      existing = dirname(existing)
+    }
+  }
+  if (realpathSync(existing) !== existing) throw new Error('Decision settings directory contains a symbolic link')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  if (realpathSync(dir) !== dir) throw new Error('Decision settings directory contains a symbolic link')
+}
+
+function readPersistedDecisions(filePath) {
+  const stat = lstatSync(filePath, { throwIfNoEntry: false })
+  if (!stat) return {}
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > 16_384) {
+    throw new Error('Decision settings file must be a small ordinary file without links')
+  }
+  const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+  if (!object(parsed) || parsed.version !== 1) throw new Error('Unsupported decision settings file')
+  const result = {}
+  if (parsed.useDecisions !== undefined) {
+    if (typeof parsed.useDecisions !== 'boolean') throw new Error('Invalid persisted useDecisions')
+    result.enabled = parsed.useDecisions
+  }
+  if (parsed.decisionsIncludeRepoBlocks !== undefined) {
+    if (typeof parsed.decisionsIncludeRepoBlocks !== 'boolean') throw new Error('Invalid persisted decisionsIncludeRepoBlocks')
+    result.includeRepoBlocks = parsed.decisionsIncludeRepoBlocks
+  }
+  if (parsed.decisionTimeoutMs !== undefined) {
+    if (!Number.isSafeInteger(parsed.decisionTimeoutMs) || parsed.decisionTimeoutMs < MIN_DECISION_TIMEOUT_MS || parsed.decisionTimeoutMs > MAX_DECISION_TIMEOUT_MS) {
+      throw new Error('Invalid persisted decisionTimeoutMs')
+    }
+    result.timeoutMs = parsed.decisionTimeoutMs
+  }
+  return result
+}
+
+function writePersistedDecisions(filePath, overrides) {
+  const dir = dirname(filePath)
+  ensurePlainDir(dir)
+  const payload = {
+    version: 1,
+    ...(overrides.enabled !== undefined ? { useDecisions: overrides.enabled } : {}),
+    ...(overrides.includeRepoBlocks !== undefined ? { decisionsIncludeRepoBlocks: overrides.includeRepoBlocks } : {}),
+    ...(overrides.timeoutMs !== undefined ? { decisionTimeoutMs: overrides.timeoutMs } : {}),
+  }
+  const temp = join(dir, `.decisions-${randomUUID()}.tmp`)
+  try {
+    writeFileSync(temp, JSON.stringify(payload, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    const fd = openSync(temp, 'r')
+    try { fsyncSync(fd) } finally { closeSync(fd) }
+    renameSync(temp, filePath)
+    const dirFd = openSync(dir, 'r')
+    try { fsyncSync(dirFd) } finally { closeSync(dirFd) }
+  } catch (error) {
+    try { unlinkSync(temp) } catch {}
+    throw error
+  }
+}
+
+export function createDecisionSettingsController(ctx, config = {}, { logger } = {}) {
+  if (config.topicsRoot && !isAbsolute(config.topicsRoot)) throw new Error('Learning root must be absolute')
+  const instance = instanceLayout()
+  const root = resolve(config.topicsRoot || instance?.workspaces || standaloneTopicsRoot())
+  const managed = instance?.workspaces === root ? instance : null
+  const filePath = join(managed?.records ?? root, 'decisions.json')
+
+  const base = {
+    enabled: config.useDecisions === true,
+    includeRepoBlocks: config.decisionsIncludeRepoBlocks === true,
+    timeoutMs: Number.isSafeInteger(config.decisionTimeoutMs) && config.decisionTimeoutMs > 0
+      ? config.decisionTimeoutMs
+      : DEFAULT_DECISION_TIMEOUT_MS,
+  }
+  const isNonDefaultBase = {
+    enabled: config.useDecisions === true,
+    includeRepoBlocks: config.decisionsIncludeRepoBlocks === true,
+    timeoutMs: Number.isSafeInteger(config.decisionTimeoutMs) && config.decisionTimeoutMs > 0
+      && config.decisionTimeoutMs !== DEFAULT_DECISION_TIMEOUT_MS,
+  }
+
+  let persisted = {}
+  try {
+    persisted = readPersistedDecisions(filePath)
+  } catch (error) {
+    logger?.warn?.(`Could not read decision settings (${error?.message ?? error}); using configured defaults.`)
+  }
+
+  let service = null
+  let releaseConfig = null
+
+  function getConfig(legacyOverrides = {}) {
+    const pick = (key) => {
+      if (persisted[key] !== undefined) return persisted[key]
+      if (isNonDefaultBase[key]) return base[key]
+      if (legacyOverrides[key] !== undefined) return legacyOverrides[key]
+      return base[key]
+    }
+    return {
+      enabled: pick('enabled'),
+      includeRepoBlocks: pick('includeRepoBlocks'),
+      timeoutMs: pick('timeoutMs'),
+    }
+  }
+
+  function syncGlobalConfig() {
+    const next = getConfig()
+    const previous = releaseConfig
+    releaseConfig = configureDecisions(next)
+    previous?.()
+  }
+
+  function setService(nextService) {
+    service = nextService ?? null
+  }
+
+  function getState() {
+    const cfg = getConfig()
+    const activeService = service ?? getGeminiDecisions()
+    const serviceAvailable = typeof activeService?.decide === 'function'
+    return {
+      useDecisions: cfg.enabled,
+      decisionsIncludeRepoBlocks: cfg.includeRepoBlocks,
+      decisionTimeoutMs: cfg.timeoutMs,
+      serviceAvailable,
+      active: cfg.enabled && serviceAvailable,
+      lastStatus: getDecisionStatus(activeService),
+    }
+  }
+
+  function save(patch = {}) {
+    const next = { ...persisted }
+    if (patch.useDecisions !== undefined) {
+      if (typeof patch.useDecisions !== 'boolean') {
+        throw Object.assign(new Error('useDecisions must be a boolean.'), { status: 400, code: 'INVALID_REQUEST' })
+      }
+      next.enabled = patch.useDecisions
+    }
+    if (patch.decisionsIncludeRepoBlocks !== undefined) {
+      if (typeof patch.decisionsIncludeRepoBlocks !== 'boolean') {
+        throw Object.assign(new Error('decisionsIncludeRepoBlocks must be a boolean.'), { status: 400, code: 'INVALID_REQUEST' })
+      }
+      next.includeRepoBlocks = patch.decisionsIncludeRepoBlocks
+    }
+    if (patch.decisionTimeoutMs !== undefined) {
+      if (
+        !Number.isSafeInteger(patch.decisionTimeoutMs)
+        || patch.decisionTimeoutMs < MIN_DECISION_TIMEOUT_MS
+        || patch.decisionTimeoutMs > MAX_DECISION_TIMEOUT_MS
+      ) {
+        throw Object.assign(
+          new Error(`decisionTimeoutMs must be an integer between ${MIN_DECISION_TIMEOUT_MS} and ${MAX_DECISION_TIMEOUT_MS}.`),
+          { status: 400, code: 'INVALID_REQUEST' },
+        )
+      }
+      next.timeoutMs = patch.decisionTimeoutMs
+    }
+    writePersistedDecisions(filePath, next)
+    persisted = next
+    syncGlobalConfig()
+    return getState()
+  }
+
+  function dispose() {
+    releaseConfig?.()
+    releaseConfig = null
+    service = null
+  }
+
+  syncGlobalConfig()
+  return { getConfig, getState, save, setService, dispose }
+}
+
+const decisionActions = {
+  'decisions/read': {
+    fields: [],
+    run: (settings) => settings.getState(),
+  },
+  'decisions/save': {
+    fields: ['useDecisions', 'decisionsIncludeRepoBlocks', 'decisionTimeoutMs'],
+    run: (settings, args) => settings.save(args),
+  },
+}
+
+async function handleDecision(ctx, action, request) {
+  const body = await readRequest(request)
+  if (body instanceof Response) return body
+  if (!only(body, action.fields)) return invalid()
+  const settings = ctx.get?.('learnDecisionSettings')
+  if (!settings) return failure(503, 'DECISIONS_UNAVAILABLE', 'Decision settings service unavailable.')
+  try {
+    request.signal.throwIfAborted()
+    const value = await action.run(settings, body)
+    request.signal.throwIfAborted()
+    return Response.json({ ok: true, value }, { headers })
+  } catch (error) {
+    if (error?.status === 400) return failure(400, error.code || 'INVALID_REQUEST', error.message)
+    return failure(503, 'STORE_UNAVAILABLE', 'Decision settings unavailable.')
+  }
+}
+
 export function registerLearningApi(ctx) {
   for (const [path, action] of Object.entries(actions)) {
     ctx.effect(() => ctx.connection.fetch.register({
@@ -298,9 +525,26 @@ export function registerLearningApi(ctx) {
       fetch: request => handleTopic(ctx, action, request).catch(unavailable),
     }), `learn-anything.${path}`)
   }
+  for (const [path, action] of Object.entries(decisionActions)) {
+    ctx.effect(() => ctx.connection.fetch.register({
+      path: `/api/learn-anything/${path}`, methods: ['POST'], requestBody: 'streaming',
+      fetch: request => handleDecision(ctx, action, request).catch(unavailable),
+    }), `learn-anything.${path}`)
+  }
 }
 
 export function apply(ctx, config = {}) {
+  const logger = ctx.logger?.(name)
+  ctx.effect(() => useDecisionLogger(logger), 'learn-anything-ui.logger')
+  const decisionSettings = createDecisionSettingsController(ctx, config, { logger })
+  ctx.effect(() => () => decisionSettings.dispose(), 'learn-anything-ui.decisions-config')
+  ctx.provide?.('learnDecisionSettings', decisionSettings)
+  ctx.inject?.(['geminiDecisions'], scope => {
+    const svc = scope.geminiDecisions
+    decisionSettings.setService(svc)
+    scope.effect(() => useGeminiDecisions(svc), 'learn-anything-ui.geminiDecisions')
+    scope.effect(() => () => decisionSettings.setService(null), 'learn-anything-ui.geminiDecisions-clear')
+  })
   ctx.inject(['sessionController', 'sessionQuery', 'sessions'], scope => {
     const topics = createLearningTopics(scope, config)
     scope.effect(() => () => topics.close(), 'learn-anything.topic-registry')

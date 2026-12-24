@@ -6,6 +6,8 @@
         masterPreset: superagent-coordinator
         workerPreset: superagent-worker
         researcherPreset: superagent-researcher
+        useDecisions: false
+        decisionTimeoutMs: 3000
 
     - id: preset-superagent-coordinator
       name: '@deepseek-ai/dsh-agent-preset'

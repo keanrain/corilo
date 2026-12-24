@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { callDecisions, pickConfusablePartners, rerankMaterialBlocks, verifyHonesty } from '../src/host/decision.js'
-import { configureDecisions, getDecisionConfig, getGeminiDecisions, useGeminiDecisions, withDecisionConfig } from '../src/host/gemini-service.js'
+import { auditApprenticeFallback, callDecisions, pickConfusablePartners, rankPrereadBlocks, rerankMaterialBlocks, verifyHonesty } from '../src/host/decision.js'
+import { configureDecisions, getDecisionConfig, getDecisionStatus, getGeminiDecisions, useGeminiDecisions, withDecisionConfig } from '../src/host/gemini-service.js'
 import { ingestMaterial, materialSearch } from '../src/host/ingest.js'
 import { withWorkspaceWrite } from '../src/host/store.js'
 
@@ -34,7 +34,7 @@ function companion(reply) {
 }
 
 test('decisions are strictly opt-in, even when a companion is installed', async t => {
-  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 1200 })
+  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 3000 })
   assert.equal(getGeminiDecisions(), null)
   assert.equal(await callDecisions({ ...probe, config }), null)
   const service = companion(answers)
@@ -44,7 +44,7 @@ test('decisions are strictly opt-in, even when a companion is installed', async 
   assert.deepEqual(await verifyHonesty(claim), unchecked)
   assert.equal(await pickConfusablePartners({ primary, candidates }), null)
   t.after(configureDecisions({ enabled: 'false', includeRepoBlocks: 'false', timeoutMs: NaN }))
-  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 1200 })
+  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 3000 })
   assert.equal(await callDecisions(probe), null)
   assert.equal(service.calls.length, 0)
 })
@@ -241,3 +241,105 @@ test('external cancellation propagates AbortError and never opens the circuit', 
   }
   await assert.rejects(callDecisions({ ...probe, config, service, signal: immediate.signal }), { name: 'AbortError' })
 })
+
+test('timeout, malformed response and cooldown emit warn logs and record sanitized status', async t => {
+  let clock = 10_000
+  t.mock.method(Date, 'now', () => clock)
+  const warnings = []
+  const logger = { warn: msg => warnings.push(msg) }
+
+  const hanging = companion(() => new Promise(() => {}))
+  const secretProbe = { input: 'TOP_SECRET_LEARNER_CODE', questions: { one: { type: 'noul', instructions: 'Check' } } }
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(getDecisionStatus(hanging).ok, false)
+  assert.equal(getDecisionStatus(hanging).reason, 'timeout')
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /reason=timeout/)
+  assert.doesNotMatch(warnings[0], /TOP_SECRET_LEARNER_CODE/)
+
+  // First call inside cooldown warns once; repeated calls stay silent until cooldown ends
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(getDecisionStatus(hanging).reason, 'cooldown')
+  assert.equal(warnings.length, 2)
+  assert.match(warnings[1], /cooling down/)
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(warnings.length, 2)
+
+  const okService = companion(answers)
+  assert.ok(await callDecisions({ ...secretProbe, config, service: okService, logger }))
+  assert.equal(getDecisionStatus(okService).ok, true)
+  assert.equal(getDecisionStatus(okService).reason, 'ok')
+  assert.doesNotMatch(JSON.stringify(getDecisionStatus(okService)), /TOP_SECRET_LEARNER_CODE/)
+
+  const badService = companion({ one: { noul: 99 } })
+  assert.equal(await callDecisions({ ...secretProbe, config, service: badService, logger }), null)
+  assert.equal(getDecisionStatus(badService).reason, 'invalid_response')
+  assert.equal(warnings.length, 3)
+  assert.match(warnings[2], /malformed response/)
+})
+
+test('rankPrereadBlocks enforces opt-in, repo privacy guard, 20-block cap, and safe fallback', async () => {
+  const sampleBlocks = Array.from({ length: 22 }, (_, i) => ({
+    index: i,
+    title: `Block ${i}`,
+    loc: `p.${i + 1}`,
+    text: `synthetic block body ${i}`,
+  }))
+  const service = companion(({ questions }) => Object.fromEntries(
+    Object.keys(questions).map((key, i) => [key, { score: i === 7 ? 3 : i === 3 ? 2 : 0 }]),
+  ))
+
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks, config: { enabled: false }, service }), null)
+  assert.equal(await rankPrereadBlocks({ focus: '   ', materialKind: 'text', candidates: sampleBlocks, config, service }), null)
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'repo', candidates: sampleBlocks, config: { enabled: true, includeRepoBlocks: false }, service }), null)
+  assert.equal(service.calls.length, 0)
+
+  const ranked = await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks, limit: 2, config, service })
+  assert.deepEqual(ranked, [7, 3])
+  assert.equal(Object.keys(service.calls[0].body.questions).length, 20)
+  assert.doesNotMatch(service.calls[0].body.input, /synthetic block body 20/)
+
+  const repoRanked = await rankPrereadBlocks({ focus: 'goal', materialKind: 'repo', candidates: sampleBlocks.slice(0, 4), limit: 2, config: { enabled: true, includeRepoBlocks: true }, service: companion({ b_0: { score: 0 }, b_1: { score: 2 }, b_2: { score: 1 }, b_3: { score: 3 } }) })
+  assert.deepEqual(repoRanked, [3, 1])
+
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks.slice(0, 3), config, service: companion(() => { throw new Error('offline') }) }), null)
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks.slice(0, 3), config, service: companion({ b_0: { score: 9 } }) }), null)
+})
+
+test('auditApprenticeFallback checks opt-in, thresholds, and returns Chinese must warnings without expertAnswer', async () => {
+  const attempt = {
+    answer: '0',
+    confidence: 'low',
+    steps: [{ basis: 'note', text: 'COUNT ignores NULL', quoteOk: true }],
+    gaps: ['NULL rule unclear'],
+  }
+  const base = { kpTitle: 'COUNT 与 NULL', explanation: 'COUNT 数非空行。', task: '统计游客', attempt }
+  const unused = companion({ leaked_outside_knowledge: { noul: 0.99 }, explanation_has_gap: { noul: 0.99 } })
+  assert.equal(await auditApprenticeFallback({ ...base, config: { enabled: false }, service: unused }), null)
+  assert.equal(unused.calls.length, 0)
+
+  const leaked = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.80 }, explanation_has_gap: { noul: 0.2 } }),
+  })
+  assert.equal(leaked.verdict, 'leaked')
+  assert.equal(leaked.leaked, true)
+  assert.equal(leaked.gapExposed, false)
+  assert.equal(leaked.must.length, 1)
+  assert.equal(leaked.expertAnswer, undefined)
+  assert.match(leaked.must[0], /讲解之外/)
+
+  const gap = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.4 }, explanation_has_gap: { noul: 0.75 } }),
+  })
+  assert.equal(gap.verdict, 'gap_exposed')
+  assert.equal(gap.gapExposed, true)
+  assert.equal(gap.must.length, 1)
+  assert.match(gap.must[0], /关键规则或边界条件/)
+
+  const grounded = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.79 }, explanation_has_gap: { noul: 0.74 } }),
+  })
+  assert.equal(grounded.verdict, 'grounded')
+  assert.deepEqual(grounded.must, [])
+})
+

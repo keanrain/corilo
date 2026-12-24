@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+- 新增 `expect_restart`（将计划内重启中断的任务恢复为完成并回传主对话）与 `superagent_dismiss` / `tasks/dismiss`（仅清理已核实的终态失败项）。
+  Add `expect_restart` (recover planned-restart interruptions as completed with a Main relay) and `superagent_dismiss` / `tasks/dismiss` (dismiss verified terminal failed items only).
+- 接入可选（默认关闭）的宿主 `geminiDecisions`：支持 `/dispatch` 纯只读任务自动路由到 `researcher`、静默收尾分类定制提醒/升级，以及 `ready` 汇报轻量质量提示（写入 `relay_main` 负载，不阻塞完成状态、不改 SQLite 表结构）。
+  Add opt-in (disabled by default) host `geminiDecisions` support for read-only `/dispatch` routing to `researcher`, tailored silent turn-end nudges/escalation, and lightweight `ready` report quality notes attached to the `relay_main` payload without blocking completion or altering the SQLite schema.
+
 ## 0.9.0
 
 - 新建的可写任务默认使用独立目录。要修改当前项目，请用 `/dispatch --here` 或显式指定项目 `cwd`。定时任务和 Worker 的项目路径不会改变主对话的工作目录。

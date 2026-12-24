@@ -73,23 +73,27 @@ export async function selectInterleaveGroup({ course, kps, reviews, now, limit =
   const primary = due[0]
   if (!primary) {
     const fading = active.filter(kp => kp.freshness === 'fading').sort(urgency).slice(0, Math.min(2, limit))
-    return { dueCount: 0, primary: null, interleavePartners: [], fading }
+    return { dueCount: 0, primary: null, interleavePartners: [], fading, partnersFromDecisions: false }
   }
 
   const candidates = active.filter(kp => kp !== primary && (kp.capability.peakLevel >= 1 || kp.status !== 'unread'))
   candidates.sort((a, b) => relatedness(primary, b) - relatedness(primary, a) || compareId(a, b))
   const slots = Math.min(2, limit - 1)
   let interleavePartners = candidates.slice(0, slots)
-  if (slots && candidates.length > 5 && config?.enabled && typeof service?.decide === 'function') {
+  let partnersFromDecisions = false
+  if (slots && candidates.length > slots && config?.enabled && typeof service?.decide === 'function') {
     const choices = candidates.slice(0, 20)
     const ids = await pickConfusablePartners({
       primary: brief(primary), candidates: choices.map(brief), limit: 2, config, service, signal,
     })
     if (ids?.length) {
       const picked = [...new Set(ids)].map(id => choices.find(kp => kp.id === id)).filter(Boolean)
-      if (picked.length) interleavePartners = picked.slice(0, slots)
+      if (picked.length) {
+        interleavePartners = picked.slice(0, slots)
+        partnersFromDecisions = true
+      }
     }
   }
   const remaining = due.slice(1).filter(kp => !interleavePartners.includes(kp)).slice(0, limit - 1 - interleavePartners.length)
-  return { dueCount: due.length, primary, interleavePartners, remaining }
+  return { dueCount: due.length, primary, interleavePartners, remaining, partnersFromDecisions }
 }

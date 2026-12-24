@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { formatBlockCitation, loadMaterial, readMaterialJson } from './ingest.js'
+import { rankPrereadBlocks } from './decision.js'
 import { paths, withWorkspaceRead } from './store.js'
 
 const MAX_PROMPT_CHARS = 18000
@@ -179,12 +180,15 @@ function clusterSections(meta, blocksByN) {
  * Deterministic TOC-based pre-read fallback when subagents are unavailable,
  * lack `spawn`, fail, or time out.
  */
-export function buildLocalPrereadDraft(meta, blocks, { focus, maxNodes = DEFAULT_MAX_NODES } = {}) {
+export function buildLocalPrereadDraft(meta, blocks, { focus, maxNodes = DEFAULT_MAX_NODES, focusBlockIndices = null } = {}) {
   const metaBlocks = Array.isArray(meta?.blocks) ? meta.blocks : []
   const blocksByN = new Map((Array.isArray(blocks) ? blocks : []).map(b => [b?.n, b]))
   const targetNodes = clampNodes(maxNodes)
   const focusClean = oneLine(focus)
   const terms = focusTerms(focusClean)
+  const semanticIndices = Array.isArray(focusBlockIndices)
+    ? focusBlockIndices.filter(i => Number.isInteger(i) && i >= 0 && i < metaBlocks.length)
+    : []
 
   const sections = clusterSections(meta, blocksByN)
   const scored = metaBlocks.map((b, index) => ({
@@ -192,14 +196,17 @@ export function buildLocalPrereadDraft(meta, blocks, { focus, maxNodes = DEFAULT
     index,
     score: scoreFocusMatch(b, blocksByN.get(b.n)?.text, terms),
   }))
+  const semanticEntries = semanticIndices.map(index => scored[index]).filter(Boolean)
   const matched = scored.filter(entry => entry.score > 0)
-  const ordered = matched.length > 0
-    ? [...matched].sort((a, b) => b.score - a.score || a.index - b.index)
-    : scored
+  const ordered = semanticEntries.length > 0
+    ? [...semanticEntries, ...matched.filter(entry => !semanticIndices.includes(entry.index)).sort((a, b) => b.score - a.score || a.index - b.index)]
+    : matched.length > 0
+      ? [...matched].sort((a, b) => b.score - a.score || a.index - b.index)
+      : scored
 
   const nodeCount = Math.min(targetNodes, metaBlocks.length)
   const chosen = ordered.slice(0, nodeCount)
-  if (matched.length > 0 && chosen.length < nodeCount) {
+  if ((semanticEntries.length > 0 || matched.length > 0) && chosen.length < nodeCount) {
     const used = new Set(chosen.map(c => c.block.n))
     for (const entry of scored) {
       if (chosen.length >= nodeCount) break
@@ -234,9 +241,11 @@ export function buildLocalPrereadDraft(meta, blocks, { focus, maxNodes = DEFAULT
       ? `从「${nodes[0].title.slice(0, 36)}」起步`
       : '第 1 阶段起步'
 
-  const rationale = matched.length > 0
-    ? `目录与片段关键词优先匹配「${focusClean}」，先挑出 ${nodes.length} 个最直接相关的起步节点，学通后再按需展开后续章节。`
-    : `遵循滚动小路线原则，先从材料开篇最基础的 ${nodes.length} 个节点切入，避免一次铺开全书大纲。`
+  const rationale = semanticEntries.length > 0
+    ? `已结合语义相关性筛选「${focusClean}」，先挑出 ${nodes.length} 个最直接相关的起步节点，学通后再按需展开后续章节。`
+    : matched.length > 0
+      ? `目录与片段关键词优先匹配「${focusClean}」，先挑出 ${nodes.length} 个最直接相关的起步节点，学通后再按需展开后续章节。`
+      : `遵循滚动小路线原则，先从材料开篇最基础的 ${nodes.length} 个节点切入，避免一次铺开全书大纲。`
 
   return {
     overview,
@@ -304,19 +313,24 @@ export function sanitizePrereadOutput(raw, meta, maxNodes = DEFAULT_MAX_NODES) {
   }
 }
 
-function selectSampleBlocks(metaBlocks, blocksByN, focus) {
+function selectSampleBlocks(metaBlocks, blocksByN, focus, focusBlockIndices = null) {
   if (!metaBlocks.length) return []
   const terms = focusTerms(focus)
   const pickedIndices = new Set()
   // Always seed the opening blocks.
   for (let i = 0; i < Math.min(3, metaBlocks.length); i++) pickedIndices.add(i)
-  // Include top focus-matching blocks if focus was provided.
-  if (terms.length) {
+  // Prefer semantic focus-ranked blocks when available.
+  const semantic = Array.isArray(focusBlockIndices)
+    ? focusBlockIndices.filter(i => Number.isInteger(i) && i >= 0 && i < metaBlocks.length).slice(0, 4)
+    : []
+  for (const idx of semantic) pickedIndices.add(idx)
+  // Include top lexical focus-matching blocks if focus was provided and slots remain.
+  if (terms.length && semantic.length < 4) {
     const scored = metaBlocks
       .map((b, i) => ({ i, score: scoreFocusMatch(b, blocksByN.get(b.n)?.text, terms) }))
-      .filter(item => item.score > 0)
+      .filter(item => item.score > 0 && !pickedIndices.has(item.i))
       .sort((a, b) => b.score - a.score || a.i - b.i)
-    for (const item of scored.slice(0, 4)) pickedIndices.add(item.i)
+    for (const item of scored.slice(0, 4 - semantic.length)) pickedIndices.add(item.i)
   }
   // Spread remaining sample slots across the material up to 12 total samples.
   const targetSamples = Math.min(12, metaBlocks.length)
@@ -331,7 +345,7 @@ function selectSampleBlocks(metaBlocks, blocksByN, focus) {
  * Build a strictly bounded (`<= 18000` chars) prompt for the read-only pre-reader
  * subagent containing metadata, TOC, and sampled excerpts.
  */
-export function buildPrereadPrompt(meta, blocks, { focus, maxNodes } = {}) {
+export function buildPrereadPrompt(meta, blocks, { focus, maxNodes, focusBlockIndices } = {}) {
   const targetNodes = clampNodes(maxNodes)
   const metaBlocks = Array.isArray(meta?.blocks) ? meta.blocks : []
   const blocksByN = new Map((Array.isArray(blocks) ? blocks : []).map(b => [b?.n, b]))
@@ -377,7 +391,7 @@ export function buildPrereadPrompt(meta, blocks, { focus, maxNodes } = {}) {
   if (omittedToc > 0) tocLines.push(`... (${omittedToc} more blocks omitted from TOC)`)
   const tocSection = tocHeader + tocLines.join('\n') + '\n'
 
-  const sampleBlocks = selectSampleBlocks(metaBlocks, blocksByN, focusClean)
+  const sampleBlocks = selectSampleBlocks(metaBlocks, blocksByN, focusClean, focusBlockIndices)
   let excerptBudget = Math.max(0, MAX_PROMPT_CHARS - header.length - tocSection.length - excerptHeader.length - 32)
   const excerptBlocks = []
   if (sampleBlocks.length > 0 && excerptBudget > 80) {
@@ -431,6 +445,41 @@ function extractCandidate(settled) {
   }
 }
 
+function buildPrereadCandidates(metaBlocks, blocksByN, focus) {
+  const cap = 20
+  const terms = focusTerms(focus)
+  const picked = []
+  const seen = new Set()
+  const pushIndex = index => {
+    if (seen.has(index) || index < 0 || index >= metaBlocks.length || picked.length >= cap) return
+    seen.add(index)
+    const block = metaBlocks[index]
+    picked.push({
+      index,
+      title: block.title,
+      loc: block.loc,
+      text: blocksByN.get(block.n)?.text ?? '',
+    })
+  }
+  if (terms.length) {
+    const scored = metaBlocks
+      .map((b, i) => ({ i, score: scoreFocusMatch(b, blocksByN.get(b.n)?.text, terms) }))
+      .filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.i - b.i)
+    for (const item of scored) {
+      pushIndex(item.i)
+      if (picked.length >= cap) return picked
+    }
+  }
+  const target = Math.min(cap, metaBlocks.length)
+  for (let k = 0; k < target && picked.length < cap; k++) {
+    const idx = Math.min(metaBlocks.length - 1, Math.floor((k * metaBlocks.length) / target))
+    pushIndex(idx)
+  }
+  for (let i = 0; i < metaBlocks.length && picked.length < cap; i++) pushIndex(i)
+  return picked
+}
+
 /**
  * Run a bounded read-only subagent pre-read using DSH's `spawn` provider,
  * falling back deterministically to the local TOC draft whenever subagents are
@@ -446,14 +495,29 @@ export async function runSubagentPreread({
   maxNodes = DEFAULT_MAX_NODES,
   signal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  decisionService,
+  decisionConfig,
 }) {
   if (signal?.aborted) throw abortReason(signal)
   const targetNodes = clampNodes(maxNodes)
+  const metaBlocks = Array.isArray(meta?.blocks) ? meta.blocks : []
+  const blocksByN = new Map((Array.isArray(blocks) ? blocks : []).map(b => [b?.n, b]))
+  const focusBlockIndices = focus?.trim() && metaBlocks.length > 1
+    ? await rankPrereadBlocks({
+        focus,
+        materialKind: meta?.kind,
+        candidates: buildPrereadCandidates(metaBlocks, blocksByN, focus),
+        limit: 4,
+        signal,
+        ...(decisionService !== undefined ? { service: decisionService } : {}),
+        ...(decisionConfig !== undefined ? { config: decisionConfig } : {}),
+      })
+    : null
 
   const fallback = reason => ({
     mode: 'local_fallback',
     reason,
-    draft: buildLocalPrereadDraft(meta, blocks, { focus, maxNodes: targetNodes }),
+    draft: buildLocalPrereadDraft(meta, blocks, { focus, maxNodes: targetNodes, focusBlockIndices }),
   })
 
   if (
@@ -492,7 +556,7 @@ export async function runSubagentPreread({
   }
 
   try {
-    const promptText = buildPrereadPrompt(meta, blocks, { focus, maxNodes: targetNodes })
+    const promptText = buildPrereadPrompt(meta, blocks, { focus, maxNodes: targetNodes, focusBlockIndices })
     const parentDepth = Number.isSafeInteger(agent.session?.header?.delegationDepth)
       ? agent.session.header.delegationDepth
       : 0

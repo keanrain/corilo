@@ -4,12 +4,15 @@ import { NotesStore } from './storage.mjs';
 import { registerNotesApi } from './api.mjs';
 import { WorkspaceStore } from './workspace-store.mjs';
 import { registerWorkspaceApi } from './workspace-api.mjs';
+import { DEFAULT_DECISION_TIMEOUT_MS, rerankNoteSearchItems } from './decision.mjs';
 
 export const name = 'corilo-notes';
 export const inject = ['tools'];
 export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
   interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 对笔记搜索结果进行语义重排。查询词与命中片段可能含私密笔记，默认关闭。'),
+  decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
 });
 
 const string = { type: 'string', required: true };
@@ -23,7 +26,7 @@ const check = signal => signal?.throwIfAborted();
 
 // These tools use the same storage service as the notes UI. They do not
 // replace Harness filesystem tools or introduce a new permission/approval layer.
-export function noteTools(store) {
+export function noteTools(store, options = {}) {
   return [
     defineTool({
       name: 'corilo_notes_list', description: 'List all Markdown files with content versions, bounded to 2000 entries and 8 MiB. Prefer corilo_notes_browse for large libraries; read a note before editing.',
@@ -44,7 +47,20 @@ export function noteTools(store) {
     defineTool({
       name: 'corilo_notes_search', description: 'Search literal words in Markdown filenames and content using ripgrep. Results include snippets and line numbers; truncated=true means there are additional matches. Never changes notes.',
       parameters: { query: string }, output: output({ type: 'object', additionalProperties: true }),
-      async execute(args, exec) { check(exec.signal); return store.search({ ...args, signal: exec.signal }); },
+      async execute(args, exec) {
+        check(exec.signal);
+        const result = await store.search({ ...args, signal: exec.signal });
+        if (result?.items?.length > 1 && typeof options.getDecisions === 'function') {
+          const items = await rerankNoteSearchItems({
+            query: args.query,
+            items: result.items,
+            ...options.getDecisions(),
+            signal: exec.signal,
+          });
+          return { ...result, items };
+        }
+        return result;
+      },
     }),
     defineTool({
       name: 'corilo_notes_read', description: 'Read a Markdown note and its content version before editing it.',
@@ -72,6 +88,18 @@ export function noteTools(store) {
       parameters: { path: string, to: string, expected: string },
       output: output({ type: 'object', additionalProperties: true }),
       async execute(args, exec) { check(exec.signal); return store.rename({ ...args, signal: exec.signal }); },
+    }),
+    defineTool({
+      name: 'corilo_notes_move', description: 'Move a saved Markdown note to another relative path (including across directories, creating missing target folders). Read it first and pass that version. The destination must be absent; existing files are never overwritten. Does not update links or associations. A partial-completion failure requires checking both paths before any retry.',
+      parameters: { path: string, to: string, expected: string },
+      output: output({ type: 'object', additionalProperties: true }),
+      async execute(args, exec) { check(exec.signal); return store.move({ ...args, signal: exec.signal }); },
+    }),
+    defineTool({
+      name: 'corilo_notes_trash', description: 'Move a saved Markdown note into recoverable trash (.corilo-trash/ or configured recovery trash) with version verification. Read it first and pass that version. Use only when the user asks to remove or archive a note out of the active library.',
+      parameters: { path: string, expected: string },
+      output: output({ type: 'object', additionalProperties: true }),
+      async execute(args, exec) { check(exec.signal); return store.softTrash({ ...args, signal: exec.signal }); },
     }),
   ];
 }
@@ -144,8 +172,25 @@ function registerNoteCommand(ctx, store) {
 
 export async function apply(ctx, config) {
   const logger = ctx.logger('corilo-notes');
+  let decisionService = null;
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['geminiDecisions'], scope => {
+        decisionService = scope.geminiDecisions;
+        scope.effect?.(() => () => { decisionService = null; });
+      })?.catch?.(() => {});
+    } catch {}
+  }
+  const getDecisions = () => ({
+    config: {
+      enabled: config.useDecisions === true,
+      timeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
+    },
+    service: decisionService,
+    logger,
+  });
   const store = await NotesStore.open(config.root);
-  for (const tool of noteTools(store)) ctx.tools.register(tool);
+  for (const tool of noteTools(store, { getDecisions })) ctx.tools.register(tool);
   const workspace = await WorkspaceStore.open(store);
   await ctx.inject(['connection'], async scope => {
     registerNotesApi(scope, store, { workspace });

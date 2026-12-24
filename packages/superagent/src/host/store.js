@@ -573,7 +573,7 @@ export class SuperagentStore {
       : "status IN ('done', 'cancelled')";
     return this.transaction(() => {
       const finished = this.db
-        .prepare(`SELECT worker_session_id FROM tasks WHERE ${whereClause} AND worker_session_id IS NOT NULL`)
+        .prepare(`SELECT id, worker_session_id FROM tasks WHERE ${whereClause}`)
         .all();
       this.db
         .prepare(`DELETE FROM effects WHERE task_id IN (SELECT id FROM tasks WHERE ${whereClause})`)
@@ -583,6 +583,7 @@ export class SuperagentStore {
         .run();
       const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const row of finished) {
+        delMeta.run(`planned_restart:${row.id}`);
         if (row.worker_session_id) delMeta.run(`worker_parent:${row.worker_session_id}`);
       }
       return { count: res.changes, deleted: res.changes };
@@ -609,7 +610,9 @@ export class SuperagentStore {
     model,
     dedupeKey,
     role = 'worker',
+    expectRestart = false,
   } = {}, { tasksDir, researcherCwd } = {}) {
+    if (typeof expectRestart !== 'boolean') throw fail('expectRestart 必须是布尔值');
     const cleanTitle = cleanText(title, { max: 160, required: true, label: '任务标题' });
     const cleanBrief = cleanText(brief, { max: 20000, required: true, label: '任务说明' });
     const cleanRole = typeof role === 'string' && role.trim() ? role.trim() : 'worker';
@@ -659,9 +662,18 @@ export class SuperagentStore {
         now,
       );
 
+      if (expectRestart) {
+        this.setMeta(`planned_restart:${id}`, JSON.stringify({ expectRestart: true, createdAt: now }));
+      }
+
       this.enqueueEffect('launch_worker', id, { taskId: id });
-      return this.getTask(id);
+      return { ...this.getTask(id), expectRestart: Boolean(expectRestart) };
     });
+  }
+
+  isPlannedRestart(taskId) {
+    if (!taskId || typeof taskId !== 'string') return false;
+    return Boolean(this.getMeta(`planned_restart:${taskId}`, ''));
   }
 
   getTask(id) {
@@ -912,10 +924,11 @@ export class SuperagentStore {
     };
   }
 
-  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [], options = [] }) {
+  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [], options = [], qualityNote = '' }) {
     if (!REPORT_KINDS.includes(kind)) throw fail('汇报类型无效');
     const cleanSummary = cleanText(summary, { max: 12000, required: true, label: '汇报摘要' });
     const cleanAction = cleanText(humanAction, { max: 2000, required: false, label: '需要人工确认的问题' });
+    const cleanQualityNote = cleanText(qualityNote, { max: 500, required: false, label: '质量提示' });
     const cleanedArtifacts = cleanArtifacts(artifacts);
     const cleanedOptions = kind === 'blocked' ? cleanDecisionOptions(options) : cleanDecisionOptions(options || []);
     if (kind === 'blocked' && !cleanAction) {
@@ -986,6 +999,10 @@ export class SuperagentStore {
         taskId,
       );
 
+      if (kind === 'ready' || kind === 'failed' || kind === 'dropped') {
+        this.db.prepare('DELETE FROM meta WHERE key = ?').run(`planned_restart:${taskId}`);
+      }
+
       const updated = this.getTask(taskId);
       const report = hydrateReport(this.db.prepare('SELECT * FROM reports WHERE id = ?').get(reportId));
 
@@ -1003,6 +1020,7 @@ export class SuperagentStore {
           workerSessionId: updated.workerSessionId,
           totalTokens: updated.totalTokens,
           turns: updated.turns,
+          ...(cleanQualityNote ? { qualityNote: cleanQualityNote } : {}),
         });
       }
 
@@ -1120,6 +1138,47 @@ export class SuperagentStore {
         WHERE task_id = ? AND status IN ('pending', 'undelivered') AND kind IN ('launch_worker', 'deliver_worker')
       `).run(now, taskId);
 
+      this.db.prepare('DELETE FROM meta WHERE key = ?').run(`planned_restart:${taskId}`);
+
+      this.db.prepare(`
+        INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+        VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
+      `).run(`rep-${randomUUID().slice(0, 8)}`, taskId, cleanReason, now);
+
+      return this.getTask(taskId);
+    });
+  }
+
+  dismissTask(taskId, reason = '') {
+    const cleanReason = cleanText(reason, { max: 1000, required: false, label: '忽略原因' }) || '已核实并忽略失败记录';
+    const now = new Date().toISOString();
+
+    return this.transaction(() => {
+      const task = this.getTask(taskId);
+      if (!task) throw fail('任务不存在', 404);
+      if (task.status !== 'failed') {
+        throw fail('仅可忽略终态为失败（failed）的任务', 409);
+      }
+
+      this.db.prepare(`
+        UPDATE tasks
+        SET status = 'cancelled',
+            human_action = '',
+            decision_options_json = '[]',
+            last_summary = ?,
+            finished_at = COALESCE(finished_at, ?),
+            updated_at = ?
+        WHERE id = ?
+      `).run(cleanReason, now, now, taskId);
+
+      this.db.prepare(`
+        UPDATE effects
+        SET status = 'done', updated_at = ?
+        WHERE task_id = ? AND status IN ('pending', 'undelivered')
+      `).run(now, taskId);
+
+      this.db.prepare('DELETE FROM meta WHERE key = ?').run(`planned_restart:${taskId}`);
+
       this.db.prepare(`
         INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
         VALUES (?, ?, 'system', ?, '', '[]', '[]', ?)
@@ -1133,7 +1192,51 @@ export class SuperagentStore {
     const now = new Date().toISOString();
     return this.transaction(() => {
       const running = this.db.prepare("SELECT * FROM tasks WHERE status = 'running'").all().map(hydrateTask);
+      const delMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
       for (const task of running) {
+        if (this.isPlannedRestart(task.id)) {
+          const msg = '计划内主机重启已触发，服务已恢复运行；请核实目标状态。';
+          this.db.prepare(`
+            UPDATE tasks
+            SET status = 'done',
+                error = '',
+                human_action = '',
+                decision_options_json = '[]',
+                last_summary = ?,
+                finished_at = ?,
+                updated_at = ?
+            WHERE id = ?
+          `).run(msg, now, now, task.id);
+
+          this.db.prepare(`
+            UPDATE effects
+            SET status = 'done', updated_at = ?
+            WHERE task_id = ? AND status IN ('pending', 'undelivered') AND kind IN ('launch_worker', 'deliver_worker')
+          `).run(now, task.id);
+
+          delMeta.run(`planned_restart:${task.id}`);
+
+          this.db.prepare(`
+            INSERT INTO reports (id, task_id, kind, summary, human_action, artifacts_json, decision_options_json, created_at)
+            VALUES (?, ?, 'ready', ?, '', '[]', '[]', ?)
+          `).run(`rep-${randomUUID().slice(0, 8)}`, task.id, msg, now);
+
+          this.enqueueEffect('relay_main', task.id, {
+            taskId: task.id,
+            title: task.title,
+            role: task.role,
+            status: 'done',
+            kind: 'ready',
+            summary: msg,
+            humanAction: '',
+            options: [],
+            artifacts: task.artifacts,
+            workerSessionId: task.workerSessionId,
+            totalTokens: task.totalTokens,
+            turns: task.turns,
+          });
+          continue;
+        }
         const msg = '主机重启导致执行中断；请检查工作目录后决定是否重试。';
         this.db.prepare(`
           UPDATE tasks
