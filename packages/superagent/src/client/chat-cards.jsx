@@ -377,6 +377,10 @@ export function registerChatSlots(ctx, { NS, fallbackT, openSession, openLearnin
       'toolLabelGoals',
       (data) => data?.title || (Array.isArray(data?.goals) ? String(data.goals.length) : ''),
     ],
+    superagent_heartbeat_check: [
+      'toolLabelHeartbeatCheck',
+      (data, tr) => data?.muted ? tr('settingsHeartbeatMuteOn') : (data?.reason || ''),
+    ],
   };
 
   for (const [toolName, [labelKey, summarize]] of Object.entries(compactRows)) {

@@ -58,9 +58,10 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.9.1.tgz
 ## 调度与数据
 
 - **概览**提供快速提问栏、当前关注目标（`superagent_goals`）以及按「需要你处理、进行中、近期完成」分组的后台任务（已取消记录默认折叠）。主对话可通过 `superagent_dispatch`、`superagent_list`、`superagent_read` 派发与查询，通过 `superagent_message`、`superagent_retry`、`superagent_cancel`、`superagent_pause` 干预执行。
-- **定时**复用 DSH 调度，提供每日晨间简报、每周五周报与复盘和专题追踪雷达。并发上限、限额、工作目录、模型和暂停调度统一在 DSH 原生设置的 **SuperAgent** 分区管理。`maxConcurrent` 默认 3，范围 1–20。
+- **定时**复用 DSH 调度，提供每日晨间简报、每周五周报与复盘和专题追踪雷达。并发上限、限额、工作目录、模型、暂停调度、定时心跳静音阀（`heartbeatMuteValve`，默认关闭）和宿主零唤醒感知（`heartbeatHostWatch`，默认关闭；`heartbeatPollMinutes` 默认 `15`，范围 `1–1440`）统一在 DSH 原生设置的 **SuperAgent** 分区管理。`maxConcurrent` 默认 3，范围 1–20。注意：`cordis.patch.yml` 中的 `maxConcurrent`、`heartbeatMuteValve`、`heartbeatHostWatch` 与 `heartbeatPollMinutes` 仅在首次初始化空 SQLite 数据库时写入默认值（`INSERT OR IGNORE`），后续修改以数据库及设置页／API 为准。
+- **静音阀与宿主感知**：开启 `heartbeatMuteValve` 后会动态向绑定的主对话暴露 `superagent_heartbeat_check` 工具（关闭或宿主不支持工具集切换时自动隐藏；剧本仅在该工具可用时调用）。开启 `heartbeatHostWatch` 后，宿主在后台按间隔比对状态快照（运行中任务的 `updated_at` 用量刷新不会触发误唤醒，未变化的收件箱项受提醒冷却约束），仅在出现实质变更或待处理事项时通过 `sessionController.prompt`（`mode: "queue"`）向已绑定且未归档的主对话投递脱敏观察摘要，绝不自动新建会话或占用定时任务槽位。
 - 新版 Corilo 启动器设置 `CORILO_INSTANCE_ROOT` 时，数据库位于实例的 `data/superagent/superagent.sqlite`，默认记忆位于 `assistant/memory.md`。显式 `root` 优先。旧实例按[启动器指南](https://github.com/keanrain/corilo/blob/main/launcher/README.md)离线迁移，主对话工作区关联规则保持原样。
-- 独立安装默认在 `~/.dsh/corilo-superagent/`，`superagent.db` 保存队列、关注目标、报告和设置。`memory.md` 可用 `superagent_memory_read` 与 `superagent_memory_update` 维护长期偏好。备份时还要包含自定义记忆路径、工作资料和 DSH 会话与调度数据。
+- 独立安装默认在 `~/.dsh/corilo-superagent/`，`superagent.db` 保存队列、关注目标、报告和设置。`memory.md` 可用 `superagent_memory_read` 与 `superagent_memory_update`（支持 `append`、`correct`、`archive`、`replace`；`correct`/`archive` 会连同缩进续行一并移入 `## Archived`，且提示词摘要会自动忽略归档区）维护长期偏好。备份时还要包含自定义记忆路径、工作资料和 DSH 会话与调度数据。
 
 ### 旧库离线迁移
 
@@ -100,6 +101,8 @@ Install Tutor `0.4.0-alpha.14` in the same DSH Web profile to open topics, resum
 With the new Corilo launcher's `CORILO_INSTANCE_ROOT`, the database lives in `data/superagent/superagent.sqlite` and default memory in `assistant/memory.md`. An explicit `root` takes precedence. See the [offline migration guide](https://github.com/keanrain/corilo/blob/main/launcher/README.en.md). Main chat workspace behavior is unchanged.
 
 The standalone default data directory is `~/.dsh/corilo-superagent/`. Back up `superagent.db`, the configured Markdown memory file, workspaces and DSH state together.
+
+`heartbeatMuteValve` (default `false`), `heartbeatHostWatch` (default `false`), and `heartbeatPollMinutes` (default `15`, range `1–1440`) are managed in native DSH Settings (**SuperAgent**). Values in `cordis.patch.yml` (`maxConcurrent`, `heartbeatMuteValve`, `heartbeatHostWatch`, `heartbeatPollMinutes`) only seed a fresh SQLite database on first startup (`INSERT OR IGNORE`); subsequent changes live in SQLite and are edited via Settings or the API. Enabling `heartbeatMuteValve` dynamically exposes `superagent_heartbeat_check` on the bound Main chat (playbooks call it only when available). Enabling `heartbeatHostWatch` runs background state snapshot diffs (ignoring worker `updated_at` usage churn and throttling unchanged inbox reminders) and delivers sanitized observations solely via `sessionController.prompt` (`mode: "queue"`) to the bound non-archived Main chat without creating sessions or occupying schedule slots. `superagent_memory_update` supports `append`, `correct`, `archive`, and `replace`; `correct` and `archive` move bullets together with indented continuation lines into `## Archived`, which prompt excerpts omit.
 
 ### Task files
 
