@@ -1,7 +1,7 @@
 /** Tools mounted only in the learn-tutor preset. The host owns sessions and scheduling. */
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z as zod } from 'zod'
@@ -12,11 +12,13 @@ import {
   useGeminiDecisions,
   withDecisionConfig,
 } from './gemini-service.js'
+import { instanceLayout } from './instance.js'
 import { computeLearnStats, DOMAINS, kpFreshnessMap, KP_STATUSES, normalizeCourse, normalizeKp } from './model.js'
 import { createReminders } from './reminder.js'
 import { emptyReviews, selectInterleaveGroup } from './review.js'
 import { detectBackend, listKps, paths, readJson, withWorkspaceRead } from './store.js'
 import { titleAfterGoal } from './title.js'
+import { standaloneTopicsRoot } from './topics.js'
 import { checkPracticeEvidence, registerPractice } from './practice.js'
 import { ALL_TOOLS, APPRENTICE_TOOLS, INGEST_TOOLS, PREREAD_TOOLS, withToolTransaction } from './tools.js'
 import { resolveSourceTargets } from './ingest.js'
@@ -79,13 +81,36 @@ export function extractRecentTurnSnippet(session, maxChars = 2200) {
 const learnPath = /(?:^|[\\/])\.learn(?:[\\/]|$)/i
 const blocked = '.learn/ holds the learning record. Use the learning tools for updates and playground/ for experiments.'
 
+function isWithinDir(parent, candidate) {
+  const rel = relative(parent, candidate)
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep))
+}
+
+function isProtectedLearnTarget(resolvedPath) {
+  if (learnPath.test(resolvedPath)) return true
+  const normalized = resolve(resolvedPath)
+  try {
+    const layout = instanceLayout()
+    if (layout?.records && isWithinDir(layout.records, normalized)) return true
+  } catch {}
+  try {
+    const topicsRoot = standaloneTopicsRoot()
+    for (const base of ['topics.sqlite', 'decisions.json']) {
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        if (normalized === join(topicsRoot, base + suffix)) return true
+      }
+    }
+  } catch {}
+  return false
+}
+
 // Match dsh-fs-local's home expansion and physical parent traversal on POSIX.
 // Collapsing ".." before resolving a symlink can miss its target's real parent.
 function protectedPath(current, file) {
   if (file.startsWith('~/') || file.startsWith('~' + sep)) file = homedir() + file.slice(1)
   let path = process.platform === 'win32' ? resolve(current, file)
     : isAbsolute(file) ? file : current + sep + file
-  if (learnPath.test(path)) return true
+  if (isProtectedLearnTarget(path)) return true
   try {
     // New files and directories inherit the nearest existing ancestor's identity.
     while (!lstatSync(path, { throwIfNoEntry: false })) {
@@ -93,7 +118,7 @@ function protectedPath(current, file) {
       if (parent === path) return false
       path = parent
     }
-    return learnPath.test(realpathSync.native(path))
+    return isProtectedLearnTarget(realpathSync.native(path))
   } catch {
     // A dangling link or unreadable ancestor cannot be safely resolved.
     return true
@@ -113,12 +138,15 @@ function protectLearningData(ctx, exec) {
   // shell modifications only. Indirect scripts still depend on native policy and backups.
   const command = args?.command
   if (typeof command !== 'string') return
-  const shellWrite = />|\b(?:rm|rmdir|mv|cp|dd|tee|touch|mkdir|truncate|chmod|chown|ln|sqlite3)\b|\bsed\s+-\w*i/i
+  const shellWrite = />|\b(?:rm|rmdir|mv|cp|dd|tee|touch|mkdir|truncate|chmod|chown|ln|sqlite3|install|rsync|patch|unzip|tar)\b|\bsed\s+-\w*i|\bfind\b[^\n;|&]*-(?:delete|exec|execdir)\b|\bgit\s+(?:clean|checkout|reset|restore)\b|\b(?:curl|wget)\b[^\n;|&]*(?:\s-[oO]\b|--output\b)/i
   const powershellWrite = /\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|New|Copy|Rename|Set)-Item)\b/i
-  const scriptWrite = /\b(?:writeFileSync|writeFile|write_text|write_bytes|unlink|rename)\b|\bopen\s*\([^)]*,\s*['"][wax]/i
-  if (!shellWrite.test(command) && !powershellWrite.test(command) && !scriptWrite.test(command)) return
+  const scriptWrite = /\b(?:writeFileSync|writeFile|write_text|write_bytes|unlink|rename|rmSync|rmdirSync|unlinkSync|appendFileSync|appendFile|copyFileSync|copyFile|truncateSync|truncate|openSync|createWriteStream|rmtree|os\.remove|os\.unlink|DatabaseSync|sqlite3?)\b|\bopen\s*\([^)]*,\s*['"][wax]/i
+  const inlineInterpreter = /\b(?:node|python3?|perl|ruby|php|bash|sh|zsh|dash)\b/i
+  const targetPattern = /(?:^|\W)(?:\.learn|learner\.sqlite|topics\.sqlite|decisions\.json)(?:[\\/\s'"`.;|&)]|$)/i
   const workdir = typeof args.workdir === 'string' ? args.workdir : '.'
-  if (/(?:^|\W)\.learn(?:[\\/\s'"\x60;|&)]|$)/i.test(command) || protectedPath(current, workdir)) return blocked
+  const touchesProtected = targetPattern.test(command) || protectedPath(current, workdir)
+  if (!shellWrite.test(command) && !powershellWrite.test(command) && !scriptWrite.test(command) && !(inlineInterpreter.test(command) && touchesProtected)) return
+  if (touchesProtected) return blocked
 }
 
 const output = {

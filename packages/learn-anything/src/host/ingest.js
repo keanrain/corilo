@@ -4,8 +4,9 @@
  * reads only the blocks it needs and cites them by id (e.g. `m-ab12#7`).
  * @module learn-anything/ingest
  */
-import { readFile, stat, readdir, lstat } from 'node:fs/promises'
+import { open, readFile, stat, readdir, lstat } from 'node:fs/promises'
 import { join, resolve, relative, extname, basename, isAbsolute, posix, sep } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { unzipSync, strFromU8 } from 'fflate'
 import * as store from './store.js'
 import { blockHash, createMaterialIndexer, rankIndexed, searchTerms } from './material-search.js'
@@ -14,7 +15,11 @@ import { withGitRepository } from './repo-git.js'
 import { rerankMaterialBlocks } from './decision.js'
 
 export const BLOCK_CHARS = 4000
-const MAX_FILE_BYTES = 200 * 1024 * 1024
+const MAX_BYTES_BY_KIND = {
+  text: 16 * 1024 * 1024,
+  epub: 64 * 1024 * 1024,
+  pdf: 64 * 1024 * 1024,
+}
 const READ_LIMIT = 24000
 
 /* ---------- text helpers ---------- */
@@ -231,50 +236,48 @@ export function parseEpub(bytes) {
   return { title, sections }
 }
 
-/** PDF → sections by outline when it has one, else by groups of pages. */
-export async function parsePdf(bytes) {
-  const { getDocumentProxy, extractText } = await import('unpdf')
-  const pdf = await getDocumentProxy(new Uint8Array(bytes))
-  const { totalPages, text } = await extractText(pdf, { mergePages: false })
-  const pages = text.map((t) => t.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim())
-  if (!pages.some((p) => p.length > 0)) {
-    throw new Error('this PDF has no extractable text (likely scanned images); OCR is not supported yet — ask the learner for a text version')
-  }
-  const starts = await outlineStarts(pdf)
-  let sections
-  if (starts.length >= 2) {
-    sections = starts.map((s, i) => {
-      const end = (starts[i + 1]?.page ?? totalPages + 1) - 1
-      const last = Math.max(s.page, end)
-      return { title: s.title, loc: `p.${s.page}–${last}`, text: pages.slice(s.page - 1, last).join('\n\n') }
+/** PDF → sections by outline when it has one, else by groups of pages, parsed off the main thread. */
+export async function parsePdf(bytes, { signal, timeoutMs = 60_000 } = {}) {
+  signal?.throwIfAborted()
+  const copy = new Uint8Array(bytes)
+  const workerUrl = new URL('./pdf-worker.js', import.meta.url)
+  return new Promise((resolvePromise, rejectPromise) => {
+    let settled = false
+    const worker = new Worker(workerUrl, { workerData: copy, transferList: [copy.buffer] })
+    const cleanup = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const finish = (err, value) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      void worker.terminate()
+      if (err) rejectPromise(err)
+      else resolvePromise(value)
+    }
+    const onAbort = () => {
+      const reason = signal.reason?.name === 'AbortError'
+        ? signal.reason
+        : new DOMException('PDF parsing cancelled by caller', 'AbortError')
+      finish(reason)
+    }
+    const timer = setTimeout(() => {
+      finish(new Error(`PDF parsing exceeded ${Math.round(timeoutMs / 1000)} seconds`))
+    }, timeoutMs)
+    timer.unref?.()
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
+    worker.once('message', (msg) => {
+      if (msg?.ok) finish(null, msg.result)
+      else finish(new Error(msg?.message || 'PDF parsing failed'))
     })
-    if (starts[0].page > 1) sections.unshift({ title: '前置页', loc: `p.1–${starts[0].page - 1}`, text: pages.slice(0, starts[0].page - 1).join('\n\n') })
-  } else {
-    sections = []
-    for (let i = 0; i < pages.length; i += 5) {
-      const last = Math.min(i + 5, pages.length)
-      sections.push({ title: `第 ${i + 1}–${last} 页`, loc: `p.${i + 1}–${last}`, text: pages.slice(i, last).join('\n\n') })
-    }
-  }
-  return { title: '', sections: sections.filter((s) => s.text.trim()) }
-}
-
-async function outlineStarts(pdf) {
-  try {
-    const outline = await pdf.getOutline()
-    if (!outline?.length) return []
-    const starts = []
-    for (const item of outline) {
-      let dest = item.dest
-      if (typeof dest === 'string') dest = await pdf.getDestination(dest)
-      if (!Array.isArray(dest) || !dest[0]) continue
-      const index = typeof dest[0] === 'number' ? dest[0] : await pdf.getPageIndex(dest[0])
-      starts.push({ title: item.title.trim() || `第 ${index + 1} 页`, page: index + 1 })
-    }
-    return starts.sort((a, b) => a.page - b.page).filter((s, i, all) => i === 0 || s.page !== all[i - 1].page)
-  } catch {
-    return []
-  }
+    worker.once('error', (error) => finish(error))
+    worker.once('exit', (code) => {
+      if (!settled) {
+        finish(new Error(code === 0 ? 'PDF worker exited without result' : `PDF worker exited with code ${code}`))
+      }
+    })
+  })
 }
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.learn', 'dist', 'build', 'out', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.next', '.cache', 'coverage', '.idea', '.vscode'])
@@ -375,6 +378,36 @@ export function parseBlockRef(ref, fallbackId) {
   return { id, n: Number(m[2]) }
 }
 
+async function readFileBounded(abs, maxBytes, signal) {
+  const fh = await open(abs, 'r')
+  try {
+    const fdStat = await fh.stat()
+    if (!fdStat.isFile() || fdStat.nlink !== 1) {
+      throw new Error('material file must be an ordinary unlinked file')
+    }
+    if (fdStat.size > maxBytes) {
+      throw new Error(`file is too large (${Math.round(fdStat.size / 1048576)} MiB, limit ${Math.round(maxBytes / 1048576)} MiB)`)
+    }
+    const chunkSize = 64 * 1024
+    const chunks = []
+    let total = 0
+    for (;;) {
+      signal?.throwIfAborted()
+      const buf = Buffer.allocUnsafe(chunkSize)
+      const { bytesRead } = await fh.read(buf, 0, chunkSize, null)
+      if (bytesRead === 0) break
+      total += bytesRead
+      if (total > maxBytes) {
+        throw new Error(`file grew beyond the ${Math.round(maxBytes / 1048576)} MiB limit while reading`)
+      }
+      chunks.push(bytesRead === chunkSize ? buf : buf.subarray(0, bytesRead))
+    }
+    return Buffer.concat(chunks, total)
+  } finally {
+    await fh.close()
+  }
+}
+
 export const ingestMaterial = {
   name: 'ingest_material',
   managesTransaction: true,
@@ -405,11 +438,13 @@ export const ingestMaterial = {
       kind = 'repo'
       parsed = await parseRepo(abs)
     } else {
+      if (!info.isFile()) throw new Error(`unsupported file entry (expected regular file or directory): ${args.path}`)
       kind = KIND_BY_EXT[extname(abs).toLowerCase()]
       if (!kind) throw new Error(`unsupported file type ${extname(abs) || '(none)'}: supported are .pdf, .epub, .txt, .md, and directories (code repositories)`)
-      if (info.size > MAX_FILE_BYTES) throw new Error(`file is too large (${Math.round(info.size / 1048576)} MiB, limit ${MAX_FILE_BYTES / 1048576} MiB)`)
-      const bytes = await readFile(abs)
-      if (kind === 'pdf') parsed = await parsePdf(bytes)
+      const maxBytes = MAX_BYTES_BY_KIND[kind]
+      if (info.size > maxBytes) throw new Error(`file is too large (${Math.round(info.size / 1048576)} MiB, limit ${Math.round(maxBytes / 1048576)} MiB)`)
+      const bytes = await readFileBounded(abs, maxBytes, env.signal)
+      if (kind === 'pdf') parsed = await parsePdf(bytes, { signal: env.signal })
       else if (kind === 'epub') parsed = parseEpub(new Uint8Array(bytes))
       else parsed = { title: '', sections: parseText(decodeText(bytes), basename(abs)) }
     }
