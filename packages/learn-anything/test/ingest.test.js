@@ -293,3 +293,18 @@ test('material citations format and resolve to readable titles across tools, sna
   } finally { await cleanup() }
 })
 
+test('ingest enforces per-kind size limits and parsePdf honors AbortSignal cancellation', async () => {
+  const { parsePdf } = await import('../src/host/ingest.js')
+  const { truncate } = await import('node:fs/promises')
+  const { env, cleanup } = await workspace()
+  try {
+    const bigTxt = join(env.cwd, 'huge.txt')
+    await writeFile(bigTxt, '')
+    await truncate(bigTxt, 17 * 1024 * 1024)
+    await assert.rejects(ingestMaterial.execute({ path: 'huge.txt' }, env), /limit 16 MiB/)
+
+    const aborted = new AbortController()
+    aborted.abort(new DOMException('cancelled', 'AbortError'))
+    await assert.rejects(parsePdf(makePdf('Hello'), { signal: aborted.signal }), { name: 'AbortError' })
+  } finally { await cleanup() }
+})

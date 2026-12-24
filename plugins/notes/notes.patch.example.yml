@@ -7,3 +7,5 @@
         root: /absolute/path/to/knowledge
         # useDecisions: false
         # decisionTimeoutMs: 3000
+        # enableIngestionTools: true
+        # enableAuditTools: false

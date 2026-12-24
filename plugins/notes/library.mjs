@@ -312,3 +312,37 @@ export async function searchNotes(store, { query, signal } = {}) {
   }
   return { items: items.slice(0, libraryLimits.results), truncated: items.length > libraryLimits.results };
 }
+
+export function diversifySearchItems(items, { maxPerFile = 2 } = {}) {
+  if (!Array.isArray(items) || items.length <= 1) return items;
+  const cap = Number.isInteger(maxPerFile) && maxPerFile >= 1 ? maxPerFile : 2;
+  const counts = new Map();
+  const primary = [];
+  const overflow = [];
+  for (const item of items) {
+    const key = item?.path ?? '';
+    const seen = counts.get(key) ?? 0;
+    if (seen < cap) {
+      counts.set(key, seen + 1);
+      primary.push(item);
+    } else {
+      overflow.push(item);
+    }
+  }
+  return [...primary, ...overflow];
+}
+
+export function orderEdgeWeighted(items, { windowSize = 12 } = {}) {
+  if (!Array.isArray(items) || items.length <= 3) return items;
+  const size = Math.min(items.length, Number.isInteger(windowSize) && windowSize >= 4 ? windowSize : 12);
+  const head = items.slice(0, size);
+  const tail = items.slice(size);
+  const left = [];
+  const right = [];
+  for (let i = 0; i < head.length; i++) {
+    if (i % 2 === 0) left.push(head[i]);
+    else right.unshift(head[i]);
+  }
+  return [...left, ...right, ...tail];
+}
+

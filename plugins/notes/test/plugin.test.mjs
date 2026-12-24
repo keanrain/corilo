@@ -22,7 +22,7 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const fiber=await ctx.plugin(notes,{root});
-  assert.equal(ctx.tools.getAll().length,9);
+  assert.equal(ctx.tools.getAll().length,12);
   const pipeline=new ToolExecutionPipeline(ctx, ctx.tools);
   let callId=0;
   const call=async(name,args,signal=new AbortController().signal)=>{
@@ -105,7 +105,7 @@ test('registers the notes root as a DSH workspace through the optional workspace
   const { ctx, root } = await bootWithWorkspaceController(t, { create: async request => { calls.push(request); return { workspace: { id: 'w' }, created: true }; } });
   await waitFor(() => calls.length > 0, 'workspace create');
   assert.deepEqual(calls, [{ path: root }]);
-  assert.equal(ctx.tools.getAll().length, 9);
+  assert.equal(ctx.tools.getAll().length, 12);
 });
 
 test('the configuration rejects removed and unknown interfaces', () => {
@@ -115,7 +115,7 @@ test('the configuration rejects removed and unknown interfaces', () => {
 
 test('works unchanged when workspaceController is absent', async t => {
   const { ctx } = await bootWithWorkspaceController(t, null);
-  assert.equal(ctx.tools.getAll().length, 9);
+  assert.equal(ctx.tools.getAll().length, 12);
 });
 
 test('a failing workspace registration only warns and keeps the tools', async t => {
@@ -123,9 +123,9 @@ test('a failing workspace registration only warns and keeps the tools', async t 
   const { ctx } = await bootWithWorkspaceController(t, { create: async () => { attempted++; throw new Error('boom'); } });
   await waitFor(() => attempted > 0, 'workspace create attempt');
   await new Promise(resolve => setTimeout(resolve, 50));
-  assert.equal(ctx.tools.getAll().length, 9);
+  assert.equal(ctx.tools.getAll().length, 12);
   const sync = await bootWithWorkspaceController(t, { create() { throw new Error('sync boom'); } });
-  assert.equal(sync.ctx.tools.getAll().length, 9);
+  assert.equal(sync.ctx.tools.getAll().length, 12);
 });
 
 test('a default installation serves only Files.md', async t => {
@@ -141,7 +141,7 @@ test('a default installation serves only Files.md', async t => {
   const routes = new Map();
   ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
   await ctx.plugin(notes, { root });
-  assert.equal(ctx.tools.getAll().length, 9);
+  assert.equal(ctx.tools.getAll().length, 12);
   await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');
   const identity = await (await routes.get('/api/corilo-notes/identity').fetch(new Request('http://host/api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))).json();
   assert.equal(identity.value.interface, 'filesmd');
@@ -167,7 +167,7 @@ test('/note host command creates and appends timestamped entries to Later.md wit
     },
   });
   const fiber = await ctx.plugin(notes, { root });
-  assert.equal(ctx.tools.getAll().length, 9);
+  assert.equal(ctx.tools.getAll().length, 12);
   await waitFor(() => registered.has('note'), '/note command registration');
   const command = registered.get('note');
   assert.equal(command.name, 'note');
@@ -839,3 +839,81 @@ test('corilo_notes_search reranks via optional geminiDecisions only when useDeci
   assert.equal(reranked.value.items[0].path, 'z-answer.md');
   await enabledFiber.dispose();
 });
+
+test('corilo_notes_search applies per-file diversity before reranking and edge-weighted ordering unless raw=true', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-diversity-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  let decideCalls = 0;
+  let seenPaths = [];
+  ctx.provide('geminiDecisions', {
+    async decide(request) {
+      decideCalls++;
+      const parsed = JSON.parse(request.input);
+      seenPaths = parsed.hits.map(hit => hit.path);
+      const answers = {};
+      parsed.hits.forEach((hit, i) => {
+        // Put z-target.md first (score 3) and b-second.md second (score 2)
+        answers[`h_${i}`] = { score: hit.path === 'z-target.md' ? 3 : hit.path === 'b-second.md' ? 2 : 0, confidence: 0.9 };
+      });
+      return { answers };
+    },
+  });
+
+  const fiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  // Noisy first file with 25 matches must not starve later files out of top-20 rerank window.
+  await call('corilo_notes_save', { path: 'a-noisy.md', text: Array.from({ length: 25 }, (_, i) => `needle line ${i + 1}`).join('\n'), expected: null });
+  await call('corilo_notes_save', { path: 'b-second.md', text: 'needle key context', expected: null });
+  await call('corilo_notes_save', { path: 'c-third.md', text: 'needle extra', expected: null });
+  await call('corilo_notes_save', { path: 'z-target.md', text: 'needle best answer', expected: null });
+
+  const ordered = await call('corilo_notes_search', { query: 'needle' });
+  assert.equal(ordered.isError, false, JSON.stringify(ordered));
+  assert.equal(ordered.value.ordering, 'edge_weighted');
+  assert.equal(decideCalls, 1);
+  assert.ok(seenPaths.includes('z-target.md'), 'diversity cap keeps z-target.md inside top-20 rerank window');
+  assert.ok(seenPaths.includes('b-second.md'), 'diversity cap keeps b-second.md inside top-20 rerank window');
+  assert.equal(ordered.value.items[0].path, 'z-target.md', 'rank 0 stays at start');
+  assert.equal(ordered.value.items[0].rank, 1);
+  assert.equal(ordered.value.items[11].path, 'b-second.md', 'rank 1 placed at end of edge-weighted window');
+  assert.equal(ordered.value.items[11].rank, 2);
+
+  // raw: true returns exact file order without calling geminiDecisions.
+  const rawRes = await call('corilo_notes_search', { query: 'needle', raw: true });
+  assert.equal(rawRes.isError, false, JSON.stringify(rawRes));
+  assert.equal(rawRes.value.ordering, 'raw');
+  assert.equal(decideCalls, 1, 'raw=true skips semantic reranking');
+  assert.equal(rawRes.value.items[0].path, 'a-noisy.md');
+  assert.equal(rawRes.value.items[24].path, 'a-noisy.md');
+
+  await fiber.dispose();
+
+  // Without semantic reranking (useDecisions: false), default returns ordering='diversified' without U-shape scrambling or rank.
+  const offlineFiber = await ctx.plugin(notes, { root, useDecisions: false });
+  const divRes = await call('corilo_notes_search', { query: 'needle' });
+  assert.equal(divRes.isError, false, JSON.stringify(divRes));
+  assert.equal(divRes.value.ordering, 'diversified');
+  assert.equal(divRes.value.items[0].path, 'a-noisy.md');
+  assert.equal(divRes.value.items[2].path, 'b-second.md');
+  assert.equal(divRes.value.items[3].path, 'c-third.md');
+  assert.equal(divRes.value.items[4].path, 'z-target.md');
+  assert.equal(divRes.value.items[0].rank, undefined);
+  await offlineFiber.dispose();
+});
+

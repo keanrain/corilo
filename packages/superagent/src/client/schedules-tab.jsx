@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   CalendarClock,
   Check,
+  Eye,
+  EyeOff,
   History,
   Pause,
   Pencil,
@@ -59,6 +63,8 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
   // A playbook update and a manual edit of its schedule share the same lock.
   const pending = useRef(new Set());
   const [busyIds, setBusyIds] = useState(new Set());
+  const [togglingMute, setTogglingMute] = useState(false);
+  const [togglingHostWatch, setTogglingHostWatch] = useState(false);
   const cleaning = busyIds.has('__clean_inactive__');
 
   function begin(id) {
@@ -346,6 +352,36 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
     }
   }
 
+  async function toggleHeartbeatMute() {
+    if (togglingMute) return;
+    const next = !(data?.heartbeat?.enabled ?? data?.settings?.heartbeatMuteValve);
+    setTogglingMute(true);
+    try {
+      await apiCall('settings/update', { heartbeatMuteValve: next });
+      emitMutated({ kind: 'settings' });
+      onNotify?.(t(next ? 'heartbeatMuteEnabledToast' : 'heartbeatMuteDisabledToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingMute(false);
+    }
+  }
+
+  async function toggleHostWatch() {
+    if (togglingHostWatch) return;
+    const next = !(data?.heartbeat?.hostWatch?.enabled ?? data?.settings?.heartbeatHostWatch);
+    setTogglingHostWatch(true);
+    try {
+      await apiCall('settings/update', { heartbeatHostWatch: next });
+      emitMutated({ kind: 'settings' });
+      onNotify?.(t(next ? 'hostWatchEnabledToast' : 'hostWatchDisabledToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingHostWatch(false);
+    }
+  }
+
   if (!data?.scheduleAvailable) {
     return (
       <div className="corilo-sa-empty">
@@ -356,8 +392,79 @@ export function SchedulesTab({ data, isZh = true, t, onNotify, onError }) {
     );
   }
 
+  const muteEnabled = Boolean(data?.heartbeat?.enabled ?? data?.settings?.heartbeatMuteValve);
+  const muteTotalChecks = data?.heartbeat?.totalChecks ?? 0;
+  const muteCount = data?.heartbeat?.mutedCount ?? 0;
+  const hostWatch = data?.heartbeat?.hostWatch || {};
+  const hostWatchEnabled = Boolean(hostWatch.enabled ?? data?.settings?.heartbeatHostWatch);
+  const hostWatchTotalTicks = hostWatch.totalTicks ?? 0;
+  const hostWatchSilentTicks = hostWatch.silentTicks ?? 0;
+  const hostWatchWakeCount = hostWatch.wakeCount ?? 0;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <section className="corilo-sa-settings-card" style={{ padding: '12px 16px' }}>
+        <div className="corilo-sa-settings-row">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: '1 1 240px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong>{t('settingsHeartbeatMuteLabel')}</strong>
+              <span className="corilo-sa-pill" data-tone={muteEnabled ? 'accent' : undefined}>
+                {muteEnabled ? t('settingsHeartbeatMuteOn') : t('settingsHeartbeatMuteOff')}
+              </span>
+              {muteTotalChecks > 0 && (
+                <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                  {t('heartbeatMutedStats').replace('{muted}', String(muteCount)).replace('{total}', String(muteTotalChecks))}
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+              {t('settingsHeartbeatMuteDesc')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={muteEnabled}
+            className={muteEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
+            disabled={togglingMute}
+            onClick={() => void toggleHeartbeatMute()}
+          >
+            {muteEnabled ? <BellOff size={13} /> : <Bell size={13} />}
+            {muteEnabled ? t('disableMuteValve') : t('enableMuteValve')}
+          </button>
+        </div>
+
+        <div className="corilo-sa-settings-row" style={{ paddingBottom: 0, borderBottom: 'none' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: '1 1 240px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong>{t('settingsHostWatchLabel')}</strong>
+              <span className="corilo-sa-pill" data-tone={hostWatchEnabled ? 'accent' : undefined}>
+                {hostWatchEnabled ? t('settingsHeartbeatMuteOn') : t('settingsHeartbeatMuteOff')}
+              </span>
+              {hostWatchTotalTicks > 0 && (
+                <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                  {t('hostWatchStats').replace('{silent}', String(hostWatchSilentTicks)).replace('{woke}', String(hostWatchWakeCount))}
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+              {t('settingsHostWatchDesc')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hostWatchEnabled}
+            className={hostWatchEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
+            disabled={togglingHostWatch}
+            onClick={() => void toggleHostWatch()}
+          >
+            {hostWatchEnabled ? <Eye size={13} /> : <EyeOff size={13} />}
+            {hostWatchEnabled ? t('disableHostWatch') : t('enableHostWatch')}
+          </button>
+        </div>
+      </section>
+
       {playbooks.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="corilo-sa-section-head">

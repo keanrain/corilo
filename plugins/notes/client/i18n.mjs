@@ -68,6 +68,11 @@ const clientMessages = {
     'settings.integrationSaveFileDesc': '将会话交付物、文件树及文档预览中的 UTF-8 文本文件（≤ 1 MiB）保存为笔记库副本。',
     'settings.integrationSelectionTitle': '对话划词「存入笔记」',
     'settings.integrationSelectionDesc': '选中对话文本后一键追加到 Later.md，并保留来源会话标记。',
+    'settings.toolModulesLabel': '已启用工具模块',
+    'settings.toolModulesDescription': '核心工具常驻；双阶段入库与体检核验模块可在配置中按需启停以控制上下文工具数。',
+    'settings.moduleCore': '核心读写',
+    'settings.moduleIngestion': '双阶段入库与冲突雷达',
+    'settings.moduleAudit': '引用核验与体检',
   },
   en: {
     'preview.inserted': 'Added to your draft. Review before sending.',
@@ -135,6 +140,11 @@ const clientMessages = {
     'settings.integrationSaveFileDesc': 'Saves UTF-8 text files (up to 1 MiB) from deliverables, file trees, and document preview as copies in Notes.',
     'settings.integrationSelectionTitle': 'Chat selection Save to Notes',
     'settings.integrationSelectionDesc': 'Appends selected chat text to Later.md with session provenance.',
+    'settings.toolModulesLabel': 'Enabled tool modules',
+    'settings.toolModulesDescription': 'Core tools are always on; ingestion and audit modules can be toggled in config to reduce tool bloat.',
+    'settings.moduleCore': 'Core',
+    'settings.moduleIngestion': 'Ingestion & Conflict Radar',
+    'settings.moduleAudit': 'Citations & Diagnostics',
   },
 };
 

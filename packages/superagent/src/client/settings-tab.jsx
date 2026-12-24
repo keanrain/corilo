@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   ExternalLink,
+  Eye,
+  EyeOff,
   Pause,
   Play,
   Plus,
@@ -58,6 +62,7 @@ export function SettingsTab({
   const [maxTaskTokens, setMaxTaskTokens] = useState(String(data?.settings?.maxTaskTokens ?? 0));
   const [maxDailyTokens, setMaxDailyTokens] = useState(String(data?.settings?.maxDailyTokens ?? 0));
   const [maxTaskTurns, setMaxTaskTurns] = useState(String(data?.settings?.maxTaskTurns ?? 0));
+  const [heartbeatPollMinutes, setHeartbeatPollMinutes] = useState(String(data?.settings?.heartbeatPollMinutes ?? 15));
   const [memoryPath, setMemoryPath] = useState(data?.settings?.memoryPath || '');
   const [workerModelKey, setWorkerModelKey] = useState(() => encodeModel(data?.settings?.defaultProvider, data?.settings?.defaultModel));
   const [researcherModelKey, setResearcherModelKey] = useState(() => encodeModel(data?.settings?.researcherProvider, data?.settings?.researcherModel));
@@ -69,6 +74,8 @@ export function SettingsTab({
   const [customPrompt, setCustomPrompt] = useState(data?.settings?.customPrompt || '');
   const [busy, setBusy] = useState(false);
   const [togglingPause, setTogglingPause] = useState(false);
+  const [togglingMute, setTogglingMute] = useState(false);
+  const [togglingHostWatch, setTogglingHostWatch] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   useEffect(() => {
@@ -88,7 +95,12 @@ export function SettingsTab({
     };
   }, [initialCaps, initialLoaded]);
 
-  const { paused: _ignoredPaused, ...editableSettings } = data?.settings || {};
+  const {
+    paused: _ignoredPaused,
+    heartbeatMuteValve: _ignoredMute,
+    heartbeatHostWatch: _ignoredHostWatch,
+    ...editableSettings
+  } = data?.settings || {};
   const settingsJson = JSON.stringify(editableSettings);
   useEffect(() => {
     const s = data?.settings;
@@ -99,6 +111,7 @@ export function SettingsTab({
     setMaxTaskTokens(String(s.maxTaskTokens ?? 0));
     setMaxDailyTokens(String(s.maxDailyTokens ?? 0));
     setMaxTaskTurns(String(s.maxTaskTurns ?? 0));
+    setHeartbeatPollMinutes(String(s.heartbeatPollMinutes ?? 15));
     setMemoryPath(s.memoryPath || '');
     setWorkerModelKey(encodeModel(s.defaultProvider, s.defaultModel));
     setResearcherModelKey(encodeModel(s.researcherProvider, s.researcherModel));
@@ -155,6 +168,7 @@ export function SettingsTab({
         maxTaskTokens: Number(maxTaskTokens),
         maxDailyTokens: Number(maxDailyTokens),
         maxTaskTurns: Number(maxTaskTurns),
+        heartbeatPollMinutes: Number(heartbeatPollMinutes),
         memoryPath: memoryPath.trim(),
         defaultProvider: wModel.provider,
         defaultModel: wModel.model,
@@ -185,6 +199,36 @@ export function SettingsTab({
     }
   }
 
+  async function toggleHeartbeatMute() {
+    if (togglingMute) return;
+    const next = !(data?.heartbeat?.enabled ?? data?.settings?.heartbeatMuteValve);
+    setTogglingMute(true);
+    try {
+      await apiCall('settings/update', { heartbeatMuteValve: next });
+      emitMutated({ kind: 'settings' });
+      onNotify?.(t(next ? 'heartbeatMuteEnabledToast' : 'heartbeatMuteDisabledToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingMute(false);
+    }
+  }
+
+  async function toggleHostWatch() {
+    if (togglingHostWatch) return;
+    const next = !(data?.heartbeat?.hostWatch?.enabled ?? data?.settings?.heartbeatHostWatch);
+    setTogglingHostWatch(true);
+    try {
+      await apiCall('settings/update', { heartbeatHostWatch: next });
+      emitMutated({ kind: 'settings' });
+      onNotify?.(t(next ? 'hostWatchEnabledToast' : 'hostWatchDisabledToast'));
+    } catch (err) {
+      onError?.(err.message);
+    } finally {
+      setTogglingHostWatch(false);
+    }
+  }
+
   async function clearFinished() {
     setBusy(true);
     try {
@@ -203,6 +247,14 @@ export function SettingsTab({
 
   const finishedCount = (data?.stats?.done || 0) + (data?.stats?.cancelled || 0);
   const paused = Boolean(data?.paused);
+  const muteEnabled = Boolean(data?.heartbeat?.enabled ?? data?.settings?.heartbeatMuteValve);
+  const muteTotalChecks = data?.heartbeat?.totalChecks ?? 0;
+  const muteCount = data?.heartbeat?.mutedCount ?? 0;
+  const hostWatch = data?.heartbeat?.hostWatch || {};
+  const hostWatchEnabled = Boolean(hostWatch.enabled ?? data?.settings?.heartbeatHostWatch);
+  const hostWatchTotalTicks = hostWatch.totalTicks ?? 0;
+  const hostWatchSilentTicks = hostWatch.silentTicks ?? 0;
+  const hostWatchWakeCount = hostWatch.wakeCount ?? 0;
 
   return (
     <form className="corilo-sa-settings corilo-sa-form" onSubmit={save}>
@@ -398,6 +450,66 @@ export function SettingsTab({
           </button>
         </div>
 
+        <div className="corilo-sa-settings-row">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: '1 1 220px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong>{t('settingsHeartbeatMuteLabel')}</strong>
+              <span className="corilo-sa-pill" data-tone={muteEnabled ? 'accent' : undefined}>
+                {muteEnabled ? t('settingsHeartbeatMuteOn') : t('settingsHeartbeatMuteOff')}
+              </span>
+              {muteTotalChecks > 0 && (
+                <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                  {t('heartbeatMutedStats').replace('{muted}', String(muteCount)).replace('{total}', String(muteTotalChecks))}
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+              {t('settingsHeartbeatMuteDesc')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={muteEnabled}
+            className={muteEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
+            disabled={busy || togglingMute}
+            onClick={() => void toggleHeartbeatMute()}
+          >
+            {muteEnabled ? <BellOff size={13} /> : <Bell size={13} />}
+            {muteEnabled ? t('disableMuteValve') : t('enableMuteValve')}
+          </button>
+        </div>
+
+        <div className="corilo-sa-settings-row">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: '1 1 220px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong>{t('settingsHostWatchLabel')}</strong>
+              <span className="corilo-sa-pill" data-tone={hostWatchEnabled ? 'accent' : undefined}>
+                {hostWatchEnabled ? t('settingsHeartbeatMuteOn') : t('settingsHeartbeatMuteOff')}
+              </span>
+              {hostWatchTotalTicks > 0 && (
+                <span style={{ fontSize: 11.5, color: 'var(--ui-fg-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                  {t('hostWatchStats').replace('{silent}', String(hostWatchSilentTicks)).replace('{woke}', String(hostWatchWakeCount))}
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--ui-fg-muted)' }}>
+              {t('settingsHostWatchDesc')}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hostWatchEnabled}
+            className={hostWatchEnabled ? 'sa-sm sa-primary' : 'sa-sm'}
+            disabled={busy || togglingHostWatch}
+            onClick={() => void toggleHostWatch()}
+          >
+            {hostWatchEnabled ? <Eye size={13} /> : <EyeOff size={13} />}
+            {hostWatchEnabled ? t('disableHostWatch') : t('enableHostWatch')}
+          </button>
+        </div>
+
         <div className="corilo-sa-grid-2">
           <label>
             {t('settingsMaxConcurrent')}
@@ -418,6 +530,10 @@ export function SettingsTab({
           <label>
             {t('settingsMaxTaskTurns')}
             <input type="number" min={0} max={500} required value={maxTaskTurns} disabled={busy} onChange={(e) => setMaxTaskTurns(e.target.value)} />
+          </label>
+          <label>
+            {t('settingsHostWatchPollMinutes')}
+            <input type="number" min={1} max={1440} required value={heartbeatPollMinutes} disabled={busy} onChange={(e) => setHeartbeatPollMinutes(e.target.value)} />
           </label>
         </div>
 

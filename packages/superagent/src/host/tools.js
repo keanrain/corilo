@@ -142,19 +142,34 @@ export function createMasterTools(runtime) {
     }),
     defineTool({
       name: 'superagent_memory_update',
-      description: 'Append a timestamped bullet or replace the user\'s persistent Markdown personal memory file.',
+      description: 'Update the user\'s persistent Markdown personal memory file: append a bullet, correct/supersede an outdated bullet into ## Archived, archive an inactive bullet into ## Archived, or replace the entire file.',
       parameters: {
-        mode: { type: 'string', enum: ['append', 'replace'], description: 'append (adds a bullet under section) or replace (overwrites entire memory file). Defaults to append.' },
-        section: { type: 'string', description: 'Target ## Markdown section heading when mode is append. Defaults to Notes.' },
-        content: { type: 'string', required: true, description: 'Bullet text (when append) or full Markdown text (when replace).' },
+        mode: { type: 'string', enum: ['append', 'replace', 'correct', 'archive'], description: 'append (default), correct (supersede matching active bullet into ## Archived and insert updated bullet), archive (move matching active bullet into ## Archived), or replace (overwrite entire memory file).' },
+        section: { type: 'string', description: 'Target ## Markdown section heading when mode is append or correct. Defaults to Notes (or the original section for correct).' },
+        match: { type: 'string', description: 'Required for mode="correct" or mode="archive": unique substring identifying the active bullet to supersede or archive.' },
+        content: { type: 'string', description: 'Bullet text (for append/correct) or full Markdown text (for replace). Optional when mode="archive".' },
       },
       output,
       async execute(args, exec) {
         check(exec?.signal);
-        if (args.mode === 'replace') {
+        const mode = args.mode || 'append';
+        const sessionId = typeof exec?.agent?.id === 'string' ? exec.agent.id : '';
+        if (mode === 'replace') {
+          if (typeof args.content !== 'string') throw new Error('mode="replace" requires string content');
           return runtime.writeMemory(args.content);
         }
-        return runtime.appendMemory({ section: args.section || 'Notes', entry: args.content });
+        if (mode === 'correct') {
+          return runtime.correctMemory({
+            match: args.match,
+            entry: args.content,
+            section: args.section,
+            sessionId,
+          });
+        }
+        if (mode === 'archive') {
+          return runtime.archiveMemory({ match: args.match });
+        }
+        return runtime.appendMemory({ section: args.section || 'Notes', entry: args.content, sessionId });
       },
     }),
     defineTool({
@@ -204,6 +219,34 @@ export function createMasterTools(runtime) {
           return runtime.deleteGoal(id);
         }
         throw new Error(`Unknown goal action: ${args.action}`);
+      },
+    }),
+  ];
+}
+
+export function createHeartbeatTools(runtime) {
+  return [
+    defineTool({
+      name: 'superagent_heartbeat_check',
+      description: 'Check the heartbeat mute valve before composing a scheduled briefing (daily-briefing, weekly-review, etc.). Returns action="mute" when the valve is enabled and there are no due items, attention items, or substantive changes since the last snapshot. Pass force=true for explicit user requests.',
+      parameters: {
+        schedule_key: { type: 'string', description: 'Stable schedule key (e.g. "daily-briefing", "weekly-review"). Defaults to "default".' },
+        due_todos: { type: 'integer', description: 'Optional count of personal todos due today.' },
+        overdue_todos: { type: 'integer', description: 'Optional count of overdue personal todos.' },
+        due_reviews: { type: 'integer', description: 'Optional count of learning topics due for review.' },
+        force: { type: 'boolean', description: 'Set true when the user explicitly asked for a briefing right now (bypasses mute).' },
+      },
+      output,
+      async execute(args, exec) {
+        check(exec?.signal);
+        return runtime.checkHeartbeat({
+          scheduleKey: args.schedule_key,
+          dueTodos: args.due_todos ?? 0,
+          overdueTodos: args.overdue_todos ?? 0,
+          dueReviews: args.due_reviews ?? 0,
+          force: args.force === true,
+          signal: exec?.signal,
+        });
       },
     }),
   ];

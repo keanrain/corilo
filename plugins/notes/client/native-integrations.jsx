@@ -718,6 +718,7 @@ function createNotesNativeSettingsSection(ctx, api) {
       workspaceId: '',
       noteCount: 0,
       folderCount: 0,
+      toolModules: null,
       error: '',
     });
 
@@ -744,6 +745,7 @@ function createNotesNativeSettingsSection(ctx, api) {
             workspaceId: latestIdentity.workspaceId || identity.workspaceId || '',
             noteCount,
             folderCount,
+            toolModules: latestIdentity.toolModules || identity.toolModules || null,
             error: '',
           });
         }
@@ -831,6 +833,24 @@ function createNotesNativeSettingsSection(ctx, api) {
                     : t('settings.unavailable')}
               </span>
             </div>
+
+            {status.toolModules && (
+              <div className="corilo-notes-settings-row">
+                <div className="corilo-notes-settings-row-meta">
+                  <div className="corilo-notes-settings-row-title">{t('settings.toolModulesLabel')}</div>
+                  <div className="corilo-notes-settings-row-desc">{t('settings.toolModulesDescription')}</div>
+                </div>
+                <div className="corilo-notes-settings-actions" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <span className="corilo-notes-settings-badge">{t('settings.moduleCore')}</span>
+                  {status.toolModules.ingestion !== false && (
+                    <span className="corilo-notes-settings-badge">{t('settings.moduleIngestion')}</span>
+                  )}
+                  {status.toolModules.audit === true && (
+                    <span className="corilo-notes-settings-badge">{t('settings.moduleAudit')}</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {status.phase === 'error' && (
               <p role="alert" className="corilo-notes-settings-error">{status.error || t('settings.statusError')}</p>

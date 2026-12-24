@@ -62,10 +62,20 @@ export function createReminders(schedule, defaults) {
         const existing = saved ? (await schedule.catalog()).find((e) => e.id === saved.id) : null
         if (!time) return existing ?? null
         if (!existing) {
+          await store.validateStorePaths(workspace)
           const record = await schedule.create({ title: REMINDER_TITLE, prompt: REMINDER_PROMPT,
             timing: { kind: 'daily', daily: dailyAt(time, defaults.timeZone) },
             target: { kind: 'session', sessionId } }, sessionId, signal)
-          await store.withWorkspaceWrite(workspace, () => store.writeJson(store.paths(workspace).reminder, { sessionId, id: record.id }))
+          try {
+            await store.withWorkspaceWrite(workspace, () => store.writeJson(store.paths(workspace).reminder, { sessionId, id: record.id }))
+          } catch (error) {
+            if (typeof schedule.edit === 'function') {
+              try {
+                await schedule.edit({ id: record.id, action: 'delete', expectedUpdatedAt: record.updatedAt ?? null }, sessionId)
+              } catch {}
+            }
+            throw error
+          }
           return record
         }
         const patch = { timing: { kind: 'daily', daily: dailyAt(time, existing.timeZone) }, active: true }
