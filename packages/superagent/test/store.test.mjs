@@ -92,6 +92,7 @@ test('planned restart task recovers as done with relay_main report and leaves no
   assert.match(afterPlanned.reports.at(-1).summary, /计划内主机重启/);
   const relayEffects = reopened.dueEffects().filter((eff) => eff.kind === 'relay_main' && eff.taskId === planned.id);
   assert.equal(relayEffects.length, 1);
+  assert.match(relayEffects[0].payload.qualityNote, /未经 Worker 最终自检/);
 
   const afterUnplanned = reopened.getTaskWithReports(unplanned.id);
   assert.equal(afterUnplanned.status, 'failed');
@@ -194,6 +195,9 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
 
   assert.deepEqual(updated, {
     paused: false,
+    heartbeatMuteValve: false,
+    heartbeatHostWatch: false,
+    heartbeatPollMinutes: 15,
     maxConcurrent: 1,
     maxRuntimeMinutes: 45,
     defaultCwd: '/tmp',
@@ -208,6 +212,20 @@ test('store persists v0.3 settings, usage ledger, queue state enrichment, and de
     workspaces: { corilo: '/tmp' },
     customPrompt: '默认用中文简洁回复。',
   });
+
+  assert.throws(() => store.updateSettings({ heartbeatMuteValve: 'yes' }), { status: 400 });
+  assert.equal(store.updateSettings({ heartbeatMuteValve: true }).heartbeatMuteValve, true);
+  assert.equal(store.isHeartbeatMuteValveEnabled(), true);
+
+  assert.throws(() => store.updateSettings({ heartbeatHostWatch: 'yes' }), { status: 400 });
+  assert.throws(() => store.updateSettings({ heartbeatPollMinutes: 0 }), { status: 400 });
+  assert.throws(() => store.updateSettings({ heartbeatPollMinutes: 1441 }), { status: 400 });
+  assert.throws(() => store.updateSettings({ heartbeatPollMinutes: 1.5 }), { status: 400 });
+  const hwUpdated = store.updateSettings({ heartbeatHostWatch: true, heartbeatPollMinutes: 30 });
+  assert.equal(hwUpdated.heartbeatHostWatch, true);
+  assert.equal(hwUpdated.heartbeatPollMinutes, 30);
+  assert.equal(store.isHeartbeatHostWatchEnabled(), true);
+  assert.equal(store.getHeartbeatPollMinutes(), 30);
 
   const t1 = store.createTask({
     title: '整理读书笔记',

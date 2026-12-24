@@ -21,6 +21,9 @@ export const Config = z.object({
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
   useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions 用于 /dispatch 只读路由、静默收尾分类与交付轻量质检。默认关闭。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
+  heartbeatMuteValve: z.boolean().default(false).description('开启定时心跳静音阀：无实质变更与待处理事项时静默跳过简报，可在面板实时切换。默认关闭。'),
+  heartbeatHostWatch: z.boolean().default(false).description('开启宿主零唤醒后台感知：定时在宿主侧比对状态快照，无实质变化时不唤醒主模型，仅在有变化或待处理事项时投递观察。默认关闭。'),
+  heartbeatPollMinutes: z.natural().min(1).max(1440).default(15).description('宿主零唤醒感知轮询间隔（分钟，1–1440）。默认 15 分钟。'),
 });
 
 // The launcher opts into instance storage. Preserve explicit standalone roots.
@@ -53,6 +56,9 @@ export async function apply(ctx, config = {}) {
   const store = new SuperagentStore(dbPath, {
     maxConcurrent: config.maxConcurrent ?? 3,
     defaultCwd: config.defaultCwd || '',
+    heartbeatMuteValve: config.heartbeatMuteValve === true,
+    heartbeatHostWatch: config.heartbeatHostWatch === true,
+    heartbeatPollMinutes: config.heartbeatPollMinutes ?? 15,
   });
 
   const runtime = new SuperagentRuntime(ctx, store, {
@@ -157,7 +163,7 @@ export async function apply(ctx, config = {}) {
 export { SuperagentStore } from './store.js';
 export { SuperagentRuntime } from './runtime.js';
 export { superagentMethods, registerSuperagentApi } from './api.js';
-export { createMasterTools, createWorkerTools } from './tools.js';
+export { createHeartbeatTools, createMasterTools, createWorkerTools } from './tools.js';
 export { PLAYBOOKS, buildPlaybookScheduleRequest, buildScheduleTiming, formatTiming, matchPlaybookId } from './playbooks.js';
 export {
   SUPERAGENT_DECISION_ACTION,

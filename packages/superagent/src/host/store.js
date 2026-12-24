@@ -198,7 +198,7 @@ function todayKey(date = new Date()) {
 }
 
 export class SuperagentStore {
-  constructor(dbPath, { maxConcurrent = 3, defaultCwd = '' } = {}) {
+  constructor(dbPath, { maxConcurrent = 3, defaultCwd = '', heartbeatMuteValve = false, heartbeatHostWatch = false, heartbeatPollMinutes = 15 } = {}) {
     this.dbPath = dbPath;
     const configured = defaultCwd.trim();
     if (configured && !isAbsolute(configured)) throw fail('默认工作目录必须是绝对路径');
@@ -223,7 +223,7 @@ export class SuperagentStore {
       this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
       this.transaction(() => {
         if (!existing) this.db.exec(schema);
-        this.initMeta(maxConcurrent);
+        this.initMeta(maxConcurrent, heartbeatMuteValve, heartbeatHostWatch, heartbeatPollMinutes);
       });
     } catch (error) {
       this.db.close();
@@ -231,9 +231,18 @@ export class SuperagentStore {
     }
   }
 
-  initMeta(defaultMaxConcurrent) {
+  initMeta(defaultMaxConcurrent, defaultHeartbeatMuteValve = false, defaultHeartbeatHostWatch = false, defaultHeartbeatPollMinutes = 15) {
     const initMeta = this.db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)');
     initMeta.run('paused', '0');
+    initMeta.run('heartbeat_mute_valve', defaultHeartbeatMuteValve ? '1' : '0');
+    initMeta.run('heartbeat_host_watch', defaultHeartbeatHostWatch ? '1' : '0');
+    const safePoll = typeof defaultHeartbeatPollMinutes === 'number'
+      && Number.isInteger(defaultHeartbeatPollMinutes)
+      && defaultHeartbeatPollMinutes >= 1
+      && defaultHeartbeatPollMinutes <= 1440
+      ? defaultHeartbeatPollMinutes
+      : 15;
+    initMeta.run('heartbeat_poll_minutes', String(safePoll));
     initMeta.run('max_concurrent', String(Math.max(1, Math.min(20, Number(defaultMaxConcurrent) || 3))));
     initMeta.run('max_runtime_minutes', '60');
     initMeta.run('default_provider', '');
@@ -416,6 +425,171 @@ export class SuperagentStore {
     return Boolean(paused);
   }
 
+  isHeartbeatMuteValveEnabled() {
+    return this.getMeta('heartbeat_mute_valve', '0') === '1';
+  }
+
+  setHeartbeatMuteValve(enabled) {
+    if (typeof enabled !== 'boolean') throw fail('heartbeatMuteValve 必须是布尔值');
+    this.setMeta('heartbeat_mute_valve', enabled ? '1' : '0');
+    return enabled;
+  }
+
+  normalizeHeartbeatKey(raw) {
+    const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    const sanitized = clean.replace(/[^a-z0-9:_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+    return sanitized || 'default';
+  }
+
+  getHeartbeatSnapshot(scheduleKey = 'default') {
+    const key = this.normalizeHeartbeatKey(scheduleKey);
+    const raw = parseJson(this.getMeta(`heartbeat_snapshot:${key}`, ''), null);
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  }
+
+  setHeartbeatSnapshot(scheduleKey, snapshot) {
+    const key = this.normalizeHeartbeatKey(scheduleKey);
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      throw fail('心跳快照格式无效');
+    }
+    this.setMeta(`heartbeat_snapshot:${key}`, JSON.stringify(snapshot));
+    this.pruneHeartbeatSnapshots();
+    return snapshot;
+  }
+
+  deleteHeartbeatSnapshot(scheduleKey) {
+    const key = this.normalizeHeartbeatKey(scheduleKey);
+    this.db.prepare('DELETE FROM meta WHERE key = ?').run(`heartbeat_snapshot:${key}`);
+  }
+
+  pruneHeartbeatSnapshots(maxKeys = 64) {
+    const limit = Number.isInteger(maxKeys) && maxKeys > 0 ? maxKeys : 64;
+    const rows = this.db.prepare("SELECT key, value FROM meta WHERE key LIKE 'heartbeat_snapshot:%'").all();
+    if (rows.length <= limit) return 0;
+    const protectedKeys = new Set(['heartbeat_snapshot:default', 'heartbeat_snapshot:host-watch']);
+    const candidates = [];
+    let keptProtected = 0;
+    for (const row of rows) {
+      if (protectedKeys.has(row.key)) {
+        keptProtected += 1;
+        continue;
+      }
+      const parsed = parseJson(row.value, null);
+      const ts = parsed && typeof parsed.capturedAt === 'string' ? Date.parse(parsed.capturedAt) : NaN;
+      candidates.push({ key: row.key, ts: Number.isFinite(ts) ? ts : 0 });
+    }
+    const allowedOthers = Math.max(0, limit - keptProtected);
+    if (candidates.length <= allowedOthers) return 0;
+    candidates.sort((a, b) => (b.ts - a.ts) || a.key.localeCompare(b.key));
+    const toDelete = candidates.slice(allowedOthers);
+    const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
+    for (const item of toDelete) del.run(item.key);
+    return toDelete.length;
+  }
+
+  getHeartbeatStats() {
+    const raw = parseJson(this.getMeta('heartbeat_stats_json', ''), null);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {
+        totalChecks: 0,
+        mutedCount: 0,
+        lastCheckedAt: null,
+        lastMutedAt: null,
+        lastReason: '',
+        lastScheduleKey: '',
+      };
+    }
+    return {
+      totalChecks: Number.isSafeInteger(raw.totalChecks) && raw.totalChecks >= 0 ? raw.totalChecks : 0,
+      mutedCount: Number.isSafeInteger(raw.mutedCount) && raw.mutedCount >= 0 ? raw.mutedCount : 0,
+      lastCheckedAt: typeof raw.lastCheckedAt === 'string' ? raw.lastCheckedAt : null,
+      lastMutedAt: typeof raw.lastMutedAt === 'string' ? raw.lastMutedAt : null,
+      lastReason: typeof raw.lastReason === 'string' ? raw.lastReason : '',
+      lastScheduleKey: typeof raw.lastScheduleKey === 'string' ? raw.lastScheduleKey : '',
+    };
+  }
+
+  recordHeartbeatCheck({ scheduleKey = 'default', muted = false, reason = '', checkedAt = new Date().toISOString() } = {}) {
+    const key = this.normalizeHeartbeatKey(scheduleKey);
+    return this.transaction(() => {
+      const current = this.getHeartbeatStats();
+      const next = {
+        totalChecks: current.totalChecks + 1,
+        mutedCount: current.mutedCount + (muted === true ? 1 : 0),
+        lastCheckedAt: checkedAt,
+        lastMutedAt: muted === true ? checkedAt : current.lastMutedAt,
+        lastReason: typeof reason === 'string' ? reason.slice(0, 80) : '',
+        lastScheduleKey: key,
+      };
+      this.setMeta('heartbeat_stats_json', JSON.stringify(next));
+      return next;
+    });
+  }
+
+  isHeartbeatHostWatchEnabled() {
+    return this.getMeta('heartbeat_host_watch', '0') === '1';
+  }
+
+  setHeartbeatHostWatch(enabled) {
+    if (typeof enabled !== 'boolean') throw fail('heartbeatHostWatch 必须是布尔值');
+    this.setMeta('heartbeat_host_watch', enabled ? '1' : '0');
+    return enabled;
+  }
+
+  getHeartbeatPollMinutes() {
+    const n = Number(this.getMeta('heartbeat_poll_minutes', '15'));
+    return Number.isInteger(n) && n >= 1 && n <= 1440 ? n : 15;
+  }
+
+  setHeartbeatPollMinutes(minutes) {
+    if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+      throw fail('heartbeatPollMinutes 必须是 1 到 1440 之间的整数');
+    }
+    this.setMeta('heartbeat_poll_minutes', String(minutes));
+    return minutes;
+  }
+
+  getHostWatchStats() {
+    const raw = parseJson(this.getMeta('heartbeat_host_watch_stats_json', ''), null);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {
+        totalTicks: 0,
+        silentTicks: 0,
+        wakeCount: 0,
+        lastTickAt: null,
+        lastWakeAt: null,
+        lastReason: '',
+        lastDelivery: '',
+      };
+    }
+    return {
+      totalTicks: Number.isSafeInteger(raw.totalTicks) && raw.totalTicks >= 0 ? raw.totalTicks : 0,
+      silentTicks: Number.isSafeInteger(raw.silentTicks) && raw.silentTicks >= 0 ? raw.silentTicks : 0,
+      wakeCount: Number.isSafeInteger(raw.wakeCount) && raw.wakeCount >= 0 ? raw.wakeCount : 0,
+      lastTickAt: typeof raw.lastTickAt === 'string' ? raw.lastTickAt : null,
+      lastWakeAt: typeof raw.lastWakeAt === 'string' ? raw.lastWakeAt : null,
+      lastReason: typeof raw.lastReason === 'string' ? raw.lastReason : '',
+      lastDelivery: typeof raw.lastDelivery === 'string' ? raw.lastDelivery : '',
+    };
+  }
+
+  recordHostWatchTick({ woke = false, reason = '', delivery = '', checkedAt = new Date().toISOString() } = {}) {
+    return this.transaction(() => {
+      const current = this.getHostWatchStats();
+      const next = {
+        totalTicks: current.totalTicks + 1,
+        silentTicks: current.silentTicks + (woke === true ? 0 : 1),
+        wakeCount: current.wakeCount + (woke === true ? 1 : 0),
+        lastTickAt: checkedAt,
+        lastWakeAt: woke === true ? checkedAt : current.lastWakeAt,
+        lastReason: typeof reason === 'string' ? reason.slice(0, 80) : '',
+        lastDelivery: typeof delivery === 'string' ? delivery.slice(0, 40) : '',
+      };
+      this.setMeta('heartbeat_host_watch_stats_json', JSON.stringify(next));
+      return next;
+    });
+  }
+
   getMaxConcurrent() {
     const n = Number(this.getMeta('max_concurrent', '3'));
     return Number.isInteger(n) && n >= 1 ? n : 3;
@@ -466,6 +640,9 @@ export class SuperagentStore {
   getSettings() {
     return {
       paused: this.isPaused(),
+      heartbeatMuteValve: this.isHeartbeatMuteValveEnabled(),
+      heartbeatHostWatch: this.isHeartbeatHostWatchEnabled(),
+      heartbeatPollMinutes: this.getHeartbeatPollMinutes(),
       maxConcurrent: this.getMaxConcurrent(),
       maxRuntimeMinutes: this.getMaxRuntimeMinutes(),
       // The settings form edits only the saved override, never a computed default.
@@ -516,6 +693,15 @@ export class SuperagentStore {
       if (patch.paused !== undefined) {
         if (typeof patch.paused !== 'boolean') throw fail('paused 必须是布尔值');
         this.setMeta('paused', patch.paused ? '1' : '0');
+      }
+      if (patch.heartbeatMuteValve !== undefined) {
+        this.setHeartbeatMuteValve(patch.heartbeatMuteValve);
+      }
+      if (patch.heartbeatHostWatch !== undefined) {
+        this.setHeartbeatHostWatch(patch.heartbeatHostWatch);
+      }
+      if (patch.heartbeatPollMinutes !== undefined) {
+        this.setHeartbeatPollMinutes(patch.heartbeatPollMinutes);
       }
       if (patch.defaultCwd !== undefined) {
         const raw = typeof patch.defaultCwd === 'string' ? patch.defaultCwd.trim() : '';
@@ -1234,6 +1420,7 @@ export class SuperagentStore {
             workerSessionId: task.workerSessionId,
             totalTokens: task.totalTokens,
             turns: task.turns,
+            qualityNote: '此任务因计划内重启自动结案，未经 Worker 最终自检，请核实目标服务状态。',
           });
           continue;
         }
@@ -1285,6 +1472,25 @@ export class SuperagentStore {
       .prepare("SELECT * FROM effects WHERE status = 'pending' AND next_at <= ? ORDER BY next_at ASC, created_at ASC LIMIT ?")
       .all(nowMs, limit)
       .map(hydrateEffect);
+  }
+
+  countDeadRelays() {
+    return this.db
+      .prepare("SELECT count(*) AS n FROM effects WHERE kind = 'relay_main' AND status = 'dead'")
+      .get().n;
+  }
+
+  listDeadRelays(limit = 10) {
+    const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 10;
+    return this.db
+      .prepare(`
+        SELECT id, task_id AS taskId, last_error AS lastError, attempts, updated_at AS updatedAt
+        FROM effects
+        WHERE kind = 'relay_main' AND status = 'dead'
+        ORDER BY updated_at DESC, id DESC
+        LIMIT ?
+      `)
+      .all(safeLimit);
   }
 
   completeEffect(id) {
