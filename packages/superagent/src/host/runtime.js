@@ -968,6 +968,12 @@ export class SuperagentRuntime {
     return this.enrichTask(task);
   }
 
+  async dismissTask(taskId, reason = '') {
+    const task = this.store.dismissTask(taskId, reason);
+    void this.pumpEffects();
+    return this.enrichTask(task);
+  }
+
   setPaused(paused) {
     const next = this.store.setPaused(paused);
     if (!next) void this.pumpEffects();

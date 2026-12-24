@@ -69,7 +69,7 @@ export function superagentMethods(runtime) {
       (args) => runtime.deleteGoal(args.id),
     ],
     'tasks/dispatch': [
-      ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey'],
+      ['title', 'brief', 'role', 'cwd', 'provider', 'model', 'dedupeKey', 'expectRestart'],
       (args) => runtime.dispatchTask(args),
     ],
     'tasks/read': [
@@ -91,6 +91,10 @@ export function superagentMethods(runtime) {
     'tasks/cancel': [
       ['id', 'reason'],
       (args) => runtime.cancelTask(args.id, args.reason || ''),
+    ],
+    'tasks/dismiss': [
+      ['id', 'reason'],
+      (args) => runtime.dismissTask(args.id, args.reason || ''),
     ],
     'tasks/clear-finished': [
       ['status'],

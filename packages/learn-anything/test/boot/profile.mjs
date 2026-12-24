@@ -18,17 +18,6 @@ function runtimePath() {
   return realpathSync(path)
 }
 
-async function optInPreset(dsh) {
-  // Cordis replaces the entire preset config. Preserve its !!js expressions
-  // and the rest of its plugins via DSH's own overlay parser.
-  const { loadOverlayPatches } = await import(createRequire(dsh).resolve('@deepseek-ai/dsh-app-boot'))
-  const patches = loadOverlayPatches('dsh', join(root, 'cordis.patch.yml'))
-  const preset = patches.flatMap(p => p.insert ?? []).find(p => p.id === 'preset-learn-tutor')
-  const tools = preset.config.plugins.find(p => p.name === '@corilo/learn-anything/tools')
-  tools.config = { ...tools.config, useDecisions: true }
-  return preset
-}
-
 function redact(log, key) {
   return log.replaceAll(key, '[key]').replace(/https?:\/\/127\.0\.0\.1:\d+\/\?\S+/g, '[local DSH URL]')
 }
@@ -73,15 +62,16 @@ export async function runProfile({
     for (const path of [archive ? realpathSync(archive) : root, ...plugins]) cli('plugin', ...profile, 'add', path)
   }
   const patch = join(work, 'patch.json')
+  const uiConfig = {
+    ...(instance ? {} : { topicsRoot: join(work, 'topics'), existingTopics: [{ name: 'SQL', cwd, sessionId: 'tutor-flow' }] }),
+    ...(useDecisions ? { useDecisions: true } : {}),
+  }
   const layers = [
     { id: 'workspace-controller', config: { documentsDirectory: instance ? join(instance, 'workspace') : join(work, 'documents') } },
-    ...(instance ? [] : [{ id: 'learn-anything-ui', config: {
-      topicsRoot: join(work, 'topics'), existingTopics: [{ name: 'SQL', cwd, sessionId: 'tutor-flow' }],
-    } }]),
+    ...(Object.keys(uiConfig).length ? [{ id: 'learn-anything-ui', config: uiConfig }] : []),
     { insert: [{ id: 'learn-driver', name: driver }] },
     ...patches,
   ]
-  if (useDecisions) layers.push(await optInPreset(dsh))
   writeFileSync(patch, JSON.stringify(layers))
 
   const provider = mock == null ? null : await startMock(mock, requests)

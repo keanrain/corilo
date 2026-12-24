@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { BookOpen, Plus, RefreshCw } from 'lucide-react'
+import { BookOpen, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { STATS_KEY, errorLabel, onMapSaved } from './api.js'
 
 export const TOPICS_PANEL_ID = 'corilo-learn-topics'
@@ -262,6 +262,152 @@ export function TopicsTrailingBadge({ wide, t, store }) {
   )
 }
 
+function formatLastDecisionStatus(lastStatus, t) {
+  if (!lastStatus || typeof lastStatus !== 'object') return ''
+  const ms = Number.isFinite(lastStatus.latencyMs) ? Math.max(0, Math.round(lastStatus.latencyMs)) : 0
+  switch (lastStatus.reason) {
+    case 'ok': return t('topics.decisionsLastOk', { ms })
+    case 'timeout': return t('topics.decisionsLastTimeout', { ms })
+    case 'cooldown': return t('topics.decisionsLastCooldown')
+    case 'rate_limit': return t('topics.decisionsLastRateLimit')
+    case 'server_error': return t('topics.decisionsLastServerError')
+    case 'invalid_response': return t('topics.decisionsLastInvalid')
+    default: return t('topics.decisionsLastError')
+  }
+}
+
+export function DecisionsSettingsCard({ t, fetcher = topicsRequest }) {
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [state, setState] = useState(null)
+  const [enabled, setEnabled] = useState(false)
+  const [includeRepo, setIncludeRepo] = useState(false)
+  const [timeoutMs, setTimeoutMs] = useState('3000')
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    fetcher('decisions/read', {}, controller.signal)
+      .then(value => {
+        if (controller.signal.aborted) return
+        setState(value)
+        setEnabled(Boolean(value?.useDecisions))
+        setIncludeRepo(Boolean(value?.decisionsIncludeRepoBlocks))
+        setTimeoutMs(String(value?.decisionTimeoutMs ?? 3000))
+      })
+      .catch(err => {
+        if (controller.signal.aborted) return
+        setError(err?.code === 'DECISIONS_UNAVAILABLE' ? t('topics.decisionsUnavailable') : t('error.unavailable'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [fetcher, t])
+
+  async function handleSave(event) {
+    event.preventDefault()
+    if (saving || loading) return
+    const parsed = Number(timeoutMs)
+    if (!Number.isSafeInteger(parsed) || parsed < 100 || parsed > 60_000) {
+      setError(t('topics.decisionsTimeoutRange'))
+      setSaved(false)
+      return
+    }
+    setSaving(true)
+    setError('')
+    setSaved(false)
+    try {
+      const value = await fetcher('decisions/save', {
+        useDecisions: enabled,
+        decisionsIncludeRepoBlocks: includeRepo,
+        decisionTimeoutMs: parsed,
+      })
+      setState(value)
+      setEnabled(Boolean(value?.useDecisions))
+      setIncludeRepo(Boolean(value?.decisionsIncludeRepoBlocks))
+      setTimeoutMs(String(value?.decisionTimeoutMs ?? parsed))
+      setSaved(true)
+    } catch (err) {
+      setError(err?.code === 'DECISIONS_UNAVAILABLE' ? t('topics.decisionsUnavailable') : t('error.unavailable'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const lastLabel = formatLastDecisionStatus(state?.lastStatus, t)
+  const statusTone = !state ? '' : state.active ? 'ok' : state.serviceAvailable ? '' : 'warn'
+  const statusText = !state
+    ? ''
+    : state.active
+      ? t('topics.decisionsActive')
+      : state.serviceAvailable
+        ? t('topics.decisionsOff')
+        : t('topics.decisionsNoService')
+
+  return (
+    <form className="la-decisions-card" data-testid="decisions-settings-card" onSubmit={e => void handleSave(e)}>
+      <div className="la-decisions-head">
+        <h2>{t('topics.decisionsTitle')}</h2>
+        <div className="la-decisions-badges">
+          {statusText && <span className="la-decisions-status" data-tone={statusTone}>{statusText}</span>}
+        </div>
+      </div>
+      <p className="la-decisions-hint">{t('topics.decisionsHint')}</p>
+      {loading ? (
+        <p className="la-decisions-meta" role="status">{t('topics.decisionsLoading')}</p>
+      ) : (
+        <>
+          <label className="la-decisions-field">
+            <input
+              type="checkbox"
+              data-testid="decisions-enabled-input"
+              checked={enabled}
+              disabled={saving}
+              onChange={e => { setEnabled(e.target.checked); setSaved(false) }}
+            />
+            <span>{t('topics.decisionsEnable')}</span>
+          </label>
+          <label className="la-decisions-field">
+            <input
+              type="checkbox"
+              data-testid="decisions-repo-input"
+              checked={includeRepo}
+              disabled={saving || !enabled}
+              onChange={e => { setIncludeRepo(e.target.checked); setSaved(false) }}
+            />
+            <span>{t('topics.decisionsIncludeRepo')}</span>
+          </label>
+          <label className="la-decisions-field">
+            <span>{t('topics.decisionsTimeout')}</span>
+            <input
+              type="number"
+              data-testid="decisions-timeout-input"
+              min={100}
+              max={60000}
+              step={100}
+              value={timeoutMs}
+              disabled={saving}
+              onChange={e => { setTimeoutMs(e.target.value); setSaved(false) }}
+            />
+          </label>
+          {lastLabel && <p className="la-decisions-meta" data-testid="decisions-last-status">{lastLabel}</p>}
+          {error && <p className="la-topics-alert" role="alert">{error}</p>}
+          <div className="la-decisions-actions">
+            <button type="submit" className="la-primary" data-action="save-decisions-settings" disabled={saving || !state}>
+              {saving ? t('topics.decisionsSaving') : t('topics.decisionsSave')}
+            </button>
+            {saved && <span className="la-decisions-saved" role="status">{t('topics.decisionsSaved')}</span>}
+          </div>
+        </>
+      )}
+    </form>
+  )
+}
+
 export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const subscribe = store?.subscribe ?? NOOP_SUBSCRIBE
   const getSnapshot = store?.getSnapshot ?? getEmptySnapshot
@@ -269,6 +415,7 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
   const tablistId = useId()
 
   const [filter, setFilter] = useState('all')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const [creatingBusy, setCreatingBusy] = useState(false)
@@ -494,6 +641,17 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
           <button
             type="button"
             className="la-icon"
+            data-action="toggle-decisions-settings"
+            aria-label={t('topics.decisionsToggle')}
+            aria-expanded={settingsOpen}
+            title={t('topics.decisionsToggle')}
+            onClick={() => setSettingsOpen(open => !open)}
+          >
+            <SlidersHorizontal size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="la-icon"
             data-action="refresh-topics"
             aria-label={t('topics.refresh')}
             title={t('topics.refresh')}
@@ -504,6 +662,8 @@ export function TopicsPanel({ t, store, onEnterSession, initialData }) {
           </button>
         </div>
       </header>
+
+      {settingsOpen && <DecisionsSettingsCard t={t} />}
 
       {creating && (
         <form

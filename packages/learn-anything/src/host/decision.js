@@ -1,7 +1,14 @@
 /** Optional DSH service. Never treat provider failure or malformed output as learner evidence. */
-import { getDecisionConfig, getGeminiDecisions } from './gemini-service.js'
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  getDecisionConfig,
+  getDecisionLogger,
+  getGeminiDecisions,
+  recordDecisionStatus,
+} from './gemini-service.js'
 
 const cooldown = new WeakMap()
+const cooldownWarned = new WeakMap()
 const probability = n => Number.isFinite(n) && n >= 0 && n <= 1
 
 function checkCancelled(signal) {
@@ -10,38 +17,106 @@ function checkCancelled(signal) {
   throw new DOMException('Decision cancelled by caller', 'AbortError')
 }
 
-export async function callDecisions({ input, questions, config = getDecisionConfig(), signal, service = getGeminiDecisions() }) {
+export async function callDecisions({ input, questions, config = getDecisionConfig(), signal, service = getGeminiDecisions(), logger = getDecisionLogger() }) {
   checkCancelled(signal)
-  if (config?.enabled !== true || typeof service?.decide !== 'function' || cooldown.get(service) > Date.now()) return null
+  if (config?.enabled !== true || typeof service?.decide !== 'function') return null
+  const timeoutMs = Number.isSafeInteger(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_DECISION_TIMEOUT_MS
+  const nowMs = Date.now()
+  const activeCooldown = cooldown.get(service)
+  if (activeCooldown > nowMs) {
+    const remainingMs = Math.max(0, activeCooldown - nowMs)
+    recordDecisionStatus({
+      at: new Date(nowMs).toISOString(),
+      ok: false,
+      reason: 'cooldown',
+      latencyMs: 0,
+      statusCode: null,
+      timeoutMs,
+      cooldownUntil: activeCooldown,
+    }, service)
+    if (cooldownWarned.get(service) !== activeCooldown) {
+      cooldownWarned.set(service, activeCooldown)
+      logger?.warn?.(`Gemini Decisions cooling down (${remainingMs}ms remaining); skipping request.`)
+    }
+    return null
+  }
   const deadline = new AbortController()
-  const timer = setTimeout(() => deadline.abort(), config.timeoutMs ?? 1200)
+  const timer = setTimeout(() => deadline.abort(), timeoutMs)
   const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
   // Resolve the wait even if the adapter cancels and throws synchronously,
   // before Promise.race can attach. throwIfAborted below preserves the cause.
   const { promise: cancelled, resolve: onAbort } = Promise.withResolvers()
   combined.addEventListener('abort', onAbort, { once: true })
   const start = performance.now()
+  const invalidResponse = () => {
+    const latencyMs = Math.round(performance.now() - start)
+    recordDecisionStatus({
+      at: new Date().toISOString(),
+      ok: false,
+      reason: 'invalid_response',
+      latencyMs,
+      statusCode: null,
+      timeoutMs,
+      cooldownUntil: null,
+    }, service)
+    logger?.warn?.(`Gemini Decisions returned malformed response (${latencyMs}ms); falling back.`)
+    return null
+  }
   try {
     // Some adapters ignore cancellation, so bound our own wait as well.
     const result = await Promise.race([service.decide({ input, questions }, { signal: combined }), cancelled])
     combined.throwIfAborted()
     const answers = result?.answers
-    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return null
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return invalidResponse()
     for (const key of Object.keys(questions)) {
       const answer = answers[key]
-      if (!Object.hasOwn(answers, key) || !answer || typeof answer !== 'object') return null
-      if (answer.confidence !== undefined && !probability(answer.confidence)) return null
-      if (questions[key].type === 'noul' && !probability(answer.noul)) return null
-      if (questions[key].type === 'score' && !(Number.isFinite(answer.score) && answer.score >= 0 && answer.score <= 3)) return null
+      if (!Object.hasOwn(answers, key) || !answer || typeof answer !== 'object') return invalidResponse()
+      if (answer.confidence !== undefined && !probability(answer.confidence)) return invalidResponse()
+      if (questions[key].type === 'noul' && !probability(answer.noul)) return invalidResponse()
+      if (questions[key].type === 'score' && !(Number.isFinite(answer.score) && answer.score >= 0 && answer.score <= 3)) return invalidResponse()
     }
-    return { answers, latencyMs: Math.round(performance.now() - start) }
+    const latencyMs = Math.round(performance.now() - start)
+    recordDecisionStatus({
+      at: new Date().toISOString(),
+      ok: true,
+      reason: 'ok',
+      latencyMs,
+      statusCode: 200,
+      timeoutMs,
+      cooldownUntil: null,
+    }, service)
+    return { answers, latencyMs }
   } catch (error) {
     checkCancelled(signal)
+    const latencyMs = Math.round(performance.now() - start)
     const status = error?.status ?? error?.statusCode
-    if (status === 429 || (status >= 500 && status < 600) || deadline.signal.aborted || error?.name === 'TimeoutError') {
-      const until = Date.now() + (status === 429 ? 30000 : 5000)
-      cooldown.set(service, Math.max(until, cooldown.get(service) ?? 0))
+    const statusCode = Number.isInteger(status) ? status : null
+    const timedOut = deadline.signal.aborted || error?.name === 'TimeoutError'
+    const reason = timedOut ? 'timeout'
+      : status === 429 ? 'rate_limit'
+        : (status >= 500 && status < 600) ? 'server_error'
+          : 'error'
+    let until = null
+    let cooldownMs = 0
+    if (status === 429 || (status >= 500 && status < 600) || timedOut) {
+      cooldownMs = status === 429 ? 30000 : 5000
+      until = Math.max(Date.now() + cooldownMs, cooldown.get(service) ?? 0)
+      cooldown.set(service, until)
     }
+    recordDecisionStatus({
+      at: new Date().toISOString(),
+      ok: false,
+      reason,
+      latencyMs,
+      statusCode,
+      timeoutMs,
+      cooldownUntil: until,
+    }, service)
+    logger?.warn?.(
+      `Gemini Decisions fallback: reason=${reason} latencyMs=${latencyMs} timeoutMs=${timeoutMs}`
+      + `${statusCode !== null ? ` status=${statusCode}` : ''}`
+      + `${cooldownMs ? ` cooldownMs=${cooldownMs}` : ''}`,
+    )
     return null
   } finally {
     clearTimeout(timer)

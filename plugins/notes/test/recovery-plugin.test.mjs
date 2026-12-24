@@ -23,7 +23,7 @@ test('current plugin ignores legacy recovery configuration and exposes only core
   await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const fiber = await ctx.plugin(notes, { root, stateRoot });
-  assert.equal(ctx.tools.getAll().length, 7);
+  assert.equal(ctx.tools.getAll().length, 9);
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   const prepared = await pipeline.prepare({ callId: 'one', name: 'corilo_notes_save', arguments: { path: '普通.md', text: 'only Markdown', expected: null }, signal: new AbortController().signal });
   const result = await pipeline.complete(prepared.exec, prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared);

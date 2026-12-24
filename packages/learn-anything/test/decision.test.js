@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { callDecisions, pickConfusablePartners, rerankMaterialBlocks, verifyHonesty } from '../src/host/decision.js'
-import { configureDecisions, getDecisionConfig, getGeminiDecisions, useGeminiDecisions, withDecisionConfig } from '../src/host/gemini-service.js'
+import { configureDecisions, getDecisionConfig, getDecisionStatus, getGeminiDecisions, useGeminiDecisions, withDecisionConfig } from '../src/host/gemini-service.js'
 import { ingestMaterial, materialSearch } from '../src/host/ingest.js'
 import { withWorkspaceWrite } from '../src/host/store.js'
 
@@ -34,7 +34,7 @@ function companion(reply) {
 }
 
 test('decisions are strictly opt-in, even when a companion is installed', async t => {
-  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 1200 })
+  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 3000 })
   assert.equal(getGeminiDecisions(), null)
   assert.equal(await callDecisions({ ...probe, config }), null)
   const service = companion(answers)
@@ -44,7 +44,7 @@ test('decisions are strictly opt-in, even when a companion is installed', async 
   assert.deepEqual(await verifyHonesty(claim), unchecked)
   assert.equal(await pickConfusablePartners({ primary, candidates }), null)
   t.after(configureDecisions({ enabled: 'false', includeRepoBlocks: 'false', timeoutMs: NaN }))
-  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 1200 })
+  assert.deepEqual(getDecisionConfig(), { enabled: false, includeRepoBlocks: false, timeoutMs: 3000 })
   assert.equal(await callDecisions(probe), null)
   assert.equal(service.calls.length, 0)
 })
@@ -240,4 +240,40 @@ test('external cancellation propagates AbortError and never opens the circuit', 
     throw new Error('adapter stopped')
   }
   await assert.rejects(callDecisions({ ...probe, config, service, signal: immediate.signal }), { name: 'AbortError' })
+})
+
+test('timeout, malformed response and cooldown emit warn logs and record sanitized status', async t => {
+  let clock = 10_000
+  t.mock.method(Date, 'now', () => clock)
+  const warnings = []
+  const logger = { warn: msg => warnings.push(msg) }
+
+  const hanging = companion(() => new Promise(() => {}))
+  const secretProbe = { input: 'TOP_SECRET_LEARNER_CODE', questions: { one: { type: 'noul', instructions: 'Check' } } }
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(getDecisionStatus(hanging).ok, false)
+  assert.equal(getDecisionStatus(hanging).reason, 'timeout')
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /reason=timeout/)
+  assert.doesNotMatch(warnings[0], /TOP_SECRET_LEARNER_CODE/)
+
+  // First call inside cooldown warns once; repeated calls stay silent until cooldown ends
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(getDecisionStatus(hanging).reason, 'cooldown')
+  assert.equal(warnings.length, 2)
+  assert.match(warnings[1], /cooling down/)
+  assert.equal(await callDecisions({ ...secretProbe, config: { enabled: true, timeoutMs: 5 }, service: hanging, logger }), null)
+  assert.equal(warnings.length, 2)
+
+  const okService = companion(answers)
+  assert.ok(await callDecisions({ ...secretProbe, config, service: okService, logger }))
+  assert.equal(getDecisionStatus(okService).ok, true)
+  assert.equal(getDecisionStatus(okService).reason, 'ok')
+  assert.doesNotMatch(JSON.stringify(getDecisionStatus(okService)), /TOP_SECRET_LEARNER_CODE/)
+
+  const badService = companion({ one: { noul: 99 } })
+  assert.equal(await callDecisions({ ...secretProbe, config, service: badService, logger }), null)
+  assert.equal(getDecisionStatus(badService).reason, 'invalid_response')
+  assert.equal(warnings.length, 3)
+  assert.match(warnings[2], /malformed response/)
 })

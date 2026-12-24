@@ -1,6 +1,13 @@
 - insert:
     - id: learn-anything-ui
       name: '@corilo/learn-anything'
+      config:
+        # With the companion enabled, queries, excerpts, notes, evidence
+        # summaries and recent dialogue may contain sensitive pasted code.
+        # Keep it off for private work. Imported repos require both opt-ins.
+        useDecisions: false
+        decisionsIncludeRepoBlocks: false
+        decisionTimeoutMs: 3000
     - id: preset-learn-tutor
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -16,13 +23,6 @@
               suffix: 学习档案位于工作区 .learn/，代码与数据实验放在工作区普通目录中。
           - id: learn-anything
             name: '@corilo/learn-anything/tools'
-            config:
-              # With the companion enabled, queries, excerpts, notes, evidence
-              # summaries and recent dialogue may contain sensitive pasted code.
-              # Keep it off for private work. Imported repos require both opt-ins.
-              useDecisions: false
-              decisionsIncludeRepoBlocks: false
-              decisionTimeoutMs: 1200
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

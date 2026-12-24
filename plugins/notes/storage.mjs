@@ -275,6 +275,56 @@ export class NotesStore {
       }
     });
   }
+  move({ path: input, to, expected, signal } = {}) {
+    return this.writeLock(async () => {
+      checkSignal(signal);
+      this.parts(input); this.parts(to);
+      if (input === to) throw fail(400, '目标路径与原路径相同');
+      if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) throw changed();
+      const source = await this.location(input).catch(error => { if (missing(error)) throw fail(404, '笔记不存在'); throw error; });
+      const current = await this.readFile(source);
+      if (current.version !== expected) throw changed();
+      const destination = await this.location(to, true);
+      if (await fs.lstat(destination).then(() => true, error => { if (missing(error)) return false; throw error; })) throw fail(409, '目标路径已存在，未覆盖已有笔记');
+      let previousRevision = null;
+      if (this.recovery) previousRevision = await this.recovery.snapshot(input, current.text, 'before');
+      checkSignal(signal);
+      const temp = path.join(path.dirname(destination), `.corilo-${randomUUID()}.tmp`);
+      let handle, published = false, removed = false;
+      try {
+        handle = await fs.open(temp, 'wx', 0o600);
+        await handle.writeFile(Buffer.from(current.text)); await handle.sync(); await handle.close(); handle = null;
+        const latest = await this.readFile(source);
+        if (latest.version !== expected) throw changed();
+        checkSignal(signal);
+        try { await fs.link(temp, destination); }
+        catch (error) { if (error.code === 'EEXIST') throw fail(409, '目标路径已存在，未覆盖已有笔记'); throw error; }
+        published = true;
+        await fs.unlink(temp);
+        const destDirectory = await fs.open(path.dirname(destination), constants.O_RDONLY);
+        try { await destDirectory.sync(); } finally { await destDirectory.close(); }
+        if (this.recovery) await this.recovery.snapshot(to, current.text, 'rename', { previousPath: input, previousRevision });
+        const beforeRemoval = await this.readFile(source), target = await this.readFile(destination);
+        if (beforeRemoval.version !== expected || target.version !== expected) throw changed();
+        await fs.unlink(source); removed = true;
+        const srcDirectory = await fs.open(path.dirname(source), constants.O_RDONLY);
+        try { await srcDirectory.sync(); } finally { await srcDirectory.close(); }
+        return { path: to, previousPath: input, previousRevision, text: current.text, version: current.version };
+      } catch (error) {
+        if (published) throw Object.assign(fail(503, removed
+          ? '笔记已移至新路径，但移动确认未完成；请核对两个路径，不要自动重试'
+          : '新路径已创建，原文件尚未删除或历史确认未完成；请核对两个路径，不要自动重试'),
+        { committed: true, previousPath: input, path: to });
+        throw error;
+      } finally {
+        try { await handle?.close(); await fs.rm(temp, { force: true }); }
+        catch {
+          if (published) throw Object.assign(fail(503, '新路径已创建，但临时文件清理未完成；请核对两个路径，不要自动重试'), { committed: true, previousPath: input, path: to });
+          throw fail(503, '移动尚未完成，临时文件清理失败；请先核对文件');
+        }
+      }
+    });
+  }
   async write(input, text, expected, signal, operation = 'save') {
     checkSignal(signal);
     this.parts(input);
@@ -356,6 +406,77 @@ export class NotesStore {
       } catch (error) {
         if (removed) throw Object.assign(fail(503, '笔记已移入回收站，但目录同步未完成；请重新读取确认'), { committed: true });
         await history.removeTrash(id).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  softTrash({ path: input, expected, signal } = {}) {
+    if (this.recovery) return this.trash({ path: input, expected, signal });
+    return this.writeLock(async () => {
+      checkSignal(signal);
+      const parts = this.parts(input);
+      if (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)) throw changed();
+      const source = await this.location(input).catch(error => { if (missing(error)) throw fail(404, '笔记不存在'); throw error; });
+      const current = await this.readFile(source);
+      if (current.version !== expected) throw changed();
+      if (await fs.realpath(this.root) !== this.root || !(await fs.lstat(this.root)).isDirectory()) throw fail(400, '笔记目录不支持链接');
+      const trashRoot = path.join(this.root, '.corilo-trash');
+      await fs.mkdir(trashRoot, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      const trashRootStat = await fs.lstat(trashRoot);
+      if (!trashRootStat.isDirectory() || trashRootStat.isSymbolicLink() || await fs.realpath(trashRoot) !== trashRoot) {
+        throw fail(400, '回收站目录不支持链接或特殊文件');
+      }
+      const id = `${new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15)}Z-${randomUUID().slice(0, 8)}`;
+      const entryDir = path.join(trashRoot, id);
+      await fs.mkdir(entryDir, { mode: 0o700 });
+      let removed = false;
+      try {
+        let copyDir = entryDir;
+        const dirsToSync = [entryDir];
+        for (const part of parts.slice(0, -1)) {
+          copyDir = path.join(copyDir, part);
+          await fs.mkdir(copyDir, { mode: 0o700 });
+          dirsToSync.push(copyDir);
+        }
+        const copyPath = path.join(copyDir, parts.at(-1));
+        const temp = path.join(copyDir, `.corilo-${randomUUID()}.tmp`);
+        let handle;
+        try {
+          handle = await fs.open(temp, 'wx', 0o600);
+          await handle.writeFile(Buffer.from(current.text));
+          await handle.sync();
+          await handle.close();
+          handle = null;
+          await fs.link(temp, copyPath);
+        } finally {
+          await handle?.close();
+          await fs.rm(temp, { force: true });
+        }
+        const meta = { id, path: input, version: current.version, trashedAt: new Date().toISOString() };
+        const metaPath = path.join(entryDir, 'meta.json');
+        const metaHandle = await fs.open(metaPath, 'wx', 0o600);
+        try {
+          await metaHandle.writeFile(Buffer.from(JSON.stringify(meta, null, 2) + '\n'));
+          await metaHandle.sync();
+        } finally {
+          await metaHandle.close();
+        }
+        for (const dir of [...dirsToSync.reverse(), trashRoot]) {
+          const dirHandle = await fs.open(dir, constants.O_RDONLY);
+          try { await dirHandle.sync(); } finally { await dirHandle.close(); }
+        }
+        checkSignal(signal);
+        const latest = await this.readFile(source);
+        if (latest.version !== expected) throw changed();
+        checkSignal(signal);
+        await fs.unlink(source);
+        removed = true;
+        const srcDirectory = await fs.open(path.dirname(source), constants.O_RDONLY);
+        try { await srcDirectory.sync(); } finally { await srcDirectory.close(); }
+        return { id, path: input, version: current.version, trashPath: `.corilo-trash/${id}/${input}` };
+      } catch (error) {
+        if (removed) throw Object.assign(fail(503, '笔记已移入回收站，但目录同步未完成；请重新读取确认'), { committed: true });
+        await fs.rm(entryDir, { recursive: true, force: true }).catch(() => {});
         throw error;
       }
     });

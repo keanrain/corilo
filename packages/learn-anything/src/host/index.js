@@ -5,7 +5,13 @@ import { dirname, isAbsolute, resolve, sep } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { z as zod } from 'zod'
-import { configureDecisions, useGeminiDecisions, withDecisionConfig } from './gemini-service.js'
+import {
+  DEFAULT_DECISION_TIMEOUT_MS,
+  configureDecisions,
+  useDecisionLogger,
+  useGeminiDecisions,
+  withDecisionConfig,
+} from './gemini-service.js'
 import { computeLearnStats, DOMAINS, kpFreshnessMap, KP_STATUSES, normalizeCourse, normalizeKp } from './model.js'
 import { createReminders } from './reminder.js'
 import { emptyReviews, selectInterleaveGroup } from './review.js'
@@ -20,9 +26,9 @@ import { registerLearnNextSkill } from './action-cards.js'
 export const name = 'learn-anything'
 export const inject = ['tools', 'systemPrompt', 'sessionProjections']
 export const Config = z.object({
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions。检索词、教材片段、笔记直觉、学习摘要和近期对话可能含粘贴的源码或敏感内容，私有项目建议保持关闭。'),
-  decisionsIncludeRepoBlocks: z.boolean().default(false).description('允许向已启用的决策服务发送导入仓库的代码片段以重排检索结果。'),
-  decisionTimeoutMs: z.natural().min(1).default(1200).description('决策请求的超时时间（毫秒）。'),
+  useDecisions: z.boolean().description('已迁至顶层 learn-anything-ui 配置；仅作旧预设补丁兼容保留。'),
+  decisionsIncludeRepoBlocks: z.boolean().description('已迁至顶层 learn-anything-ui 配置；仅作旧预设补丁兼容保留。'),
+  decisionTimeoutMs: z.natural().min(1).description('已迁至顶层 learn-anything-ui 配置；仅作旧预设补丁兼容保留。'),
 })
 
 const statsSchema = zod.object({
@@ -231,10 +237,19 @@ export function formatTutorContextSnapshot(stats) {
 
 export async function apply(ctx, config = {}) {
   const logger = ctx.logger(name)
-  const decisions = {
-    enabled: config.useDecisions === true,
-    includeRepoBlocks: config.decisionsIncludeRepoBlocks === true,
-    timeoutMs: config.decisionTimeoutMs ?? 1200,
+  const legacy = {
+    ...(typeof config.useDecisions === 'boolean' ? { enabled: config.useDecisions } : {}),
+    ...(typeof config.decisionsIncludeRepoBlocks === 'boolean' ? { includeRepoBlocks: config.decisionsIncludeRepoBlocks } : {}),
+    ...(Number.isSafeInteger(config.decisionTimeoutMs) && config.decisionTimeoutMs > 0 ? { timeoutMs: config.decisionTimeoutMs } : {}),
+  }
+  const currentDecisions = () => {
+    const shared = ctx.get?.('learnDecisionSettings')
+    if (shared && typeof shared.getConfig === 'function') return shared.getConfig(legacy)
+    return {
+      enabled: legacy.enabled ?? false,
+      includeRepoBlocks: legacy.includeRepoBlocks ?? false,
+      timeoutMs: legacy.timeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
+    }
   }
   let service = null
   let reminders = null
@@ -277,8 +292,11 @@ export async function apply(ctx, config = {}) {
     }
     return await next()
   })
-  ctx.effect(() => configureDecisions(decisions), 'learn-anything.config')
-  if (decisions.enabled) ctx.inject(['geminiDecisions'], scope => {
+  ctx.effect(() => useDecisionLogger(logger), 'learn-anything.logger')
+  if (!ctx.get?.('learnDecisionSettings')) {
+    ctx.effect(() => configureDecisions(currentDecisions()), 'learn-anything.config')
+  }
+  ctx.inject(['geminiDecisions'], scope => {
     service = scope.geminiDecisions
     scope.effect(() => useGeminiDecisions(service), 'learn-anything.geminiDecisions')
     scope.effect(() => () => { service = null }, 'learn-anything.decisions')
@@ -322,6 +340,7 @@ export async function apply(ctx, config = {}) {
           throw new Error('A tutor workspace is required')
         }
         if (tool.name === 'learn_review' && args.action === 'record') checkPracticeEvidence(session, args)
+        const decisions = currentDecisions()
         const decisionsActive = decisions.enabled && typeof service?.decide === 'function'
         const env = {
           cwd, sessionId: session.id, callId, signal, now: () => new Date(), decisionsActive,
@@ -346,7 +365,7 @@ export async function apply(ctx, config = {}) {
           signal?.throwIfAborted()
           return { ...response, stats, ...(sources?.length ? { sources } : {}) }
         }
-        const result = await withDecisionConfig({ ...decisions, service }, () =>
+        const result = await withDecisionConfig({ ...decisions, service, logger }, () =>
           withToolTransaction(tool, args, cwd, run))
         // Host side effects follow successful commits only.
         if (result.didSaveGoal && titles) {

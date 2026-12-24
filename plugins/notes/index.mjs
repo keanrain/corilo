@@ -73,6 +73,18 @@ export function noteTools(store) {
       output: output({ type: 'object', additionalProperties: true }),
       async execute(args, exec) { check(exec.signal); return store.rename({ ...args, signal: exec.signal }); },
     }),
+    defineTool({
+      name: 'corilo_notes_move', description: 'Move a saved Markdown note to another relative path (including across directories, creating missing target folders). Read it first and pass that version. The destination must be absent; existing files are never overwritten. Does not update links or associations. A partial-completion failure requires checking both paths before any retry.',
+      parameters: { path: string, to: string, expected: string },
+      output: output({ type: 'object', additionalProperties: true }),
+      async execute(args, exec) { check(exec.signal); return store.move({ ...args, signal: exec.signal }); },
+    }),
+    defineTool({
+      name: 'corilo_notes_trash', description: 'Move a saved Markdown note into recoverable trash (.corilo-trash/ or configured recovery trash) with version verification. Read it first and pass that version. Use only when the user asks to remove or archive a note out of the active library.',
+      parameters: { path: string, expected: string },
+      output: output({ type: 'object', additionalProperties: true }),
+      async execute(args, exec) { check(exec.signal); return store.softTrash({ ...args, signal: exec.signal }); },
+    }),
   ];
 }
 
