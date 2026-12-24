@@ -4,6 +4,15 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.17
+
+- 加固 `ingest_material` 与学习数据保护：`repo-git.js` 拦截私网/回环/保留 IP（含 IPv4-mapped 与 `::/96`）、本地域名、非 443 端口及 DNS 解析到内网的 SSRF；本地文件改为按类型限额（文本 16 MiB、EPUB/PDF 64 MiB）的分块有界读取并将 PDF 提取移至独立 Worker 线程（支持超时与取消）；`protectLearningData` 扩展覆盖托管记录目录、`topics.sqlite`/`decisions.json` 及内联脚本写操作。
+  Harden `ingest_material` and learning data protection: block private/reserved IPs (including IPv4-mapped and `::/96`), local domains, non-443 ports, and DNS-to-private SSRF in `repo-git.js`; enforce per-kind size limits (16 MiB text, 64 MiB EPUB/PDF) with bounded chunked reads and off-main-thread Worker PDF parsing (with timeout and cancellation); and expand `protectLearningData` to cover managed record roots, `topics.sqlite`/`decisions.json`, and inline script mutations.
+- 修复每日复习提醒创建的孤儿日程风险：`reminder.js` 创建原生日程前先校验存储状态，写入绑定失败时自动尽力删除刚创建的日程。
+  Prevent orphan daily reminders: validate workspace store paths before calling `schedule.create` and best-effort delete the newly created schedule if persisting the binding fails.
+- 为可选的 `geminiDecisions` 请求增加发送前确定性脱敏（`redactForDecisions`，含将 `rerankMaterialBlocks` 纳入统一脱敏截断路径）。
+  Add deterministic pre-send redaction (`redactForDecisions`) for opt-in `geminiDecisions` calls, including routing `rerankMaterialBlocks` through the same redacted excerpt path.
+
 ## 0.4.0-alpha.16
 
 - 将 `useDecisions` / `decisionsIncludeRepoBlocks` / `decisionTimeoutMs` 解耦至顶层 `learn-anything-ui` 配置并在学习面板提供开关持久化（`decisions.json`）；默认超时由 `1200ms` 放宽至 `3000ms` 并补充去重脱敏告警与最近状态。

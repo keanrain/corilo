@@ -1,6 +1,6 @@
 {
   "name": "@corilo/superagent",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Personal SuperAgent coordinator for DeepSeek Harness: Main chat + Ongoing Goals + role-routed Workers + Playbooks + Forest UI",
   "type": "module",
   "license": "MIT",

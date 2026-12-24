@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2
+
+- 新增心跳静音阀（可开关、动态注册 `superagent_heartbeat_check` 工具）与宿主零唤醒巡检（Host Watch，按冷却/收件箱提醒节流并通过 `sessionController.prompt` 队列投递），配套设置/日程面板开关与统计展示，拆分 `heartbeat.js` 并限制 `heartbeat_snapshot:*` 键上限至 64。
+  Add a toggleable heartbeat mute valve (dynamically exposing `superagent_heartbeat_check`) and zero-wake Host Watch perception (throttled with cooldowns and delivered via `sessionController.prompt`), with Settings/Schedules UI controls, extracted `heartbeat.js`, and a 64-key cap on `heartbeat_snapshot:*`.
+- 增强长期记忆治理：`superagent_memory_update` 新增 `correct` 与 `archive` 模式，支持多行条目整体归档至 `## Archived`（禁止直接纠错写入归档区）并在系统提示摘要中自动折叠归档项。
+  Enhance durable memory governance: add `correct` and `archive` modes to `superagent_memory_update` with multi-line bullet archival into `## Archived` (rejecting direct corrections into Archived) and automatic exclusion of archived items from prompt excerpts.
+- 强化信任边界与运行可靠性：Worker 汇报内容隔离在 `<worker-report-data>` 数据块且纯汇报回合拦截记忆/日程/重启变更；非绑定协调者会话降级为只读备选模式并在换绑或主对话归档后自动切换；主对话缺失的 `relay_main` 改为标记 `dead` 并暴露 `undeliveredRelays` 计数；`planned_restart` 汇报附带未自检提示；可选 `geminiDecisions` 请求前增加确定性脱敏（`redactForDecisions`）。
+  Harden trust boundaries and reliability: wrap worker relays in `<worker-report-data>` with relay-only turn guards against memory/schedule/restart mutations; restrict unbound standby coordinators to read-only tools with live rebind/archive sync; surface missing-master `relay_main` failures as `dead` with `undeliveredRelays`; attach an unverified-restart `qualityNote` on `planned_restart` relays; and redact credentials/PII/home paths (`redactForDecisions`) before opt-in `geminiDecisions` calls.
+
 ## 0.9.1
 
 - 新增 `expect_restart`（将计划内重启中断的任务恢复为完成并回传主对话）与 `superagent_dismiss` / `tasks/dismiss`（仅清理已核实的终态失败项）。
