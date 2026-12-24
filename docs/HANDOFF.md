@@ -1,12 +1,29 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.3.0-rc.1`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.1`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
 | 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## 升级至 DSH `0.4.0-alpha.1` 并复用原生能力（`fad227f`）
+
+分支 `feat/dsh-0.4.0-alpha.1` 基于 `f763363`，实现提交 `fad227f`（`fad227f46ffa1ab6de438554bf03453e145404b5`）。四个包升级至 Notes `0.16.0`、Todos `0.15.0`、SuperAgent `0.10.0`、Learn Anything `0.4.0-alpha.17`（独立锁文件锁定 DSH `0.4.0-alpha.1`、`@deepseek-ai/cordis@4.2.2-alpha.3`、`@deepseek-ai/schemastery@3.20.2-alpha.3`）。将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 迁移，升级前请先备份 `runtime/harness`。
+
+- **原生能力复用与适配**：Notes、SuperAgent 与 Learn Anything 接入 `@deepseek-ai/dsh-auxiliary-model` + `ctx.llm` 作为默认关闭（`useDecisions: false`）的内置决策回退（宿主存在 `geminiDecisions` 时继续优先，告警日志按后端区分 `Auxiliary Model` / `Gemini Decisions`）；SuperAgent 三个预设接入 `@deepseek-ai/dsh-progress-updates`（Learn Anything `preset-learn-tutor` 保持不接入），并适配多目录 `workspaceRegistry.environments` 与 `schedule.create` 互斥 `workspaceId`；Learn Anything `preread.js`/`subagent-json.js` 适配移除 `outputSchema`/`structured_output`；Notes 客户端注入键迁移为 `'remote:workspaceFiles'`。
+- **验证环境**：Linux、Node.js `v24.22.3`、`npm v11.19.1`、`pnpm`、`restic 0.16.4`、Playwright Chromium（合成数据与本地模拟模型）。
+- **自动化验证结果**：
+  - `npm run check:dsh`：`DSH 0.4.0-alpha.1 verified for Notes, Todos, SuperAgent and Learn Anything.`；`npm run test:tooling`：20/20 通过。
+  - `CORILO_REQUIRE_RESTIC=1 npm --prefix plugins/notes test`：91/91 通过（含真实 `restic` 加密备份恢复演练、真实 `Cordis` + `LlmRuntime` + `AuxiliaryModel` 端到端测试、真实 DSH Web `boot.test.mjs` 与独立 tarball 启动）。
+  - `npm --prefix plugins/todos test`：78/78 通过（含真实 DSH Web `boot.test.mjs` 与独立 tarball 启动）。
+  - `npm --prefix packages/superagent test`：86/86 通过；`test:boot` 通过（8 LLM requests, 330 tokens）。
+  - `npm --prefix packages/learn-anything test`：316/316 通过；`test:boot` 通过（`useDecisions=false` 与 `useDecisions=true` 各 18 calls）。
+  - `node --test launcher/test/cli.test.mjs launcher/test/data.test.mjs`：10/10 通过；`npm run test:data:boot` 通过。
+  - Chromium 浏览器回归：`launcher/test/plugins_browser.py` 通过；Notes `test:browser`（3 套）及 `env -u DEEPSEEK_API_KEY python3 plugins/notes/test/core_browser.py` 通过（覆盖 `Configure later` / `稍后配置` 引导分支）；Todos `test:browser` 与 `test:planner:browser` 通过；SuperAgent `overview_browser.py` 与 `subagent_browser.py` 通过；Learn Anything `test:browser` 全部 6 套通过（`native_abc_browser.py` 对比度 dark `6.53` / light `6.00`）。
+  - 发行准备：`prepare:release` 四包均通过（`notes` `0.16.0` / 104 文件含 `restic`、`todos` `0.15.0` / 20 文件、`superagent` `0.10.0` / 35 文件、`learn-anything` `0.4.0-alpha.17` / 62 文件），`scripts/assemble-package-release.mjs` 与 `sha256sum -c SHA256SUMS` 校验通过（输出至临时目录并已清理，未执行 `npm publish`、未推送远端或打标签）。
+- **未验证边界**：本机缺少 SQL 沙箱后端（宿主拒绝无隔离执行）；未验证真实线上模型调用、实体手机与目标 NAS 部署。
 
 ## 待办提醒
 
