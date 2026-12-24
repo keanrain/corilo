@@ -139,7 +139,7 @@ function formatIsoDate(isoString) {
   return typeof isoString === 'string' && isoString.length >= 10 ? isoString.slice(0, 10) : ''
 }
 
-export async function executeReviewCommand(invocation, now = () => new Date()) {
+export async function executeReviewCommand(invocation, now = () => new Date(), decisionContext = null) {
   const session = invocation?.agent?.session
   const cwd = session?.header?.cwd
   if (!cwd || session.header.origin === 'subagent' || session.header.delegationDepth > 0) {
@@ -166,7 +166,16 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
       return { kind: 'error', text: '请先与导师设定学习目标。 Set a learning goal with your tutor first.' }
     }
     const { course, kps, reviews, freshness } = snapshot
-    const group = await selectInterleaveGroup({ course, kps, reviews, now: current, limit: 5, signal })
+    const group = await selectInterleaveGroup({
+      course,
+      kps,
+      reviews,
+      now: current,
+      limit: 5,
+      signal,
+      config: decisionContext?.config,
+      service: decisionContext?.service,
+    })
     if (signal?.aborted) return { kind: 'error', text: '已取消复习查询。 Review check cancelled.' }
     const byId = new Map(kps.map(kp => [kp.id, kp]))
     if (group.dueCount > 0) {
@@ -185,6 +194,9 @@ export async function executeReviewCommand(invocation, now = () => new Date()) {
         lines.push(`- ${kp.title}${date ? ` (${date})` : ''}`)
       }
       if (group.dueCount > top.length) lines.push(`另有待复习项 / ... and ${group.dueCount - top.length} more due.`)
+      if (group.partnersFromDecisions && group.interleavePartners.length > 0) {
+        lines.push(`建议对比复习 / Confusable partners: ${group.interleavePartners.map(kp => kp.title).join('、')}`)
+      }
       return { kind: 'success', text: lines.join('\n') }
     }
     const upcoming = [...freshness.entries()]
@@ -313,7 +325,7 @@ export async function apply(ctx, config = {}) {
     scope.effect(() => scope.commands.register({
       name: 'review',
       description: '选择知识点复习 / Review a concept',
-      handler: invocation => executeReviewCommand(invocation),
+      handler: invocation => executeReviewCommand(invocation, undefined, { config: currentDecisions(), service }),
     }), 'learn-anything.command-review')
   })
 

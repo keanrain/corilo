@@ -785,4 +785,57 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   errHarness.dispose();
 });
 
+test('corilo_notes_search reranks via optional geminiDecisions only when useDecisions is true', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-decisions-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
 
+  let decideCalls = 0;
+  const service = {
+    async decide(request) {
+      decideCalls++;
+      const parsed = JSON.parse(request.input);
+      const answers = {};
+      parsed.hits.forEach((hit, i) => {
+        answers[`h_${i}`] = { score: hit.path === 'z-answer.md' ? 3 : 1, confidence: 0.9 };
+      });
+      return { answers };
+    },
+  };
+  ctx.provide('geminiDecisions', service);
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  // Default opt-in disabled: never invokes geminiDecisions.
+  const disabledFiber = await ctx.plugin(notes, { root });
+  await call('corilo_notes_save', { path: 'a-keyword.md', text: 'budget keyword only', expected: null });
+  await call('corilo_notes_save', { path: 'z-answer.md', text: 'budget final decision summary', expected: null });
+  const baseline = await call('corilo_notes_search', { query: 'budget' });
+  assert.equal(baseline.isError, false, JSON.stringify(baseline));
+  assert.equal(decideCalls, 0);
+  const firstPathBefore = baseline.value.items[0].path;
+  assert.equal(firstPathBefore, 'a-keyword.md');
+  await disabledFiber.dispose();
+
+  // Opt-in enabled: reranks hits after store.search() completes.
+  const enabledFiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  await waitFor(() => true, 'plugin ready');
+  // Allow async inject callback to attach geminiDecisions.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const reranked = await call('corilo_notes_search', { query: 'budget' });
+  assert.equal(reranked.isError, false, JSON.stringify(reranked));
+  assert.equal(decideCalls, 1);
+  assert.equal(reranked.value.items[0].path, 'z-answer.md');
+  await enabledFiber.dispose();
+});

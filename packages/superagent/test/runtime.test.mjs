@@ -1399,3 +1399,119 @@ test('legacy 0.6.8 queued tasks with depends_on_json wait for upstream and fail 
   assert.match(store.getTask(downstream.id).lastSummary, /Upstream task/);
   assert.equal(createdCount, 0);
 });
+
+test('opt-in geminiDecisions routes read-only /dispatch, tailors silent turn nudges, and attaches ready qualityNote without blocking done', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+  const { formatMasterRelayMessage } = await import('../src/host/prompts.js');
+
+  const dataDir = mkdtempSync(join(tmpdir(), 'corilo-sa-dec-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  const routes = new Map();
+  ctx.provide('connection');
+  ctx.set('connection', { fetch: { register(def) { routes.set(def.path, def); return () => routes.delete(def.path); } } });
+
+  const registeredCommands = new Map();
+  ctx.provide('commands');
+  ctx.set('commands', { register(def) { registeredCommands.set(def.name, def); return () => registeredCommands.delete(def.name); } });
+
+  ctx.provide('geminiDecisions', {
+    async decide(request) {
+      if (request.questions.readonly_research) {
+        return {
+          answers: {
+            readonly_research: { noul: 0.95, confidence: 0.9 },
+            needs_write_or_shell: { noul: 0.05, confidence: 0.9 },
+          },
+        };
+      }
+      if (request.questions.likely_done) {
+        const parsed = JSON.parse(request.input);
+        const asking = parsed.lastMessage.includes('option A or B');
+        return {
+          answers: {
+            likely_done: { noul: asking ? 0.1 : 0.9 },
+            asking_user: { noul: asking ? 0.9 : 0.1 },
+            blocked_error: { noul: 0.05 },
+          },
+        };
+      }
+      return {
+        answers: {
+          missed_core_requirement: { noul: 0.91 },
+          unsubstantiated_completion: { noul: 0.1 },
+        },
+      };
+    },
+  });
+
+  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2, useDecisions: true, decisionTimeoutMs: 3000 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  const dispatchCmd = registeredCommands.get('dispatch');
+  assert.ok(dispatchCmd);
+  const res = await dispatchCmd.handler({
+    rawInput: 'Read docs and summarize authentication flow',
+    agent: { id: 'sess-user', cwd: dataDir },
+    attachments: [],
+    signal: new AbortController().signal,
+  });
+  assert.equal(res.kind, 'success');
+  assert.match(res.text, /只读调研 \/ Researcher/);
+
+  const statusRoute = routes.get('/api/corilo-superagent/status');
+  const statusJson = await (await statusRoute.fetch(new Request('http://localhost/api/corilo-superagent/status', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  }))).json();
+  assert.equal(statusJson.value.tasks[0].role, 'researcher');
+
+  // Test silent turn classification and ready QA on a direct runtime instance.
+  const store = new SuperagentStore(':memory:');
+  const rt = new SuperagentRuntime(ctx, store, { dataRoot: dataDir, pollIntervalMs: 60_000, useDecisions: true, decisionTimeoutMs: 3000 });
+  rt.setDecisionService(ctx.get('geminiDecisions'));
+  t.after(() => { rt.stop(); store.close(); });
+
+  const task = store.createTask({ cwd: dataDir, title: 'Silent worker', brief: 'Implement X and add unit tests' });
+  store.markTaskLaunching(task.id, 'w-dec-1');
+  const session = { id: 'w-dec-1' };
+
+  // First silent turn: likely_done tailored nudge.
+  rt.handleSessionEvent(session, { type: 'turn/start' });
+  rt.handleSessionEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'All done, summary ready.' }] } } });
+  rt.handleSessionEvent(session, { type: 'turn/end', data: { reason: { kind: 'completed' } } });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  const nudgeEffects = store.dueEffects().filter(e => e.kind === 'deliver_worker' && e.taskId === task.id);
+  assert.equal(nudgeEffects.length, 1);
+  assert.match(nudgeEffects[0].payload.text, /看起来已完成任务/);
+
+  // Second silent turn: asking_user tailored escalation.
+  rt.handleSessionEvent(session, { type: 'turn/start' });
+  rt.handleSessionEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Should we keep option A or B?' }] } } });
+  rt.handleSessionEvent(session, { type: 'turn/end', data: { reason: { kind: 'completed' } } });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(store.getTask(task.id).status, 'waiting_human');
+  assert.match(store.getTask(task.id).lastSummary, /等待用户确认问题/);
+
+  // Ready report triggers lightweight QA note without blocking done.
+  const readyTask = store.createTask({ cwd: dataDir, title: 'Ready QA', brief: 'Add API and unit tests' });
+  store.markTaskLaunching(readyTask.id, 'w-dec-2');
+  const reportRes = await rt.handleWorkerReport(readyTask.id, { kind: 'ready', summary: 'Added API only', artifacts: [] });
+  assert.equal(reportRes.task.status, 'done');
+  assert.equal(reportRes.qualityCheck?.flagged, true);
+  const relay = store.dueEffects().find(e => e.kind === 'relay_main' && e.taskId === readyTask.id);
+  assert.ok(relay?.payload?.qualityNote);
+  const relayMsg = formatMasterRelayMessage({ taskId: readyTask.id, title: readyTask.title, ...relay.payload });
+  assert.match(relayMsg, /\*\*Quality Check\*\*/);
+});
+

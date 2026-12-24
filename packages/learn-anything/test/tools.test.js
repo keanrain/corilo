@@ -428,8 +428,10 @@ test('due review includes the most overdue point, local partners, context and op
     assert.equal(remote.text.split('\n').length, 3)
     await learnMap.execute({ action: 'update', kpId: 'j', status: 'skipped', expected: (await readMapSnapshot(env.cwd)).revision }, env)
     await learnReview.execute({ action: 'due' }, env)
+    assert.equal(calls, 2, 'five candidates (> 2 slots) still invoke the service')
+    await learnReview.execute({ action: 'due', limit: 1 }, env)
+    assert.equal(calls, 2, 'limit=1 (0 slots) does not invoke the service')
   })
-  assert.equal(calls, 1, 'five or fewer candidates do not invoke the service')
   for (const limit of [0, 1.5, 21]) await assert.rejects(learnReview.execute({ action: 'due', limit }, env), invalid)
 })
 

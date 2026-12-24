@@ -16,6 +16,7 @@
   },
   "files": [
     "index.mjs",
+    "decision.mjs",
     "storage.mjs",
     "api.mjs",
     "lib/client.js",

@@ -924,10 +924,11 @@ export class SuperagentStore {
     };
   }
 
-  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [], options = [] }) {
+  recordReport(taskId, { kind, summary, humanAction = '', artifacts = [], options = [], qualityNote = '' }) {
     if (!REPORT_KINDS.includes(kind)) throw fail('汇报类型无效');
     const cleanSummary = cleanText(summary, { max: 12000, required: true, label: '汇报摘要' });
     const cleanAction = cleanText(humanAction, { max: 2000, required: false, label: '需要人工确认的问题' });
+    const cleanQualityNote = cleanText(qualityNote, { max: 500, required: false, label: '质量提示' });
     const cleanedArtifacts = cleanArtifacts(artifacts);
     const cleanedOptions = kind === 'blocked' ? cleanDecisionOptions(options) : cleanDecisionOptions(options || []);
     if (kind === 'blocked' && !cleanAction) {
@@ -1019,6 +1020,7 @@ export class SuperagentStore {
           workerSessionId: updated.workerSessionId,
           totalTokens: updated.totalTokens,
           turns: updated.turns,
+          ...(cleanQualityNote ? { qualityNote: cleanQualityNote } : {}),
         });
       }
 

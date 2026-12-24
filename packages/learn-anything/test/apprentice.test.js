@@ -13,6 +13,7 @@ import {
   apprenticeCard, composeNoteExplanation, formatApprenticeText, quoteInExplanation, runApprentice,
 } from '../src/host/apprentice.js'
 import { runSubagentJson } from '../src/host/subagent-json.js'
+import { withDecisionConfig } from '../src/host/gemini-service.js'
 
 const jsx = registerHooks({
   load(url, context, next) {
@@ -162,6 +163,28 @@ test('degradation: no provider, failing audit, invalid output, parent abort', as
     label: 'Slow: x', promptText: 'p', schema: {}, timeoutMs: 15,
   })
   assert.deepEqual(slow, { ok: false, reason: 'timeout' })
+
+  const decisionService = {
+    async decide() {
+      return {
+        answers: {
+          leaked_outside_knowledge: { noul: 0.86 },
+          explanation_has_gap: { noul: 0.2 },
+        },
+      }
+    },
+  }
+  const fallbackAuditDown = scriptedSubagents({ Apprentice: attemptGap, Audit: new Error('busy') })
+  const withFallback = await withDecisionConfig({ enabled: true, service: decisionService }, () =>
+    runApprentice({ ...base, subagents: fallbackAuditDown, agent: agentFor(cwd) }),
+  )
+  assert.equal(withFallback.judge, null)
+  assert.equal(withFallback.decisionAudit?.verdict, 'leaked')
+  assert.equal(withFallback.decisionAudit?.expertAnswer, undefined)
+  const card = apprenticeCard({ kpId: 'k', kpTitle: 'K', task: TASK, source: 'note', result: withFallback })
+  assert.equal(card.audited, false)
+  assert.deepEqual(card.must, withFallback.decisionAudit.must)
+  assert.match(formatApprenticeText({ kpTitle: 'K', source: 'note', result: withFallback }), /轻量决策复核兜底（leaked）/)
 })
 
 test('host tool: registered for tutors, reads note, routes by course domain, emits learner-safe meta', async t => {

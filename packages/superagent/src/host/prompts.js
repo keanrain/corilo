@@ -157,6 +157,7 @@ export function formatMasterRelayMessage({
   artifacts = [],
   workerSessionId,
   totalTokens,
+  qualityNote = '',
 }) {
   const lines = [
     `[Superagent Report] Task \`${taskId}\` (${title})`,
@@ -166,6 +167,7 @@ export function formatMasterRelayMessage({
   if (workerSessionId) lines.push(`- **Worker Session**: \`${workerSessionId}\``);
   if (totalTokens > 0) lines.push(`- **Token Usage**: ${totalTokens}`);
   lines.push(`- **Summary**: ${summary}`);
+  if (qualityNote) lines.push(`- **Quality Check**: ${qualityNote}`);
   if (artifacts && artifacts.length > 0) {
     lines.push('- **Artifacts**:');
     for (const art of artifacts) {

@@ -269,6 +269,56 @@ test('host /review reports empty queue with next review date and summarizes top 
   assert.ok(!corruptResult.text.includes(cwd))
 })
 
+test('host /review forwards decisionContext to surface Decision 2 confusable partners', async t => {
+  const { cwd, session, callTool } = await hostFixture(t)
+  const kps = Array.from({ length: 4 }, (_, i) => ({ id: `kp${i + 1}`, title: `Concept ${i + 1}` }))
+  await callTool('learn_map', {
+    action: 'save', goal: 'Master SQL', domain: 'conceptual',
+    chapters: [{ title: 'Core', kps }],
+  })
+  for (const kp of kps) {
+    const mapRead = await callTool('learn_map', { action: 'read' })
+    const expected = /^expected=(\S+)/m.exec(mapRead.text)?.[1]
+    await callTool('learn_map', { action: 'update', expected, kpId: kp.id, status: 'exploring' })
+  }
+  await writeJson(paths(cwd).reviews, {
+    version: 1,
+    cards: {
+      kp1: { kpId: 'kp1', card: { due: '2026-12-10T00:00:00.000Z', lapses: 0 } },
+      kp2: { kpId: 'kp2', card: { due: '2026-12-11T00:00:00.000Z', lapses: 0 } },
+      kp3: { kpId: 'kp3', card: { due: '2026-12-12T00:00:00.000Z', lapses: 0 } },
+      kp4: { kpId: 'kp4', card: { due: '2026-12-13T00:00:00.000Z', lapses: 0 } },
+    },
+  })
+
+  const baseline = await executeReviewCommand(
+    { agent: { session }, rawInput: '', signal: new AbortController().signal },
+    () => new Date('2026-12-16T06:00:00Z'),
+  )
+  assert.equal(baseline.kind, 'success')
+  assert.ok(!baseline.text.includes('建议对比复习'))
+
+  let reviewDecideCalls = 0
+  const decisionService = {
+    async decide({ input, questions }) {
+      reviewDecideCalls++
+      const { candidates: pool } = JSON.parse(input)
+      const answers = Object.fromEntries(
+        Object.keys(questions).map((key, i) => [key, { score: pool[i].title === 'Concept 4' ? 3 : 0 }]),
+      )
+      return { answers }
+    },
+  }
+  const decisionDue = await executeReviewCommand(
+    { agent: { session }, rawInput: '', signal: new AbortController().signal },
+    () => new Date('2026-12-16T06:00:00Z'),
+    { config: { enabled: true }, service: decisionService },
+  )
+  assert.equal(decisionDue.kind, 'success')
+  assert.equal(reviewDecideCalls, 1)
+  assert.match(decisionDue.text, /建议对比复习 \/ Confusable partners:.*Concept 4/)
+})
+
 test('client bundle listens to command/executed for /review without shadowing host command and guards learn-tutor strictly', async () => {
   const bundle = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
   let mod

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { callDecisions, pickConfusablePartners, rerankMaterialBlocks, verifyHonesty } from '../src/host/decision.js'
+import { auditApprenticeFallback, callDecisions, pickConfusablePartners, rankPrereadBlocks, rerankMaterialBlocks, verifyHonesty } from '../src/host/decision.js'
 import { configureDecisions, getDecisionConfig, getDecisionStatus, getGeminiDecisions, useGeminiDecisions, withDecisionConfig } from '../src/host/gemini-service.js'
 import { ingestMaterial, materialSearch } from '../src/host/ingest.js'
 import { withWorkspaceWrite } from '../src/host/store.js'
@@ -277,3 +277,69 @@ test('timeout, malformed response and cooldown emit warn logs and record sanitiz
   assert.equal(warnings.length, 3)
   assert.match(warnings[2], /malformed response/)
 })
+
+test('rankPrereadBlocks enforces opt-in, repo privacy guard, 20-block cap, and safe fallback', async () => {
+  const sampleBlocks = Array.from({ length: 22 }, (_, i) => ({
+    index: i,
+    title: `Block ${i}`,
+    loc: `p.${i + 1}`,
+    text: `synthetic block body ${i}`,
+  }))
+  const service = companion(({ questions }) => Object.fromEntries(
+    Object.keys(questions).map((key, i) => [key, { score: i === 7 ? 3 : i === 3 ? 2 : 0 }]),
+  ))
+
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks, config: { enabled: false }, service }), null)
+  assert.equal(await rankPrereadBlocks({ focus: '   ', materialKind: 'text', candidates: sampleBlocks, config, service }), null)
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'repo', candidates: sampleBlocks, config: { enabled: true, includeRepoBlocks: false }, service }), null)
+  assert.equal(service.calls.length, 0)
+
+  const ranked = await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks, limit: 2, config, service })
+  assert.deepEqual(ranked, [7, 3])
+  assert.equal(Object.keys(service.calls[0].body.questions).length, 20)
+  assert.doesNotMatch(service.calls[0].body.input, /synthetic block body 20/)
+
+  const repoRanked = await rankPrereadBlocks({ focus: 'goal', materialKind: 'repo', candidates: sampleBlocks.slice(0, 4), limit: 2, config: { enabled: true, includeRepoBlocks: true }, service: companion({ b_0: { score: 0 }, b_1: { score: 2 }, b_2: { score: 1 }, b_3: { score: 3 } }) })
+  assert.deepEqual(repoRanked, [3, 1])
+
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks.slice(0, 3), config, service: companion(() => { throw new Error('offline') }) }), null)
+  assert.equal(await rankPrereadBlocks({ focus: 'goal', materialKind: 'text', candidates: sampleBlocks.slice(0, 3), config, service: companion({ b_0: { score: 9 } }) }), null)
+})
+
+test('auditApprenticeFallback checks opt-in, thresholds, and returns Chinese must warnings without expertAnswer', async () => {
+  const attempt = {
+    answer: '0',
+    confidence: 'low',
+    steps: [{ basis: 'note', text: 'COUNT ignores NULL', quoteOk: true }],
+    gaps: ['NULL rule unclear'],
+  }
+  const base = { kpTitle: 'COUNT 与 NULL', explanation: 'COUNT 数非空行。', task: '统计游客', attempt }
+  const unused = companion({ leaked_outside_knowledge: { noul: 0.99 }, explanation_has_gap: { noul: 0.99 } })
+  assert.equal(await auditApprenticeFallback({ ...base, config: { enabled: false }, service: unused }), null)
+  assert.equal(unused.calls.length, 0)
+
+  const leaked = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.80 }, explanation_has_gap: { noul: 0.2 } }),
+  })
+  assert.equal(leaked.verdict, 'leaked')
+  assert.equal(leaked.leaked, true)
+  assert.equal(leaked.gapExposed, false)
+  assert.equal(leaked.must.length, 1)
+  assert.equal(leaked.expertAnswer, undefined)
+  assert.match(leaked.must[0], /讲解之外/)
+
+  const gap = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.4 }, explanation_has_gap: { noul: 0.75 } }),
+  })
+  assert.equal(gap.verdict, 'gap_exposed')
+  assert.equal(gap.gapExposed, true)
+  assert.equal(gap.must.length, 1)
+  assert.match(gap.must[0], /关键规则或边界条件/)
+
+  const grounded = await auditApprenticeFallback({
+    ...base, config, service: companion({ leaked_outside_knowledge: { noul: 0.79 }, explanation_has_gap: { noul: 0.74 } }),
+  })
+  assert.equal(grounded.verdict, 'grounded')
+  assert.deepEqual(grounded.must, [])
+})
+

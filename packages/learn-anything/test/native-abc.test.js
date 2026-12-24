@@ -17,6 +17,7 @@ import {
 import { buildLocalPrereadDraft, materialPreread, runSubagentPreread, sanitizePrereadOutput } from '../src/host/preread.js'
 import { registerLearnActionCardsHost } from '../src/host/action-cards.js'
 import { computeLearnStats } from '../src/host/model.js'
+import { withDecisionConfig } from '../src/host/gemini-service.js'
 
 const require = createRequire(import.meta.url)
 const jsx = registerHooks({
@@ -466,6 +467,70 @@ test('F5: material_preread uses subagent + disposes cleanup, filters hallucinate
   })
   assert.equal(errDisposed, true)
   assert.equal(errFallback.mode, 'local_fallback')
+
+  // Semantic focus block ranking via Decision 2 works without exact substring match and respects repo privacy.
+  let seenPrompt = ''
+  let rankCalls = 0
+  const semanticService = {
+    async decide({ input, questions }) {
+      rankCalls++
+      const { blocks: pool } = JSON.parse(input)
+      const target = pool.findIndex(b => b.title.includes('主题5'))
+      return {
+        answers: Object.fromEntries(
+          Object.keys(questions).map((key, i) => [key, { score: i === target ? 3 : 0 }]),
+        ),
+      }
+    },
+  }
+  const semanticBlocks = Array.from({ length: 6 }, (_, i) => ({
+    n: i + 1,
+    title: `第${i + 1}章 主题${i + 1}`,
+    loc: `p.${i + 1}`,
+    text: `第 ${i + 1} 节的正文内容完全不包含查询词。`,
+  }))
+  const textMeta = { id: 'm-sem', title: '长教材', kind: 'text', chars: 200, blocks: semanticBlocks.map(({ n, title, loc }) => ({ n, title, loc })) }
+  const semanticFallback = await withDecisionConfig({ enabled: true, includeRepoBlocks: false, service: semanticService }, () =>
+    runSubagentPreread({ subagents: null, agent: null, cwd, meta: textMeta, blocks: semanticBlocks, focus: '查询目标概念', maxNodes: 2 }),
+  )
+  assert.equal(rankCalls, 1)
+  assert.equal(semanticFallback.mode, 'local_fallback')
+  assert.match(semanticFallback.draft.firstStageDraft.rationale, /语义相关性/)
+  assert.deepEqual(semanticFallback.draft.firstStageDraft.nodes[0].sourceRefs, ['m-sem#5'])
+
+  const subagentCapture = {
+    getProvider: () => ({ capabilities: { outputSchema: true } }),
+    async startActivation(spec) {
+      seenPrompt = spec.prompt[0].text
+      return {
+        childId: 'c-sem',
+        result: Promise.resolve({
+          structuredOutput: {
+            overview: '已预读。',
+            sections: [{ title: '主题5', blockRefs: ['m-sem#5'], summary: '相关' }],
+            firstStageDraft: {
+              stageTitle: '起步',
+              rationale: '语义命中',
+              nodes: [{ title: '主题5', sourceRefs: ['m-sem#5'], goal: '理解核心' }],
+            },
+          },
+        }),
+        async dispose() {},
+      }
+    },
+  }
+  const viaSemanticSubagent = await withDecisionConfig({ enabled: true, includeRepoBlocks: false, service: semanticService }, () =>
+    runSubagentPreread({ subagents: subagentCapture, agent: { session: { header: { cwd } } }, cwd, meta: textMeta, blocks: semanticBlocks, focus: '查询目标概念', maxNodes: 2 }),
+  )
+  assert.equal(rankCalls, 2)
+  assert.equal(viaSemanticSubagent.mode, 'subagent')
+  assert.match(seenPrompt, /### m-sem#5 第5章 主题5/)
+
+  const repoMeta = { ...textMeta, id: 'm-repo', kind: 'repo' }
+  await withDecisionConfig({ enabled: true, includeRepoBlocks: false, service: semanticService }, () =>
+    runSubagentPreread({ subagents: null, agent: null, cwd, meta: repoMeta, blocks: semanticBlocks, focus: '查询目标概念', maxNodes: 2 }),
+  )
+  assert.equal(rankCalls, 2, 'repo blocks are skipped unless includeRepoBlocks is true')
 })
 
 test('F6: computeLearnStats exposes current stage only, StageGoalDock never touches ctx.goals or non-tutor sessions', async t => {
