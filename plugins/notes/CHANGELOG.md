@@ -4,6 +4,13 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.6
+
+- 新增带版本校验的 `corilo_notes_move`（支持跨目录移动）与 `corilo_notes_trash`（默认移入可恢复 `.corilo-trash/`），打通 `inbox → wiki/archive` 闭环。
+  Add version-checked `corilo_notes_move` (including cross-directory moves) and `corilo_notes_trash` (recoverable `.corilo-trash/` by default) to complete the `inbox → wiki/archive` workflow.
+- 接入可选（默认关闭）的宿主 `geminiDecisions` 语义重排，在 `corilo_notes_search` 释放读锁后最多重排前 20 条命中，带 3000ms 默认超时、冷却熔断与脱敏日志。
+  Add opt-in (disabled by default) host `geminiDecisions` semantic reranking for up to the top 20 `corilo_notes_search` hits after releasing the read lock, with a 3000ms default timeout, cooldown circuit-breaker and sanitized logging.
+
 ## 0.15.5
 
 - 在导师对话中精读整篇笔记时，先将内容追加到草稿，确认后再发送。支持从 Tutor 转存独立 Markdown 文件，保留已有同名文件。
