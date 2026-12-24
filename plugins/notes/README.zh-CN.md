@@ -69,7 +69,15 @@ corilo-import-todos --source /absolute/old/todos/todos.sqlite --root /absolute/n
 
 ## 工具、来源与验证
 
-七个 `corilo_notes_*` 工具标识保持：list、browse、search、read、create、save、rename；收集工具随收集页一并移除。Agent 将个人清单与日记保存为普通、带版本的 Markdown；其执行计划 todo 是另一概念。真实 DeepSeek 交互需独立验证，不能由合成工具管线测试代替。
+工具按三个模块注册（在 `notes.patch.example.yml` 中配置，可在设置页「已启用工具模块」核对）：
+
+- **核心读写（9 个，常驻）**：`list`、`browse`、`search`、`read`、`create`、`save`、`rename`、`move`、`trash`。`corilo_notes_search` 默认按文件做多样性去重（每个文件优先保留前 2 条命中，`ordering: "diversified"`）；仅在启用并实际执行语义重排后附带 1-based `rank` 并做 U 形首尾排序（`ordering: "edge_weighted"`）；传 `raw: true` 可跳过并返回原始文件顺序。
+- **双阶段入库与认知冲突雷达（`enableIngestionTools`，默认 `true`，3 个）**：`corilo_notes_stage_draft`（写入 `inbox/` 草稿，自动合并已有 YAML frontmatter 并记录会话来源）、`corilo_notes_check_conflicts`、`corilo_notes_promote_draft`（默认 `mode: "preview"`，支持 `supersedes` 与可选 `archive_superseded: true` 归档被替代旧卡）。
+- **只读引用核验与体检（`enableAuditTools`，默认 `false`，2 个）**：`corilo_notes_verify_citations`、`corilo_notes_diagnose`（受 `max_files` 与总读取字节上限 `max_total_bytes` 约束）。
+
+`useDecisions` 默认为 `false`。开启后，搜索重排会向宿主 `geminiDecisions` 服务发送查询词与最多 20 条命中片段（每条 ≤ 320 字符）；认知冲突雷达会发送待检笔记的标题、领域、标签及正文摘录（≤ 700 字符）以及最多 5 篇候选正式笔记的标题、领域、标签及摘录（每篇 ≤ 700 字符）。失败或超时时不会在日志中输出私密笔记内容，并自动降级为离线启发式检测。
+
+收集工具已随收集页一并移除。Agent 将个人清单与日记保存为普通、带版本的 Markdown；其执行计划 todo 是另一概念。真实 DeepSeek 交互需独立验证，不能由合成工具管线测试代替。
 
 上游：https://github.com/zakirullin/files.md ，固定提交 `9e948ba6071e320c41c866f92817cf96f9bb7ba6`。`vendor/filesmd/SOURCE.json` 记录哈希，上游 Web 文件未改动。`workspace-api.mjs` 对文件名安全、生命周期、读取错误传播与仅本地媒体施加校验式运行时补丁；`workspace/` 适配文件句柄和原生 Agent 导航。原 MIT 与第三方声明随包分发。
 
