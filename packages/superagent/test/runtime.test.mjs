@@ -79,6 +79,7 @@ function createMockSessionController(rootCtx) {
       cancelled.push(sessionId);
       return { cancelled: true };
     },
+    remove(sessionId) { sessions.delete(sessionId); },
     get(sessionId) {
       return sessions.get(sessionId);
     },
@@ -312,6 +313,34 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
 
   const deleted = await callApi('schedules/delete', { id: createdSchedId });
   assert.equal(deleted.value.deleted, true);
+
+  // DSH can stop a tree without removing it. Only the confirmed subset is gone.
+  const sessionIds = [masterId, workerTask.workerSessionId];
+  await ctx.parallel('workspace/session-stop', { sessionIds });
+  await ctx.parallel('workspace/session-deleted', { sessionIds: ['unrelated'] });
+  assert.equal((await callApi('overview')).value.masterSessionId, masterId);
+  // Disposal can leave a running assignment without a final turn/end.
+  for (const id of sessionIds) {
+    await ctx.parallel('agent/disposed', { agent: sessionController.get(id).agent });
+    sessionController.remove(id);
+  }
+  await ctx.parallel('workspace/session-deleted', { sessionIds });
+  const afterDelete = (await callApi('overview', { status: 'all' })).value;
+  assert.equal(afterDelete.masterSessionId, null);
+  assert.equal(afterDelete.stats.running, 0);
+  assert.equal(afterDelete.tasks.find(task => task.id === dispatched.id).status, 'failed');
+  const standby = sessionController.get('sess-2').agent;
+  const available = () => standby.ctx.tools.getAll(standby).map(tool => tool.name);
+  assert.ok(available().includes('superagent_dispatch'));
+  assert.ok(available().includes('superagent_retry'));
+  assert.ok(!available().includes('superagent_memory_update'));
+  assert.ok(standby.ctx.tools.checkGuards({ name: 'superagent_memory_update', arguments: {}, agent: standby })?.reason);
+  const recovered = (await callApi('master/ensure', { cwd: '/tmp' })).value;
+  assert.deepEqual(recovered, { sessionId: standby.id, created: false });
+  assert.ok(available().includes('superagent_memory_update'));
+  await ctx.parallel('workspace/session-deleted', { sessionIds });
+  assert.equal((await callApi('overview')).value.masterSessionId, recovered.sessionId);
+  assert.equal(sessionController.prompts.filter(p => p.sessionId === workerTask.workerSessionId).length, workerPrompts.length);
 });
 
 test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usage tracking, and budget circuit-breaker', async (t) => {
@@ -1700,6 +1729,7 @@ test('standby coordinator only exposes read-only tools, flips on rebind, and rec
   const promptB = (await agentB.ctx.systemPrompt.assemble({})).sections.map((s) => s.text).join('\n');
   assert.match(promptB, /Standby Coordinator Mode/);
   assert.match(promptB, /coord-a/);
+  assert.doesNotMatch(promptB, /Bind as Main Session/);
 
   // Rebind A -> B flips tool visibility immediately.
   await runtime.bindMasterSession('coord-b');

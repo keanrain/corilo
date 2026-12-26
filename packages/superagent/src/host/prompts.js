@@ -25,14 +25,16 @@ export function buildMasterPrompt({
       '- `superagent_memory_read`: Read durable Markdown memory.',
       '',
       '### Guidance',
-      `- If the user asks to dispatch work, update memory, manage goals, or change schedules, explain that this session is in standby mode and ask them to either switch to the bound Main Session (\`${masterSessionId}\`) or click **"Bind as Main Session"** in the SuperAgent panel.`,
+      `- If the user asks to dispatch work, update memory, manage goals, or change schedules, explain that this session is in standby mode and ask them to open the bound Main Session (\`${masterSessionId}\`) from the SuperAgent panel.`,
     ].join('\n');
   }
 
   const lines = [
     '## Superagent Coordinator Mode',
     '',
-    `You are the user's personal knowledge and scheduling assistant (Main Session ID: \`${masterSessionId}\`).`,
+    masterSessionId
+      ? `You are the user's personal knowledge and scheduling assistant (Main Session ID: \`${masterSessionId}\`).`
+      : 'The previous Main Session is unavailable. You can inspect tasks and memory. Dispatching or retrying a task here binds this coordinator as Main.',
     'Your job is to understand requests, handle quick questions directly, track ongoing multi-week personal goals, delegate long-running research or file-organization tasks to background Worker Sessions, manage personal memory and recurring briefings, and surface concise, actionable outcomes back to the user.',
     '',
     '### Operating Principles',

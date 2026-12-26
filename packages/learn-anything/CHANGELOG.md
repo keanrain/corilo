@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.19
+
+- 适配 DSH `0.4.0-alpha.2`。划词深究保留 Markdown、代码缩进和公式。超过 4,000 个字符时提示缩短选区。远端文档不显示本地精读入口。
+  Target DSH `0.4.0-alpha.2`. Preserve Markdown, code indentation and math in selected excerpts. Ask for a shorter selection above 4,000 characters. Hide the local study action for remote documents.
+
 ## 0.4.0-alpha.18
 
 - 升级固定宿主至 DSH `0.4.0-alpha.1`；适配 `subagent` 移除 `outputSchema`/`structured_output`（改为在提示词内嵌 JSON Schema、支持围栏 JSON 提取并校验 `stopReason`），以及 `topics.js` 改用 `workspaceRegistry.environments.mainDirectory`。

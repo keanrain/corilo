@@ -207,6 +207,7 @@
   "actionCardRefusedInvalidChoice": "The selected decision choice is invalid.",
   "actionCardRefusedGeneric": "Unable to submit decision right now.",
   "settings.navTitle": "SuperAgent",
+  "settings.openSettings": "Open SuperAgent settings",
   "settings.openSuperagent": "Open SuperAgent",
   "settings.nativeSubtitle": "Configure personal assistant models, directory preferences, dispatch, and runtime limits.",
   "settingsWorkspaceRowIncomplete": "Both workspace alias and path are required.",

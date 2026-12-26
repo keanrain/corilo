@@ -73,6 +73,7 @@ try {
   assert.match(log, /researcher read-only tool isolation verified/);
   assert.match(log, /coordinator <-> worker E2E loop passed/);
   assert.match(log, /native schedule create\/pause\/resume\/delete passed/);
+  assert.match(log, /permanent deletion released the Main and Worker tree/);
 
   const memFile = join(env.HOME, '.dsh', 'corilo-superagent', 'memory.md');
   assert.ok(existsSync(memFile), 'personal memory.md should be persisted on disk');
@@ -82,7 +83,11 @@ try {
   assert.ok(existsSync(dbPath), 'superagent.db should be persisted on disk');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbPath, { readOnly: true });
-  const tasks = db.prepare('SELECT id, title, status, role, cwd, total_tokens FROM tasks').all();
+  const tasks = db.prepare('SELECT id, title, status, role, cwd, total_tokens, worker_session_id FROM tasks').all();
+  const meta = db.prepare('SELECT value FROM meta WHERE key = ?');
+  assert.equal(meta.get('master_session_id').value, log.match(/replacement coordinator: (\S+)/)[1]);
+  assert.equal(tasks[0].worker_session_id, null);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM meta WHERE key LIKE 'worker_parent:%'").get().n, 0);
   db.close();
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].status, 'done');

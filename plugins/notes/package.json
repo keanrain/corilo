@@ -1,12 +1,12 @@
 {
   "name": "@corilo/dsh-notes",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "private": true,
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.4.0-alpha.1"
+    "dsh": "0.4.0-alpha.2"
   },
   "exports": {
     ".": "./index.mjs",
@@ -86,22 +86,22 @@
     "yaml": "2.9.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-home-paths": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
-    "@deepseek-ai/schemastery": "3.20.2-alpha.3"
+    "@deepseek-ai/dsh": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-home-paths": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.2",
+    "@deepseek-ai/schemastery": "3.20.2-alpha.4"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.3",
-    "@deepseek-ai/dsh": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-home-paths": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-session-data": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
-    "@deepseek-ai/schemastery": "3.20.2-alpha.3",
+    "@deepseek-ai/cordis": "4.2.2-alpha.4",
+    "@deepseek-ai/dsh": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-home-paths": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-session-data": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.2",
+    "@deepseek-ai/schemastery": "3.20.2-alpha.4",
     "esbuild": "0.25.12",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -115,7 +115,8 @@
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-commands",
-        "@deepseek-ai/dsh-client-ui-input-trigger",
+        "@deepseek-ai/dsh-client-input-trigger",
+        "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-message-quotes",

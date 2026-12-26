@@ -1,4 +1,4 @@
-"""Verify Learn Anything Phases A, B, and C (F1-F6) in real DSH 0.4.0-alpha.1 + Chromium."""
+"""Verify Learn Anything Phases A, B, and C (F1-F6) in real DSH 0.4.0-alpha.2 + Chromium."""
 import json
 import os
 import re

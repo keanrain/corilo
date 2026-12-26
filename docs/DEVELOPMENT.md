@@ -2,7 +2,7 @@
 
 **简体中文** | [English](DEVELOPMENT.en.md)
 
-在仓库根使用 Node.js `^24.22.3 || >=26.13.1`。四个插件各有锁文件。当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.1`。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
+在仓库根使用 Node.js `^24.22.3 || >=26.13.1`。四个插件各有锁文件。当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.2`。根目录第五份锁文件供旧应用使用。插件开发无需先安装根依赖。
 
 ## 选择工作范围
 

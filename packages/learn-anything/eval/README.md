@@ -2,7 +2,7 @@
 
 ## 对话和工具
 
-在插件目录使用 Node.js 24.22.3 和 pnpm。安装好仓库的 Notes 依赖，或将 `LEARN_ANYTHING_DSH` 指向 DSH 0.4.0-alpha.1 的 `lib/bin.js`。每个场景启动独立的临时 Web profile，结束后清除工作区、会话和请求。只使用合成学习者和合成材料。
+在插件目录使用 Node.js 24.22.3 和 pnpm。安装好仓库的 Notes 依赖，或将 `LEARN_ANYTHING_DSH` 指向 DSH 0.4.0-alpha.2 的 `lib/bin.js`。每个场景启动独立的临时 Web profile，结束后清除工作区、会话和请求。只使用合成学习者和合成材料。
 
 - `npm run eval:mock` 用本地模拟模型跑真实宿主，检查工具、可见回答及实际落库。固定剧本能发现协议回归，无法衡量教学水平。
 - `npm run eval:mock -- --case interpretive` 单跑一个剧本。可选名称为 `choice`、`answer`、`direction`、`learner`、`skilled`、`demo`、`stop`、`forgot`、`copied`、`conceptual`、`interpretive`、`craft`。

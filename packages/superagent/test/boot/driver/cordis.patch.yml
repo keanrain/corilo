@@ -43,6 +43,8 @@
 - id: tool-web
   disabled: true
 - insert:
+    - id: workspace
+      name: '@deepseek-ai/dsh-workspace'
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
     - id: agent-preset-registry

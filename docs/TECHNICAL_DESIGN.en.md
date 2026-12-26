@@ -2,7 +2,7 @@
 
 [简体中文](TECHNICAL_DESIGN.md) | **English**
 
-This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. Install SuperAgent and Learn Anything in the same Web profile to share learning topics.
+This source tree targets DSH `0.4.0-alpha.2` for Notes, Todos, SuperAgent and Learn Anything. DSH supplies authentication, sessions, models, tool permissions and scheduling. Each of the four plugins has its own entry point, lockfile and archive. The [launcher](../launcher/corilo.mjs) composes Notes and Todos for new instances, validates known configurations and delegates startup to Harness. Install SuperAgent and Learn Anything in the same Web profile to share learning topics.
 
 ## From UI to storage
 
@@ -19,6 +19,8 @@ For [new launcher instances](../launcher/README.en.md), `CORILO_INSTANCE_ROOT` s
 
 The Notes UI and Agent share a write queue and check file versions. A persistent iframe loads pinned Files.md assets from `plugins/notes/vendor/filesmd/`. Adapters handle host authentication, lifecycle and file access. Preserve upstream source, licenses and CSP.
 
+To save a file from a menu or preview, Notes passes the absolute path and optional `hostId` to DSH’s `workspaceFiles.readBytes`. DSH authorizes the read for that session. Notes stores a copy in its own workspace. The Learn document study action accepts local files only.
+
 Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, reminders and notifications. `task-service.mjs` validates input and `schedule-queries.mjs` supplies list and calendar views. FullCalendar renders scheduled tasks and Temporal handles dates and time zones.
 
 **The URL prefix and database format have different versions.** The [HTTP API](../plugins/todos/schedule-api.mjs) retains `/api/corilo-todos/v2/` while `identity` returns `format: 3`. Send `{ value, requestId }` to `tasks/create` and `{ id, patch }` to `tasks/update`. Missing creation IDs return `schedule/400`. Reusing an ID with different content returns `schedule/409`. Emptying Trash requires the snapshot from the unfiltered list. A failed initial identity check displays an error without falling back to v1. Startup never migrates old databases.
@@ -26,6 +28,8 @@ Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, r
 ## Coordination and learning
 
 SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, tracks ongoing goals, dispatches separate sessions and handles execution and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
+
+DSH may delete only part of a session tree. SuperAgent fails running tasks only for Workers confirmed deleted by `workspace/session-deleted`. When DSH deletes the Main Session, pending reports are marked undelivered. Opening the Main Session or creating a schedule resolves or replaces the missing session on demand. Stopping or archiving a session does not trigger deletion handling. After deletion of a learning session, resuming the topic opens a new session in the same directory and keeps the learning records.
 
 Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js), backing both the left-sidebar **Learn** overview routes (`/api/learn-anything/topics/*`) and—on the Agent side—SuperAgent’s topic tools, which are granted exclusively to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 

@@ -690,6 +690,13 @@ export function registerNativeIntegrations(ctx, controller) {
     );
   });
 
+  ctx.slots.inject('conversation.input.reference.icon', () =>
+    ctx.slots.register(
+      { name: 'conversation.input.reference.icon', key: 'corilo-task' },
+      TaskTriggerIcon,
+    ),
+  );
+
   // Chat text selection action: "Add to Todos".
   ctx.slots.inject('conversation.chat.selection-actions', () =>
     ctx.slots.register(

@@ -2,15 +2,17 @@
 // workspace, scheduler, projections, tools and store all come from the host.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReminders } from '../../../src/host/reminder.js'
+import { createLearningTopics } from '../../../src/host/topics.js'
 import { readMapSnapshot, saveMapSnapshot } from '../../../src/host/model.js'
 import { readSqliteSnapshot, commitSqliteSnapshot } from '../../../src/host/sqlite-store.js'
 import { openTutor, send, events } from './session.mjs'
 import { map, resume, simulate } from '../fixtures.mjs'
 
 export const name = 'learn-driver'
-export const inject = ['sessionController', 'workspaceRegistry', 'agentPresets', 'schedule']
+export const inject = ['sessionController', 'workspaceRegistry', 'agentPresets', 'schedule', 'sessions', 'sessionQuery']
 const cwd = process.cwd()
 const database = '.learn/learner.sqlite'
 
@@ -81,6 +83,32 @@ async function checkTopics(ctx, agent, mastered) {
   assert.equal((await topics.summary(topicId)).mastered, mastered)
 }
 
+async function checkDeletedSession(ctx, mastered) {
+  // DSH cannot delete a session while its writer is held. Own and release
+  // this fixture's handle so the check starts with a persisted, closed tutor.
+  const handle = await ctx.get('agents').create({ meta: { cwd, agentPreset: 'learn-tutor' } })
+  const sessionId = handle.agent.id
+  await ctx.get('sessions').flush(handle.agent.session)
+  await handle.dispose()
+  const topics = createLearningTopics(ctx, {
+    topicsRoot: resolve('../deletion-topics'), existingTopics: [{ name: 'SQL', cwd, sessionId }],
+  })
+  try {
+    const [{ topicId }] = topics.list()
+    const options = { topicId, mode: 'resume', requestId: 'before-delete' }
+    assert.equal((await topics.open(options)).sessionId, sessionId)
+    assert.deepEqual(await ctx.get('workspaceRegistry').deleteSession(sessionId), [sessionId])
+    await assert.rejects(topics.open(options), { code: 'SESSION_UNAVAILABLE' })
+    const replacement = await topics.open({ ...options, requestId: 'after-delete' })
+    assert.ok(replacement.created)
+    assert.notEqual(replacement.sessionId, sessionId)
+    assert.equal(ctx.get('sessions').get(replacement.sessionId).header.cwd, cwd)
+    assert.equal((await topics.summary(topicId)).mastered, mastered)
+  } finally {
+    topics.close()
+  }
+}
+
 async function check(ctx, calls) {
   await ctx.get('loader')?.await()
   const presets = ctx.get('agentPresets')
@@ -133,6 +161,7 @@ async function check(ctx, calls) {
   assert.equal(daily[0].target.sessionId, agent.session.id)
   await checkDelivery(schedule, agent)
   await checkTopics(ctx, agent, Number(!enabled))
+  await checkDeletedSession(ctx, Number(!enabled))
   console.log('Tutor host checks passed')
 }
 

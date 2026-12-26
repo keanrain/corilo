@@ -43,6 +43,12 @@ def check(page, url, base):
 
     # Add an ongoing goal with a progress note, plus a second goal to mark done
     quick_input.fill('preserve me')
+    button('打开 SuperAgent 设置').click()
+    settings = page.locator('.corilo-sa-native-settings')
+    expect(settings).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(settings).to_be_hidden()
+    expect(quick_input).to_have_value('preserve me')
     panel.locator('.corilo-sa-quick-chip').first.click()
     expect(quick_input).to_have_value(re.compile('^preserve me .+'))
     expect(panel.locator('.corilo-sa-quick-hint')).to_contain_text('只填入')

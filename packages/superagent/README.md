@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.4.0-alpha.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.10.0.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.4.0-alpha.2`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.10.1.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.1.tgz
 ```
 
 包内 `cordis.patch.yml` 注册主对话、执行和只读调研三个预设（均接入原生 `@deepseek-ai/dsh-progress-updates`）以及 `@deepseek-ai/dsh-auxiliary-model` 任务槽位 `corilo-superagent-decisions`（可在 DSH 原生插件设置页配置模型；`useDecisions` 默认关闭，开启且缺少 `geminiDecisions` 时回退至原生辅助模型 + `ctx.llm`）。插件适配多目录工作区环境 `workspaceRegistry.environments`。若手动配置 DSH，请保留整份补丁中的预设与槽位。源码的 `init:corilo` 只配置 Notes 与 Todos。
@@ -41,6 +41,8 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.0.tgz
 如果面板显示「主对话已归档」，点击「切换主对话」。插件会绑定唯一在线且未归档的顶层主对话，没有符合条件的主对话时会新建一个。若有多个候选，请从目标主对话发起派发或重试。也可以在已登录的 DSH 中向 `/api/corilo-superagent/master/bind` 发送 JSON 格式的 POST 请求，`sessionId` 填目标主对话的完整标识。通过 `POST /api/corilo-superagent/status`（请求体 `{}`）核对 `value.masterSessionId`。
 
 改绑不会迁移旧后台任务，也不会自动重跑任务。确认进度后，对父会话已归档的任务点「重试」，插件会在新主对话下创建后台任务。若任务已有部分产出，可让主对话用 `superagent_retry` 的 `note` 注明已完成的步骤。DSH 拦截执行时任务记为失败，报告会显示 `blocked` 和可查到的原因。后台任务主动请求决定时仍进入决策收件箱。
+
+永久删除主对话后，插件解除绑定，旧汇报保留为未送达。可以直接新建「SuperAgent 主对话」，也可从面板复用唯一在线的主对话。有多个候选时，从目标主对话派发或重试即可接管。执行对话被删除后，运行中和等待决定的任务会标为失败，确认进度后再手动重试。
 
 ## 接续学习
 
@@ -80,7 +82,7 @@ node src/host/migrate.js /absolute/old/superagent.db --apply /absolute/new/super
 
 Startup refuses older database schemas. Stop the service and back up the entire data directory before using the two commands above from the package directory. Preview the counts first. The second command writes a new database in a separate, existing directory and refuses to overwrite a file. Verify the copy before selecting the new directory. Keep memory files, sessions and schedules separately.
 
-Use an existing DSH `0.4.0-alpha.1` Web profile and pnpm. The example uses a local build (`corilo-superagent-0.10.0.tgz`). For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets (with `@deepseek-ai/dsh-progress-updates`), the `@deepseek-ai/dsh-auxiliary-model` slot `corilo-superagent-decisions` (configured in native DSH plugin settings as an opt-in fallback when `geminiDecisions` is absent), and multi-directory `workspaceRegistry.environments` support.
+Use an existing DSH `0.4.0-alpha.2` Web profile and pnpm. The example uses a local build (`corilo-superagent-0.10.1.tgz`). For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets (with `@deepseek-ai/dsh-progress-updates`), the `@deepseek-ai/dsh-auxiliary-model` slot `corilo-superagent-decisions` (configured in native DSH plugin settings as an opt-in fallback when `geminiDecisions` is absent), and multi-directory `workspaceRegistry.environments` support.
 
 Choose **Create Main chat** on first use and **Open Main chat** once bound, or send a request straight from the top Quick Ask bar. The panel keeps three tabs (**Overview**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Track stage-bound focus items under **Ongoing Goals**, while background delegations are grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
 
@@ -93,6 +95,8 @@ The Memory tab requires a complete read before editing. Drafts and their origina
 If another editor changed the file, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. After changing the configured path, choose **Keep draft and open new file**. Use **Review unsaved draft for another file** to recover your edits. Restore the original path in Settings to save them to that file.
 
 HTTP clients must send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Read the target even before creating a file. A missing or stale revision returns `superagent/409` and leaves the target unchanged. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
+
+Deleting Main clears its binding and marks queued reports undelivered. Create a coordinator or open Main from the panel to reuse the sole live candidate. With multiple candidates, dispatch or retry from the intended coordinator. Deleting a Worker fails running tasks and tasks awaiting a decision. Check progress before retrying.
 
 Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 

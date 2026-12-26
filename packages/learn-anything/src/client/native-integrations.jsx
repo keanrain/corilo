@@ -2,7 +2,7 @@ import React from 'react'
 import { BookOpen, Lightbulb } from 'lucide-react'
 import { conceptNames, request, useTutorSession } from './api.js'
 
-const MAX_EXCERPT_CHARS = 400
+const MAX_EXCERPT_CHARS = 4000
 
 export function isTutorSessionId(ctx, sessionId) {
   if (!sessionId) return false
@@ -39,21 +39,17 @@ export function insertIntoComposer(inputActions, text) {
   return false
 }
 
-export function formatSelectionExcerpt(raw) {
-  const clean = typeof raw === 'string' ? raw.replace(/\s+/gu, ' ').trim() : ''
-  if (!clean) return ''
-  const chars = [...clean]
-  return chars.length > MAX_EXCERPT_CHARS ? chars.slice(0, MAX_EXCERPT_CHARS).join('').trimEnd() + '…' : clean
-}
-
 export function SelectionProbeAction(props) {
   const { readText, clearSelection, dismiss, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
   if (!sessionId) return null
   function handleProbe() {
-    const excerpt = formatSelectionExcerpt(readText?.())
-    if (!excerpt) {
+    const excerpt = readText?.()
+    if (!excerpt?.trim()) return dismiss?.()
+    // Keep Markdown intact, including leading indentation and closing fences.
+    if ([...excerpt].length > MAX_EXCERPT_CHARS) {
+      ctx?.get?.('contextMenus')?.notify?.(t('selection.tooLong', { limit: MAX_EXCERPT_CHARS }), false)
       dismiss?.()
       return
     }
@@ -80,10 +76,11 @@ export function SelectionProbeAction(props) {
 }
 
 export function DocumentStudyAction(props) {
-  const { absolutePath, inputActions, useAccess, t, ctx } = props
+  const { absolutePath, hostId, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
-  if (!sessionId || !absolutePath) return null
+  // Tutor ingestion resolves paths on the local host only.
+  if (!sessionId || !absolutePath || hostId !== undefined) return null
   function handleStudy() {
     const inserted = insertIntoComposer(inputActions, t('prompt.studyDocument', { path: absolutePath }))
     ctx?.get?.('contextMenus')?.notify?.(t(inserted ? 'prompt.inserted' : 'prompt.insertFailed'), inserted)

@@ -4,6 +4,36 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def check_native_actions(page, notes, original):
+    composer = page.locator('[data-composer-input]:visible').first
+    composer.fill('/note')
+    composer.press('Enter')
+    page.get_by_role('option').filter(has_text='Notes settings').click()
+    settings = page.locator('[data-corilo-notes-settings]')
+    expect(settings).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(settings).to_be_hidden()
+
+    composer.fill('@note:Language')
+    page.get_by_text('Language.md', exact=True).click()
+    chip = composer.locator('[data-composer-chip="corilo-note"]')
+    expect(chip.locator('[data-slot="conversation.input.reference.icon"] svg')).to_be_visible()
+    composer.press('ControlOrMeta+a')
+    composer.press('Backspace')
+
+    # A plain text file is a DSH file candidate, not a note candidate.
+    composer.fill('@Source')
+    page.get_by_text('Source.txt', exact=True).click()
+    composer.locator('[data-composer-chip="reference"]').click()
+    page.locator('.corilo-notes-doc-action').click()
+    expect(page.get_by_text('Saved to Notes: Source.md')).to_be_visible()
+    assert (notes / 'Source.md').read_text() == original
+    page.locator('[data-textpreview-path]').click(button='right')
+    page.get_by_role('menuitem', name='Save to Notes', exact=True).click()
+    expect(page.get_by_text('Saved to Notes: Source (2).md')).to_be_visible()
+    assert (notes / 'Source (2).md').read_text() == original
+
+
 def run():
     with tempfile.TemporaryDirectory(prefix='corilo-notes-i18n-') as temp:
         base = pathlib.Path(temp)
@@ -14,6 +44,7 @@ def run():
             notes.mkdir()
             original = '笔记 Notes — user content stays unchanged\n'
             (notes / 'Language.md').write_text(original)
+            (notes / 'Source.txt').write_text(original)
             overlay = work / 'overlay.json'
             overlay.write_text(json.dumps([{'insert': [{'id': 'corilo-notes', 'name': str(ROOT / 'index.mjs'), 'config': {'root': str(notes)}}]}]))
             with (work / 'host.log').open('w') as log:
@@ -37,14 +68,11 @@ def run():
                         english = locale == 'en-US'
                         if english:
                             page.get_by_role('button', name=re.compile('^(Continue|继续)$')).click()
-                        close_btn = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
+                        page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$')).click()
                         notes_btn = page.get_by_role('button', name='Notes' if english else '笔记', exact=True)
                         notes_btn.wait_for()
-                        try:
-                            close_btn.wait_for(state='visible', timeout=1500)
-                            close_btn.click()
-                        except Exception:
-                            pass
+                        if english:
+                            check_native_actions(page, notes, original)
                         def switch_language():
                             page.get_by_role('button', name='Account menu' if english else '账号菜单', exact=True).click()
                             page.get_by_role('menuitem', name='Settings' if english else '设置', exact=True).click()
@@ -56,7 +84,7 @@ def run():
                         iframe = page.locator('iframe')
                         expect(iframe).to_have_attribute('title', 'Corilo Notes library' if english else 'Corilo 笔记库')
                         frame = iframe.content_frame
-                        expect(iframe).to_be_visible()
+                        expect(iframe).to_be_visible(timeout=20000)
                         expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
                         expect(frame.locator('#corilo-copy')).to_have_text('Save a copy' if english else '保存副本')
                         expect(frame.locator('#open-sidebar')).to_have_attribute('aria-label', 'Open file list' if english else '打开文件列表')
@@ -94,7 +122,7 @@ def run():
                         host.kill()
                         host.wait()
             browser.close()
-    print('Notes localization passed: English/Chinese Harness startup, live owned UI switching, iframe drafts preserved.')
+    print('Notes passed /note settings, @note icon, document and file-menu copies, English and Chinese UI switching and draft preservation.')
 
 
 if __name__ == '__main__':

@@ -49,18 +49,15 @@ def planner_page(*, english=False, missing_identity=False, touch=False):
                     if missing_identity:
                         page.route('**/api/corilo-todos/v2/identity', lambda route: route.fulfill(status=404))
                     page.set_default_timeout(12000)
-                    page.goto(match[1])
+                    page.goto(match[1], timeout=60000)
                     proceed, tasks = ('Continue', 'Todos') if english else ('继续', '待办')
                     welcome = page.get_by_role('button', name=proceed, exact=True)
                     dismiss = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
                     welcome.or_(dismiss).first.wait_for()
                     if welcome.is_visible():
                         welcome.click()
-                    try:
-                        dismiss.wait_for(state='visible', timeout=1500)
-                        dismiss.click()
-                    except Exception:
-                        pass
+                    # The disposable profile always prompts for account setup after login.
+                    dismiss.click()
                     page.get_by_role('button', name=tasks, exact=True).click()
                     yield page
                     assert 'v2/identity' in requests

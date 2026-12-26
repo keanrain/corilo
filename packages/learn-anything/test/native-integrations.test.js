@@ -25,7 +25,7 @@ const jsx = registerHooks({
   },
 })
 const {
-  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
+  DocumentStudyAction, SelectionProbeAction, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
   CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, checkCopy, commitHandoff, createRequestId, destinationId, noteName, editPlanDraft, openDestination, resolveServiceUrl,
@@ -573,7 +573,7 @@ test('SelectionProbeAction calls useAccess unconditionally across null/tutor tra
 
   el.props.onClick()
   assert.equal(inserted.length, 1)
-  assert.match(inserted[0].text, /gradient descent/)
+  assert.ok(inserted[0].text.endsWith('\n\n  gradient\n  descent  '))
   assert.deepEqual(inserted[0].span, { start: 0, end: 0, draftRev: 3 })
   assert.equal(submitted, 0, 'Selection probe must not auto-submit')
   assert.equal(cleared, 1)
@@ -587,7 +587,19 @@ test('SelectionProbeAction calls useAccess unconditionally across null/tutor tra
   assert.equal(dismissed, 2, 'must still dismiss selection pill on insertion failure')
   assert.deepEqual(notifications.at(-1), { text: en('prompt.insertFailed'), ok: false })
 
-  assert.equal(formatSelectionExcerpt('a'.repeat(500)).length, 401)
+  const markdown = '```python\n' + 'if x:\n    return x\n'.repeat(30) + '```\n\n$$\n\\frac{a}{b}\n$$'
+  SelectionProbeAction({ ...makeProps(), readText: () => markdown, t: zh }).props.onClick()
+  assert.ok(inserted.at(-1).text.endsWith('\n\n' + markdown))
+  const long = SelectionProbeAction({ ...makeProps(), readText: () => markdown.repeat(7), t: en })
+  long.props.onClick()
+  assert.deepEqual(notifications.at(-1), { text: en('selection.tooLong', { limit: 4000 }), ok: false })
+  assert.equal(inserted.length, 3, 'must not insert truncated Markdown')
+  assert.equal(cleared, 2, 'must preserve an oversized selection')
+  SelectionProbeAction({ ...makeProps(), readText: () => ' \n\t ', t: en }).props.onClick()
+  assert.equal(inserted.length, 3)
+  const limit = '🧠'.repeat(4000)
+  SelectionProbeAction({ ...makeProps(), readText: () => limit, t: en }).props.onClick()
+  assert.ok(inserted.at(-1).text.endsWith(limit))
   assert.equal(insertIntoComposer({
     captureInsertion: () => ({ start: 3, end: 8, draftRev: 9 }),
     insertText: (_, span) => assert.deepEqual(span, { start: 8, end: 8, draftRev: 9 }) ?? true,
@@ -600,9 +612,10 @@ test('DocumentStudyAction calls useAccess unconditionally across null/tutor/empt
   const notifications = []
   let submitted = 0
   const trace = []
-  const makeProps = ({ absolutePath = '/workspace/notes/linear-algebra.pdf', preset = 'learn-tutor', canSend = true, insertOk = true } = {}) => ({
+  const makeProps = ({ absolutePath = '/workspace/notes/linear-algebra.pdf', hostId, preset = 'learn-tutor', canSend = true, insertOk = true } = {}) => ({
     ctx: { get: key => (key === 'contextMenus' ? { notify: (text, ok) => notifications.push({ text, ok }) } : undefined) },
     absolutePath,
+    hostId,
     useSession: selector => { trace.push('useSession'); return selector({ sessionId: 'tutor-1', subagent: null, removed: false }) },
     useProjection: key => { trace.push('useProjection'); return key === 'agentPreset' ? preset : null },
     useAccess: perm => { trace.push(`useAccess:${perm}`); return canSend },
@@ -617,6 +630,7 @@ test('DocumentStudyAction calls useAccess unconditionally across null/tutor/empt
   for (const variant of [
     { preset: 'standard', expectVisible: false },
     { absolutePath: '', preset: 'learn-tutor', expectVisible: false },
+    { hostId: 'ssh:lab', expectVisible: false },
     { preset: 'learn-tutor', expectVisible: true },
   ]) {
     trace.length = 0

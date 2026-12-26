@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Plus,
   Send,
+  Settings,
   Target,
   Trash2,
   X,
@@ -550,6 +551,17 @@ function SuperagentPanel({ ctx, t, openSession: openTarget, openArtifact, quickD
             <div className="corilo-sa-title-line">
               <span className="corilo-sa-emblem"><Bot size={16} /></span>
               <h1>{t('panel')}</h1>
+              {ctx.get('settingsNavigation') && (
+                <button
+                  type="button"
+                  className="sa-ghost sa-icon-btn"
+                  aria-label={t('settings.openSettings')}
+                  title={t('settings.openSettings')}
+                  onClick={() => ctx.get('settingsNavigation')?.open({ section: PANEL_ID })}
+                >
+                  <Settings size={16} aria-hidden="true" />
+                </button>
+              )}
               {data?.paused && (
                 <>
                   <span className="corilo-sa-pill" data-tone="warn" role="status">

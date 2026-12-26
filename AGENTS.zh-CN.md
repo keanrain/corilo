@@ -4,7 +4,7 @@
 
 ## 当前架构
 
-当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.1`。源码启动器为新实例组合 Notes 和 Todos Planner v3。`packages/superagent` 与 `packages/learn-anything` 由已有 DSH 用户分别安装，使用独立锁文件、构建、测试与分发。学习导师不提供独立启动器、不创建专用 profile、不修改宿主默认预设或日志。学习主题联动仅对已授权、已绑定的 SuperAgent 主会话开放。将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.2`。源码启动器为新实例组合 Notes 和 Todos Planner v3。`packages/superagent` 与 `packages/learn-anything` 由已有 DSH 用户分别安装，使用独立锁文件、构建、测试与分发。学习导师不提供独立启动器、不创建专用 profile、不修改宿主默认预设或日志。学习主题联动仅对已授权、已绑定的 SuperAgent 主会话开放。将已有 `0.3.0-rc.1` DSH 实例升级至 `0.4.0-alpha.2` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
 
 先读 [文档索引](docs/README.md)、[产品](docs/PRODUCT.md)、[业务规格](docs/PRODUCT-SPEC.md)、[技术设计](docs/TECHNICAL_DESIGN.md)和[交互设计](docs/DESIGN.md)。以当前交付范围为准。命令见[开发指南](docs/DEVELOPMENT.md)，验收证据按[交接记录](docs/HANDOFF.md)中的提交区分。
 

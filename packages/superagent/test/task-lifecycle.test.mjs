@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { SuperagentRuntime } from '../src/host/runtime.js';
 import { SuperagentStore } from '../src/host/store.js';
 
-function fixture(t) {
+function fixture(t, options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sa-lifecycle-'));
   const dataRoot = join(root, 'assistant');
   const store = new SuperagentStore(':memory:');
@@ -22,7 +22,7 @@ function fixture(t) {
       async prompt() {},
     },
   };
-  const runtime = new SuperagentRuntime({ get: key => services[key], logger: () => ({}) }, store, { dataRoot });
+  const runtime = new SuperagentRuntime({ get: key => services[key], logger: () => ({}) }, store, { dataRoot, ...options });
   runtime.setMasterSession('main');
   t.after(() => {
     runtime.stop();
@@ -52,6 +52,123 @@ test('concurrent tasks can publish the same filename without overwriting each ot
   for (const { id, cwd } of tasks) {
     assert.equal(readFileSync(join(cwd, 'report.md'), 'utf8'), store.getTask(id).workerSessionId);
   }
+});
+
+test('a report without a bound Main is undelivered, never acknowledged', async t => {
+  const { store, pump } = fixture(t);
+  store.db.prepare("DELETE FROM meta WHERE key = 'master_session_id'").run();
+  const id = store.enqueueEffect('relay_main', null, { summary: 'Result' });
+  await pump();
+  assert.equal(store.listDeadRelays()[0].id, id);
+});
+
+test('deleting Main leaves queued reports undelivered even if the next Main opens before delivery', async t => {
+  const { runtime, store, services, queue, pump } = fixture(t);
+  const task = queue();
+  await pump();
+  store.recordReport(task.id, { kind: 'ready', summary: 'Done' });
+  const [queued] = store.dueEffects();
+  const sent = [];
+  services.sessionController.prompt = async req => sent.push(req.sessionId);
+  runtime.handleDeletedSessions(['main']);
+  runtime.setMasterSession('replacement');
+  // The pump can have already fetched this row before awaiting an earlier effect.
+  await runtime.executeEffect(queued);
+  await pump();
+  assert.deepEqual(sent, []);
+  assert.equal(store.countDeadRelays(), 1);
+  assert.equal(store.getTask(task.id).status, 'done');
+});
+
+test('after Main deletion only the dispatching coordinator takes over among multiple candidates', async t => {
+  const { runtime, services, store, activations, pump } = fixture(t);
+  const candidates = ['one', 'two'].map(id => ({ id, meta: { agentPreset: 'superagent-coordinator' } }));
+  services.agents = { list: () => candidates, get: id => candidates.find(agent => agent.id === id) };
+  services.sessionController.resolveAgent = async id => ({ agent: services.agents.get(id) });
+  runtime.handleDeletedSessions(['main']);
+  await assert.rejects(runtime.ensureMasterSession(), /多个可用的主对话/);
+  assert.equal(store.getMasterSessionId(), null);
+  const task = await runtime.dispatchTask({ title: 'Choose', brief: 'Use this coordinator' }, candidates[1]);
+  await pump();
+  assert.equal(store.getMasterSessionId(), 'two');
+  assert.equal(runtime.getTask(task.id).workerParentSessionId, 'two');
+  assert.equal(activations.length, 1);
+  assert.ok(runtime.guardMasterSubagentControl(candidates[0], { name: 'superagent_dispatch' }));
+});
+
+test('deleting a blocked Worker clears the question and broken link, then retry starts a new Worker', async t => {
+  const { runtime, store, queue, pump, activations } = fixture(t);
+  const { id } = queue();
+  await pump();
+  const child = store.getTask(id).workerSessionId;
+  store.recordReport(id, { kind: 'blocked', summary: 'Choose', humanAction: 'Continue?', options: ['Yes', 'No'] });
+  runtime.handleDeletedSessions(['main', child]);
+  const [item] = store.getDecisionInbox();
+  assert.equal(item.status, 'failed');
+  assert.equal(item.humanAction, '');
+  assert.deepEqual(item.decisionOptions, []);
+  assert.equal(item.workerSessionId, null);
+  assert.equal(store.getWorkerParent(child), null);
+  assert.equal(store.countDeadRelays(), 2);
+  await assert.rejects(runtime.decideTask(id, 'Yes'), { status: 409 });
+  assert.equal(store.getTask(id).brief, 'Write report');
+  runtime.setMasterSession('next');
+  await pump();
+  assert.equal(activations.length, 1);
+  store.retryTask(id);
+  await pump();
+  assert.equal(activations.length, 2);
+  assert.equal(runtime.getTask(id).workerParentSessionId, 'next');
+});
+
+test('an in-flight ready audit cannot complete a deleted Worker or its replacement', async t => {
+  const { runtime, store, services, queue, pump } = fixture(t, { useDecisions: true });
+  const sent = [];
+  services.sessionController.prompt = async req => sent.push(req.sessionId);
+  for (const retry of [false, true]) {
+    const { id } = queue();
+    await pump();
+    const child = store.getTask(id).workerSessionId;
+    const audit = Promise.withResolvers();
+    runtime.setDecisionService({ decide: () => audit.promise });
+    const report = runtime.handleWorkerReport(id, { kind: 'ready', summary: 'Stale result' });
+    runtime.handleDeletedSessions([store.getMasterSessionId(), child]);
+    runtime.setMasterSession('next-' + id);
+    if (retry) {
+      store.retryTask(id);
+      await pump();
+      assert.notEqual(store.getTask(id).workerSessionId, child);
+    }
+    audit.resolve(null);
+    await assert.rejects(report, /任务状态已变化/);
+    await pump();
+    assert.equal(store.getTask(id).status, retry ? 'running' : 'failed');
+    assert.deepEqual(store.getTaskWithReports(id).reports.map(r => r.kind), ['failed']);
+    assert.deepEqual(sent, []);
+  }
+});
+
+test('partial deletion releases only the confirmed running worker and requires an explicit retry', async t => {
+  const { queue, pump, services, activations, store, runtime } = fixture(t);
+  const [removed, completed, survivor] = [queue(), queue(), queue()];
+  await pump();
+  const child = id => store.getTask(id).workerSessionId;
+  const original = child(removed.id);
+  store.recordReport(completed.id, { kind: 'ready', summary: 'Done' });
+  runtime.handleDeletedSessions([original, child(completed.id)]);
+  await pump();
+  assert.equal(store.getMasterSessionId(), 'main');
+  assert.equal(store.getTask(completed.id).status, 'done');
+  assert.equal(store.getTask(survivor.id).status, 'running');
+  assert.equal(store.getTask(removed.id).status, 'failed');
+  assert.equal(activations.length, 3);
+
+  services.subagents.sendMessage = async () => { throw Object.assign(new Error('Deleted'), { code: 'NOT_FOUND' }); };
+  store.retryTask(removed.id);
+  await pump();
+  assert.equal(activations.length, 4);
+  assert.notEqual(child(removed.id), original);
+  assert.equal(activations.at(-1).cwd, removed.cwd);
 });
 
 test('worker folders wait for native capacity and survive replacing a child on explicit retry', async t => {

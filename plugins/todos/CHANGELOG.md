@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.1
+
+- 适配 DSH `0.4.0-alpha.2`。使用独立的输入触发服务，给待办引用显示任务图标。可从待办的更多菜单直达提醒权限与备份设置。
+  Target DSH `0.4.0-alpha.2`. Use the input trigger service and show a task icon on references. Open alert permissions and backup settings from the Todos menu.
+
 ## 0.15.0
 
 - 升级固定宿主与 peerDependencies 至 DSH `0.4.0-alpha.1`（Node.js `^24.22.3 || >=26.13.1`），保持 Planner v3 SQLite 数据库规则不变。

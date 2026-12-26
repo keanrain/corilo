@@ -8,7 +8,7 @@
 
 ## 安装
 
-这是 `@corilo/learn-anything@0.4.0-alpha.18` 的本地构建说明。使用已有的 **DSH `0.4.0-alpha.1` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。需要跨插件操作时，请用同一提交的源码分别构建并安装对应插件。
+这是 `@corilo/learn-anything@0.4.0-alpha.19` 的本地构建说明。使用已有的 **DSH `0.4.0-alpha.2` Web profile**、Node.js `^24.22.3 || >=26.13.1` 和 pnpm。需要跨插件操作时，请用同一提交的源码分别构建并安装对应插件。
 
 升级前先停止访问工作区的服务，备份原 DSH profile、会话和完整工作区。旧版 DSH 及插件留在原处，在副本中先检查旧课、笔记与提醒。请勿让两个版本同时写同一工作区。若有自定义 profile 补丁，先核对是否仍引用旧考官、校验员、题卡或旧设置。
 
@@ -18,7 +18,7 @@
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.18.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.19.tgz
 ```
 
 重启该 DSH 实例后，可直接在左侧栏打开「学习」总览面板新建或继续学习主题（有到期回访时左侧栏会显示待复习主题数），也可以在任意工作区新建会话并选择唯一的学习预设「Tutor」(`learn-tutor`)。模型、权限和会话沿用 DSH 的配置。插件不创建专用 profile，不改默认预设或会话日志。

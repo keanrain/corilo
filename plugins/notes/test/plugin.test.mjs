@@ -330,7 +330,14 @@ test('package.json injects dsh-client-ui-settings-general and built lib/client.j
   assert.equal(svg?.props?.width, 16);
   assert.equal(svg?.props?.height, 16);
 
+  const referenceIcon = registeredSlots.get('conversation.input.reference.icon:corilo-note');
+  assert.equal(referenceIcon.options.key, 'corilo-note');
+  const chip = referenceIcon.component({ reference: 'Later.md', size: 14, className: 'chip' });
+  assert.equal(chip.props.width, 14);
+  assert.equal(chip.props.className, 'chip');
+
   for (const dispose of disposers) dispose();
+  assert.equal(registeredSlots.has('conversation.input.reference.icon:corilo-note'), false);
   assert.equal(registeredSlots.has('settings.section:corilo-notes'), false, 'disposing unregisters settings.section');
   assert.equal(registeredSlots.has('settings.section.icon:corilo-notes'), false, 'disposing unregisters settings.section.icon');
 });
@@ -406,7 +413,8 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
   const decoratedCommands = [];
   const registeredMenus = [];
   const registeredRightTabs = [];
-  const readBytesResponses = new Map();
+  const fileReads = [];
+  const openedSettings = [];
 
   const layoutService = {
     selectPanel(id) { selectedPanels.push(id); },
@@ -423,6 +431,9 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
   const services = {
     layout: layoutService,
     contextMenus: contextMenusService,
+    settingsNavigation: {
+      open({ section }) { openedSettings.push(section); },
+    },
     inputTriggers: {
       registerSource(source) {
         registeredTriggers.push(source);
@@ -447,8 +458,8 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
     },
     remote: {
       workspaceFiles: {
-        async readBytes(_sessionId, filePath) {
-          if (readBytesResponses.has(filePath)) return readBytesResponses.get(filePath);
+        async readBytes(sessionId, location, _options, signal) {
+          fileReads.push({ sessionId, location: { ...location }, signal });
           return { ok: true, value: { data: new TextEncoder().encode('# Hello\nBody\n') } };
         },
       },
@@ -513,7 +524,8 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
     registeredTriggers,
     decoratedCommands,
     registeredMenus,
-    readBytesResponses,
+    fileReads,
+    openedSettings,
     setLocale(next) {
       activeLocale = next;
       for (const listener of localeListeners) listener();
@@ -643,6 +655,41 @@ test('@note trigger supports prefix filtering, cross-source task exclusion, bare
   harness.dispose();
 });
 
+test('file menu and document action preserve the execution host and save only a local basename', async t => {
+  const copies = [];
+  const harness = await loadClientHarness({
+    reactImpl: {
+      ...React,
+      useSyncExternalStore: (_, snapshot) => snapshot(),
+      useState: initial => [initial, () => {}],
+      useRef: current => ({ current }),
+      useEffect() {},
+    },
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      if (body.method === 'namedCopy') copies.push(body);
+      const value = body.method === 'namedCopy' ? { path: body.name } : { workspaceId: 'test' };
+      return { ok: true, async json() { return { ok: true, value }; } };
+    },
+  });
+  t.after(() => harness.dispose());
+  const menu = harness.registeredMenus.find(m => m.id === 'corilo-notes.save-file');
+  const target = { sessionId: 's1', path: '/work/a.txt', hostId: 'ssh-alpha' };
+  assert.equal((await menu.resolve({ ...target, path: '' })).length, 0);
+  const [item] = await menu.resolve(target);
+  await item.run();
+  const slot = harness.registeredSlots.get('sidebar.right.tab.document.actions:corilo-notes.save-document');
+  const button = slot.component({ ...slot.options.inject('s2'), absolutePath: 'C:\\files\\b.md', hostId: 'ssh-beta' });
+  await button.props.onClick();
+  assert.deepEqual(harness.fileReads[0], {
+    sessionId: 's1', location: { path: '/work/a.txt', hostId: 'ssh-alpha' }, signal: undefined,
+  });
+  assert.deepEqual(harness.fileReads[1].location, { path: 'C:\\files\\b.md', hostId: 'ssh-beta' });
+  assert.equal(harness.fileReads[1].sessionId, 's2');
+  assert.ok(harness.fileReads[1].signal instanceof AbortSignal);
+  assert.deepEqual(copies.map(copy => copy.name), ['a.md', 'b.md']);
+});
+
 test('client integrations handle /note executed toast, Open Later.md picker option, preview Refresh/Retry, standardized 存入笔记 copy, savedPath toast, and Settings row title', async () => {
   const { renderToStaticMarkup } = await import('react-dom/server');
   let browseCalls = 0;
@@ -676,6 +723,10 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   assert.equal(openLaterZh?.label, '打开 Later.md');
   assert.equal(openLaterZh?.group?.name, 'actions');
   assert.ok(zhOptions.some(opt => opt.id === '__open_notes__' && opt.group?.name === 'actions'));
+  const settingsOption = zhOptions.find(opt => opt.id === '__open_settings__');
+  assert.equal(settingsOption.label, '笔记设置');
+  noteCmdUi.ui.onSelect(settingsOption);
+  assert.deepEqual(harness.openedSettings, ['corilo-notes']);
   const initialBrowseCalls = browseCalls;
 
   // Selecting Open Later.md selects the corilo-notes panel.
@@ -705,6 +756,8 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   const menuItemsZh = await saveMenu.resolve({ sessionId: 's1', path: '/work/report.txt' }, signal);
   assert.equal(menuItemsZh[0].label, '存入笔记');
   await menuItemsZh[0].run();
+  assert.equal(harness.fileReads[0].location.path, '/work/report.txt');
+  assert.equal(harness.fileReads[0].location.hostId, undefined);
   assert.equal(harness.notifications.at(-1).message, '已存入笔记：report.md');
   assert.equal(harness.notifications.at(-1).ok, true);
 
@@ -742,6 +795,13 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   harness.setLocale('en');
   const enOptions = await noteCmdUi.ui.options(null, signal);
   assert.equal(enOptions.find(opt => opt.id === '__open_later__')?.label, 'Open Later.md');
+  assert.equal(enOptions.find(opt => opt.id === '__open_settings__')?.label, 'Notes settings');
+  const getService = harness.ctx.get;
+  harness.ctx.get = name => name === 'settingsNavigation' ? undefined : getService(name);
+  assert.ok(!(await noteCmdUi.ui.options(null, signal)).some(opt => opt.id === '__open_settings__'));
+  noteCmdUi.ui.onSelect(settingsOption);
+  assert.deepEqual(harness.openedSettings, ['corilo-notes'], 'a stale menu cannot open inaccessible settings');
+  harness.ctx.get = getService;
   harness.ctx.emit('command/executed', 'sess-1', 'note', { kind: 'success' });
   assert.equal(harness.notifications.at(-1).message, 'Saved to Later.md');
   const menuItemsEn = await saveMenu.resolve({ sessionId: 's1', path: '/work/summary.md' }, signal);
@@ -777,6 +837,7 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
     useTabInfo: () => ({ tab: { navigation: { params: { path: 'Later.md' }, revision: 1 } } }),
   }));
   assert.ok(errHtmlZh.includes('corilo-notes-preview-retry') && errHtmlZh.includes('>重试<'), `error state renders 重试 button: ${errHtmlZh}`);
+  assert.ok(errHtmlZh.includes('>笔记设置<'));
   errHarness.setLocale('en');
   const errHtmlEn = renderToStaticMarkup(React.createElement(errPreviewSlot.component, {
     useTabInfo: () => ({ tab: { navigation: { params: { path: 'Later.md' }, revision: 1 } } }),

@@ -14,7 +14,7 @@ test('market index parses and lists this package at its current version', () => 
   const [entry] = index.plugins
   assert.equal(entry.name, pkg.name)
   assert.match(pkg.version, /^0\.4\.0(?:-.*)?$/)
-  assert.equal(pkg.engines.dsh, '0.4.0-alpha.1')
+  assert.equal(pkg.engines.dsh, '0.4.0-alpha.2')
   assert.equal(entry.versions[0].version, pkg.version)
   // The bundle is pinned to one dsh release through its dsh-tools peer.
   assert.equal(entry.versions[0].engines.dsh, pkg.peerDependencies['@deepseek-ai/dsh-tools'])

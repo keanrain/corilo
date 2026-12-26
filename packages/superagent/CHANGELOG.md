@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- 适配 DSH `0.4.0-alpha.2`。永久删除主会话后解除绑定，待发汇报标为未送达，按需复用或创建主会话。删除 Worker 会将运行中或等待决定的任务标为失败，迟到的质检结果不会覆盖重试进度。可从概览直达设置。
+  Target DSH `0.4.0-alpha.2`. Deleting Main clears the binding and retires pending reports. Reuse or create a coordinator on demand. Deleting a Worker fails running and blocked tasks. Late audits cannot overwrite retries. Open settings from the overview.
+
 ## 0.10.0
 
 - 升级固定宿主至 DSH `0.4.0-alpha.1`；移除已废弃的 `workflowEngine` 隔离与启动测试中的 `workflow-ptc`/`tool-workflow` 覆盖项。

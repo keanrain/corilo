@@ -2,7 +2,7 @@
 
 **简体中文** | [English](TECHNICAL_DESIGN.en.md)
 
-当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-alpha.2`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
 
 ## 从界面到数据
 
@@ -19,6 +19,8 @@
 
 Notes 界面与 Agent 共用文件写入队列，读写校验内容版本。固定的 Files.md 资源留在 `plugins/notes/vendor/filesmd/`，通过持久 iframe 加载。宿主鉴权、生命周期和文件访问由适配层处理，保留上游源码、许可与 CSP。
 
+从文件菜单或文档预览保存到 Notes 时，客户端把绝对路径和可选的 `hostId` 一起传给 DSH 的 `workspaceFiles.readBytes`。DSH 按会话授权读取，Notes 在自己的工作区保存副本。Learn 的精读入口只接受本机文档。
+
 Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。
 
 **路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 要求 `{ value, requestId }`，`tasks/update` 接受 `{ id, patch }`。缺少请求编号的创建返回 `schedule/400`。同一编号对应不同内容时返回 `schedule/409`。清空回收站时必须提交未筛选列表返回的快照。身份检查失败时显示错误，不回退到 v1。启动时不迁移旧库。
@@ -26,6 +28,8 @@ Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提�
 ## 协调与学习
 
 SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，维护当前关注目标，分派独立会话并处理执行与汇报。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。
+
+DSH 可能只删除会话树的一部分。SuperAgent 只将 `workspace/session-deleted` 确认删除的 Worker 所属运行中任务标为失败。主会话被删除时，待发汇报标为未送达。下次打开主会话或新建定时任务时，插件按需重建主会话。停止或归档不会触发删除处理。学习会话被删除后，下一次续学会在原主题目录创建新会话，保留学习记录。
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务，供左侧栏「学习」总览路由（`/api/learn-anything/topics/*`）使用；在 Agent 侧，SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 

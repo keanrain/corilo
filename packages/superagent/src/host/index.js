@@ -114,6 +114,8 @@ export async function apply(ctx, config = {}) {
     runtime.releaseAgent(agent);
   });
 
+  ctx.on('workspace/session-deleted', ({ sessionIds }) => runtime.handleDeletedSessions(sessionIds));
+
   ctx.on('session/event', (session, event) => {
     runtime.handleSessionEvent(session, event);
   });

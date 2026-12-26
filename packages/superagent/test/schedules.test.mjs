@@ -31,9 +31,16 @@ test('creating a playbook or custom schedule cannot put a new Main session in th
     assert.deepEqual(result.target, { kind: 'session', sessionId: 'main' });
     assert.ok(result.prompt.includes('Project cwd: ' + JSON.stringify(tmpdir())));
     assert.match(result.prompt, /superagent_dispatch/);
+    // After a deletion the stored ID can outlive the session, including across restart.
+    store.setMasterSessionId('deleted');
+    runtime.sessionController.resolveAgent = async id => id === 'deleted'
+      ? { error: { code: 'session/not-found' } }
+      : { agent: { id } };
     const implicit = playbook
       ? await runtime.createPlaybookSchedule({ playbookId: 'daily-briefing' })
       : await runtime.createSchedule({ title: 'Custom', prompt: 'Review', kind: 'daily', time: '09:00' });
+    assert.equal(implicit.target.sessionId, 'main');
+    assert.deepEqual(created, [process.cwd(), process.cwd()]);
     assert.doesNotMatch(implicit.prompt, /Project cwd:/);
     await assert.rejects(runtime.createPlaybookSchedule({ playbookId: 'daily-briefing', cwd: 'relative' }), /绝对路径/);
   }

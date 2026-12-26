@@ -1,12 +1,36 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.1`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.2`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
 | 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## PR #75 · SuperAgent 会话删除修正（`22eb929`）
+
+此节更新下方 `464d61c` 的主会话绑定规则。DSH 确认删除后，插件在同一事务中解除绑定并把旧汇报标为未送达。面板复用唯一在线的候选主会话，没有候选时新建。多个候选时，从目标会话派发或重试即可接管。删除 Worker 时清除失效链接，运行中和等待决定的任务转为失败，须手动重试。质检返回时会核对任务状态和 Worker ID。
+
+Node.js 24.22.3、DSH 0.4.0-alpha.2 下，SuperAgent 106 项测试、真实宿主启动与会话树删除后重新绑定、版本检查、20 项工具测试和 2 项 Learn 市场索引测试通过。本轮也通过了 Chromium 概览与四插件联测。使用合成数据及本地模拟模型。Learn 插件未改动，市场索引仍指向 `464d61c`，合并时请保留该提交。
+
+## DSH `0.4.0-alpha.2` 会话与客户端精简（`464d61c`）
+
+延续本分支尚未发布的四包版本。Learn 市场索引更新到 `464d61c`。本节取代下方初版的主会话解绑行为。
+
+- SuperAgent 保留上次主会话 ID，打开主会话或创建定时任务时按需解析。永久删除主会话后，排队中的汇报标为未送达，避免误投给新会话。删除运行中的 Worker 仍会释放任务名额。已有定时任务不自动改绑。
+- Notes 由 DSH 校验文件路径，Learn 在划词入口检查长度，Todos 在面板加载时获取设置入口。
+- Node.js 24.22.3 和 DSH 0.4.0-alpha.2 下，SuperAgent 103 项、Learn 322 项、Notes 105 项、Todos 77 项通过。本次未重跑 Notes 和 Todos 的独立安装包测试。SuperAgent 真实启动和删除检查使用本地模拟模型。四插件联合、Notes 双语与文件保存、Todos 设置与草稿、旧版应用三套 Chromium 检查通过。未连接真实 SSH 主机或线上模型。
+
+## DSH `0.4.0-alpha.2`（`d303ef3`）
+
+基于 PR #74 的 `045a5db`，四包分别为 Notes `0.16.1`、Todos `0.15.1`、SuperAgent `0.10.1` 和 Learn Anything `0.4.0-alpha.19`。初版 Learn 市场索引指向 `d303ef3`。仅适配新版宿主，沿用现有数据目录。
+
+- Notes 从菜单和文档预览保存文件时传递绝对路径和执行主机。Learn 对远端文档隐藏本地精读操作，划词保留代码和公式，超过 4,000 个字符时提示缩短选区。
+- Notes、Todos 使用独立的输入触发服务和引用图标。可从 `/note`、待办的更多菜单及 SuperAgent 概览跳到各自的原生设置。Learn 仍在面板内设置。
+- 只有 DSH 确认删除的会话才触发 SuperAgent 清理。拥有写入句柄的组件需要先释放句柄，否则 DSH 可能拒绝删除。测试使用可释放的真实 Agent 和已关闭的学习会话，验证主会话重建、Worker 任务结束和原目录续学。
+- 验证使用 Linux、Node.js 24.22.3、DSH 0.4.0-alpha.2、Chromium、合成数据及本地模拟模型。版本检查、工具测试 20 项、启动器 10 项和实例恢复通过。Notes 106 项通过，含 restic 备份恢复与独立包启动。Todos 首次运行通过 77 项，独立安装因并发负载超时，重新单跑该项通过。SuperAgent 101 项和 Learn 322 项通过。两者的真实 DSH 启动检查、四插件联测、SuperAgent 桌面及触控概览、Worker 侧栏、Notes 双语与保存副本、待办语言切换、Planner 交互和旧版应用三套浏览器检查通过。
+- 本机没有可用的 SQL 沙箱，宿主拒绝无隔离执行。远端文件坐标用模拟 RPC 验证。未连接真实 SSH、线上模型、实体手机或 NAS。
 
 ## 升级至 DSH `0.4.0-alpha.1` 并复用原生能力（`84be12c`）
 
