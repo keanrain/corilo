@@ -85,7 +85,9 @@ try {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   const tasks = db.prepare('SELECT id, title, status, role, cwd, total_tokens, worker_session_id FROM tasks').all();
   const meta = db.prepare('SELECT value FROM meta WHERE key = ?');
-  assert.equal(meta.get('master_session_id').value, meta.get(`worker_parent:${tasks[0].worker_session_id}`).value);
+  assert.equal(meta.get('master_session_id').value, log.match(/replacement coordinator: (\S+)/)[1]);
+  assert.equal(tasks[0].worker_session_id, null);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM meta WHERE key LIKE 'worker_parent:%'").get().n, 0);
   db.close();
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].status, 'done');

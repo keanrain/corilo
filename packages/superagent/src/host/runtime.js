@@ -35,11 +35,12 @@ import { createHeartbeatTools, createLearningTools, createMasterTools, createWor
 
 export { formatTiming } from './playbooks.js';
 
-const READONLY_MASTER_TOOLS = new Set([
+const READONLY_MASTER_TOOLS = [
   'superagent_list',
   'superagent_read',
   'superagent_memory_read',
-]);
+];
+const RECOVERY_MASTER_TOOLS = [...READONLY_MASTER_TOOLS, 'superagent_dispatch', 'superagent_retry'];
 
 const MUTATING_MASTER_TOOLS = new Set([
   'superagent_dispatch',
@@ -150,7 +151,7 @@ export class SuperagentRuntime {
     this.pollIntervalMs = options.pollIntervalMs ?? 2000;
     this.transientRetryDelayBaseMs = options.transientRetryDelayBaseMs ?? 3000;
     this.learningChecks = new Map();
-    this.masterRegistries = new Map(); // Agent -> { registry, allNames, readOnlyNames }
+    this.masterRegistries = new Map(); // Agent -> { registry, names }
     this.heartbeatRegistries = new Map(); // Agent -> { registry, names }
     this.relayOnlyTurns = new Set(); // Master session IDs whose current turn began solely from a worker relay
     this.bindings = new Map(); // Agent -> (() => void)[]
@@ -507,20 +508,23 @@ export class SuperagentRuntime {
     return Boolean(agent?.id && !this.stopped && this.store.getMasterSessionId() === agent.id && !this.archivedAncestor(agent.id));
   }
 
-  canActAsCoordinator(agent) {
-    if (!agent?.id || this.stopped || this.archivedAncestor(agent.id)) return false;
+  coordinatorAccess(agent) {
+    if (!agent?.id || this.stopped || this.archivedAncestor(agent.id)) return 'standby';
     const masterId = this.store.getMasterSessionId();
-    if (agent.id === masterId) return true;
-    return Boolean(this.archivedAncestor(masterId)) && this.isCoordinator(agent);
+    if (agent.id === masterId) return 'active';
+    // Only dispatch and retry can claim a vacant binding.
+    if ((!masterId || this.archivedAncestor(masterId)) && this.isCoordinator(agent)) return 'recovery';
+    return 'standby';
   }
 
   guardMasterSubagentControl(agent, exec) {
     const toolName = exec?.name;
     const args = exec?.arguments && typeof exec.arguments === 'object' ? exec.arguments : {};
 
-    if (!this.canActAsCoordinator(agent)) {
-      if (MUTATING_MASTER_TOOLS.has(toolName) || (toolName === 'superagent_goals' && args.action && args.action !== 'list')) {
-        return 'Blocked: only the bound SuperAgent Main Session can change tasks. Switch to it or bind this session in the SuperAgent panel first.';
+    if (MUTATING_MASTER_TOOLS.has(toolName) || (toolName === 'superagent_goals' && args.action && args.action !== 'list')) {
+      const access = this.coordinatorAccess(agent);
+      if (access === 'standby' || (access === 'recovery' && !RECOVERY_MASTER_TOOLS.includes(toolName))) {
+        return 'Blocked: only the bound SuperAgent Main Session can change tasks. Open the Main Session from the SuperAgent panel.';
       }
     }
 
@@ -603,15 +607,15 @@ export class SuperagentRuntime {
 
   // A resolvable DSH agent can still be barred from every step. Keep an
   // existing healthy binding, and never infer a recipient from list order.
-  recoverArchivedMaster(caller, { requireUnambiguous = false } = {}) {
+  recoverMaster(caller, { requireUnambiguous = false } = {}) {
     const masterId = this.store.getMasterSessionId();
-    if (!this.archivedAncestor(masterId)) return masterId;
+    if (masterId && !this.archivedAncestor(masterId)) return masterId;
     let replacement = caller && this.isCoordinator(caller) ? caller : null;
     if (!replacement) {
       const live = this.ctx.get?.('agents')?.list?.() ?? this.bindings.keys();
       const candidates = [...live].filter(agent => this.isCoordinator(agent));
       if (candidates.length > 1 && requireUnambiguous) {
-        throw new WorkerSessionError('原主对话已归档，有多个可用的主对话。请从目标主对话派发任务，或重新绑定主对话。');
+        throw new WorkerSessionError('有多个可用的主对话。请从目标主对话派发任务，或重新绑定主对话。');
       }
       if (candidates.length !== 1) return null;
       [replacement] = candidates;
@@ -667,9 +671,10 @@ export class SuperagentRuntime {
     let masterId = this.store.getMasterSessionId();
     const isCoordinatorPreset = this.isCoordinator(agent, task);
 
-    // Only auto-bind on first coordinator creation to avoid silently hijacking an existing bound Master Session.
+    // First creation or a new coordinator after confirmed deletion.
     if (isCoordinatorPreset && !masterId) {
-      masterId = this.store.setMasterSessionId(agent.id);
+      this.setMasterSession(agent.id);
+      masterId = agent.id;
     }
 
     const isMaster = !task && Boolean((masterId && agent.id === masterId) || isCoordinatorPreset);
@@ -728,10 +733,13 @@ export class SuperagentRuntime {
         const masterRegistry = new AgentToolRegistry();
         for (const def of masterTools) disposers.push(masterRegistry.register(def));
         disposers.push(scope.tools.include(masterRegistry));
-        const allNames = masterTools.map((tool) => tool.name);
-        const readOnlyNames = allNames.filter((name) => READONLY_MASTER_TOOLS.has(name));
-        masterRegistry.set(agent, this.canActAsCoordinator(agent) ? allNames : readOnlyNames);
-        this.masterRegistries.set(agent, { registry: masterRegistry, allNames, readOnlyNames });
+        const names = {
+          active: masterTools.map(tool => tool.name),
+          standby: READONLY_MASTER_TOOLS,
+          recovery: RECOVERY_MASTER_TOOLS,
+        };
+        masterRegistry.set(agent, names[this.coordinatorAccess(agent)]);
+        this.masterRegistries.set(agent, { registry: masterRegistry, names });
         disposers.unshift(() => { this.masterRegistries.delete(agent); });
       } else {
         for (const def of masterTools) {
@@ -758,10 +766,11 @@ export class SuperagentRuntime {
           try {
             memoryExcerpt = memoryPromptExcerpt(this.readMemory().content);
           } catch {}
+          const access = this.coordinatorAccess(agent);
           return buildMasterPrompt({
-            masterSessionId: this.store.getMasterSessionId(),
+            masterSessionId: access === 'recovery' ? null : this.store.getMasterSessionId(),
             currentSessionId: agent.id,
-            isStandby: !this.canActAsCoordinator(agent),
+            isStandby: access === 'standby',
             maxConcurrent: settings.maxConcurrent,
             defaultCwd: settings.defaultCwd || this.defaultCwd,
             workspaces: settings.workspaces,
@@ -850,15 +859,7 @@ export class SuperagentRuntime {
   // A disposed Worker may never emit turn/end, leaving its concurrency slot occupied.
   handleDeletedSessions(sessionIds) {
     if (this.stopped) return;
-    for (const id of sessionIds) {
-      const task = this.store.getTaskBySessionId(id);
-      if (task?.status === 'running') {
-        this.store.recordReport(task.id, { kind: 'failed', summary: '执行对话已被永久删除，请检查任务进展后重试。' });
-      }
-    }
-    // Include failures recorded above. Do not forward this Main's backlog to its replacement.
-    const masterId = this.store.getMasterSessionId();
-    if (sessionIds.includes(masterId)) this.store.failPendingRelays(masterId);
+    if (this.store.removeDeletedSessions(sessionIds)) this.syncMasterToolVisibility();
   }
 
   handleSessionEvent(session, event) {
@@ -1094,7 +1095,7 @@ export class SuperagentRuntime {
     const sc = this.sessionController;
     if (!sc) throw new Error('DSH sessionController 不可用');
 
-    const masterId = this.recoverArchivedMaster(null, { requireUnambiguous: true });
+    const masterId = this.recoverMaster(null, { requireUnambiguous: true });
     if (masterId) {
       const resolved = await sc.resolveAgent(masterId);
       if (this.archivedAncestor(masterId) || masterId !== this.store.getMasterSessionId()) {
@@ -1200,7 +1201,7 @@ export class SuperagentRuntime {
       tasksDir: join(this.dataRoot, 'tasks'),
       researcherCwd: () => this.currentCwd(caller) || this.currentCwd(this.getLiveMasterAgent()) || this.prepareMainCwd(),
     });
-    if (caller) this.recoverArchivedMaster(caller);
+    if (caller) this.recoverMaster(caller);
     if (!task.deduplicated) void this.pumpEffects();
     return this.enrichTask(task);
   }
@@ -1221,6 +1222,11 @@ export class SuperagentRuntime {
           signal: this.abort.signal,
           logger: this.logger,
         }).catch(() => null);
+        // Deletion and an explicit retry can both finish while the audit runs.
+        const latest = this.store.getTask(taskId);
+        if (latest?.status !== 'running' || latest.workerSessionId !== current.workerSessionId) {
+          throw fail('任务状态已变化，无法提交旧执行对话的汇报。', 409);
+        }
       }
     }
     const payload = audit?.flagged && audit.note ? { ...report, qualityNote: audit.note } : report;
@@ -1256,6 +1262,7 @@ export class SuperagentRuntime {
       return this.cancelTask(taskId, cleanNote ? `用户选择取消：${cleanNote}` : '用户选择取消任务');
     }
 
+    if (task.status !== 'waiting_human') throw fail('任务已不再等待决定，请刷新后查看。', 409);
     const lines = [`[用户拍板决策] 我选择：「${cleanChoice}」`];
     if (cleanNote) {
       lines.push(`补充说明：${cleanNote}`);
@@ -1266,7 +1273,7 @@ export class SuperagentRuntime {
 
   async retryTask(taskId, note = '', caller) {
     const task = this.store.retryTask(taskId, note);
-    if (caller) this.recoverArchivedMaster(caller);
+    if (caller) this.recoverMaster(caller);
     void this.pumpEffects();
     return this.enrichTask(task);
   }
@@ -1294,7 +1301,7 @@ export class SuperagentRuntime {
 
   syncMasterToolVisibility() {
     for (const [agent, entry] of this.masterRegistries) {
-      entry.registry.set(agent, this.canActAsCoordinator(agent) ? entry.allNames : entry.readOnlyNames);
+      entry.registry.set(agent, entry.names[this.coordinatorAccess(agent)]);
     }
     this.syncHeartbeatToolVisibility();
   }
@@ -2196,7 +2203,7 @@ export class SuperagentRuntime {
         this.store.failEffect(effect.id, '未绑定主对话，汇报未能送达', { maxAttempts: 1 });
         return false;
       }
-      const masterId = this.recoverArchivedMaster();
+      const masterId = this.recoverMaster();
       if (!masterId) return false;
 
       const resolved = await sc.resolveAgent(masterId);

@@ -1478,11 +1478,28 @@ export class SuperagentStore {
     return hydrateEffect(this.db.prepare("SELECT * FROM effects WHERE id = ? AND status = 'pending'").get(id));
   }
 
-  failPendingRelays(masterId) {
-    this.db.prepare(`
-      UPDATE effects SET status = 'dead', last_error = ?, updated_at = ?
-      WHERE kind = 'relay_main' AND status = 'pending'
-    `).run(`主对话已删除（${masterId}），汇报未能送达`, new Date().toISOString());
+  removeDeletedSessions(sessionIds) {
+    return this.transaction(() => {
+      const detach = this.db.prepare('UPDATE tasks SET worker_session_id = NULL WHERE worker_session_id = ? RETURNING id, status');
+      const removeMeta = this.db.prepare('DELETE FROM meta WHERE key = ?');
+      for (const id of sessionIds) {
+        const task = detach.get(id);
+        if (!task) continue;
+        removeMeta.run(`worker_parent:${id}`);
+        if (task.status === 'running' || task.status === 'waiting_human') {
+          this.recordReport(task.id, { kind: 'failed', summary: '执行对话已被永久删除，请检查任务进展后重试。' });
+        }
+      }
+      const masterId = this.getMasterSessionId();
+      if (!sessionIds.includes(masterId)) return false;
+      // Retire the entire backlog, including failures above, before allowing a new binding.
+      this.db.prepare(`
+        UPDATE effects SET status = 'dead', last_error = ?, updated_at = ?
+        WHERE kind = 'relay_main' AND status = 'pending'
+      `).run(`主对话已删除（${masterId}），汇报未能送达`, new Date().toISOString());
+      removeMeta.run('master_session_id');
+      return true;
+    });
   }
 
   countDeadRelays() {

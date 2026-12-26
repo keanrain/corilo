@@ -42,6 +42,8 @@ dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.1.tgz
 
 改绑不会迁移旧后台任务，也不会自动重跑任务。确认进度后，对父会话已归档的任务点「重试」，插件会在新主对话下创建后台任务。若任务已有部分产出，可让主对话用 `superagent_retry` 的 `note` 注明已完成的步骤。DSH 拦截执行时任务记为失败，报告会显示 `blocked` 和可查到的原因。后台任务主动请求决定时仍进入决策收件箱。
 
+永久删除主对话后，插件解除绑定，旧汇报保留为未送达。可以直接新建「SuperAgent 主对话」，也可从面板复用唯一在线的主对话。有多个候选时，从目标主对话派发或重试即可接管。执行对话被删除后，运行中和等待决定的任务会标为失败，确认进度后再手动重试。
+
 ## 接续学习
 
 在同一 DSH Web profile 安装 Tutor `0.4.0-alpha.14` 后，已绑定且获准的主对话可以打开学习主题、续学和查看进度。学习工具需要 Tutor 同时提供会话与当前轮次的授权检查。
@@ -93,6 +95,8 @@ The Memory tab requires a complete read before editing. Drafts and their origina
 If another editor changed the file, copy the draft before loading the latest version and merging your edits. A failed reload preserves your draft. After changing the configured path, choose **Keep draft and open new file**. Use **Review unsaved draft for another file** to recover your edits. Restore the original path in Settings to save them to that file.
 
 HTTP clients must send the `revision` from `memory/read` as `expectedRevision` alongside `content` in `memory/write`. Read the target even before creating a file. A missing or stale revision returns `superagent/409` and leaves the target unchanged. Use a standalone UTF-8 Markdown file up to 128 KB. If the existing file exceeds that limit, both the editor and the memory update tool refuse writes, including appends and replacements. Back up and shorten the file on disk first.
+
+Deleting Main clears its binding and marks queued reports undelivered. Create a coordinator or open Main from the panel to reuse the sole live candidate. With multiple candidates, dispatch or retry from the intended coordinator. Deleting a Worker fails running tasks and tasks awaiting a decision. Check progress before retrying.
 
 Let running workers finish before archiving their Main chat. If the panel shows **Main chat archived**, choose **Switch Main chat**. SuperAgent reuses the sole live top-level coordinator or creates one if none is eligible. With multiple candidates, dispatch or retry from the intended coordinator. Switching leaves old workers and their history in place. Check prior progress and use **Retry** to run affected tasks in fresh worker sessions. A DSH admission failure appears as a failed task with a `blocked` report.
 

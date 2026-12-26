@@ -326,15 +326,18 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   }
   await ctx.parallel('workspace/session-deleted', { sessionIds });
   const afterDelete = (await callApi('overview', { status: 'all' })).value;
-  assert.equal(afterDelete.masterSessionId, masterId); // Replaced only on demand.
+  assert.equal(afterDelete.masterSessionId, null);
   assert.equal(afterDelete.stats.running, 0);
   assert.equal(afterDelete.tasks.find(task => task.id === dispatched.id).status, 'failed');
   const standby = sessionController.get('sess-2').agent;
-  assert.ok(!standby.ctx.tools.getAll(standby).some(tool => tool.name === 'superagent_dispatch'));
+  const available = () => standby.ctx.tools.getAll(standby).map(tool => tool.name);
+  assert.ok(available().includes('superagent_dispatch'));
+  assert.ok(available().includes('superagent_retry'));
+  assert.ok(!available().includes('superagent_memory_update'));
+  assert.ok(standby.ctx.tools.checkGuards({ name: 'superagent_memory_update', arguments: {}, agent: standby })?.reason);
   const recovered = (await callApi('master/ensure', { cwd: '/tmp' })).value;
-  const replacement = sessionController.get(recovered.sessionId).agent;
-  assert.ok(replacement.ctx.tools.getAll(replacement).some(tool => tool.name === 'superagent_dispatch'));
-  assert.ok(recovered.sessionId && !sessionIds.includes(recovered.sessionId));
+  assert.deepEqual(recovered, { sessionId: standby.id, created: false });
+  assert.ok(available().includes('superagent_memory_update'));
   await ctx.parallel('workspace/session-deleted', { sessionIds });
   assert.equal((await callApi('overview')).value.masterSessionId, recovered.sessionId);
   assert.equal(sessionController.prompts.filter(p => p.sessionId === workerTask.workerSessionId).length, workerPrompts.length);
@@ -1726,6 +1729,7 @@ test('standby coordinator only exposes read-only tools, flips on rebind, and rec
   const promptB = (await agentB.ctx.systemPrompt.assemble({})).sections.map((s) => s.text).join('\n');
   assert.match(promptB, /Standby Coordinator Mode/);
   assert.match(promptB, /coord-a/);
+  assert.doesNotMatch(promptB, /Bind as Main Session/);
 
   // Rebind A -> B flips tool visibility immediately.
   await runtime.bindMasterSession('coord-b');

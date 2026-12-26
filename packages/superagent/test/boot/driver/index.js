@@ -185,6 +185,13 @@ export function apply(ctx) {
     assert.ok(removed.includes(workerSubagent.info.id));
     for (const id of removed) assert.ok(!ctx.agents.get(id));
     console.error('[sa-driver] permanent deletion released the Main and Worker tree');
+    const { sessionId: nextId } = await ctx.get('sessionController').create({
+      agentPreset: 'superagent-coordinator', cwd: process.cwd(),
+    });
+    const next = managed.get(nextId);
+    await next.whenIdle();
+    assert.ok(next.ctx.tools.getAll(next).some(tool => tool.name === 'superagent_dispatch'));
+    console.error('[sa-driver] replacement coordinator:', nextId);
     exit(0);
   })().catch((err) => {
     console.error('[sa-driver] FAIL', err);
