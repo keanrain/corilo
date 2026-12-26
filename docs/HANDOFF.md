@@ -1,12 +1,22 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.1`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.2`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
 | 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## DSH `0.4.0-alpha.2`（`d303ef3`）
+
+基于 PR #74 的 `045a5db`，四包分别为 Notes `0.16.1`、Todos `0.15.1`、SuperAgent `0.10.1` 和 Learn Anything `0.4.0-alpha.19`。Learn 市场索引指向实现提交 `d303ef3`。仅适配新版宿主，沿用现有数据目录。
+
+- Notes 从菜单和文档预览保存文件时传递绝对路径和执行主机。Learn 对远端文档隐藏本地精读操作，划词保留代码和公式，超过 4,000 个字符时提示缩短选区。
+- Notes、Todos 使用独立的输入触发服务和引用图标。可从 `/note`、待办的更多菜单及 SuperAgent 概览跳到各自的原生设置。Learn 仍在面板内设置。
+- 只有 DSH 确认删除的会话才触发 SuperAgent 清理。拥有写入句柄的组件需要先释放句柄，否则 DSH 可能拒绝删除。测试使用可释放的真实 Agent 和已关闭的学习会话，验证主会话重建、Worker 任务结束和原目录续学。
+- 验证使用 Linux、Node.js 24.22.3、DSH 0.4.0-alpha.2、Chromium、合成数据及本地模拟模型。版本检查、工具测试 20 项、启动器 10 项和实例恢复通过。Notes 106 项通过，含 restic 备份恢复与独立包启动。Todos 首次运行通过 77 项，独立安装因并发负载超时，重新单跑该项通过。SuperAgent 101 项和 Learn 322 项通过。两者的真实 DSH 启动检查、四插件联测、SuperAgent 桌面及触控概览、Worker 侧栏、Notes 双语与保存副本、待办语言切换、Planner 交互和旧版应用三套浏览器检查通过。
+- 本机没有可用的 SQL 沙箱，宿主拒绝无隔离执行。远端文件坐标用模拟 RPC 验证。未连接真实 SSH、线上模型、实体手机或 NAS。
 
 ## 升级至 DSH `0.4.0-alpha.1` 并复用原生能力（`84be12c`）
 
