@@ -638,12 +638,6 @@ function parseTriggerValue(value) {
   try { return JSON.parse(value); } catch { return null; }
 }
 
-function workspaceFileLocation(path, hostId) {
-  // Workspace Files accepts absolute POSIX, Windows drive and UNC paths only.
-  if (!/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path)) return null;
-  return hostId === undefined ? { path } : { path, hostId };
-}
-
 function SaveDocumentToNotesAction({ absolutePath, hostId, saveDocument }) {
   useLocale();
   const [busy, setBusy] = useState(false);
@@ -654,8 +648,7 @@ function SaveDocumentToNotesAction({ absolutePath, hostId, saveDocument }) {
     abortRef.current = null;
   }, []);
 
-  const location = workspaceFileLocation(absolutePath, hostId);
-  if (!location) return null;
+  if (!absolutePath) return null;
   return (
     <button
       type="button"
@@ -667,7 +660,7 @@ function SaveDocumentToNotesAction({ absolutePath, hostId, saveDocument }) {
         abortRef.current = controller;
         setBusy(true);
         try {
-          await saveDocument(location, controller.signal);
+          await saveDocument({ path: absolutePath, hostId }, controller.signal);
         } catch {
           // Notification is already emitted by saveDocument.
         } finally {
@@ -1292,14 +1285,13 @@ export function registerNativeIntegrations(ctx) {
       target: 'file',
       order: 210,
       resolve: async ({ sessionId, path, hostId }, signal) => {
-        const location = workspaceFileLocation(path, hostId);
-        if (!sessionId || !location || signal?.aborted) return [];
+        if (!sessionId || !path || signal?.aborted) return [];
         return [{
           id: 'saveToNotes',
           label: t('menu.saveToNotes'),
           failureLabel: t('menu.saveToNotesFailed'),
           run: async () => {
-            await saveWorkspaceFileToNotes(scope, sessionId, location);
+            await saveWorkspaceFileToNotes(scope, sessionId, { path, hostId });
           },
         }];
       },

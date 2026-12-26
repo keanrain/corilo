@@ -79,6 +79,7 @@ function createMockSessionController(rootCtx) {
       cancelled.push(sessionId);
       return { cancelled: true };
     },
+    remove(sessionId) { sessions.delete(sessionId); },
     get(sessionId) {
       return sessions.get(sessionId);
     },
@@ -321,15 +322,15 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
   // Disposal can leave a running assignment without a final turn/end.
   for (const id of sessionIds) {
     await ctx.parallel('agent/disposed', { agent: sessionController.get(id).agent });
+    sessionController.remove(id);
   }
   await ctx.parallel('workspace/session-deleted', { sessionIds });
   const afterDelete = (await callApi('overview', { status: 'all' })).value;
-  assert.equal(afterDelete.masterSessionId, null);
+  assert.equal(afterDelete.masterSessionId, masterId); // Replaced only on demand.
   assert.equal(afterDelete.stats.running, 0);
   assert.equal(afterDelete.tasks.find(task => task.id === dispatched.id).status, 'failed');
   const standby = sessionController.get('sess-2').agent;
   assert.ok(!standby.ctx.tools.getAll(standby).some(tool => tool.name === 'superagent_dispatch'));
-  assert.match((await standby.ctx.systemPrompt.assemble({})).sections.map(s => s.text).join('\n'), /No SuperAgent Main Session is bound/);
   const recovered = (await callApi('master/ensure', { cwd: '/tmp' })).value;
   const replacement = sessionController.get(recovered.sessionId).agent;
   assert.ok(replacement.ctx.tools.getAll(replacement).some(tool => tool.name === 'superagent_dispatch'));

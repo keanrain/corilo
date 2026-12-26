@@ -419,10 +419,6 @@ export function createTodosRootController(ctx, probe) {
     claimNow: () => poll({ claim: true }),
     syncFromPlanner,
     openPanel,
-    get openSettings() {
-      const navigation = ctx.get?.('settingsNavigation');
-      return navigation && (() => navigation.open({ section: 'corilo-todos' }));
-    },
     openTask,
     notifyToast,
     notifyExternalMutation,

@@ -25,7 +25,7 @@ const jsx = registerHooks({
   },
 })
 const {
-  DocumentStudyAction, SelectionProbeAction, formatSelectionExcerpt, insertIntoComposer, isTutorSessionId, reviewOptions,
+  DocumentStudyAction, SelectionProbeAction, insertIntoComposer, isTutorSessionId, reviewOptions,
 } = await import('../src/client/native-integrations.jsx')
 const {
   CopyNote, DetachedCopies, OtherPlanDrafts, PlanStep, buildPlanTaskBody, checkCopy, commitHandoff, createRequestId, destinationId, noteName, editPlanDraft, openDestination, resolveServiceUrl,
@@ -590,13 +590,16 @@ test('SelectionProbeAction calls useAccess unconditionally across null/tutor tra
   const markdown = '```python\n' + 'if x:\n    return x\n'.repeat(30) + '```\n\n$$\n\\frac{a}{b}\n$$'
   SelectionProbeAction({ ...makeProps(), readText: () => markdown, t: zh }).props.onClick()
   assert.ok(inserted.at(-1).text.endsWith('\n\n' + markdown))
-  assert.equal(formatSelectionExcerpt('🧠'.repeat(4000)), '🧠'.repeat(4000))
-  assert.equal(formatSelectionExcerpt(' \n\t '), '')
   const long = SelectionProbeAction({ ...makeProps(), readText: () => markdown.repeat(7), t: en })
   long.props.onClick()
   assert.deepEqual(notifications.at(-1), { text: en('selection.tooLong', { limit: 4000 }), ok: false })
   assert.equal(inserted.length, 3, 'must not insert truncated Markdown')
   assert.equal(cleared, 2, 'must preserve an oversized selection')
+  SelectionProbeAction({ ...makeProps(), readText: () => ' \n\t ', t: en }).props.onClick()
+  assert.equal(inserted.length, 3)
+  const limit = '🧠'.repeat(4000)
+  SelectionProbeAction({ ...makeProps(), readText: () => limit, t: en }).props.onClick()
+  assert.ok(inserted.at(-1).text.endsWith(limit))
   assert.equal(insertIntoComposer({
     captureInsertion: () => ({ start: 3, end: 8, draftRev: 9 }),
     insertText: (_, span) => assert.deepEqual(span, { start: 8, end: 8, draftRev: 9 }) ?? true,

@@ -675,7 +675,7 @@ test('file menu and document action preserve the execution host and save only a 
   t.after(() => harness.dispose());
   const menu = harness.registeredMenus.find(m => m.id === 'corilo-notes.save-file');
   const target = { sessionId: 's1', path: '/work/a.txt', hostId: 'ssh-alpha' };
-  assert.equal((await menu.resolve({ ...target, path: 'relative.txt' })).length, 0);
+  assert.equal((await menu.resolve({ ...target, path: '' })).length, 0);
   const [item] = await menu.resolve(target);
   await item.run();
   const slot = harness.registeredSlots.get('sidebar.right.tab.document.actions:corilo-notes.save-document');
@@ -756,7 +756,8 @@ test('client integrations handle /note executed toast, Open Later.md picker opti
   const menuItemsZh = await saveMenu.resolve({ sessionId: 's1', path: '/work/report.txt' }, signal);
   assert.equal(menuItemsZh[0].label, '存入笔记');
   await menuItemsZh[0].run();
-  assert.deepEqual(harness.fileReads[0].location, { path: '/work/report.txt' });
+  assert.equal(harness.fileReads[0].location.path, '/work/report.txt');
+  assert.equal(harness.fileReads[0].location.hostId, undefined);
   assert.equal(harness.notifications.at(-1).message, '已存入笔记：report.md');
   assert.equal(harness.notifications.at(-1).ok, true);
 

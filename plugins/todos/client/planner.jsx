@@ -280,7 +280,7 @@ function ConfirmDeleteDialog({ target, trashSnapshot, busy, error, onConfirm, on
 
 const PRIORITY_LABELS = { urgent: '紧急', high: '高', normal: '普通' };
 
-export function Planner({ identity, controller = null }) {
+export function Planner({ identity, controller = null, openSettings }) {
   const language = useTodosLocale();
   const planner = usePlanner(identity, controller);
   const { s, get, set, open, refresh, call, quickUpdateTask, showToast } = planner;
@@ -543,7 +543,7 @@ export function Planner({ identity, controller = null }) {
           set={set}
           refresh={refresh}
           exportData={exportData}
-          onOpenSettings={controller?.openSettings}
+          onOpenSettings={openSettings}
         />
         <div className="planner-body">
           <div className="planner-main">

@@ -29,7 +29,7 @@ Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提�
 
 SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，维护当前关注目标，分派独立会话并处理执行与汇报。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。
 
-DSH 可能只删除会话树的一部分。SuperAgent 根据 `workspace/session-deleted` 确认的 ID 清除主会话绑定，并将对应的运行中任务标为失败。停止或归档不会触发这一步。学习会话被删除后，下一次续学会在原主题目录创建新会话，保留学习记录。
+DSH 可能只删除会话树的一部分。SuperAgent 只将 `workspace/session-deleted` 确认删除的 Worker 所属运行中任务标为失败。主会话被删除时，待发汇报标为未送达。下次打开主会话或新建定时任务时，插件按需重建主会话。停止或归档不会触发删除处理。学习会话被删除后，下一次续学会在原主题目录创建新会话，保留学习记录。
 
 Learn Anything 通过 [topics.js](../packages/learn-anything/src/host/topics.js) 提供 `learningTopics` 服务，供左侧栏「学习」总览路由（`/api/learn-anything/topics/*`）使用；在 Agent 侧，SuperAgent 仅向获准的绑定主会话开放主题工具。主题 ID、显示名、工作区和最近会话分别记录，改名或重开会话可以沿用原资料。
 

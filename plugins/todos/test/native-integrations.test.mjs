@@ -648,7 +648,8 @@ test("package.json injects settings-general and built lib/client.js registers se
     const controller = section.options.inject().controller;
     assert.ok(controller);
     assert.equal(typeof controller.syncFromPlanner, "function");
-    controller.openSettings();
+    const panel = registeredSlots.find(({ options }) => options.name === "main" && options.key === "corilo-todos");
+    panel.options.inject().openSettings();
     assert.equal(opened.section, "corilo-todos");
 
     // Idle root poll must make ONLY identity + reminders/claim + tasks/summary (no reminders/upcoming, reminders/list, tasks/list)

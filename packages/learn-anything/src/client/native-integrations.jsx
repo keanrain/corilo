@@ -39,23 +39,17 @@ export function insertIntoComposer(inputActions, text) {
   return false
 }
 
-export function formatSelectionExcerpt(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return ''
-  // DSH returns Markdown. Cutting it can leave an open code fence or math block.
-  let length = 0
-  for (const _ of raw) if (++length > MAX_EXCERPT_CHARS) return null
-  return raw
-}
-
 export function SelectionProbeAction(props) {
   const { readText, clearSelection, dismiss, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
   if (!sessionId) return null
   function handleProbe() {
-    const excerpt = formatSelectionExcerpt(readText?.())
-    if (!excerpt) {
-      if (excerpt === null) ctx?.get?.('contextMenus')?.notify?.(t('selection.tooLong', { limit: MAX_EXCERPT_CHARS }), false)
+    const excerpt = readText?.()
+    if (!excerpt?.trim()) return dismiss?.()
+    // Keep Markdown intact, including leading indentation and closing fences.
+    if ([...excerpt].length > MAX_EXCERPT_CHARS) {
+      ctx?.get?.('contextMenus')?.notify?.(t('selection.tooLong', { limit: MAX_EXCERPT_CHARS }), false)
       dismiss?.()
       return
     }

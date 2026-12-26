@@ -16,9 +16,7 @@ export function buildMasterPrompt({
     return [
       '## Superagent Standby Coordinator Mode',
       '',
-      masterSessionId
-        ? `This session (\`${currentSessionId || 'unknown'}\`) is a **standby** coordinator session, NOT the currently bound SuperAgent Main Session (\`${masterSessionId}\`).`
-        : 'This session is a standby coordinator. No SuperAgent Main Session is bound.',
+      `This session (\`${currentSessionId || 'unknown'}\`) is a **standby** coordinator session, NOT the currently bound SuperAgent Main Session (\`${masterSessionId}\`).`,
       'To prevent split-brain routing (tasks dispatched here reporting back to a different session), mutating coordinator actions — dispatching tasks, messaging/retrying/cancelling workers, updating durable memory, modifying goals, and heartbeat checks — are disabled in this session.',
       '',
       '### Available Read-Only Tools',
@@ -27,9 +25,7 @@ export function buildMasterPrompt({
       '- `superagent_memory_read`: Read durable Markdown memory.',
       '',
       '### Guidance',
-      masterSessionId
-        ? `- If the user asks to dispatch work, update memory, manage goals, or change schedules, explain that this session is in standby mode and ask them to either switch to the bound Main Session (\`${masterSessionId}\`) or click **"Bind as Main Session"** in the SuperAgent panel.`
-        : '- Ask the user to create a Main Session in the SuperAgent panel before delegating work.',
+      `- If the user asks to dispatch work, update memory, manage goals, or change schedules, explain that this session is in standby mode and ask them to either switch to the bound Main Session (\`${masterSessionId}\`) or click **"Bind as Main Session"** in the SuperAgent panel.`,
     ].join('\n');
   }
 

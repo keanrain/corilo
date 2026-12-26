@@ -510,7 +510,6 @@ export class SuperagentRuntime {
   canActAsCoordinator(agent) {
     if (!agent?.id || this.stopped || this.archivedAncestor(agent.id)) return false;
     const masterId = this.store.getMasterSessionId();
-    // First creation binds in decorateAgent. A deleted Main must not promote every standby.
     if (agent.id === masterId) return true;
     return Boolean(this.archivedAncestor(masterId)) && this.isCoordinator(agent);
   }
@@ -521,9 +520,7 @@ export class SuperagentRuntime {
 
     if (!this.canActAsCoordinator(agent)) {
       if (MUTATING_MASTER_TOOLS.has(toolName) || (toolName === 'superagent_goals' && args.action && args.action !== 'list')) {
-        const masterId = this.store.getMasterSessionId();
-        if (!masterId) return 'Blocked: no SuperAgent Main Session is bound. Create one in the SuperAgent panel first.';
-        return `Blocked: session "${agent.id}" is a standby coordinator; the bound SuperAgent Main Session is "${masterId}". Switch to the bound Main Session or bind this session in the SuperAgent panel first.`;
+        return 'Blocked: only the bound SuperAgent Main Session can change tasks. Switch to it or bind this session in the SuperAgent panel first.';
       }
     }
 
@@ -853,13 +850,15 @@ export class SuperagentRuntime {
   // A disposed Worker may never emit turn/end, leaving its concurrency slot occupied.
   handleDeletedSessions(sessionIds) {
     if (this.stopped) return;
-    if (sessionIds.includes(this.store.getMasterSessionId())) this.setMasterSession(null);
     for (const id of sessionIds) {
       const task = this.store.getTaskBySessionId(id);
       if (task?.status === 'running') {
         this.store.recordReport(task.id, { kind: 'failed', summary: '执行对话已被永久删除，请检查任务进展后重试。' });
       }
     }
+    // Include failures recorded above. Do not forward this Main's backlog to its replacement.
+    const masterId = this.store.getMasterSessionId();
+    if (sessionIds.includes(masterId)) this.store.failPendingRelays(masterId);
   }
 
   handleSessionEvent(session, event) {
@@ -1398,6 +1397,11 @@ export class SuperagentRuntime {
     };
   }
 
+  async scheduleMasterId() {
+    if (!this.sessionController) return this.store.getMasterSessionId();
+    return (await this.ensureMasterSession()).sessionId;
+  }
+
   scheduleDirectory(cwd, masterId) {
     if (cwd != null && (typeof cwd !== 'string' || cwd.trim())) {
       return cleanCwd(cwd, this.store.getWorkspaces(), join(this.dataRoot, 'tasks'), false);
@@ -1421,11 +1425,7 @@ export class SuperagentRuntime {
       throw fail('当前 DSH 环境未启用 dsh-schedule 服务', 503);
     }
 
-    let masterId = this.store.getMasterSessionId();
-    if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession();
-      masterId = ensured.sessionId;
-    }
+    const masterId = await this.scheduleMasterId();
 
     const playbook = PLAYBOOKS.find((p) => p.id === playbookId);
     const resolvedCwd = this.scheduleDirectory(cwd, masterId);
@@ -1562,11 +1562,7 @@ export class SuperagentRuntime {
     }
     const normalizedTiming = buildScheduleTiming(rawTiming);
 
-    let masterId = this.store.getMasterSessionId();
-    if ((!masterId || this.archivedAncestor(masterId)) && this.sessionController) {
-      const ensured = await this.ensureMasterSession();
-      masterId = ensured.sessionId;
-    }
+    const masterId = await this.scheduleMasterId();
 
     const project = this.scheduleDirectory(cwd, masterId);
     const workspaceId = masterId ? undefined : await this.resolveWorkspaceIdForPath(project);
@@ -2196,7 +2192,10 @@ export class SuperagentRuntime {
     }
 
     if (effect.kind === 'relay_main') {
-      if (!this.store.getMasterSessionId()) return true;
+      if (!this.store.getMasterSessionId()) {
+        this.store.failEffect(effect.id, '未绑定主对话，汇报未能送达', { maxAttempts: 1 });
+        return false;
+      }
       const masterId = this.recoverArchivedMaster();
       if (!masterId) return false;
 
@@ -2208,6 +2207,8 @@ export class SuperagentRuntime {
         return false;
       }
       if (resolved?.error) throw new Error(resolved.error.message || '无法连接主对话');
+      // Deletion can retire a relay after the pump has fetched its batch.
+      if (!this.store.pendingEffect(effect.id)) return false;
       if (resolved?.agent) this.decorateAgent(resolved.agent);
 
       await sc.prompt(

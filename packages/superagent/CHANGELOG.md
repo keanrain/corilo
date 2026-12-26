@@ -2,8 +2,8 @@
 
 ## 0.10.1
 
-- 适配 DSH `0.4.0-alpha.2`。永久删除会话后解除对应主会话绑定，标记仍在运行的关联任务失败。可从概览直达设置。
-  Target DSH `0.4.0-alpha.2`. Clear the Main Session binding on confirmed deletion and fail affected tasks still marked as running. Open settings from the overview.
+- 适配 DSH `0.4.0-alpha.2`。主会话永久删除后，待发汇报标为未送达，主会话按需重建。仅将已删除 Worker 的运行中任务标为失败。可从概览直达设置。
+  Target DSH `0.4.0-alpha.2`. Mark pending reports undelivered when the Main Session is deleted and recreate it on demand. Fail only running tasks whose Worker was deleted. Open settings from the overview.
 
 ## 0.10.0
 

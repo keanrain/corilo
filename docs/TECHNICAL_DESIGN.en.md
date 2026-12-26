@@ -29,7 +29,7 @@ Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, r
 
 SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, tracks ongoing goals, dispatches separate sessions and handles execution and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
 
-DSH may delete only part of a session tree. SuperAgent clears the Main Session binding and fails running tasks only for IDs confirmed by `workspace/session-deleted`. Stopping or archiving a session does not trigger this cleanup. After deletion of a learning session, resuming the topic opens a new session in the same directory and keeps the learning records.
+DSH may delete only part of a session tree. SuperAgent fails running tasks only for Workers confirmed deleted by `workspace/session-deleted`. When DSH deletes the Main Session, pending reports are marked undelivered. Opening the Main Session or creating a schedule resolves or replaces the missing session on demand. Stopping or archiving a session does not trigger deletion handling. After deletion of a learning session, resuming the topic opens a new session in the same directory and keeps the learning records.
 
 Learn Anything exposes the `learningTopics` service through [topics.js](../packages/learn-anything/src/host/topics.js), backing both the left-sidebar **Learn** overview routes (`/api/learn-anything/topics/*`) and—on the Agent side—SuperAgent’s topic tools, which are granted exclusively to the authorized, bound Main Session. Topic IDs, display names, workspaces and recent sessions are tracked separately so new chats and renames can preserve course material.
 

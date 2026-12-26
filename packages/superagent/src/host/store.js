@@ -400,10 +400,6 @@ export class SuperagentStore {
   }
 
   setMasterSessionId(sessionId) {
-    if (sessionId === null) {
-      this.db.prepare("DELETE FROM meta WHERE key = 'master_session_id'").run();
-      return null;
-    }
     if (!sessionId || typeof sessionId !== 'string') throw fail('主对话 ID 无效');
     this.setMeta('master_session_id', sessionId);
     return sessionId;
@@ -1478,6 +1474,17 @@ export class SuperagentStore {
       .map(hydrateEffect);
   }
 
+  pendingEffect(id) {
+    return hydrateEffect(this.db.prepare("SELECT * FROM effects WHERE id = ? AND status = 'pending'").get(id));
+  }
+
+  failPendingRelays(masterId) {
+    this.db.prepare(`
+      UPDATE effects SET status = 'dead', last_error = ?, updated_at = ?
+      WHERE kind = 'relay_main' AND status = 'pending'
+    `).run(`主对话已删除（${masterId}），汇报未能送达`, new Date().toISOString());
+  }
+
   countDeadRelays() {
     return this.db
       .prepare("SELECT count(*) AS n FROM effects WHERE kind = 'relay_main' AND status = 'dead'")
@@ -1503,7 +1510,7 @@ export class SuperagentStore {
 
   failEffect(id, errorMessage, { maxAttempts = 6, rejection, submitted = false } = {}) {
     return this.transaction(() => {
-      const effect = hydrateEffect(this.db.prepare("SELECT * FROM effects WHERE id = ? AND status = 'pending'").get(id));
+      const effect = this.pendingEffect(id);
       if (!effect) return false;
       const attempts = effect.attempts + 1;
       // Native worker submissions have no idempotency key. Only retry before handoff.

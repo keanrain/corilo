@@ -54,6 +54,32 @@ test('concurrent tasks can publish the same filename without overwriting each ot
   }
 });
 
+test('a report without a bound Main is undelivered, never acknowledged', async t => {
+  const { store, pump } = fixture(t);
+  store.db.prepare("DELETE FROM meta WHERE key = 'master_session_id'").run();
+  const id = store.enqueueEffect('relay_main', null, { summary: 'Result' });
+  await pump();
+  assert.equal(store.listDeadRelays()[0].id, id);
+});
+
+test('deleting Main leaves queued reports undelivered even if the next Main opens before delivery', async t => {
+  const { runtime, store, services, queue, pump } = fixture(t);
+  const task = queue();
+  await pump();
+  store.recordReport(task.id, { kind: 'ready', summary: 'Done' });
+  const [queued] = store.dueEffects();
+  const sent = [];
+  services.sessionController.prompt = async req => sent.push(req.sessionId);
+  runtime.handleDeletedSessions(['main']);
+  runtime.setMasterSession('replacement');
+  // The pump can have already fetched this row before awaiting an earlier effect.
+  await runtime.executeEffect(queued);
+  await pump();
+  assert.deepEqual(sent, []);
+  assert.equal(store.countDeadRelays(), 1);
+  assert.equal(store.getTask(task.id).status, 'done');
+});
+
 test('partial deletion releases only the confirmed running worker and requires an explicit retry', async t => {
   const { queue, pump, services, activations, store, runtime } = fixture(t);
   const [removed, completed, survivor] = [queue(), queue(), queue()];
