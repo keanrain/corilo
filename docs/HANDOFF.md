@@ -8,9 +8,17 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## DSH `0.4.0-alpha.2` 会话与客户端精简（`464d61c`）
+
+延续本分支尚未发布的四包版本。Learn 市场索引更新到 `464d61c`。本节取代下方初版的主会话解绑行为。
+
+- SuperAgent 保留上次主会话 ID，打开主会话或创建定时任务时按需解析。永久删除主会话后，排队中的汇报标为未送达，避免误投给新会话。删除运行中的 Worker 仍会释放任务名额。已有定时任务不自动改绑。
+- Notes 由 DSH 校验文件路径，Learn 在划词入口检查长度，Todos 在面板加载时获取设置入口。
+- Node.js 24.22.3 和 DSH 0.4.0-alpha.2 下，SuperAgent 103 项、Learn 322 项、Notes 105 项、Todos 77 项通过。本次未重跑 Notes 和 Todos 的独立安装包测试。SuperAgent 真实启动和删除检查使用本地模拟模型。四插件联合、Notes 双语与文件保存、Todos 设置与草稿、旧版应用三套 Chromium 检查通过。未连接真实 SSH 主机或线上模型。
+
 ## DSH `0.4.0-alpha.2`（`d303ef3`）
 
-基于 PR #74 的 `045a5db`，四包分别为 Notes `0.16.1`、Todos `0.15.1`、SuperAgent `0.10.1` 和 Learn Anything `0.4.0-alpha.19`。Learn 市场索引指向实现提交 `d303ef3`。仅适配新版宿主，沿用现有数据目录。
+基于 PR #74 的 `045a5db`，四包分别为 Notes `0.16.1`、Todos `0.15.1`、SuperAgent `0.10.1` 和 Learn Anything `0.4.0-alpha.19`。初版 Learn 市场索引指向 `d303ef3`。仅适配新版宿主，沿用现有数据目录。
 
 - Notes 从菜单和文档预览保存文件时传递绝对路径和执行主机。Learn 对远端文档隐藏本地精读操作，划词保留代码和公式，超过 4,000 个字符时提示缩短选区。
 - Notes、Todos 使用独立的输入触发服务和引用图标。可从 `/note`、待办的更多菜单及 SuperAgent 概览跳到各自的原生设置。Learn 仍在面板内设置。
