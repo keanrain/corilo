@@ -375,6 +375,10 @@ function NoteSmallIcon() {
   );
 }
 
+function openNotesSettings(ctx) {
+  ctx.get('settingsNavigation')?.open({ section: 'corilo-notes' });
+}
+
 function createNotePreviewComponents(ctx, api) {
   function NotePreviewTitle({ useTabInfo }) {
     useLocale();
@@ -528,6 +532,11 @@ function createNotePreviewComponents(ctx, api) {
                   {t('preview.retry')}
                 </button>
               )}
+              {ctx.get('settingsNavigation') && (
+                <button type="button" className="corilo-notes-preview-open" onClick={() => openNotesSettings(ctx)}>
+                  {t('settings.open')}
+                </button>
+              )}
             </div>
           )}
           {state.status === 'ready' && !state.text && <p className="corilo-notes-preview-status">{t('preview.empty')}</p>}
@@ -629,7 +638,13 @@ function parseTriggerValue(value) {
   try { return JSON.parse(value); } catch { return null; }
 }
 
-function SaveDocumentToNotesAction({ absolutePath, saveDocument }) {
+function workspaceFileLocation(path, hostId) {
+  // Workspace Files accepts absolute POSIX, Windows drive and UNC paths only.
+  if (!/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path)) return null;
+  return hostId === undefined ? { path } : { path, hostId };
+}
+
+function SaveDocumentToNotesAction({ absolutePath, hostId, saveDocument }) {
   useLocale();
   const [busy, setBusy] = useState(false);
   const abortRef = useRef(null);
@@ -639,7 +654,8 @@ function SaveDocumentToNotesAction({ absolutePath, saveDocument }) {
     abortRef.current = null;
   }, []);
 
-  if (!absolutePath) return null;
+  const location = workspaceFileLocation(absolutePath, hostId);
+  if (!location) return null;
   return (
     <button
       type="button"
@@ -651,7 +667,7 @@ function SaveDocumentToNotesAction({ absolutePath, saveDocument }) {
         abortRef.current = controller;
         setBusy(true);
         try {
-          await saveDocument(absolutePath, controller.signal);
+          await saveDocument(location, controller.signal);
         } catch {
           // Notification is already emitted by saveDocument.
         } finally {
@@ -688,9 +704,9 @@ function SaveSelectionToNotesAction({ readText, clearSelection, dismiss, saveSel
   );
 }
 
-function NotesSettingsIcon({ size = 16 }) {
+function NotesIcon({ size = 16, className }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
       <rect x="5" y="3" width="15" height="18" rx="2" />
       <path d="M3 7h4M3 12h4M3 17h4M10 8h6M10 12h6" />
     </svg>
@@ -1024,9 +1040,20 @@ export function registerNativeIntegrations(ctx) {
               group: { name: 'actions', label: t('command.note.actionsGroup') },
             },
           );
+          if (ctx.get('settingsNavigation')) {
+            rows.push({
+              id: '__open_settings__',
+              label: t('settings.open'),
+              group: { name: 'actions', label: t('command.note.actionsGroup') },
+            });
+          }
           return rows;
         },
         onSelect(option) {
+          if (option.id === '__open_settings__') {
+            openNotesSettings(ctx);
+            return;
+          }
           if (option.id === '__open_later__') {
             openNoteInWorkspace(ctx, 'Later.md');
             return;
@@ -1044,6 +1071,11 @@ export function registerNativeIntegrations(ctx) {
   });
 
   // 3. @ trigger source for Notes (corilo-note)
+  ctx.effect(() => ctx.slots.inject('conversation.input.reference.icon', () => ctx.slots.register({
+    name: 'conversation.input.reference.icon',
+    key: 'corilo-note',
+  }, NotesIcon)));
+
   optionalInject(ctx, ['inputTriggers'], scope => {
     scope.effect(() => scope.inputTriggers.registerSource({
       trigger: '@',
@@ -1227,10 +1259,10 @@ export function registerNativeIntegrations(ctx) {
   });
 
   // Helper to read a session workspace file via DSH remote and save via namedCopy
-  const saveWorkspaceFileToNotes = async (remoteScope, sessionId, filePath, { signal, notifyError = false } = {}) => {
+  const saveWorkspaceFileToNotes = async (remoteScope, sessionId, location, { signal, notifyError = false } = {}) => {
     const menus = ctx.get('contextMenus');
     try {
-      const response = await remoteScope.remote.workspaceFiles.readBytes(sessionId, filePath, {}, signal);
+      const response = await remoteScope.remote.workspaceFiles.readBytes(sessionId, location, {}, signal);
       if (!response?.ok) {
         if (response?.error?.code === 'workspace-file/too-large') {
           throw new Error(t('menu.fileTooLarge'));
@@ -1238,7 +1270,7 @@ export function registerNativeIntegrations(ctx) {
         throw new Error(t('menu.readFileFailed'));
       }
       const text = decodeUtf8TextBytes(response.value?.data);
-      const savedPath = await api.saveNamedCopy(filePath, text, signal);
+      const savedPath = await api.saveNamedCopy(location.path, text, signal);
       menus?.notify?.(t('menu.savedToNotes').replace('{path}', savedPath), true, {
         label: t('open'),
         failureLabel: t('openFailed'),
@@ -1259,14 +1291,15 @@ export function registerNativeIntegrations(ctx) {
       id: 'corilo-notes.save-file',
       target: 'file',
       order: 210,
-      resolve: async ({ sessionId, path }, signal) => {
-        if (!sessionId || !path || signal?.aborted) return [];
+      resolve: async ({ sessionId, path, hostId }, signal) => {
+        const location = workspaceFileLocation(path, hostId);
+        if (!sessionId || !location || signal?.aborted) return [];
         return [{
           id: 'saveToNotes',
           label: t('menu.saveToNotes'),
           failureLabel: t('menu.saveToNotesFailed'),
           run: async () => {
-            await saveWorkspaceFileToNotes(scope, sessionId, path);
+            await saveWorkspaceFileToNotes(scope, sessionId, location);
           },
         }];
       },
@@ -1280,7 +1313,7 @@ export function registerNativeIntegrations(ctx) {
       id: 'corilo-notes.save-document',
       order: 80,
       inject: sessionId => ({
-        saveDocument: (absolutePath, signal) => saveWorkspaceFileToNotes(scope, sessionId, absolutePath, { signal, notifyError: true }),
+        saveDocument: (location, signal) => saveWorkspaceFileToNotes(scope, sessionId, location, { signal, notifyError: true }),
       }),
     }, SaveDocumentToNotesAction)));
   });
@@ -1324,5 +1357,5 @@ export function registerNativeIntegrations(ctx) {
   ctx.effect(() => ctx.slots?.inject?.('settings.section.icon', () => ctx.slots.register({
     name: 'settings.section.icon',
     id: 'corilo-notes',
-  }, NotesSettingsIcon)));
+  }, NotesIcon)));
 }

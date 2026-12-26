@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- 适配 DSH `0.4.0-alpha.2`。永久删除会话后解除对应主会话绑定，标记仍在运行的关联任务失败。可从概览直达设置。
+  Target DSH `0.4.0-alpha.2`. Clear the Main Session binding on confirmed deletion and fail affected tasks still marked as running. Open settings from the overview.
+
 ## 0.10.0
 
 - 升级固定宿主至 DSH `0.4.0-alpha.1`；移除已废弃的 `workflowEngine` 隔离与启动测试中的 `workflow-ptc`/`tool-workflow` 覆盖项。

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const name = 'sa-driver';
-export const inject = ['agentDefaultModel', 'agents', 'agentPresets', 'schedule'];
+export const inject = ['agentDefaultModel', 'agents', 'agentPresets', 'schedule', 'workspaceRegistry'];
 
 export function apply(ctx) {
   const exit = ctx.get('appExit');
@@ -25,7 +25,7 @@ export function apply(ctx) {
       const presets = ctx.get('agentPresets');
       const presetId = req.agentPreset || (await presets.resolve(undefined)).id;
       const sessionId = req.sessionId || `sess-${randomUUID().slice(0, 8)}`;
-      const { agent } = await ctx.get('agents').create({
+      const handle = await ctx.get('agents').create({
         sessionId,
         meta: { cwd: req.cwd || process.cwd(), agentPreset: presetId },
         agentOptions: { provider: sel.provider, model: sel.model },
@@ -33,7 +33,13 @@ export function apply(ctx) {
           await presets.mount(agentCtx, presetId);
         },
       });
-      managed.set(sessionId, agent);
+      managed.set(sessionId, handle.agent);
+      // Only the creator owns the Agent handle. DSH releases its own subagents.
+      ctx.on('workspace/session-stop', async ({ sessionIds }) => {
+        if (!sessionIds.includes(sessionId)) return;
+        managed.delete(sessionId);
+        await handle.dispose();
+      });
       return { sessionId };
     },
     async resolveAgent(sessionId) {
@@ -174,6 +180,11 @@ export function apply(ctx) {
     assert.equal(deleted.deleted, true);
     console.error('[sa-driver] native schedule create/pause/resume/delete passed');
 
+    const removed = await ctx.workspaceRegistry.deleteSession(masterId);
+    assert.equal(removed[0], masterId);
+    assert.ok(removed.includes(workerSubagent.info.id));
+    for (const id of removed) assert.ok(!ctx.agents.get(id));
+    console.error('[sa-driver] permanent deletion released the Main and Worker tree');
     exit(0);
   })().catch((err) => {
     console.error('[sa-driver] FAIL', err);

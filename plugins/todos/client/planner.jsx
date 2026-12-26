@@ -543,6 +543,7 @@ export function Planner({ identity, controller = null }) {
           set={set}
           refresh={refresh}
           exportData={exportData}
+          onOpenSettings={controller?.openSettings}
         />
         <div className="planner-body">
           <div className="planner-main">

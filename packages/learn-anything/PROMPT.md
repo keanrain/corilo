@@ -1,6 +1,6 @@
 # 学习导师的对话示例
 
-这些例子可在 DSH `0.4.0-alpha.1` 的「Tutor」会话里直接试用。对应本地构建 `0.4.0-alpha.18`。实际注入模型的是[导师身份](prompts/persona.md)和[教学指引](prompts/pedagogy.md)，安装与数据说明见[使用指南](README.md)。
+这些例子可在 DSH `0.4.0-alpha.2` 的「Tutor」会话里直接试用。对应本地构建 `0.4.0-alpha.19`。实际注入模型的是[导师身份](prompts/persona.md)和[教学指引](prompts/pedagogy.md)，安装与数据说明见[使用指南](README.md)。
 
 ## 从一个问题开始
 

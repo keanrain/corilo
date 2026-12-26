@@ -1,6 +1,6 @@
 {
   "name": "@corilo/superagent",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Personal SuperAgent coordinator for DeepSeek Harness: Main chat + Ongoing Goals + role-routed Workers + Playbooks + Forest UI",
   "type": "module",
   "license": "MIT",
@@ -19,7 +19,7 @@
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.4.0-alpha.1"
+    "dsh": "0.4.0-alpha.2"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -27,13 +27,13 @@
     "test:boot": "node test/boot/run.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.20.2-alpha.3"
+    "@deepseek-ai/schemastery": "3.20.2-alpha.4"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.3",
-    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1"
+    "@deepseek-ai/cordis": "4.2.2-alpha.4",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.2"
   },
   "dsh": {
     "bundle": {
@@ -63,12 +63,12 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.3",
-    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-session-data": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.4",
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-session-data": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-alpha.2",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.511.0",
     "react": "^19.3.1",

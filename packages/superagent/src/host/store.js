@@ -400,6 +400,10 @@ export class SuperagentStore {
   }
 
   setMasterSessionId(sessionId) {
+    if (sessionId === null) {
+      this.db.prepare("DELETE FROM meta WHERE key = 'master_session_id'").run();
+      return null;
+    }
     if (!sessionId || typeof sessionId !== 'string') throw fail('主对话 ID 无效');
     this.setMeta('master_session_id', sessionId);
     return sessionId;

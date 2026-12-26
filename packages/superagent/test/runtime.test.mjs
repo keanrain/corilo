@@ -312,6 +312,31 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
 
   const deleted = await callApi('schedules/delete', { id: createdSchedId });
   assert.equal(deleted.value.deleted, true);
+
+  // DSH can stop a tree without removing it. Only the confirmed subset is gone.
+  const sessionIds = [masterId, workerTask.workerSessionId];
+  await ctx.parallel('workspace/session-stop', { sessionIds });
+  await ctx.parallel('workspace/session-deleted', { sessionIds: ['unrelated'] });
+  assert.equal((await callApi('overview')).value.masterSessionId, masterId);
+  // Disposal can leave a running assignment without a final turn/end.
+  for (const id of sessionIds) {
+    await ctx.parallel('agent/disposed', { agent: sessionController.get(id).agent });
+  }
+  await ctx.parallel('workspace/session-deleted', { sessionIds });
+  const afterDelete = (await callApi('overview', { status: 'all' })).value;
+  assert.equal(afterDelete.masterSessionId, null);
+  assert.equal(afterDelete.stats.running, 0);
+  assert.equal(afterDelete.tasks.find(task => task.id === dispatched.id).status, 'failed');
+  const standby = sessionController.get('sess-2').agent;
+  assert.ok(!standby.ctx.tools.getAll(standby).some(tool => tool.name === 'superagent_dispatch'));
+  assert.match((await standby.ctx.systemPrompt.assemble({})).sections.map(s => s.text).join('\n'), /No SuperAgent Main Session is bound/);
+  const recovered = (await callApi('master/ensure', { cwd: '/tmp' })).value;
+  const replacement = sessionController.get(recovered.sessionId).agent;
+  assert.ok(replacement.ctx.tools.getAll(replacement).some(tool => tool.name === 'superagent_dispatch'));
+  assert.ok(recovered.sessionId && !sessionIds.includes(recovered.sessionId));
+  await ctx.parallel('workspace/session-deleted', { sessionIds });
+  assert.equal((await callApi('overview')).value.masterSessionId, recovered.sessionId);
+  assert.equal(sessionController.prompts.filter(p => p.sessionId === workerTask.workerSessionId).length, workerPrompts.length);
 });
 
 test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usage tracking, and budget circuit-breaker', async (t) => {

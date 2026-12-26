@@ -538,7 +538,8 @@ test("package.json injects settings-general and built lib/client.js registers se
       };
     },
     inject() {},
-    get() {
+    get(name) {
+      if (name === 'settingsNavigation') return { open: (target) => { opened = target; } };
       return undefined;
     },
     on() {
@@ -573,6 +574,7 @@ test("package.json injects settings-general and built lib/client.js registers se
     },
   };
 
+  let opened;
   let section;
   let icon;
   let selectionAction;
@@ -646,6 +648,8 @@ test("package.json injects settings-general and built lib/client.js registers se
     const controller = section.options.inject().controller;
     assert.ok(controller);
     assert.equal(typeof controller.syncFromPlanner, "function");
+    controller.openSettings();
+    assert.equal(opened.section, "corilo-todos");
 
     // Idle root poll must make ONLY identity + reminders/claim + tasks/summary (no reminders/upcoming, reminders/list, tasks/list)
     await controller.poll({ claim: true });
@@ -666,6 +670,12 @@ test("package.json injects settings-general and built lib/client.js registers se
     assert.ok(taskTriggerSource, "corilo-task input trigger source must be registered");
     const candidates = await taskTriggerSource.candidates(null, { query: "", signal: undefined });
     assert.equal(candidates.length, 1);
+    const chip = registeredSlots.find(({ options }) =>
+      options.name === "conversation.input.reference.icon" && options.key === taskTriggerSource.name);
+    assert.equal(chip.Component, candidates[0].icon);
+    const svg = chip.Component({ size: 14, className: "chip" });
+    assert.equal(svg.props.width, 14);
+    assert.equal(svg.props.className, "chip");
     assert.equal(candidates[0].name, "Buy milk");
     assert.equal(candidates[0].value, "uuid-task-1");
     assert.notEqual(candidates[0].name, "uuid-task-1");

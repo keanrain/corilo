@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const exec = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 
-test('standalone todo tarball installs production dependencies and boots real Harness outside checkout', { timeout: 180000 }, async t => {
+test('standalone todo tarball installs production dependencies and boots real Harness outside checkout', { timeout: 360000 }, async t => {
   const base = await mkdtemp(path.join(os.tmpdir(), 'corilo-todos-package-'));
   let child;
   t.after(async () => {
@@ -28,11 +28,11 @@ test('standalone todo tarball installs production dependencies and boots real Ha
   assert.ok(files.every(file => !/^(client\/|test\/|node_modules\/|.*\.sqlite|.*\.patch\.json$)/.test(file)));
   const install = path.join(base, 'install'); await mkdir(install);
   await writeFile(path.join(install, 'package.json'), JSON.stringify({ name: 'todos-consumer', private: true }));
-  await exec('npm', ['install', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline', path.join(base, packed.filename)], { cwd: install, env, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+  await exec('npm', ['install', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline', path.join(base, packed.filename)], { cwd: install, env, timeout: 300000, maxBuffer: 8 * 1024 * 1024 });
   await assert.rejects(access(path.join(install, 'node_modules/esbuild')), { code: 'ENOENT' });
   const plugin = path.join(install, 'node_modules/@corilo/dsh-todos');
   const manifest = JSON.parse(await readFile(path.join(plugin, 'package.json'), 'utf8'));
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh'], '0.4.0-alpha.1');
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh'], '0.4.0-alpha.2');
   assert.equal(manifest.dependencies['@deepseek-ai/dsh'], undefined);
   assert.ok(!manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-session-panel'));
   const patch = path.join(base, 'todos.patch.yml');

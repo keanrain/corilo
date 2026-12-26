@@ -331,9 +331,17 @@ def check_panels(page, url, base):
     panel.locator('[data-action="createTask"]').click()
     expect(panel.locator('.la-handoff-result')).to_contain_text('已放进收集箱')
     assert writes[1].post_data_json['requestId'] == writes[2].post_data_json['requestId']
+    composer = page.locator('[contenteditable="true"]:visible').first
+    composer.fill('@task:Inbox')
+    page.get_by_role('option').filter(has_text='Inbox lesson').click()
+    chip = composer.locator('[data-composer-chip="corilo-task"]')
+    expect(chip.locator('[data-slot="conversation.input.reference.icon"] svg')).to_be_visible()
+    composer.press('ControlOrMeta+a')
+    composer.press('Backspace')
+    # Keep the pointer off the next menu so hover cannot override keyboard selection.
+    page.mouse.move(0, 0)
     # /note opens a real preview. The Tutor action only appends to the current
     # draft, without replacing it or sending the note to a model.
-    composer = page.locator('[contenteditable="true"]:visible').first
     composer.fill('/note')
     composer.press('Enter')
     search = page.get_by_placeholder('搜索最近笔记…')

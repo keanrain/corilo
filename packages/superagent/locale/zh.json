@@ -207,6 +207,7 @@
   "actionCardRefusedInvalidChoice": "所选决策选项无效。",
   "actionCardRefusedGeneric": "当前无法提交决策，请刷新后重试。",
   "settings.navTitle": "SuperAgent",
+  "settings.openSettings": "打开 SuperAgent 设置",
   "settings.openSuperagent": "打开 SuperAgent",
   "settings.nativeSubtitle": "配置个人助理模型、目录偏好、后台调度与运行限额。",
   "settingsWorkspaceRowIncomplete": "工作区别名和路径需同时填写完整",

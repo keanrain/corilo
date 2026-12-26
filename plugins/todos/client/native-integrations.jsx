@@ -419,6 +419,10 @@ export function createTodosRootController(ctx, probe) {
     claimNow: () => poll({ claim: true }),
     syncFromPlanner,
     openPanel,
+    get openSettings() {
+      const navigation = ctx.get?.('settingsNavigation');
+      return navigation && (() => navigation.open({ section: 'corilo-todos' }));
+    },
     openTask,
     notifyToast,
     notifyExternalMutation,
@@ -689,6 +693,13 @@ export function registerNativeIntegrations(ctx, controller) {
       }),
     );
   });
+
+  ctx.slots.inject('conversation.input.reference.icon', () =>
+    ctx.slots.register(
+      { name: 'conversation.input.reference.icon', key: 'corilo-task' },
+      TaskTriggerIcon,
+    ),
+  );
 
   // Chat text selection action: "Add to Todos".
   ctx.slots.inject('conversation.chat.selection-actions', () =>

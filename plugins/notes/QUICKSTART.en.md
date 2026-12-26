@@ -28,9 +28,9 @@ npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-Existing DSH installations can load the entry using the included `notes.patch.example.yml`, with the host root configured. Restart the service and refresh the browser after package upgrades. Keep Harness pinned to 0.4.0-alpha.1 rather than upgrading the host independently and guessing compatibility. Upgrading an existing `0.3.0-rc.1` instance to `0.4.0-alpha.1` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
+Existing DSH installations can load the entry using the included `notes.patch.example.yml`, with the host root configured. Restart the service and refresh the browser after package upgrades. Keep Harness pinned to 0.4.0-alpha.2 rather than upgrading the host independently and guessing compatibility. Upgrading an existing `0.3.0-rc.1` instance to `0.4.0-alpha.2` performs a one-way v3 migration of `workspace.json` and `schedule.json`; back up `runtime/harness` first.
 
-If an instance manages DSH through its own package.json, declare `"@deepseek-ai/dsh": "0.4.0-alpha.1"`, not npm's default `^0.4.0-alpha.1`. Later plugin installation may resolve that range again and upgrade the host. Check the installed version with `npm ls @deepseek-ai/dsh` both before and after installation. For a new isolated installation use `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.4.0-alpha.1`. Back up instances using a different version and validate a separate installation first; do not directly downgrade or rewrite a live instance.
+If an instance manages DSH through its own package.json, declare `"@deepseek-ai/dsh": "0.4.0-alpha.2"`, not npm's default `^0.4.0-alpha.2`. Later plugin installation may resolve that range again and upgrade the host. Check the installed version with `npm ls @deepseek-ai/dsh` both before and after installation. For a new isolated installation use `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.4.0-alpha.2`. Back up instances using a different version and validate a separate installation first; do not directly downgrade or rewrite a live instance.
 
 ## Agent workspace and steward rules
 

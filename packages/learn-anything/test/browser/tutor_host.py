@@ -59,7 +59,7 @@ def web_profile(all_plugins=False, *, host='host.mjs'):
 
 
 def sign_in(page, url):
-    page.goto(url)
+    page.goto(url, timeout=60000)
     intro = page.get_by_role('button', name='继续', exact=True)
     intro.click()
 

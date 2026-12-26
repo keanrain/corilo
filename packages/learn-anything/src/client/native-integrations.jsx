@@ -2,7 +2,7 @@ import React from 'react'
 import { BookOpen, Lightbulb } from 'lucide-react'
 import { conceptNames, request, useTutorSession } from './api.js'
 
-const MAX_EXCERPT_CHARS = 400
+const MAX_EXCERPT_CHARS = 4000
 
 export function isTutorSessionId(ctx, sessionId) {
   if (!sessionId) return false
@@ -40,10 +40,11 @@ export function insertIntoComposer(inputActions, text) {
 }
 
 export function formatSelectionExcerpt(raw) {
-  const clean = typeof raw === 'string' ? raw.replace(/\s+/gu, ' ').trim() : ''
-  if (!clean) return ''
-  const chars = [...clean]
-  return chars.length > MAX_EXCERPT_CHARS ? chars.slice(0, MAX_EXCERPT_CHARS).join('').trimEnd() + '…' : clean
+  if (typeof raw !== 'string' || !raw.trim()) return ''
+  // DSH returns Markdown. Cutting it can leave an open code fence or math block.
+  let length = 0
+  for (const _ of raw) if (++length > MAX_EXCERPT_CHARS) return null
+  return raw
 }
 
 export function SelectionProbeAction(props) {
@@ -54,6 +55,7 @@ export function SelectionProbeAction(props) {
   function handleProbe() {
     const excerpt = formatSelectionExcerpt(readText?.())
     if (!excerpt) {
+      if (excerpt === null) ctx?.get?.('contextMenus')?.notify?.(t('selection.tooLong', { limit: MAX_EXCERPT_CHARS }), false)
       dismiss?.()
       return
     }
@@ -80,10 +82,11 @@ export function SelectionProbeAction(props) {
 }
 
 export function DocumentStudyAction(props) {
-  const { absolutePath, inputActions, useAccess, t, ctx } = props
+  const { absolutePath, hostId, inputActions, useAccess, t, ctx } = props
   const sessionId = useTutorSession(props)
   const canSend = useAccess?.('session/prompt') !== false && Boolean(inputActions)
-  if (!sessionId || !absolutePath) return null
+  // Tutor ingestion resolves paths on the local host only.
+  if (!sessionId || !absolutePath || hostId !== undefined) return null
   function handleStudy() {
     const inserted = insertIntoComposer(inputActions, t('prompt.studyDocument', { path: absolutePath }))
     ctx?.get?.('contextMenus')?.notify?.(t(inserted ? 'prompt.inserted' : 'prompt.insertFailed'), inserted)

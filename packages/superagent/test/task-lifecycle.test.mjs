@@ -54,6 +54,29 @@ test('concurrent tasks can publish the same filename without overwriting each ot
   }
 });
 
+test('partial deletion releases only the confirmed running worker and requires an explicit retry', async t => {
+  const { queue, pump, services, activations, store, runtime } = fixture(t);
+  const [removed, completed, survivor] = [queue(), queue(), queue()];
+  await pump();
+  const child = id => store.getTask(id).workerSessionId;
+  const original = child(removed.id);
+  store.recordReport(completed.id, { kind: 'ready', summary: 'Done' });
+  runtime.handleDeletedSessions([original, child(completed.id)]);
+  await pump();
+  assert.equal(store.getMasterSessionId(), 'main');
+  assert.equal(store.getTask(completed.id).status, 'done');
+  assert.equal(store.getTask(survivor.id).status, 'running');
+  assert.equal(store.getTask(removed.id).status, 'failed');
+  assert.equal(activations.length, 3);
+
+  services.subagents.sendMessage = async () => { throw Object.assign(new Error('Deleted'), { code: 'NOT_FOUND' }); };
+  store.retryTask(removed.id);
+  await pump();
+  assert.equal(activations.length, 4);
+  assert.notEqual(child(removed.id), original);
+  assert.equal(activations.at(-1).cwd, removed.cwd);
+});
+
 test('worker folders wait for native capacity and survive replacing a child on explicit retry', async t => {
   const { root, queue, pump, services, activations, store } = fixture(t);
   const task = queue();

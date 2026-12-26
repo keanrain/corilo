@@ -15,6 +15,11 @@ with planner_page(english=True) as page:
     title = '保存 user content'
     quick = page.get_by_role('textbox', name='Quick add task', exact=True)
     quick.fill(title)
+    page.locator('.planner-brand-actions summary').click()
+    page.get_by_role('button', name='Todo settings', exact=True).click()
+    expect(page.locator('.corilo-todos-settings')).to_contain_text('Browser alert permission')
+    page.get_by_role('button', name='Close', exact=True).last.click()
+    expect(quick).to_have_value(title)
     switch_language(page, 'English', '中文')
     quick = page.get_by_role('textbox', name='快速添加任务', exact=True)
     expect(quick).to_have_value(title)

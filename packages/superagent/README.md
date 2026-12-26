@@ -4,10 +4,10 @@
 
 ## 安装到已有 DSH
 
-使用 DSH `0.4.0-alpha.1`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.10.0.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
+使用 DSH `0.4.0-alpha.2`、pnpm 和已有 Web profile。以下以本地构建的 `corilo-superagent-0.10.1.tgz` 为例。使用 [Corilo 预发布](https://github.com/keanrain/corilo/releases) 时请核对实际版本和校验和。替换下面的 profile 名和绝对路径，安装后重启对应 DSH 实例。
 
 ```sh
-dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.0.tgz
+dsh plugin --profile web add /absolute/path/corilo-superagent-0.10.1.tgz
 ```
 
 包内 `cordis.patch.yml` 注册主对话、执行和只读调研三个预设（均接入原生 `@deepseek-ai/dsh-progress-updates`）以及 `@deepseek-ai/dsh-auxiliary-model` 任务槽位 `corilo-superagent-decisions`（可在 DSH 原生插件设置页配置模型；`useDecisions` 默认关闭，开启且缺少 `geminiDecisions` 时回退至原生辅助模型 + `ctx.llm`）。插件适配多目录工作区环境 `workspaceRegistry.environments`。若手动配置 DSH，请保留整份补丁中的预设与槽位。源码的 `init:corilo` 只配置 Notes 与 Todos。
@@ -80,7 +80,7 @@ node src/host/migrate.js /absolute/old/superagent.db --apply /absolute/new/super
 
 Startup refuses older database schemas. Stop the service and back up the entire data directory before using the two commands above from the package directory. Preview the counts first. The second command writes a new database in a separate, existing directory and refuses to overwrite a file. Verify the copy before selecting the new directory. Keep memory files, sessions and schedules separately.
 
-Use an existing DSH `0.4.0-alpha.1` Web profile and pnpm. The example uses a local build (`corilo-superagent-0.10.0.tgz`). For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets (with `@deepseek-ai/dsh-progress-updates`), the `@deepseek-ai/dsh-auxiliary-model` slot `corilo-superagent-decisions` (configured in native DSH plugin settings as an opt-in fallback when `geminiDecisions` is absent), and multi-directory `workspaceRegistry.environments` support.
+Use an existing DSH `0.4.0-alpha.2` Web profile and pnpm. The example uses a local build (`corilo-superagent-0.10.1.tgz`). For a [release archive](https://github.com/keanrain/corilo/releases), verify its version and checksum. Run the `dsh plugin` command above with your own profile and absolute file path. Restart that profile. The bundle supplies the coordinator, worker and researcher presets (with `@deepseek-ai/dsh-progress-updates`), the `@deepseek-ai/dsh-auxiliary-model` slot `corilo-superagent-decisions` (configured in native DSH plugin settings as an opt-in fallback when `geminiDecisions` is absent), and multi-directory `workspaceRegistry.environments` support.
 
 Choose **Create Main chat** on first use and **Open Main chat** once bound, or send a request straight from the top Quick Ask bar. The panel keeps three tabs (**Overview**, **Schedules**, **Memory**), while configuration lives in native DSH Settings (**SuperAgent**). Track stage-bound focus items under **Ongoing Goals**, while background delegations are grouped by priority (**Needs Your Action**, **In progress**, **Recent deliverables**) with **Cancelled** collapsed by default. Try asking a read-only researcher to summarize a topic or document. Check the Decision Inbox to answer questions, retry, or dismiss failed tasks.
 

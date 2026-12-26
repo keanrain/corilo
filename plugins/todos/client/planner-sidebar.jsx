@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, CalendarRange, CheckCheck, CircleCheck, Download, Ellipsis, Inbox, Keyboard, ListTodo, Pencil, Plus, RefreshCw, Sun, Trash2 } from 'lucide-react';
+import { Bell, CalendarDays, CalendarRange, CheckCheck, CircleCheck, Download, Ellipsis, Inbox, Keyboard, ListTodo, Pencil, Plus, RefreshCw, Settings, Sun, Trash2 } from 'lucide-react';
 import { uiError, uiText } from './i18n.mjs';
 import { LIST_COLORS, resolveListColor } from './planner-present.mjs';
 import { usePlannerPopover } from './use-planner-popover.mjs';
@@ -20,6 +20,7 @@ export function PlannerSidebar({
   set,
   refresh,
   exportData,
+  onOpenSettings,
   onNavigate,
   onOpenCreateList = null,
   onOpenRenameList = null,
@@ -176,6 +177,9 @@ export function PlannerSidebar({
             )}
             <div className="planner-qm-divider" />
             <button type="button" onClick={() => refresh()}><RefreshCw size={15} aria-hidden="true" />{uiText('刷新')}</button>
+            {onOpenSettings && (
+              <button type="button" onClick={onOpenSettings}><Settings size={15} aria-hidden="true" />{uiText('待办设置')}</button>
+            )}
             <button type="button" onClick={exportData}><Download size={15} aria-hidden="true" />{uiText('导出')}</button>
           </div>
         </details>

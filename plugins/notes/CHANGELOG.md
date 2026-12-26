@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.16.1
+
+- 适配 DSH `0.4.0-alpha.2`。从文件菜单或预览保存到笔记时保留绝对路径和执行主机。新增笔记引用图标，可从 `/note` 打开笔记设置。
+  Target DSH `0.4.0-alpha.2`. Save files from menus and previews using their absolute path and execution host. Show a note icon on references and open Notes settings from `/note`.
+
 ## 0.16.0
 
 - 升级固定宿主至 DSH `0.4.0-alpha.1`（Node.js `^24.22.3 || >=26.13.1`），并将关联服务注入键从 `'remote.workspaceFiles'` 迁移至 `'remote:workspaceFiles'`。

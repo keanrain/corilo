@@ -1,7 +1,7 @@
 /* Notes workspace adapter stylesheet — unified shadcn/ui (New York) x DeepSeek Harness --dsw-* grammar.
  * Preserves pinned Files.md vendor sources untouched and syncs with DSH light/dark themes. */
 
-/* Unified design tokens matching design/shadcn-dsh.css and DSH 0.4.0-alpha.1 */
+/* Unified design tokens matching design/shadcn-dsh.css and DSH 0.4.0-alpha.2 */
 :root.corilo-notes-workspace {
   --ui-bg: light-dark(#ffffff, #151517);
   --ui-bg-subtle: light-dark(#f9fafb, #1b1b1d);

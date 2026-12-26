@@ -28,9 +28,9 @@ npx --no-install corilo-notes init --directory /absolute/corilo-instance
 npx --no-install corilo-notes start --config /absolute/corilo-instance/notes.patch.json
 ```
 
-已有 DSH 可按包内 notes.patch.example.yml 加载入口，指定主机 root。包升级后重启服务并刷新浏览器。固定 Harness 0.4.0-alpha.1，不独立升级宿主猜兼容。将已有 `0.3.0-rc.1` 实例升级至 `0.4.0-alpha.1` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
+已有 DSH 可按包内 notes.patch.example.yml 加载入口，指定主机 root。包升级后重启服务并刷新浏览器。固定 Harness 0.4.0-alpha.2，不独立升级宿主猜兼容。将已有 `0.3.0-rc.1` 实例升级至 `0.4.0-alpha.2` 会对 `workspace.json` 与 `schedule.json` 执行单向 v3 升级，升级前请先备份 `runtime/harness`。
 
-若 DSH 由实例自己的 package.json 管理，依赖必须写为 `"@deepseek-ai/dsh": "0.4.0-alpha.1"`，不要保留 npm 默认生成的 `^0.4.0-alpha.1`。后续安装插件可能重新解析该范围并升级宿主；安装前后都用 `npm ls @deepseek-ai/dsh` 核对实际版本。新建隔离安装时使用 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.4.0-alpha.1`。已有不同版本的实例先备份并另建验证安装，不直接降级或改写真实实例。
+若 DSH 由实例自己的 package.json 管理，依赖必须写为 `"@deepseek-ai/dsh": "0.4.0-alpha.2"`，不要保留 npm 默认生成的 `^0.4.0-alpha.2`。后续安装插件可能重新解析该范围并升级宿主；安装前后都用 `npm ls @deepseek-ai/dsh` 核对实际版本。新建隔离安装时使用 `npm install --save-exact --ignore-scripts @deepseek-ai/dsh@0.4.0-alpha.2`。已有不同版本的实例先备份并另建验证安装，不直接降级或改写真实实例。
 
 ## Agent 工作区与管家守则
 

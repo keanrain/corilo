@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-The four plugins install and build independently. This source tree targets DSH `0.4.0-alpha.1` for Notes, Todos, SuperAgent and Learn Anything.
+The four plugins install and build independently. This source tree targets DSH `0.4.0-alpha.2` for Notes, Todos, SuperAgent and Learn Anything.
 
 | Plugin | Source and guide | How to enable |
 |---|---|---|

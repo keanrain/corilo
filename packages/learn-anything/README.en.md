@@ -8,7 +8,7 @@ Choose **Tutor** in DeepSeek Harness (DSH) and start with a problem you have. As
 
 ## Installation
 
-These instructions build `@corilo/learn-anything@0.4.0-alpha.18` locally. Use an existing **DSH `0.4.0-alpha.1` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. For cross-plugin actions, build the plugins you need from the same commit and install each one separately.
+These instructions build `@corilo/learn-anything@0.4.0-alpha.19` locally. Use an existing **DSH `0.4.0-alpha.2` Web profile**, Node.js `^24.22.3 || >=26.13.1` and pnpm. For cross-plugin actions, build the plugins you need from the same commit and install each one separately.
 
 Before upgrading, stop services that access the workspace. Back up the DSH profile, sessions and complete workspace. Keep the previous host and plugin intact while you check a copy of the course, notes and reminders. Avoid simultaneous writes from different versions. Check any custom profile patches for references to the old examiner, checker, question cards or settings.
 
@@ -18,7 +18,7 @@ Build from the Corilo repository root. Replace `web` and the absolute path in th
 npm run setup:learn-anything
 npm run build:learn-anything
 npm run pack:learn-anything
-dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.18.tgz
+dsh plugin --profile web add /absolute/path/corilo-learn-anything-0.4.0-alpha.19.tgz
 ```
 
 Restart that DSH instance. Open **learn** in the left sidebar to create, filter, rename or resume learning topics (with a live badge when topics are due for review), or create a session directly in any learning workspace and select the single tutor preset, **Tutor** (`learn-tutor`). DSH manages models, permissions and sessions. The plugin leaves the default preset, logging and other profiles unchanged.

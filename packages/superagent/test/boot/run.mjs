@@ -83,6 +83,7 @@ try {
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbPath, { readOnly: true });
   const tasks = db.prepare('SELECT id, title, status, role, cwd, total_tokens FROM tasks').all();
+  assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'master_session_id'").get(), undefined);
   db.close();
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0].status, 'done');

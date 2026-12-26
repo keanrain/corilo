@@ -510,7 +510,8 @@ export class SuperagentRuntime {
   canActAsCoordinator(agent) {
     if (!agent?.id || this.stopped || this.archivedAncestor(agent.id)) return false;
     const masterId = this.store.getMasterSessionId();
-    if (!masterId || agent.id === masterId) return true;
+    // First creation binds in decorateAgent. A deleted Main must not promote every standby.
+    if (agent.id === masterId) return true;
     return Boolean(this.archivedAncestor(masterId)) && this.isCoordinator(agent);
   }
 
@@ -520,7 +521,9 @@ export class SuperagentRuntime {
 
     if (!this.canActAsCoordinator(agent)) {
       if (MUTATING_MASTER_TOOLS.has(toolName) || (toolName === 'superagent_goals' && args.action && args.action !== 'list')) {
-        return `Blocked: session "${agent.id}" is a standby coordinator; the bound SuperAgent Main Session is "${this.store.getMasterSessionId()}". Switch to the bound Main Session or bind this session in the SuperAgent panel first.`;
+        const masterId = this.store.getMasterSessionId();
+        if (!masterId) return 'Blocked: no SuperAgent Main Session is bound. Create one in the SuperAgent panel first.';
+        return `Blocked: session "${agent.id}" is a standby coordinator; the bound SuperAgent Main Session is "${masterId}". Switch to the bound Main Session or bind this session in the SuperAgent panel first.`;
       }
     }
 
@@ -759,7 +762,7 @@ export class SuperagentRuntime {
             memoryExcerpt = memoryPromptExcerpt(this.readMemory().content);
           } catch {}
           return buildMasterPrompt({
-            masterSessionId: this.store.getMasterSessionId() || agent.id,
+            masterSessionId: this.store.getMasterSessionId(),
             currentSessionId: agent.id,
             isStandby: !this.canActAsCoordinator(agent),
             maxConcurrent: settings.maxConcurrent,
@@ -844,6 +847,19 @@ export class SuperagentRuntime {
       );
     }
     return false;
+  }
+
+  // DSH releases its Agents on session-stop, even when deletion later fails.
+  // A disposed Worker may never emit turn/end, leaving its concurrency slot occupied.
+  handleDeletedSessions(sessionIds) {
+    if (this.stopped) return;
+    if (sessionIds.includes(this.store.getMasterSessionId())) this.setMasterSession(null);
+    for (const id of sessionIds) {
+      const task = this.store.getTaskBySessionId(id);
+      if (task?.status === 'running') {
+        this.store.recordReport(task.id, { kind: 'failed', summary: '执行对话已被永久删除，请检查任务进展后重试。' });
+      }
+    }
   }
 
   handleSessionEvent(session, event) {
