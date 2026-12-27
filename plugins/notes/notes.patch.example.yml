@@ -6,6 +6,7 @@
       config:
         root: /absolute/path/to/knowledge
         # useDecisions: false
+        # decisionSlots: { rerank: true, conflict: true }
         # decisionTimeoutMs: 3000
         # enableIngestionTools: true
         # enableAuditTools: false

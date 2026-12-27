@@ -345,3 +345,49 @@ test('redactForDecisions strips credentials, tokens, PII, and home paths before 
   assert.ok(!sent.includes('sk-proj1234567890abcdef'));
   assert.ok(!sent.includes('alice@example.com'));
 });
+
+test('isDecisionSlotEnabled gates rerank and conflict independently under useDecisions', async () => {
+  const { isDecisionSlotEnabled, assessCognitiveConflicts } = await import('../decision.mjs');
+  assert.equal(isDecisionSlotEnabled({ enabled: false, slots: { rerank: true, conflict: true } }, 'rerank'), false);
+  assert.equal(isDecisionSlotEnabled({ enabled: true }, 'rerank'), true);
+  assert.equal(isDecisionSlotEnabled({ enabled: true, slots: { rerank: false, conflict: true } }, 'rerank'), false);
+  assert.equal(isDecisionSlotEnabled({ enabled: true, slots: { rerank: false, conflict: true } }, 'conflict'), true);
+
+  let calls = 0;
+  const service = {
+    async decide({ questions }) {
+      calls++;
+      const answers = {};
+      for (const [k, q] of Object.entries(questions)) {
+        answers[k] = q.type === 'score' ? { score: 3 } : { noul: 0.9 };
+      }
+      return { answers };
+    },
+  };
+  const items = [
+    { path: 'a.md', kind: 'content', text: 'first' },
+    { path: 'b.md', kind: 'content', text: 'second' },
+  ];
+  const rerankOff = { enabled: true, slots: { rerank: false, conflict: true } };
+  assert.equal(await rerankNoteSearchItems({ query: 'q', items, config: rerankOff, service }), items);
+  assert.equal(calls, 0);
+  const conflictRes = await assessCognitiveConflicts({
+    proposed: { title: 'A', trustTier: 'external', text: 'new' },
+    candidates: [{ path: 'c.md', title: 'C', trustTier: 'user', text: 'old' }],
+    config: rerankOff,
+    service,
+  });
+  assert.equal(calls, 1);
+  assert.equal(conflictRes.conflicts[0].candidateTrustTier, 'user');
+
+  const conflictOff = { enabled: true, slots: { rerank: true, conflict: false } };
+  assert.equal(await assessCognitiveConflicts({
+    proposed: { title: 'A', text: 'new' },
+    candidates: [{ path: 'c.md', title: 'C', text: 'old' }],
+    config: conflictOff,
+    service,
+  }), null);
+  assert.equal(calls, 1);
+  await rerankNoteSearchItems({ query: 'q', items, config: conflictOff, service });
+  assert.equal(calls, 2);
+});

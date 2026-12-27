@@ -8,10 +8,11 @@ import {
   DEFAULT_DECISION_TIMEOUT_MS,
   bindNotesAuxiliarySlot,
   createAuxiliaryDecisionService,
+  isDecisionSlotEnabled,
   rerankNoteSearchItems,
 } from './decision.mjs';
-import { stageDraft, checkCognitiveConflicts, promoteDraft } from './ingestion.mjs';
-import { diversifySearchItems, orderEdgeWeighted } from './library.mjs';
+import { stageDraft, checkCognitiveConflicts, promoteDraft, TRUST_TIERS } from './ingestion.mjs';
+import { diversifySearchItems, orderEdgeWeighted, buildNoteOutline, sliceNoteWindow } from './library.mjs';
 import { verifyCitations, diagnoseLibrary } from './audit.mjs';
 
 export const name = 'corilo-notes';
@@ -20,6 +21,10 @@ export const Config = z.object({
   root: z.string().required().description('Absolute directory containing the personal Markdown knowledge base.'),
   interface: z.union(['filesmd']).description('Files.md is the only supported workspace.'),
   useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型对笔记搜索结果语义重排及晋升前认知冲突雷达检测。查询词与命中片段可能含私密笔记，默认关闭。'),
+  decisionSlots: z.object({
+    rerank: z.boolean().default(true).description('启用笔记搜索结果语义重排槽位（仅在 useDecisions 为 true 时生效）。'),
+    conflict: z.boolean().default(true).description('启用晋升前认知冲突雷达语义评估槽位（仅在 useDecisions 为 true 时生效）。'),
+  }).description('按槽位细分辅助决策开关（仅在 useDecisions 为 true 时生效；未指定时默认跟随总开关）。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
   enableIngestionTools: z.boolean().default(true).description('启用双阶段入库与认知冲突雷达工具（stage_draft / check_conflicts / promote_draft）。默认开启。'),
   enableAuditTools: z.boolean().default(false).description('启用只读引用核验与知识库体检工具（verify_citations / diagnose）。默认关闭以减少默认工具数量。'),
@@ -73,15 +78,18 @@ export function noteTools(store, options = {}) {
         let reranked = false;
         let items = diversified;
         if (diversified.length > 1 && typeof options.getDecisions === 'function') {
-          const next = await rerankNoteSearchItems({
-            query: args.query,
-            items: diversified,
-            ...options.getDecisions(),
-            signal: exec.signal,
-          });
-          if (next !== diversified) {
-            reranked = true;
-            items = next.map((item, idx) => ({ ...item, rank: idx + 1 }));
+          const decisionOpts = options.getDecisions('rerank');
+          if (isDecisionSlotEnabled(decisionOpts?.config, 'rerank')) {
+            const next = await rerankNoteSearchItems({
+              query: args.query,
+              items: diversified,
+              ...decisionOpts,
+              signal: exec.signal,
+            });
+            if (next !== diversified) {
+              reranked = true;
+              items = next.map((item, idx) => ({ ...item, rank: idx + 1 }));
+            }
           }
         }
         if (reranked) {
@@ -92,10 +100,42 @@ export function noteTools(store, options = {}) {
       },
     }),
     defineTool({
-      name: 'corilo_notes_read', description: 'Read a Markdown note and its content version before editing it.',
-      parameters: { path: { ...string, description: 'Relative Markdown path inside the configured knowledge base.' } },
-      output: output({ type: 'object', additionalProperties: false, properties: { path: string, text: string, version: string } }),
-      async execute({ path }, exec) { check(exec.signal); return store.read(path); },
+      name: 'corilo_notes_read', description: 'Read a Markdown note and its full-file SHA-256 content version. Supports mode="full" (default, returns full text), mode="outline" (headings with line ranges, timeline marker and trustTier), and mode="window" (line-bounded slice with nextStartLine). Always read mode="full" before passing text to corilo_notes_save; never save a partial window directly.',
+      parameters: {
+        path: { ...string, description: 'Relative Markdown path inside the configured knowledge base.' },
+        mode: { type: 'string', enum: ['full', 'outline', 'window'], description: 'full (default unless window params are given), outline, or window.' },
+        start_line: { type: 'integer', description: '1-based start line for mode="window" (default 1).' },
+        line_count: { type: 'integer', description: 'Number of lines to read for mode="window" (1-1000, default 200).' },
+        max_bytes: { type: 'integer', description: 'UTF-8 byte cap for mode="window" (256-262144, default 32768).' },
+      },
+      output: output({ type: 'object', additionalProperties: true }),
+      async execute(args, exec) {
+        check(exec.signal);
+        const hasWindowParam = args.start_line !== undefined || args.line_count !== undefined || args.max_bytes !== undefined;
+        const mode = args.mode ?? (hasWindowParam ? 'window' : 'full');
+        if (mode !== 'full' && mode !== 'outline' && mode !== 'window') {
+          throw Object.assign(new Error('mode 仅支持 full、outline 或 window'), { status: 400 });
+        }
+        if ((mode === 'full' || mode === 'outline') && hasWindowParam) {
+          throw Object.assign(new Error('start_line、line_count、max_bytes 仅适用于 mode="window"'), { status: 400 });
+        }
+        const loaded = await store.read(args.path);
+        if (mode === 'outline') {
+          return { path: loaded.path, version: loaded.version, ...buildNoteOutline(loaded.text, loaded.path) };
+        }
+        if (mode === 'window') {
+          return {
+            path: loaded.path,
+            version: loaded.version,
+            ...sliceNoteWindow(loaded.text, {
+              startLine: args.start_line ?? 1,
+              lineCount: args.line_count ?? 200,
+              maxBytes: args.max_bytes ?? 32768,
+            }),
+          };
+        }
+        return loaded;
+      },
     }),
     defineTool({
       name: 'corilo_notes_create', description: 'Create a Markdown note with an available human-readable untitled name and optional exact initial text (empty by default). Use only when the user asks to create a note, never for ordinary discussion. Returns the new path, text and version for subsequent edits. A lost reply may follow creation: inspect the library before any retry.',
@@ -143,6 +183,7 @@ export function noteTools(store, options = {}) {
           domain: { type: 'string', description: 'Optional domain/category label.' },
           source: { type: 'string', description: 'Optional provenance note or reference.' },
           target_hint: { type: 'string', description: 'Optional suggested canonical destination path (outside inbox/, not Chat.md/Later.md).' },
+          trust_tier: { type: 'string', enum: [...TRUST_TIERS], description: 'Optional source trust tier: user, agent (default for drafts), or external.' },
         },
         output: output({ type: 'object', additionalProperties: true }),
         async execute(args, exec) {
@@ -159,12 +200,13 @@ export function noteTools(store, options = {}) {
             domain: args.domain,
             source: explicitSource || autoSource,
             targetHint: args.target_hint,
+            trustTier: args.trust_tier,
             signal: exec.signal,
           });
         },
       }),
       defineTool({
-        name: 'corilo_notes_check_conflicts', description: 'Read-only Cognitive Conflict Radar: compare a draft note or proposed content against existing canonical notes (excludes inbox/, Chat.md, Later.md). Uses opt-in Gemini Decisions when enabled, otherwise offline heuristic checks.',
+        name: 'corilo_notes_check_conflicts', description: 'Read-only Cognitive Conflict Radar: compare a draft note or proposed content against existing canonical notes (excludes inbox/, Chat.md, Later.md). Uses opt-in Gemini Decisions or DSH Auxiliary Model when enabled, otherwise offline heuristic checks.',
         parameters: {
           draft_path: { type: 'string', description: 'Optional relative path to an existing note to check.' },
           title: { type: 'string', description: 'Optional proposed title (overrides frontmatter).' },
@@ -196,6 +238,7 @@ export function noteTools(store, options = {}) {
           target_path: { ...string, description: 'Canonical destination path (outside inbox/, not Chat.md or Later.md).' },
           text: { type: 'string', description: 'Optional revised Markdown body/frontmatter to write into the target.' },
           supersedes: { type: 'array', items: { type: 'string' }, description: 'Optional relative paths of older canonical notes superseded by this note.' },
+          trust_tier: { type: 'string', enum: [...TRUST_TIERS], description: 'Optional source trust tier to set on the promoted note (user, agent, or external).' },
           mode: { type: 'string', enum: ['preview', 'apply'], description: 'preview (default, read-only) or apply (writes target and archives draft).' },
           acknowledge_conflicts: { type: 'boolean', description: 'Set true only after reviewing high-risk conflicts returned by preview/radar.' },
           keep_draft: { type: 'boolean', description: 'Set true to keep the source inbox/ draft instead of moving it to recoverable trash.' },
@@ -210,6 +253,7 @@ export function noteTools(store, options = {}) {
             targetPath: args.target_path,
             text: args.text,
             supersedes: args.supersedes,
+            trustTier: args.trust_tier,
             mode: args.mode ?? 'preview',
             acknowledgeConflicts: args.acknowledge_conflicts === true,
             keepDraft: args.keep_draft === true,
@@ -370,6 +414,10 @@ export async function apply(ctx, config) {
     config: {
       enabled: config.useDecisions === true,
       timeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
+      slots: {
+        rerank: config.decisionSlots?.rerank !== false,
+        conflict: config.decisionSlots?.conflict !== false,
+      },
     },
     service: decisionService ?? (hasLlm ? auxiliaryService : null),
     logger,

@@ -6,6 +6,13 @@ import { AuxiliaryModel } from '@deepseek-ai/dsh-auxiliary-model';
 
 export const DEFAULT_DECISION_TIMEOUT_MS = 3000;
 export const NOTES_AUXILIARY_TASK_ID = 'corilo-notes-rerank';
+export const NOTES_DECISION_SLOTS = Object.freeze(['rerank', 'conflict']);
+
+export function isDecisionSlotEnabled(config, slot) {
+  if (config?.enabled !== true) return false;
+  if (!slot || !config?.slots || typeof config.slots !== 'object') return true;
+  return config.slots[slot] !== false;
+}
 
 const cooldown = new WeakMap();
 const cooldownWarned = new WeakMap();
@@ -193,7 +200,7 @@ export async function callNotesDecisions({ input, questions, config, service, si
 }
 
 export async function rerankNoteSearchItems({ query, items, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function' || !Array.isArray(items) || items.length <= 1) {
+  if (!isDecisionSlotEnabled(config, 'rerank') || typeof service?.decide !== 'function' || !Array.isArray(items) || items.length <= 1) {
     return items;
   }
   const limit = Math.min(items.length, 20);
@@ -220,16 +227,18 @@ export async function rerankNoteSearchItems({ query, items, config, service, sig
 }
 
 export async function assessCognitiveConflicts({ proposed, candidates, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function' || !Array.isArray(candidates) || candidates.length === 0) {
+  if (!isDecisionSlotEnabled(config, 'conflict') || typeof service?.decide !== 'function' || !Array.isArray(candidates) || candidates.length === 0) {
     return null;
   }
   const slice = candidates.slice(0, 5);
   const sanitizeTags = tags => Array.isArray(tags) ? tags.slice(0, 12).map(tag => excerpt(tag, 48)).filter(Boolean) : [];
+  const sanitizeTier = tier => (tier === 'user' || tier === 'agent' || tier === 'external') ? tier : null;
   const input = JSON.stringify({
     proposed: {
       title: excerpt(proposed?.title, 160),
       domain: excerpt(proposed?.domain, 80),
       tags: sanitizeTags(proposed?.tags),
+      trustTier: sanitizeTier(proposed?.trustTier),
       excerpt: excerpt(proposed?.excerpt ?? proposed?.text, 700),
     },
     candidates: slice.map(item => ({
@@ -237,6 +246,7 @@ export async function assessCognitiveConflicts({ proposed, candidates, config, s
       title: excerpt(item?.title, 160),
       domain: excerpt(item?.domain, 80),
       tags: sanitizeTags(item?.tags),
+      trustTier: sanitizeTier(item?.trustTier),
       excerpt: excerpt(item?.excerpt ?? item?.text, 700),
     })),
   });
@@ -275,6 +285,7 @@ export async function assessCognitiveConflicts({ proposed, candidates, config, s
     conflicts.push({
       path: candidate.path,
       title: candidate.title || candidate.path,
+      candidateTrustTier: sanitizeTier(candidate.trustTier),
       relation,
       severity,
       conflictProb,

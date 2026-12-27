@@ -316,3 +316,20 @@ test('diagnoseLibrary enforces maxTotalBytes budget and verifyCitations returns 
   assert.equal(cite.results[0].matchedLine, null);
 });
 
+test('diagnoseLibrary counts trust_tier distribution across notes and defaults raw/ to external', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-audit-trust-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = await NotesStore.open(root);
+  await store.save({ path: 'u.md', expected: null, text: '---\ntrust_tier: user\n---\nuser note' });
+  await store.save({ path: 'a.md', expected: null, text: '---\ntrust_tier: agent\n---\nagent note' });
+  await store.save({ path: 'raw/ext.md', expected: null, text: '# Raw Clip\nexternal content' });
+  await store.save({ path: 'plain.md', expected: null, text: 'no frontmatter' });
+
+  const report = await diagnoseLibrary(store);
+  assert.deepEqual(report.summary.trustTierCounts, {
+    user: 1,
+    agent: 1,
+    external: 1,
+    unspecified: 1,
+  });
+});

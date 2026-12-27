@@ -17,7 +17,7 @@ For [new launcher instances](../launcher/README.en.md), `CORILO_INSTANCE_ROOT` s
 
 ## Files and scheduling
 
-The Notes UI and Agent share a write queue and check file versions. A persistent iframe loads pinned Files.md assets from `plugins/notes/vendor/filesmd/`. Adapters handle host authentication, lifecycle and file access. Preserve upstream source, licenses and CSP.
+The Notes UI and Agent share a write queue and check file versions. A persistent iframe loads pinned Files.md assets from `plugins/notes/vendor/filesmd/`. Adapters handle host authentication, lifecycle and file access. Preserve upstream source, licenses and CSP. See [knowledge base and memory design decisions](reference/knowledge-memory-design.en.md) for `corilo_notes_read` outline/window modes, `trust_tier` provenance, evolving `<!-- timeline -->` pages and decision slots.
 
 To save a file from a menu or preview, Notes passes the absolute path and optional `hostId` to DSH’s `workspaceFiles.readBytes`. DSH authorizes the read for that session. Notes stores a copy in its own workspace. The Learn document study action accepts local files only.
 
@@ -27,7 +27,7 @@ Todos runs Planner v3 exclusively. `schedule-schema.mjs` defines tasks, lists, r
 
 ## Coordination and learning
 
-SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, tracks ongoing goals, dispatches separate sessions and handles execution and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown.
+SuperAgent’s [runtime.js](../packages/superagent/src/host/runtime.js) binds the Main Session, tracks ongoing goals, dispatches separate sessions and handles execution and reports. The queue and pending messages persist. DSH schedules playbooks. Personal memory lives in Markdown. Auxiliary decisions support per-slot controls (`decisionSlots`), and factual corrections follow the root-cause triage rule documented in [knowledge base and memory design decisions](reference/knowledge-memory-design.en.md).
 
 DSH may delete only part of a session tree. SuperAgent fails running tasks only for Workers confirmed deleted by `workspace/session-deleted`. When DSH deletes the Main Session, pending reports are marked undelivered. Opening the Main Session or creating a schedule resolves or replaces the missing session on demand. Stopping or archiving a session does not trigger deletion handling. After deletion of a learning session, resuming the topic opens a new session in the same directory and keeps the learning records.
 

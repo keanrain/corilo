@@ -245,5 +245,100 @@ test('diversifySearchItems caps prioritized hits per file and orderEdgeWeighted 
   assert.deepEqual(orderEdgeWeighted([0, 1, 2, 3, 4, 5], { windowSize: 4 }), [0, 2, 3, 1, 4, 5]);
 });
 
+test('buildNoteOutline skips frontmatter/code fences, tracks heading ranges, timeline marker, and trustTier', async () => {
+  const { buildNoteOutline } = await import('../library.mjs');
+  const md = [
+    '---',
+    'title: Architecture Notes',
+    'status: canonical',
+    'trust_tier: user',
+    '---',
+    '# Intro',
+    'Some intro text.',
+    '```markdown',
+    '# Fake heading in code block',
+    '<!-- timeline -->',
+    '```',
+    '## Section A',
+    'Detail A.',
+    '### Sub A1',
+    'Sub detail.',
+    '<!-- timeline -->',
+    '## Timeline',
+    '- **2026-12-26** | Note — Initial record',
+    '',
+  ].join('\n');
 
+  const outline = buildNoteOutline(md, 'concepts/arch.md');
+  assert.equal(outline.mode, 'outline');
+  assert.equal(outline.title, 'Architecture Notes');
+  assert.equal(outline.status, 'canonical');
+  assert.equal(outline.trustTier, 'user');
+  assert.equal(outline.hasFrontmatter, true);
+  assert.equal(outline.hasTimeline, true);
+  assert.equal(outline.timelineLine, 16);
+  assert.equal(outline.totalLines, 18);
+  assert.deepEqual(outline.headings, [
+    { line: 6, endLine: 18, level: 1, text: 'Intro' },
+    { line: 12, endLine: 16, level: 2, text: 'Section A' },
+    { line: 14, endLine: 16, level: 3, text: 'Sub A1' },
+    { line: 17, endLine: 18, level: 2, text: 'Timeline' },
+  ]);
 
+  const rawOutline = buildNoteOutline('# Raw Article\nBody', 'raw/source.md');
+  assert.equal(rawOutline.trustTier, 'external');
+  assert.equal(rawOutline.hasTimeline, false);
+  assert.equal(rawOutline.timelineLine, null);
+});
+
+test('sliceNoteWindow handles normal paging, UTF-8 byte caps, oversized lines, EOF, and invalid args', async () => {
+  const { sliceNoteWindow } = await import('../library.mjs');
+  const text = ['line 1', 'line 2', 'line 3', 'line 4', 'line 5'].join('\n') + '\n';
+
+  const page1 = sliceNoteWindow(text, { startLine: 1, lineCount: 2 });
+  assert.deepEqual(page1, {
+    mode: 'window',
+    text: 'line 1\nline 2',
+    startLine: 1,
+    endLine: 2,
+    totalLines: 5,
+    totalBytes: Buffer.byteLength(text, 'utf8'),
+    truncated: true,
+    nextStartLine: 3,
+  });
+
+  const pageLast = sliceNoteWindow(text, { startLine: 5, lineCount: 5 });
+  assert.equal(pageLast.text, 'line 5');
+  assert.equal(pageLast.endLine, 5);
+  assert.equal(pageLast.truncated, false);
+  assert.equal(pageLast.nextStartLine, null);
+
+  const pastEof = sliceNoteWindow(text, { startLine: 99 });
+  assert.equal(pastEof.text, '');
+  assert.equal(pastEof.startLine, 0);
+  assert.equal(pastEof.truncated, false);
+  assert.equal(pastEof.nextStartLine, null);
+
+  const empty = sliceNoteWindow('');
+  assert.equal(empty.totalLines, 0);
+  assert.equal(empty.text, '');
+
+  // Byte cap stops cleanly on line boundary.
+  const longLines = Array.from({ length: 10 }, (_, i) => `row-${i}-${'x'.repeat(100)}`).join('\n');
+  const capped = sliceNoteWindow(longLines, { startLine: 1, lineCount: 10, maxBytes: 260 });
+  assert.equal(capped.endLine, 2);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.nextStartLine, 3);
+
+  // Oversized single Chinese line is clipped cleanly on UTF-8 boundary without replacement chars.
+  const singleCjk = '中'.repeat(200);
+  const clipped = sliceNoteWindow(singleCjk, { startLine: 1, lineCount: 5, maxBytes: 260 });
+  assert.equal(clipped.lineClipped, true);
+  assert.equal(clipped.truncated, true);
+  assert.ok(Buffer.byteLength(clipped.text, 'utf8') <= 260);
+  assert.ok(!clipped.text.includes('\uFFFD'));
+
+  assert.throws(() => sliceNoteWindow(text, { startLine: 0 }), status(400));
+  assert.throws(() => sliceNoteWindow(text, { lineCount: 1001 }), status(400));
+  assert.throws(() => sliceNoteWindow(text, { maxBytes: 10 }), status(400));
+});

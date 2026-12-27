@@ -1034,3 +1034,122 @@ test('corilo_notes_search applies per-file diversity before reranking and edge-w
   await offlineFiber.dispose();
 });
 
+test('corilo_notes_read supports full (default), outline, and window modes and rejects conflicting selectors', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-read-modes-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+  const fiber = await ctx.plugin(notes, { root });
+  t.after(() => fiber.dispose());
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  const doc = [
+    '---',
+    'title: Long Spec',
+    'trust_tier: user',
+    '---',
+    '# Overview',
+    'Intro line.',
+    '## Details',
+    'Detail line 1.',
+    'Detail line 2.',
+    '<!-- timeline -->',
+    '## Timeline',
+    '- **2026-12-26** | Note — Created',
+    '',
+  ].join('\n');
+  const saved = await call('corilo_notes_save', { path: 'docs/long.md', text: doc, expected: null });
+  assert.equal(saved.isError, false);
+
+  const full = await call('corilo_notes_read', { path: 'docs/long.md' });
+  assert.equal(full.isError, false);
+  assert.equal(full.value.text, doc);
+  assert.equal(full.value.version, saved.value.version);
+
+  const outline = await call('corilo_notes_read', { path: 'docs/long.md', mode: 'outline' });
+  assert.equal(outline.isError, false, JSON.stringify(outline));
+  assert.equal(outline.value.version, saved.value.version);
+  assert.equal(outline.value.trustTier, 'user');
+  assert.equal(outline.value.hasTimeline, true);
+  assert.equal(outline.value.timelineLine, 10);
+  assert.equal(outline.value.headings.length, 3);
+
+  const win = await call('corilo_notes_read', { path: 'docs/long.md', mode: 'window', start_line: 7, line_count: 3 });
+  assert.equal(win.isError, false, JSON.stringify(win));
+  assert.equal(win.value.version, saved.value.version);
+  assert.equal(win.value.text, '## Details\nDetail line 1.\nDetail line 2.');
+  assert.equal(win.value.nextStartLine, 10);
+  assert.equal(win.value.truncated, true);
+
+  const bad1 = await call('corilo_notes_read', { path: 'docs/long.md', mode: 'outline', start_line: 1 });
+  assert.equal(bad1.isError, true);
+  const bad2 = await call('corilo_notes_read', { path: 'docs/long.md', mode: 'full', line_count: 10 });
+  assert.equal(bad2.isError, true);
+});
+
+test('decisionSlots independently gates rerank and conflict calls through the real plugin', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-slots-'));
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
+  await ctx.plugin(SessionDataService);
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(Tools);
+  ctx.tools.setRoot(new NativeToolRegistry());
+
+  let decideCalls = 0;
+  ctx.provide('geminiDecisions', {
+    async decide(request) {
+      decideCalls++;
+      const answers = {};
+      for (const [k, q] of Object.entries(request.questions)) {
+        answers[k] = q.type === 'score' ? { score: 2 } : { noul: 0.9 };
+      }
+      return { answers };
+    },
+  });
+
+  const fiber = await ctx.plugin(notes, {
+    root,
+    useDecisions: true,
+    decisionSlots: { rerank: false, conflict: true },
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
+  let callId = 0;
+  const call = async (name, args) => {
+    const prepared = await pipeline.prepare({ callId: String(++callId), name, arguments: args, signal: new AbortController().signal });
+    const dispatched = prepared.kind === 'dispatch' ? await pipeline.dispatch(prepared.exec) : prepared;
+    return pipeline.complete(prepared.exec, dispatched);
+  };
+
+  await call('corilo_notes_save', { path: 'concepts/cache.md', text: '---\ntitle: Cache Policy\ntrust_tier: user\n---\ncache topic body', expected: null });
+  await call('corilo_notes_save', { path: 'concepts/other.md', text: 'cache topic second', expected: null });
+
+  const searchRes = await call('corilo_notes_search', { query: 'cache topic' });
+  assert.equal(searchRes.isError, false);
+  assert.equal(decideCalls, 0, 'rerank slot disabled must skip decide');
+  assert.equal(searchRes.value.ordering, 'diversified');
+
+  const radarRes = await call('corilo_notes_check_conflicts', {
+    title: 'Cache Policy',
+    text: '---\ntrust_tier: external\n---\nNew cache policy body',
+  });
+  assert.equal(radarRes.isError, false, JSON.stringify(radarRes));
+  assert.equal(decideCalls, 1, 'conflict slot enabled must call decide');
+  assert.equal(radarRes.value.radarMode, 'decisions');
+  assert.ok(radarRes.value.conflicts[0].trustWarning);
+  await fiber.dispose();
+});
