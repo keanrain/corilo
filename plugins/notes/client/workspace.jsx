@@ -59,7 +59,10 @@ export function createWorkspace(ctx) {
   };
   const guard=event=>{if(dirty){event.preventDefault();event.returnValue='';}};
   const syncLocale = () => { frame.title=t('Corilo 笔记库');frame.contentWindow?.postMessage({type:'corilo-workspace-locale',locale:ui.getSnapshot()},location.origin); };
-  const syncTheme = () => { frame.contentWindow?.postMessage({type:'corilo-workspace-theme',dark:document.body.hasAttribute('data-ds-dark-theme')},location.origin); };
+  const syncTheme = ({ active } = ctx.theme.getTheme()) => {
+    frame.contentWindow?.postMessage({ type: 'corilo-workspace-theme', dark: active.colorScheme === 'dark' }, location.origin);
+  };
+  ctx.on('theme/change', syncTheme);
   const loaded=()=>{
     syncLocale();
     syncTheme();
@@ -105,10 +108,8 @@ export function createWorkspace(ctx) {
   activeWorkspace=handle;
   ctx.effect(()=>{
     const unsubscribe=ui.subscribe(syncLocale);frame.addEventListener('load',loaded);
-    const themeObserver=new MutationObserver(syncTheme);
-    themeObserver.observe(document.body,{attributes:true,attributeFilter:['data-ds-dark-theme']});
     document.body.append(frame);window.addEventListener('message',message);window.addEventListener('beforeunload',guard);window.addEventListener('resize',resize);window.addEventListener('corilo-notes:open',onExternalOpen);
-    return()=>{unsubscribe();themeObserver.disconnect();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);window.removeEventListener('corilo-notes:open',onExternalOpen);workspaces.delete(ctx);if(activeWorkspace===handle)activeWorkspace=null;};
+    return()=>{unsubscribe();frame.removeEventListener('load',loaded);observer?.disconnect();frame.remove();window.removeEventListener('message',message);window.removeEventListener('beforeunload',guard);window.removeEventListener('resize',resize);window.removeEventListener('corilo-notes:open',onExternalOpen);workspaces.delete(ctx);if(activeWorkspace===handle)activeWorkspace=null;};
   });
   return handle;
 }

@@ -10,6 +10,7 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import { NativeToolRegistry, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline';
 import * as todos from '../index.mjs';
+import { startReminders } from '../reminders.mjs';
 import { ScheduleService } from '../schedule-service.mjs';
 
 test('published Cordis pipeline manages Planner v3 without a mode flag and unloads cleanly', async t => {
@@ -58,4 +59,27 @@ test('published Cordis pipeline manages Planner v3 without a mode flag and unloa
   const reopened = await ScheduleService.open(root);
   try { assert.equal((await reopened.readTask(read.id)).status, 'done'); }
   finally { await reopened.close(); }
+});
+
+test('Cordis unload waits for a reminder scan before closing the store', async t => {
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const check = Promise.withResolvers();
+  const events = [];
+  const store = {
+    check: () => check.promise,
+    transaction() { events.push('scan'); },
+  };
+  const plugin = await ctx.plugin(scope => {
+    scope.effect(() => {
+      const stop = startReminders(store, scope.fiber);
+      return () => { stop(); events.push('close'); };
+    });
+  });
+  const unloading = plugin.dispose();
+  await Promise.resolve();
+  assert.deepEqual(events, []);
+  check.resolve();
+  await unloading;
+  assert.deepEqual(events, ['scan', 'close']);
 });

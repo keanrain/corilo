@@ -1,12 +1,25 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-alpha.2`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-rc.1`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
 | 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## DSH `0.4.0-rc.1`（`3b402ed`）
+
+基于 PR #75 合并后的 `c477c9e`，四包分别为 Notes `0.16.2`、Todos `0.15.2`、SuperAgent `0.10.2` 和 Learn Anything `0.4.0-alpha.20`。Learn 市场条目指向 `3b402ed`，合并时保留该提交。
+
+[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1)从 `0.3.0-rc.5` 起累计。[与本仓库原先的 alpha.2 对比](https://github.com/deepseek-ai/deepseek-harness/compare/dsh-v0.4.0-alpha.2...dsh-v0.4.0-rc.1)，主要变化涉及会话布局与滚动、样式作用域、客户端与宿主类型边界、上下文压缩和依赖版本。
+
+- 本轮复用两项已有宿主能力。Notes 订阅 `theme/change`，去掉页面属性监听。Todos 用 `fiber.task()` 跟踪后台提醒扫描，插件卸载时等待扫描结束再关闭数据库。
+- 会话全文搜索可用于回找历史对话。笔记检索仍需覆盖未在对话中出现过的 Markdown，任务与学习进度仍以各自数据库为准。若后续需要在会话列表识别主对话或导师，可评估原生 `sidebar.session.row.leading`，该位置会让位给需要处理和正在执行的状态。
+
+在 Linux、Node.js 24.22.3 和 DSH 0.4.0-rc.1 下，四包测试共 614 项通过（Notes 107、Todos 79、SuperAgent 106、Learn 322），包括 Notes 和 Todos 的独立安装包启动。版本及市场索引检查、20 项工具测试、10 项启动器测试、实例恢复、SuperAgent 和 Learn 真实宿主启动均通过。
+
+Chromium 通过四插件联测、Notes 工作区和双语切换、Todos 双语和 Planner 交互、Learn 原生功能、SuperAgent 桌面与触屏概览及旧版应用三套回归。Notes 主题切换首次检查未通过，单独复查确认编辑器保持挂载，延长启动弹窗等待时间后完整工作区测试通过。模型使用本地模拟服务。宿主拒绝无隔离执行，未验证沙箱 SQL、线上模型或实体手机。
 
 ## 知识库窗口化读取、`trust_tier`、决策槽位与设计决策（`da54554`）
 

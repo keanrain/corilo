@@ -243,7 +243,6 @@ test('package.json injects dsh-client-ui-settings-general and built lib/client.j
       },
     },
     location: { origin: 'http://127.0.0.1:8080' },
-    MutationObserver: class { observe() {} disconnect() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
     TextEncoder,
     TextDecoder,
@@ -284,6 +283,7 @@ test('package.json injects dsh-client-ui-settings-general and built lib/client.j
       return dispose;
     },
     inject() {},
+    on: noop,
     get() { return null; },
     locale: {
       register: () => noop,
@@ -374,7 +374,6 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
       },
     },
     location: { origin: 'http://127.0.0.1:8080' },
-    MutationObserver: class { observe() {} disconnect() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
     fetch: fetchImpl || (async () => { throw new Error('unexpected fetch'); }),
     TextEncoder,
@@ -535,6 +534,17 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
     },
   };
 }
+
+test('Notes follows the active DSH color scheme for custom themes', async t => {
+  const client = await loadClientHarness();
+  t.after(() => client.dispose());
+  for (const colorScheme of ['dark', 'light']) {
+    client.ctx.emit('theme/change', { preference: 'system', active: { id: 'custom', colorScheme } });
+    const { msg } = client.postedMessages.at(-1);
+    assert.equal(msg.type, 'corilo-workspace-theme');
+    assert.equal(msg.dark, colorScheme === 'dark');
+  }
+});
 
 test('@note trigger supports prefix filtering, cross-source task exclusion, bare-@ cap of 10, and depth-2 indexing', async () => {
   const browsedPaths = [];

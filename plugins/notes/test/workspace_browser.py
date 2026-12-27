@@ -50,7 +50,7 @@ def run():
      page.get_by_role('button', name=re.compile('^(Continue|继续)$')).click()
      close_btn = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
      try:
-      close_btn.wait_for(state='visible', timeout=1500)
+      close_btn.wait_for(state='visible', timeout=10000)
       close_btn.click()
      except Exception:
       pass
@@ -83,16 +83,18 @@ def run():
      page.emulate_media(color_scheme='dark')
      expect(frame.locator('body')).to_have_css('background-color','rgb(27, 27, 29)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(21, 21, 23)')
-     # Explicit DSH light mode must override OS prefers-color-scheme: dark inside the iframe.
-     page.evaluate("() => document.body.removeAttribute('data-ds-dark-theme')")
+     # Explicit DSH preferences override the OS color scheme in the retained iframe.
+     page.get_by_role('button',name='账号菜单',exact=True).click()
+     page.get_by_role('menuitem',name='设置',exact=True).click()
+     page.get_by_role('button',name='浅色',exact=True).click()
      expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(255, 255, 255)')
      page.emulate_media(color_scheme='light')
-     expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
-     page.evaluate("() => document.body.setAttribute('data-ds-dark-theme', '')")
+     page.get_by_role('button',name='深色',exact=True).click()
      expect(frame.locator('body')).to_have_css('background-color','rgb(27, 27, 29)')
      expect(frame.locator('#content')).to_have_css('background-color','rgb(21, 21, 23)')
-     page.evaluate("() => document.body.removeAttribute('data-ds-dark-theme')")
+     page.get_by_role('button',name='跟随系统',exact=True).click()
+     page.get_by_role('button',name='关闭',exact=True).last.click()
      expect(frame.locator('body')).to_have_css('background-color','rgb(249, 250, 251)')
      expect(frame.locator('#corilo-workspace-alert')).to_be_hidden()
      expect(frame.get_by_text('已保存到主机',exact=True)).to_have_count(0)

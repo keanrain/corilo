@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.2
+
+- 适配 DSH `0.4.0-rc.1`。使用 Cordis 跟踪提醒扫描，插件卸载时等待扫描结束再关闭数据库。
+  Target DSH `0.4.0-rc.1`. Cordis tracks reminder scans so the database stays open until a running scan finishes during unload.
+
 ## 0.15.1
 
 - 适配 DSH `0.4.0-alpha.2`。使用独立的输入触发服务，给待办引用显示任务图标。可从待办的更多菜单直达提醒权限与备份设置。

@@ -17,7 +17,7 @@ export const Config = z.object({
 export async function apply(ctx, config) {
   const store = await ScheduleService.open(config.root, { notesRoot: config.notesRoot });
   ctx.effect(() => {
-    const stop = startReminders(store);
+    const stop = startReminders(store, ctx.fiber);
     return () => { stop(); store.close(); };
   });
   for (const tool of [...taskTools(store), ...scheduleTools(store)]) ctx.tools.register(tool);
