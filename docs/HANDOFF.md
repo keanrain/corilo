@@ -8,6 +8,17 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## 知识库窗口化读取、`trust_tier`、决策槽位与设计决策（`da54554`）
+
+分支 `feat/kb-windowed-read-trust-and-decision-slots` 基于 `origin/main`（`c477c9e`，PR #75，DSH `0.4.0-alpha.2`），实现提交 `da54554`（`da545541d528a0baf239feba1a83b2f9c75d830d`）。未修改包版本、锁文件或发布标签，也未新增运行时依赖。设计与取舍已整理至[知识库、长期记忆与轻量决策设计决策](reference/knowledge-memory-design.md)（[英文版](reference/knowledge-memory-design.en.md)）。
+
+- **变更摘要**：Notes `corilo_notes_read` 支持 `full`（默认兼容）/ `outline` / `window` 模式并保留整文件 SHA-256 `version`（冲突参数返回 400）；Notes 新增 `trust_tier`（`user` / `agent` / `external`，`raw/` 默认 `external`）、冲突雷达 `trustWarning`、体检 `summary.trustTierCounts` 及单页演进 `<!-- timeline -->` 纯函数与模板规范；Notes（`rerank` / `conflict`）与 SuperAgent（`dispatchRole` / `silentTurn` / `readyAudit` / `heartbeat`）新增 `decisionSlots` 细分开关（`useDecisions: false` 仍为总闸）；SuperAgent 主会话提示词补充纠错先溯源纪律。
+- **验证环境与结果**（Linux、Node.js `v24.22.3`、DSH `0.4.0-alpha.2`、`restic 0.16.4`、合成数据与本地模拟模型）：
+  - `npm run check:dsh`：`DSH 0.4.0-alpha.2 verified for Notes, Todos, SuperAgent and Learn Anything.`；`npm run test:tooling`：20/20 通过。
+  - `CORILO_REQUIRE_RESTIC=1 npm --prefix plugins/notes test`（使用全新临时 `npm_config_cache` 避免旧缓存干扰 `--prefer-offline`）：114/114 通过（0 失败、0 跳过；含真实 `restic`、真实 Cordis + `ToolExecutionPipeline`、真实 `LlmRuntime` + `AuxiliaryModel`、真实 DSH Web `boot.test.mjs` 与独立 tarball 安装启动）。
+  - `npm --prefix packages/superagent run build && npm --prefix packages/superagent test`：108/108 通过（0 失败、0 跳过）；`SUPERAGENT_DSH=.../plugins/notes/node_modules/@deepseek-ai/dsh/lib/bin.js npm --prefix packages/superagent run test:boot` 通过（8 LLM requests captured, 330 tokens persisted）。
+- **未验证边界**：未变更前端 UI，未重跑浏览器回归套件；未验证真实线上模型下各决策槽位的净收益 A/B 评测、实体手机与目标 NAS 部署。本机未推送远端或创建 PR。
+
 ## PR #75 · SuperAgent 会话删除修正（`22eb929`）
 
 此节更新下方 `464d61c` 的主会话绑定规则。DSH 确认删除后，插件在同一事务中解除绑定并把旧汇报标为未送达。面板复用唯一在线的候选主会话，没有候选时新建。多个候选时，从目标会话派发或重试即可接管。删除 Worker 时清除失效链接，运行中和等待决定的任务转为失败，须手动重试。质检返回时会核对任务状态和 Worker ID。
