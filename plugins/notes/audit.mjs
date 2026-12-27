@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { parseFrontmatter } from './ingestion.mjs';
+import { parseFrontmatter, normalizeTrustTier } from './ingestion.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const UNTITLED_RE = /^(?:未命名|untitled)(?:\s+\d+)?\.(?:md|markdown)$/i;
@@ -327,6 +327,7 @@ export async function diagnoseLibrary(store, {
   const staleInboxDrafts = [];
   const brokenSupersedes = [];
   const titleGroups = new Map();
+  const trustTierCounts = { user: 0, agent: 0, external: 0, unspecified: 0 };
   let totalInboxDrafts = 0;
   let totalBytesRead = 0;
   let byteBudgetExhausted = false;
@@ -375,6 +376,12 @@ export async function diagnoseLibrary(store, {
     totalBytesRead += Buffer.byteLength(note.text, 'utf8');
 
     const parsed = parseFrontmatter(note.text);
+    const tier = normalizeTrustTier(parsed.data?.trust_tier, { filePath: entry.path, strict: false });
+    if (tier && Object.hasOwn(trustTierCounts, tier)) {
+      trustTierCounts[tier]++;
+    } else {
+      trustTierCounts.unspecified++;
+    }
     if (inInbox) {
       const fmDate = typeof parsed.data?.created_at === 'string'
         ? parsed.data.created_at.trim()
@@ -450,6 +457,7 @@ export async function diagnoseLibrary(store, {
       brokenSupersedesCount: brokenSupersedes.length,
       largeNotesCount: largeNotes.length,
       untitledCount: untitledNotes.length,
+      trustTierCounts,
     },
     staleInboxDrafts,
     duplicateTitles,

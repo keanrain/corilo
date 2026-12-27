@@ -95,7 +95,7 @@ export async function runHostPerceptionTick(runtime, { nowMs = Date.now(), signa
     const softOnly = !hasNewInbox
       && changedFields.length > 0
       && changedFields.every((field) => field === 'goals' || field === 'memory');
-    if (softOnly && runtime.decisionsEnabled()) {
+    if (softOnly && runtime.decisionsEnabled('heartbeat')) {
       const worth = await evaluateHeartbeatWorthiness({
         scheduleKey: 'host-watch',
         changedFields,
@@ -256,7 +256,7 @@ export async function checkHeartbeat(runtime, {
 
   runtime.store.setHeartbeatSnapshot(normalizedKey, snapshot);
   const softOnly = changedFields.every((field) => field === 'goals' || field === 'memory');
-  if (softOnly && runtime.decisionsEnabled()) {
+  if (softOnly && runtime.decisionsEnabled('heartbeat')) {
     const worth = await evaluateHeartbeatWorthiness({
       scheduleKey: normalizedKey,
       changedFields,

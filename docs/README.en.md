@@ -10,6 +10,7 @@
 | Check features and backup scope | [Product scope](PRODUCT.en.md) · [Data and behavior](PRODUCT-SPEC.en.md) |
 | Change the UI or integrate DSH | [Interaction design](DESIGN.en.md) · [Architecture](TECHNICAL_DESIGN.en.md) |
 | Review pedagogy & learning-science references | [Learn Anything pedagogy & learning-science references](reference/learn-anything-pedagogy-references.en.md) · [Native learning experience design (draft)](reference/learn-anything-native-learning-design.en.md) · [Teach-back apprentice](reference/learn-anything-apprentice.en.md) |
+| Review knowledge & memory ADRs | [Knowledge base, durable memory, and lightweight decision design](reference/knowledge-memory-design.en.md) |
 | Develop, verify or release | [Developer commands](DEVELOPMENT.en.md) · [Handoff and evidence (Chinese)](HANDOFF.md) · [Release process](RELEASING.en.md) |
 
 For past proposals, handoffs and legacy applications, see the [history index](history/README.md).

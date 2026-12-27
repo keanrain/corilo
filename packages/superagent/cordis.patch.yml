@@ -7,6 +7,7 @@
         workerPreset: superagent-worker
         researcherPreset: superagent-researcher
         useDecisions: false
+        # decisionSlots: { dispatchRole: true, silentTurn: true, readyAudit: true, heartbeat: true }
         decisionTimeoutMs: 3000
         # Seed defaults applied only on first startup against a fresh SQLite DB; edit live values in DSH Settings or API.
         heartbeatMuteValve: false

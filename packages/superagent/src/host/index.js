@@ -23,7 +23,13 @@ export const Config = z.object({
   researcherPreset: z.string().default('superagent-researcher').description('DSH agent preset id for read-only Researcher Sessions.'),
   reviewerPreset: z.string().description('Deprecated no-op kept for backward config compatibility.'),
   masterPreset: z.string().default('superagent-coordinator').description('DSH agent preset id for the Main Session.'),
-  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型用于 /dispatch 只读路由、静默收尾分类与交付轻量质检。默认关闭。'),
+  useDecisions: z.boolean().default(false).description('启用宿主 Gemini Decisions（优先）或 DSH 原生辅助模型用于 /dispatch 只读路由、静默收尾分类、交付轻量质检与心跳评估。默认关闭。'),
+  decisionSlots: z.object({
+    dispatchRole: z.boolean().default(true).description('启用 /dispatch 只读调研角色路由槽位（仅在 useDecisions 为 true 时生效）。'),
+    silentTurn: z.boolean().default(true).description('启用 Worker 静默收尾分类槽位（仅在 useDecisions 为 true 时生效）。'),
+    readyAudit: z.boolean().default(true).description('启用 Worker 完成交付轻量质检槽位（仅在 useDecisions 为 true 时生效）。'),
+    heartbeat: z.boolean().default(true).description('启用定时心跳软变更价值评估槽位（仅在 useDecisions 为 true 时生效）。'),
+  }).description('按槽位细分辅助决策开关（仅在 useDecisions 为 true 时生效；未指定时默认跟随总开关）。'),
   decisionTimeoutMs: z.natural().min(1).default(DEFAULT_DECISION_TIMEOUT_MS).description('决策请求超时时间（毫秒）。'),
   heartbeatMuteValve: z.boolean().default(false).description('开启定时心跳静音阀：无实质变更与待处理事项时静默跳过简报，可在面板实时切换。默认关闭。'),
   heartbeatHostWatch: z.boolean().default(false).description('开启宿主零唤醒后台感知：定时在宿主侧比对状态快照，无实质变化时不唤醒主模型，仅在有变化或待处理事项时投递观察。默认关闭。'),
@@ -72,6 +78,7 @@ export async function apply(ctx, config = {}) {
     researcherPreset: config.researcherPreset || 'superagent-researcher',
     masterPreset: config.masterPreset || 'superagent-coordinator',
     useDecisions: config.useDecisions === true,
+    decisionSlots: config.decisionSlots,
     decisionTimeoutMs: config.decisionTimeoutMs ?? DEFAULT_DECISION_TIMEOUT_MS,
   });
 

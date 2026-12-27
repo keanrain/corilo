@@ -217,3 +217,50 @@ test('redactForDecisions strips credentials, tokens, PII, and home paths before 
   assert.ok(!sent.includes('alice@example.com'));
 });
 
+test('isDecisionSlotEnabled gates dispatchRole, silentTurn, readyAudit, and heartbeat independently', async () => {
+  const {
+    isDecisionSlotEnabled,
+    SUPERAGENT_DECISION_SLOTS,
+    evaluateHeartbeatWorthiness,
+  } = await import('../src/host/decision-service.js');
+  assert.deepEqual(SUPERAGENT_DECISION_SLOTS, ['dispatchRole', 'silentTurn', 'readyAudit', 'heartbeat']);
+
+  let calls = 0;
+  const service = {
+    async decide({ questions }) {
+      calls++;
+      return { answers: Object.fromEntries(Object.keys(questions).map(k => [k, { noul: 0.9 }])) };
+    },
+  };
+
+  // Global disabled overrides all slots.
+  assert.equal(isDecisionSlotEnabled({ enabled: false, slots: { heartbeat: true } }, 'heartbeat'), false);
+  assert.equal(await evaluateHeartbeatWorthiness({
+    scheduleKey: 'daily',
+    changedFields: ['memory'],
+    summary: {},
+    config: { enabled: false, slots: { heartbeat: true } },
+    service,
+  }), null);
+  assert.equal(calls, 0);
+
+  // Only heartbeat enabled.
+  const onlyHeartbeat = {
+    enabled: true,
+    slots: { dispatchRole: false, silentTurn: false, readyAudit: false, heartbeat: true },
+  };
+  assert.equal(await classifyDispatchRole({ brief: 'read docs', config: onlyHeartbeat, service }), null);
+  assert.equal(await classifySilentTurnEnd({ title: 't', brief: 'b', lastMessage: 'done', config: onlyHeartbeat, service }), null);
+  assert.equal(await auditReadyReport({ title: 't', brief: 'b', summary: 's', artifacts: [], config: onlyHeartbeat, service }), null);
+  assert.equal(calls, 0);
+
+  const worth = await evaluateHeartbeatWorthiness({
+    scheduleKey: 'daily',
+    changedFields: ['memory'],
+    summary: { inboxCount: 0 },
+    config: onlyHeartbeat,
+    service,
+  });
+  assert.equal(calls, 1);
+  assert.equal(worth.worthNotifying, true);
+});

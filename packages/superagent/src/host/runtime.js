@@ -24,6 +24,7 @@ import {
   auditReadyReport,
   classifyDispatchRole as classifyRole,
   classifySilentTurnEnd,
+  isDecisionSlotEnabled,
 } from './decision-service.js';
 import {
   captureHeartbeatSnapshot as captureHeartbeatSnapshotImpl,
@@ -165,6 +166,12 @@ export class SuperagentRuntime {
       timeoutMs: Number.isSafeInteger(options.decisionTimeoutMs) && options.decisionTimeoutMs > 0
         ? options.decisionTimeoutMs
         : DEFAULT_DECISION_TIMEOUT_MS,
+      slots: {
+        dispatchRole: options.decisionSlots?.dispatchRole !== false,
+        silentTurn: options.decisionSlots?.silentTurn !== false,
+        readyAudit: options.decisionSlots?.readyAudit !== false,
+        heartbeat: options.decisionSlots?.heartbeat !== false,
+      },
     };
     this.decisionService = null;
     this.auxiliaryDecisionService = null;
@@ -199,12 +206,12 @@ export class SuperagentRuntime {
     return this.decisionService ?? this.auxiliaryDecisionService ?? null;
   }
 
-  decisionsEnabled() {
-    return this.decisionConfig?.enabled === true && typeof this.activeDecisionService()?.decide === 'function';
+  decisionsEnabled(slot = null) {
+    return isDecisionSlotEnabled(this.decisionConfig, slot) && typeof this.activeDecisionService()?.decide === 'function';
   }
 
   async classifyDispatchRole(brief, signal) {
-    if (!this.decisionsEnabled()) return null;
+    if (!this.decisionsEnabled('dispatchRole')) return null;
     return classifyRole({
       brief,
       config: this.decisionConfig,
@@ -973,7 +980,7 @@ export class SuperagentRuntime {
       const lastText = this.lastAssistantText.get(session.id) || '';
       this.lastAssistantText.delete(session.id);
       const latest = this.store.getTask(task.id) ?? task;
-      if (this.decisionsEnabled() && lastText) {
+      if (this.decisionsEnabled('silentTurn') && lastText) {
         void this.handleSilentTurnEndWithDecisions(latest.id, lastText);
         return;
       }
@@ -1209,7 +1216,7 @@ export class SuperagentRuntime {
   async handleWorkerReport(taskId, report) {
     this.reportedInTurn.add(taskId);
     let audit = null;
-    if (report?.kind === 'ready' && this.decisionsEnabled()) {
+    if (report?.kind === 'ready' && this.decisionsEnabled('readyAudit')) {
       const current = this.store.getTask(taskId);
       if (current) {
         audit = await auditReadyReport({
