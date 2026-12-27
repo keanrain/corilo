@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.16.2
+
+- 适配 DSH `0.4.0-rc.1`。笔记编辑器直接跟随宿主的主题设置，包括自定义主题的明暗模式。
+  Target DSH `0.4.0-rc.1`. The editor follows the color scheme reported by DSH, including custom themes.
+
 ## 0.16.1
 
 - 适配 DSH `0.4.0-alpha.2`。从文件菜单或预览保存到笔记时保留绝对路径和执行主机。新增笔记引用图标，可从 `/note` 打开笔记设置。

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+- 适配 DSH `0.4.0-rc.1`。同步升级至 Cordis 4.3.0 和 Schemastery 3.21.0。
+  Target DSH `0.4.0-rc.1`. Update Cordis to 4.3.0 and Schemastery to 3.21.0.
+
 ## 0.10.1
 
 - 适配 DSH `0.4.0-alpha.2`。永久删除主会话后解除绑定，待发汇报标为未送达，按需复用或创建主会话。删除 Worker 会将运行中或等待决定的任务标为失败，迟到的质检结果不会覆盖重试进度。可从概览直达设置。
