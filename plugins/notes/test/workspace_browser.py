@@ -50,7 +50,7 @@ def run():
      page.get_by_role('button', name=re.compile('^(Continue|继续)$')).click()
      close_btn = page.get_by_role('button', name=re.compile('^(Close|关闭|Configure later|稍后配置)$'))
      try:
-      close_btn.wait_for(state='visible', timeout=1500)
+      close_btn.wait_for(state='visible', timeout=10000)
       close_btn.click()
      except Exception:
       pass

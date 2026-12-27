@@ -8,6 +8,19 @@
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
 
+## DSH `0.4.0-rc.1`（`3b402ed`）
+
+基于 PR #75 合并后的 `c477c9e`，四包分别为 Notes `0.16.2`、Todos `0.15.2`、SuperAgent `0.10.2` 和 Learn Anything `0.4.0-alpha.20`。Learn 市场条目指向 `3b402ed`，合并时保留该提交。
+
+[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1)从 `0.3.0-rc.5` 起累计。[与本仓库原先的 alpha.2 对比](https://github.com/deepseek-ai/deepseek-harness/compare/dsh-v0.4.0-alpha.2...dsh-v0.4.0-rc.1)，主要变化涉及会话布局与滚动、样式作用域、客户端与宿主类型边界、上下文压缩和依赖版本。
+
+- 本轮复用两项已有宿主能力。Notes 订阅 `theme/change`，去掉页面属性监听。Todos 用 `fiber.task()` 跟踪后台提醒扫描，插件卸载时等待扫描结束再关闭数据库。
+- 会话全文搜索可用于回找历史对话。笔记检索仍需覆盖未在对话中出现过的 Markdown，任务与学习进度仍以各自数据库为准。若后续需要在会话列表识别主对话或导师，可评估原生 `sidebar.session.row.leading`，该位置会让位给需要处理和正在执行的状态。
+
+在 Linux、Node.js 24.22.3 和 DSH 0.4.0-rc.1 下，四包测试共 614 项通过（Notes 107、Todos 79、SuperAgent 106、Learn 322），包括 Notes 和 Todos 的独立安装包启动。版本及市场索引检查、20 项工具测试、10 项启动器测试、实例恢复、SuperAgent 和 Learn 真实宿主启动均通过。
+
+Chromium 通过四插件联测、Notes 工作区和双语切换、Todos 双语和 Planner 交互、Learn 原生功能、SuperAgent 桌面与触屏概览及旧版应用三套回归。Notes 主题切换首次检查未通过，单独复查确认编辑器保持挂载，延长启动弹窗等待时间后完整工作区测试通过。模型使用本地模拟服务。宿主拒绝无隔离执行，未验证沙箱 SQL、线上模型或实体手机。
+
 ## PR #75 · SuperAgent 会话删除修正（`22eb929`）
 
 此节更新下方 `464d61c` 的主会话绑定规则。DSH 确认删除后，插件在同一事务中解除绑定并把旧汇报标为未送达。面板复用唯一在线的候选主会话，没有候选时新建。多个候选时，从目标会话派发或重试即可接管。删除 Worker 时清除失效链接，运行中和等待决定的任务转为失败，须手动重试。质检返回时会核对任务状态和 Worker ID。
