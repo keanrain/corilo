@@ -6,6 +6,13 @@ import { AuxiliaryModel } from '@deepseek-ai/dsh-auxiliary-model';
 
 export const DEFAULT_DECISION_TIMEOUT_MS = 3000;
 export const SUPERAGENT_AUXILIARY_TASK_ID = 'corilo-superagent-decisions';
+export const SUPERAGENT_DECISION_SLOTS = Object.freeze(['dispatchRole', 'silentTurn', 'readyAudit', 'heartbeat']);
+
+export function isDecisionSlotEnabled(config, slot) {
+  if (config?.enabled !== true) return false;
+  if (!slot || !config?.slots || typeof config.slots !== 'object') return true;
+  return config.slots[slot] !== false;
+}
 
 const cooldown = new WeakMap();
 const cooldownWarned = new WeakMap();
@@ -194,7 +201,7 @@ export async function callSuperagentDecisions({ input, questions, config, servic
 }
 
 export async function classifyDispatchRole({ brief, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function' || !String(brief ?? '').trim()) {
+  if (!isDecisionSlotEnabled(config, 'dispatchRole') || typeof service?.decide !== 'function' || !String(brief ?? '').trim()) {
     return null;
   }
   const input = JSON.stringify({ brief: excerpt(brief, 1500) });
@@ -216,7 +223,7 @@ export async function classifyDispatchRole({ brief, config, service, signal, log
 }
 
 export async function classifySilentTurnEnd({ title, brief, lastMessage, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function' || !String(lastMessage ?? '').trim()) {
+  if (!isDecisionSlotEnabled(config, 'silentTurn') || typeof service?.decide !== 'function' || !String(lastMessage ?? '').trim()) {
     return null;
   }
   const input = JSON.stringify({
@@ -251,7 +258,7 @@ export async function classifySilentTurnEnd({ title, brief, lastMessage, config,
 }
 
 export async function auditReadyReport({ title, brief, summary, artifacts, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function') return null;
+  if (!isDecisionSlotEnabled(config, 'readyAudit') || typeof service?.decide !== 'function') return null;
   const input = JSON.stringify({
     title: excerpt(title, 160),
     brief: excerpt(brief, 1200),
@@ -293,7 +300,7 @@ export async function auditReadyReport({ title, brief, summary, artifacts, confi
 }
 
 export async function evaluateHeartbeatWorthiness({ scheduleKey, changedFields, summary, config, service, signal, logger }) {
-  if (config?.enabled !== true || typeof service?.decide !== 'function') return null;
+  if (!isDecisionSlotEnabled(config, 'heartbeat') || typeof service?.decide !== 'function') return null;
   const safeChanged = (Array.isArray(changedFields) ? changedFields : [])
     .map((field) => excerpt(field, 40))
     .filter(Boolean)

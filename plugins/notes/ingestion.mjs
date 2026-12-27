@@ -1,6 +1,6 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { assessCognitiveConflicts } from './decision.mjs';
+import { assessCognitiveConflicts, isDecisionSlotEnabled } from './decision.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -8,6 +8,103 @@ const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const RESERVED_ROOT_NAMES = new Set(['chat.md', 'later.md']);
 const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const CONTRAST_CUE_RE = /决定|改为|不再|放弃|替代|推翻|冲突|推倒|弃用|\bdeprecated\b|\binstead of\b|\bno longer\b|\bsupersedes\b|\breplace[sd]?\b|\bcontrary\b|\bconflict(?:s|ing)?\b/i;
+const YMD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FENCE_RE = /^(`{3,}|~{3,})/;
+
+export const TRUST_TIERS = Object.freeze(['user', 'agent', 'external']);
+export const TIMELINE_MARKER = '<!-- timeline -->';
+
+export function normalizeTrustTier(raw, { filePath = '', fallback = null, strict = true } = {}) {
+  if (raw === undefined || raw === null || raw === '') {
+    return /^raw\//i.test(String(filePath || '')) ? 'external' : fallback;
+  }
+  if (typeof raw !== 'string') {
+    if (strict) throw fail(400, 'trust_tier 仅支持 user、agent 或 external');
+    return fallback;
+  }
+  const clean = raw.trim().toLowerCase();
+  if (TRUST_TIERS.includes(clean)) return clean;
+  if (strict) throw fail(400, 'trust_tier 仅支持 user、agent 或 external');
+  return fallback;
+}
+
+export function formatTimelineEntry({ date, source, summary } = {}) {
+  const day = date === undefined || date === null || date === '' ? formatDateYMD() : String(date).trim();
+  if (!YMD_DATE_RE.test(day)) {
+    throw fail(400, 'timeline date 需为 YYYY-MM-DD 格式');
+  }
+  const [y, m, d] = day.split('-').map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (parsed.getUTCFullYear() !== y || parsed.getUTCMonth() + 1 !== m || parsed.getUTCDate() !== d) {
+    throw fail(400, 'timeline date 不是有效日期');
+  }
+  const cleanSource = typeof source === 'string' ? source.trim() : '';
+  if (!cleanSource || /[\r\n]/.test(cleanSource) || [...cleanSource].length > 80) {
+    throw fail(400, 'timeline source 需为单行非空文字（1–80 字符）');
+  }
+  const cleanSummary = typeof summary === 'string' ? summary.trim() : '';
+  if (!cleanSummary || /[\r\n]/.test(cleanSummary) || [...cleanSummary].length > 400) {
+    throw fail(400, 'timeline summary 需为单行非空文字（1–400 字符）');
+  }
+  return `- **${day}** | ${cleanSource} — ${cleanSummary}`;
+}
+
+function findBodyStartLine(lines) {
+  if (lines.length === 0 || lines[0].trim() !== '---') return 0;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === '---') return i + 1;
+  }
+  return 0;
+}
+
+export function appendTimelineEntry(markdownText, { date, source, summary } = {}) {
+  if (typeof markdownText !== 'string') {
+    throw fail(400, 'markdownText 必须是字符串');
+  }
+  const bullet = formatTimelineEntry({ date, source, summary });
+  const normalized = markdownText.replace(/\r\n/g, '\n');
+  const hadTrailingNewline = normalized.endsWith('\n');
+  const lines = normalized === '' ? [] : normalized.split('\n');
+  if (hadTrailingNewline) lines.pop();
+
+  const startIdx = findBodyStartLine(lines);
+  let activeFence = null;
+  let markerIdx = -1;
+  for (let i = startIdx; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+    const fenceMatch = FENCE_RE.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!activeFence) {
+        activeFence = { char: marker[0], len: marker.length };
+      } else if (marker[0] === activeFence.char && marker.length >= activeFence.len && trimmed.slice(marker.length).trim() === '') {
+        activeFence = null;
+      }
+      continue;
+    }
+    if (!activeFence && lines[i].trim() === TIMELINE_MARKER) {
+      markerIdx = i;
+      break;
+    }
+  }
+
+  if (markerIdx === -1) {
+    if (lines.length === 0) {
+      return `${TIMELINE_MARKER}\n\n## Timeline\n\n${bullet}\n`;
+    }
+    let end = lines.length;
+    while (end > 0 && lines[end - 1].trim() === '') end--;
+    const head = lines.slice(0, end).join('\n');
+    return `${head}\n\n${TIMELINE_MARKER}\n\n## Timeline\n\n${bullet}\n`;
+  }
+
+  let insertAt = lines.length;
+  while (insertAt > markerIdx + 1 && lines[insertAt - 1].trim() === '') {
+    insertAt--;
+  }
+  lines.splice(insertAt, 0, bullet);
+  return `${lines.join('\n')}\n`;
+}
 
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'your', 'about', 'have', 'will',
@@ -169,6 +266,7 @@ export async function stageDraft(store, {
   domain,
   source,
   targetHint,
+  trustTier,
   signal,
 } = {}) {
   checkSignal(signal);
@@ -192,6 +290,9 @@ export async function stageDraft(store, {
   const cleanTargetHint = targetHint === undefined || targetHint === null || targetHint === ''
     ? ''
     : validateTargetPath(store, targetHint, '建议归档路径 target_hint');
+  const resolvedTrustTier = trustTier !== undefined && trustTier !== null && trustTier !== ''
+    ? normalizeTrustTier(trustTier, { strict: true })
+    : normalizeTrustTier(parsedBody.data?.trust_tier, { fallback: 'agent', strict: true });
 
   const datePrefix = formatDateYMD();
   const slug = slugifyTitle(cleanTitle);
@@ -199,6 +300,7 @@ export async function stageDraft(store, {
     ...(parsedBody.hasFrontmatter ? parsedBody.data : {}),
     title: cleanTitle,
     status: 'draft',
+    trust_tier: resolvedTrustTier,
     created_at: datePrefix,
     ...(cleanDomain ? { domain: cleanDomain } : {}),
     ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
@@ -251,6 +353,7 @@ export async function stageDraft(store, {
     path: saved.path,
     version: saved.version,
     status: 'draft',
+    trustTier: resolvedTrustTier,
     targetHint: cleanTargetHint || null,
     relatedDrafts,
   };
@@ -282,6 +385,7 @@ export async function checkCognitiveConflicts(store, {
   const proposedTags = tags !== undefined
     ? cleanStringList(tags, { maxItems: 20, maxLen: 48, label: '标签' })
     : (Array.isArray(parsedProposed.data?.tags) ? parsedProposed.data.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim()).slice(0, 20) : []);
+  const proposedTrustTier = normalizeTrustTier(parsedProposed.data?.trust_tier, { filePath: resolvedDraftPath, strict: false });
 
   if (!proposedTitle && !parsedProposed.body.trim()) {
     throw fail(400, '请提供 draft_path，或提供非空的 title / text');
@@ -364,6 +468,7 @@ export async function checkCognitiveConflicts(store, {
         title: deriveTitle('', parsed.data, parsed.body, entry.path),
         domain: typeof parsed.data?.domain === 'string' ? parsed.data.domain.trim() : '',
         tags: Array.isArray(parsed.data?.tags) ? parsed.data.tags.filter(t => typeof t === 'string').slice(0, 20) : [],
+        trustTier: normalizeTrustTier(parsed.data?.trust_tier, { filePath: entry.path, strict: false }),
         excerpt: bodyExcerpt(parsed.body, 700),
       });
     } catch (error) {
@@ -376,13 +481,20 @@ export async function checkCognitiveConflicts(store, {
     title: proposedTitle,
     domain: proposedDomain,
     tags: proposedTags,
+    trustTier: proposedTrustTier,
     excerpt: bodyExcerpt(parsedProposed.body, 700),
   };
 
+  const maybeTrustWarning = candidateTier => (
+    (proposedTrustTier === 'external' || proposedTrustTier === 'agent') && candidateTier === 'user'
+      ? '新内容来源为外部/代理整理，与用户自写正式笔记相关，请人工确认后再覆盖或替代'
+      : null
+  );
+
   let decisionsAttempted = false;
   if (typeof getDecisions === 'function' && candidates.length > 0) {
-    const decisionOpts = getDecisions();
-    if (decisionOpts?.config?.enabled === true && typeof decisionOpts?.service?.decide === 'function') {
+    const decisionOpts = getDecisions('conflict');
+    if (isDecisionSlotEnabled(decisionOpts?.config, 'conflict') && typeof decisionOpts?.service?.decide === 'function') {
       decisionsAttempted = true;
       const assessed = await assessCognitiveConflicts({
         proposed: proposedPayload,
@@ -391,13 +503,18 @@ export async function checkCognitiveConflicts(store, {
         signal,
       });
       if (assessed) {
-        const hasHighRiskConflicts = assessed.conflicts.some(item => item.severity === 'high');
+        const annotated = assessed.conflicts.map(item => {
+          const warning = maybeTrustWarning(item.candidateTrustTier ?? null);
+          return warning ? { ...item, trustWarning: warning } : item;
+        });
+        const hasHighRiskConflicts = annotated.some(item => item.severity === 'high');
         return {
           radarMode: 'decisions',
+          proposedTrustTier,
           hasHighRiskConflicts,
           checkedCount: browsedCount,
           candidatesChecked: candidates.length,
-          conflicts: assessed.conflicts,
+          conflicts: annotated,
         };
       }
     }
@@ -431,19 +548,23 @@ export async function checkCognitiveConflicts(store, {
       reason = '与已有正式笔记主题相关，可补充关联或核对口径';
     }
     if (!relation) continue;
+    const warning = maybeTrustWarning(candidate.trustTier ?? null);
     conflicts.push({
       path: candidate.path,
       title: candidate.title,
+      candidateTrustTier: candidate.trustTier ?? null,
       relation,
       severity,
       score: candidate.score,
       reason,
+      ...(warning ? { trustWarning: warning } : {}),
     });
   }
   conflicts.sort((a, b) => (rank[b.severity] - rank[a.severity]) || ((b.score ?? 0) - (a.score ?? 0)) || a.path.localeCompare(b.path));
   const hasHighRiskConflicts = conflicts.some(item => item.severity === 'high');
   return {
     radarMode: decisionsAttempted ? 'heuristic_fallback' : 'heuristic',
+    proposedTrustTier,
     hasHighRiskConflicts,
     checkedCount: browsedCount,
     candidatesChecked: candidates.length,
@@ -457,6 +578,7 @@ export async function promoteDraft(store, {
   targetPath,
   text,
   supersedes,
+  trustTier,
   mode = 'preview',
   acknowledgeConflicts = false,
   keepDraft = false,
@@ -485,6 +607,9 @@ export async function promoteDraft(store, {
       throw fail(400, 'supersedes 不能指向草稿自身或目标路径');
     }
   }
+  const explicitTrustTier = trustTier !== undefined && trustTier !== null && trustTier !== ''
+    ? normalizeTrustTier(trustTier, { strict: true })
+    : null;
 
   const draft = await store.read(cleanDraftPath);
   if (draft.version !== draftVersion) {
@@ -522,9 +647,15 @@ export async function promoteDraft(store, {
   nextMeta.status = 'canonical';
   nextMeta.promoted_from = cleanDraftPath;
   nextMeta.promoted_at = formatDateYMD();
+  if (explicitTrustTier) {
+    nextMeta.trust_tier = explicitTrustTier;
+  } else if (nextMeta.trust_tier !== undefined && nextMeta.trust_tier !== null && nextMeta.trust_tier !== '') {
+    nextMeta.trust_tier = normalizeTrustTier(nextMeta.trust_tier, { strict: true });
+  }
   if (cleanSupersedes.length > 0) {
     nextMeta.supersedes = cleanSupersedes;
   }
+  const resolvedTrustTier = normalizeTrustTier(nextMeta.trust_tier, { filePath: cleanTargetPath, strict: false });
   const proposedText = formatFrontmatter(nextMeta, parsed.body);
   const proposedTitle = deriveTitle('', nextMeta, parsed.body, cleanTargetPath);
   const proposedDomain = typeof nextMeta.domain === 'string' ? nextMeta.domain.trim() : '';
@@ -559,6 +690,7 @@ export async function promoteDraft(store, {
       draftPath: cleanDraftPath,
       draftVersion,
       targetPath: cleanTargetPath,
+      trustTier: resolvedTrustTier,
       proposedText,
       radar: annotatedRadar,
     };
@@ -578,6 +710,7 @@ export async function promoteDraft(store, {
       draftPath: cleanDraftPath,
       draftVersion,
       targetPath: cleanTargetPath,
+      trustTier: resolvedTrustTier,
       radar: annotatedRadar,
       message: '检测到高风险认知冲突或演进替代，请核对冲突后再传入 acknowledge_conflicts: true 确认晋升（可同时指定 supersedes）。',
     };
@@ -639,6 +772,7 @@ export async function promoteDraft(store, {
     applied: true,
     path: saved.path,
     version: saved.version,
+    trustTier: resolvedTrustTier,
     draftPath: cleanDraftPath,
     draftArchived: !keepDraft,
     trashPath: trashed?.trashPath ?? null,

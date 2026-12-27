@@ -1742,3 +1742,40 @@ test('standby coordinator only exposes read-only tools, flips on rebind, and rec
   runtime.handleSessionEvent(agentA.session, { type: 'turn/start' });
   assert.ok(toolNames(agentA).includes('superagent_dispatch'));
 });
+
+test('SuperagentRuntime respects per-slot decisionSlots and buildMasterPrompt enforces root-cause factual corrections', async (t) => {
+  const { SuperagentStore } = await import('../src/host/store.js');
+  const { SuperagentRuntime } = await import('../src/host/runtime.js');
+  const { buildMasterPrompt } = await import('../src/host/prompts.js');
+
+  const prompt = buildMasterPrompt({ masterSessionId: 'sess-main', maxConcurrent: 2 });
+  assert.match(prompt, /Root-cause factual corrections/);
+  assert.match(prompt, /superagent_memory_read/);
+  assert.match(prompt, /mode="correct"/);
+  assert.match(prompt, /mode="archive"/);
+
+  const ctx = new Context();
+  t.after(async () => { await ctx.fiber.dispose(); });
+  const store = new SuperagentStore(':memory:');
+  let calls = 0;
+  const runtime = new SuperagentRuntime(ctx, store, {
+    dataRoot: ':memory:',
+    pollIntervalMs: 60_000,
+    useDecisions: true,
+    decisionSlots: { dispatchRole: false, silentTurn: false, readyAudit: false, heartbeat: true },
+  });
+  t.after(() => { runtime.stop(); store.close(); });
+  runtime.setDecisionService({
+    async decide({ questions }) {
+      calls++;
+      return { answers: Object.fromEntries(Object.keys(questions).map(k => [k, { noul: 0.9 }])) };
+    },
+  });
+
+  assert.equal(runtime.decisionsEnabled('dispatchRole'), false);
+  assert.equal(runtime.decisionsEnabled('silentTurn'), false);
+  assert.equal(runtime.decisionsEnabled('readyAudit'), false);
+  assert.equal(runtime.decisionsEnabled('heartbeat'), true);
+  assert.equal(await runtime.classifyDispatchRole('read files only'), null);
+  assert.equal(calls, 0);
+});

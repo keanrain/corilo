@@ -477,3 +477,79 @@ test('promoteDraft covers high-risk conflicts named in supersedes, validates mis
   assert.match(oldMeta.archived_at, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('trust_tier flows through stageDraft, conflict warnings, and promoteDraft', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-trust-tier-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = await NotesStore.open(root);
+  await store.save({
+    path: 'concepts/db-choice.md',
+    expected: null,
+    text: '---\ntitle: DB Choice\nstatus: canonical\ntrust_tier: user\ndomain: arch\n---\nUse SQLite.',
+  });
+
+  // Default draft trust_tier is agent.
+  const agentDraft = await stageDraft(store, {
+    title: 'DB Choice',
+    body: 'Consider changing storage.',
+    domain: 'arch',
+  });
+  assert.equal(agentDraft.trustTier, 'agent');
+  assert.equal(parseFrontmatter((await store.read(agentDraft.path)).text).data.trust_tier, 'agent');
+
+  // Invalid trust_tier is rejected.
+  await assert.rejects(
+    () => stageDraft(store, { title: 'Bad Tier', body: 'Body', trustTier: 'trusted_root' }),
+    error => error.status === 400,
+  );
+
+  // External draft touching user canonical note emits trustWarning.
+  const extDraft = await stageDraft(store, {
+    title: 'DB Choice',
+    body: 'External blog suggests replacing SQLite.',
+    domain: 'arch',
+    trustTier: 'external',
+  });
+  assert.equal(extDraft.trustTier, 'external');
+  const radar = await checkCognitiveConflicts(store, { draftPath: extDraft.path });
+  assert.equal(radar.proposedTrustTier, 'external');
+  const hit = radar.conflicts.find(c => c.path === 'concepts/db-choice.md');
+  assert.ok(hit);
+  assert.equal(hit.candidateTrustTier, 'user');
+  assert.match(hit.trustWarning, /外部\/代理整理/);
+
+  // promoteDraft preserves/overrides trust_tier explicitly.
+  const preview = await promoteDraft(store, {
+    draftPath: extDraft.path,
+    draftVersion: extDraft.version,
+    targetPath: 'concepts/db-choice-ext.md',
+    trustTier: 'user',
+    mode: 'preview',
+  });
+  assert.equal(preview.trustTier, 'user');
+  assert.equal(parseFrontmatter(preview.proposedText).data.trust_tier, 'user');
+  assert.ok(root);
+});
+
+test('formatTimelineEntry and appendTimelineEntry maintain append-only timeline sections', async () => {
+  const { formatTimelineEntry, appendTimelineEntry, TIMELINE_MARKER } = await import('../ingestion.mjs');
+  assert.equal(
+    formatTimelineEntry({ date: '2026-12-26', source: 'Meeting', summary: 'Confirmed v3 plan' }),
+    '- **2026-12-26** | Meeting — Confirmed v3 plan',
+  );
+  assert.throws(() => formatTimelineEntry({ date: '2026-02-30', source: 'A', summary: 'B' }), { status: 400 });
+  assert.throws(() => formatTimelineEntry({ date: '2026-12-26', source: 'A\nB', summary: 'C' }), { status: 400 });
+  assert.throws(() => formatTimelineEntry({ date: '2026-12-26', source: 'A', summary: 'line1\nline2' }), { status: 400 });
+
+  const initial = '---\ntitle: Topic\n---\n\nCurrent compiled conclusion.\n';
+  const withTimeline = appendTimelineEntry(initial, { date: '2026-12-25', source: 'Chat', summary: 'First event' });
+  assert.ok(withTimeline.includes(TIMELINE_MARKER));
+  assert.ok(withTimeline.startsWith('---\ntitle: Topic\n---\n\nCurrent compiled conclusion.\n\n<!-- timeline -->\n\n## Timeline\n\n- **2026-12-25** | Chat — First event\n'));
+
+  const appended = appendTimelineEntry(withTimeline, { date: '2026-12-26', source: 'Review', summary: 'Second event' });
+  assert.ok(appended.includes('- **2026-12-25** | Chat — First event\n- **2026-12-26** | Review — Second event\n'));
+  assert.equal(appended.split(TIMELINE_MARKER).length - 1, 1, 'must not duplicate timeline marker');
+  // Marker inside a fenced code block is ignored.
+  const fenced = '```md\n<!-- timeline -->\n```\nBody.\n';
+  const fencedOut = appendTimelineEntry(fenced, { date: '2026-12-26', source: 'Note', summary: 'After fence' });
+  assert.equal(fencedOut.split(TIMELINE_MARKER).length - 1, 2);
+});

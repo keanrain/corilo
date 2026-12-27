@@ -2,8 +2,11 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { rgPath } from '@vscode/ripgrep';
+import { parseFrontmatter, normalizeTrustTier, TIMELINE_MARKER } from './ingestion.mjs';
 
 export const libraryLimits = Object.freeze({ pageSize: 100, maxEntries: 20_000, maxDepth: 20, searchBytes: 64 * 1024 * 1024, timeoutMs: 10_000, results: 100 });
+const FENCE_RE = /^(`{3,}|~{3,})/;
+const ATX_HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const compare = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 const queryValue = value => {
@@ -346,3 +349,174 @@ export function orderEdgeWeighted(items, { windowSize = 12 } = {}) {
   return [...left, ...right, ...tail];
 }
 
+export function splitNoteLines(text) {
+  if (typeof text !== 'string' || text === '') return [];
+  const normalized = text.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  if (normalized.endsWith('\n')) lines.pop();
+  return lines;
+}
+
+function clipUtf8Safe(line, maxBytes) {
+  if (Buffer.byteLength(line, 'utf8') <= maxBytes) return { text: line, clipped: false };
+  const buf = Buffer.from(line, 'utf8');
+  let end = maxBytes;
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
+  return { text: buf.subarray(0, end).toString('utf8').toWellFormed(), clipped: true };
+}
+
+export function buildNoteOutline(text, filePath = '') {
+  const safeText = typeof text === 'string' ? text : '';
+  const totalBytes = Buffer.byteLength(safeText, 'utf8');
+  const lines = splitNoteLines(safeText);
+  const totalLines = lines.length;
+  const parsed = parseFrontmatter(safeText);
+
+  let bodyStartIdx = 0;
+  if (parsed.hasFrontmatter && lines.length > 0 && lines[0].trim() === '---') {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === '---') {
+        bodyStartIdx = i + 1;
+        break;
+      }
+    }
+  }
+
+  let activeFence = null;
+  let timelineLine = null;
+  const rawHeadings = [];
+  for (let i = bodyStartIdx; i < lines.length; i++) {
+    const trimmed = lines[i].trimStart();
+    const fenceMatch = FENCE_RE.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!activeFence) {
+        activeFence = { char: marker[0], len: marker.length };
+      } else if (marker[0] === activeFence.char && marker.length >= activeFence.len && trimmed.slice(marker.length).trim() === '') {
+        activeFence = null;
+      }
+      continue;
+    }
+    if (activeFence) continue;
+    if (timelineLine === null && lines[i].trim() === TIMELINE_MARKER) {
+      timelineLine = i + 1;
+      continue;
+    }
+    const headingMatch = ATX_HEADING_RE.exec(lines[i]);
+    if (headingMatch) {
+      rawHeadings.push({
+        line: i + 1,
+        level: headingMatch[1].length,
+        text: headingMatch[2].trim(),
+      });
+    }
+  }
+
+  const headings = rawHeadings.map((heading, idx) => {
+    let endLine = totalLines;
+    for (let j = idx + 1; j < rawHeadings.length; j++) {
+      if (rawHeadings[j].level <= heading.level) {
+        endLine = rawHeadings[j].line - 1;
+        break;
+      }
+    }
+    return { line: heading.line, endLine, level: heading.level, text: heading.text };
+  });
+
+  const fmTitle = typeof parsed.data?.title === 'string' && parsed.data.title.trim()
+    ? parsed.data.title.trim()
+    : '';
+  const firstHeadingTitle = rawHeadings.find(h => h.level <= 3)?.text?.slice(0, 160) || '';
+  const baseTitle = filePath
+    ? path.posix.basename(filePath).replace(/\.(md|markdown)$/i, '')
+    : '';
+  const title = fmTitle || firstHeadingTitle || baseTitle;
+  const status = typeof parsed.data?.status === 'string' && parsed.data.status.trim()
+    ? parsed.data.status.trim()
+    : null;
+  const trustTier = normalizeTrustTier(parsed.data?.trust_tier, { filePath, strict: false });
+
+  return {
+    mode: 'outline',
+    totalLines,
+    totalBytes,
+    hasFrontmatter: parsed.hasFrontmatter,
+    title,
+    status,
+    trustTier,
+    hasTimeline: timelineLine !== null,
+    timelineLine,
+    headings,
+  };
+}
+
+export function sliceNoteWindow(text, { startLine = 1, lineCount = 200, maxBytes = 32768 } = {}) {
+  if (!Number.isInteger(startLine) || startLine < 1) {
+    throw fail(400, 'start_line 需为大于等于 1 的整数');
+  }
+  if (!Number.isInteger(lineCount) || lineCount < 1 || lineCount > 1000) {
+    throw fail(400, 'line_count 需为 1–1000 之间的整数');
+  }
+  if (!Number.isInteger(maxBytes) || maxBytes < 256 || maxBytes > 262144) {
+    throw fail(400, 'max_bytes 需为 256–262144 之间的整数');
+  }
+
+  const safeText = typeof text === 'string' ? text : '';
+  const lines = splitNoteLines(safeText);
+  const totalLines = lines.length;
+  const totalBytes = Buffer.byteLength(safeText, 'utf8');
+
+  if (totalLines === 0 || startLine > totalLines) {
+    return {
+      mode: 'window',
+      text: '',
+      startLine: 0,
+      endLine: 0,
+      totalLines,
+      totalBytes,
+      truncated: false,
+      nextStartLine: null,
+    };
+  }
+
+  const startIdx = startLine - 1;
+  const limitIdx = Math.min(totalLines, startIdx + lineCount);
+  const outLines = [];
+  let usedBytes = 0;
+  let lineClipped = false;
+  let byteStopped = false;
+
+  for (let i = startIdx; i < limitIdx; i++) {
+    const line = lines[i];
+    const separatorBytes = outLines.length > 0 ? 1 : 0;
+    const lineBytes = Buffer.byteLength(line, 'utf8');
+    if (outLines.length > 0 && usedBytes + separatorBytes + lineBytes > maxBytes) {
+      byteStopped = true;
+      break;
+    }
+    if (outLines.length === 0 && lineBytes > maxBytes) {
+      const clipped = clipUtf8Safe(line, maxBytes);
+      outLines.push(clipped.text);
+      usedBytes = Buffer.byteLength(clipped.text, 'utf8');
+      lineClipped = clipped.clipped;
+      break;
+    }
+    outLines.push(line);
+    usedBytes += separatorBytes + lineBytes;
+  }
+
+  const endLine = startLine + outLines.length - 1;
+  const hasMoreLines = endLine < totalLines;
+  const truncated = hasMoreLines || lineClipped || byteStopped;
+  return {
+    mode: 'window',
+    text: outLines.join('\n'),
+    startLine,
+    endLine,
+    totalLines,
+    totalBytes,
+    truncated,
+    nextStartLine: hasMoreLines ? endLine + 1 : null,
+    ...(lineClipped ? { lineClipped: true } : {}),
+  };
+}
