@@ -132,7 +132,7 @@ export function startReminders(store, fiber, onError = () => {}) {
   // Unloading waits for the scan to finish before the plugin closes SQLite.
   const { signal } = fiber;
   const scan = () => {
-    if (!signal.aborted) void fiber.task(() => scanReminders(store)).catch(onError);
+    if (fiber.isLive && !signal.aborted) void fiber.task(() => scanReminders(store)).catch(onError);
   };
   void scan();
   const timer = setInterval(scan, 30000);

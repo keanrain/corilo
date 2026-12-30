@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.15.3
+
+- 适配 DSH `0.4.1-alpha.1`。后台提醒扫描增加 Cordis `fiber.isLive` 守卫以对齐同步 `fiber.signal` 中止语义。同步更新 Cordis `4.3.1-alpha.1` 和 Schemastery `3.21.1-alpha.1`。
+  Target DSH `0.4.1-alpha.1`. Guard background reminder scans with Cordis `fiber.isLive` alongside synchronous `fiber.signal` abort. Update Cordis to `4.3.1-alpha.1` and Schemastery to `3.21.1-alpha.1`.
+
 ## 0.15.2
 
 - 适配 DSH `0.4.0-rc.1`。使用 Cordis 跟踪提醒扫描，插件卸载时等待扫描结束再关闭数据库。

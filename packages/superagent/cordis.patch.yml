@@ -89,7 +89,8 @@
       config:
         id: superagent-worker
         name: SuperAgent 执行器（内部）
-        description: '[内部自动调度，无需手动选择] 通用执行（文件读取整理/脚本处理/网页检索，长命令 5 秒自动转后台）。'
+        description: 通用执行（文件读取整理/脚本处理/网页检索，长命令 5 秒自动转后台）。
+        availability: hidden
         order: 90
         plugins:
           - id: persona
@@ -193,7 +194,8 @@
       config:
         id: superagent-researcher
         name: SuperAgent 调研员（内部）
-        description: '[内部自动调度，无需手动选择] 只读调研与分析（文件读取/搜索/网页检索，无写文件与终端权限）。'
+        description: 只读调研与分析（文件读取/搜索/网页检索，无写文件与终端权限）。
+        availability: hidden
         order: 91
         plugins:
           - id: persona

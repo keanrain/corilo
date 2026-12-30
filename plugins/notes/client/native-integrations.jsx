@@ -605,6 +605,20 @@ function decodeUtf8TextBytes(rawBytes) {
   }
 }
 
+async function readWorkspaceFileText(rawData, signal) {
+  if (rawData && ((typeof Blob !== 'undefined' && rawData instanceof Blob) || typeof rawData.arrayBuffer === 'function')) {
+    if (typeof rawData.size === 'number' && rawData.size > MAX_NOTE_BYTES) {
+      throw new Error(t('menu.fileTooLarge'));
+    }
+    const buffer = await awaitWithSignal(rawData.arrayBuffer(), signal);
+    return decodeUtf8TextBytes(new Uint8Array(buffer));
+  }
+  if (rawData instanceof ArrayBuffer) {
+    return decodeUtf8TextBytes(new Uint8Array(rawData));
+  }
+  return decodeUtf8TextBytes(rawData);
+}
+
 function formatMentionPrefix(dirPath) {
   if (!dirPath) return '@';
   return /\s/.test(dirPath) ? `@"${dirPath}/` : `@${dirPath}/`;
@@ -1262,7 +1276,7 @@ export function registerNativeIntegrations(ctx) {
         }
         throw new Error(t('menu.readFileFailed'));
       }
-      const text = decodeUtf8TextBytes(response.value?.data);
+      const text = await readWorkspaceFileText(response.value?.data, signal);
       const savedPath = await api.saveNamedCopy(location.path, text, signal);
       menus?.notify?.(t('menu.savedToNotes').replace('{path}', savedPath), true, {
         label: t('open'),

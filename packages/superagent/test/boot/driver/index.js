@@ -78,6 +78,13 @@ export function apply(ctx) {
       assert.equal(resolved.id, id, `preset ${id} must resolve`);
       assert.equal(resolved.broken, undefined, `preset ${id} must not be broken: ${resolved.broken}`);
     }
+    const roster = await presets.remoteExportList();
+    const visibleIds = roster.presets.map((p) => p.id);
+    assert.ok(visibleIds.includes('superagent-coordinator'), 'coordinator must stay selectable in preset picker');
+    assert.ok(!visibleIds.includes('superagent-worker'), 'worker preset must be hidden from user picker');
+    assert.ok(!visibleIds.includes('superagent-researcher'), 'researcher preset must be hidden from user picker');
+    assert.equal(roster.unavailable?.['superagent-worker']?.id, 'superagent-worker');
+    assert.equal(roster.unavailable?.['superagent-researcher']?.id, 'superagent-researcher');
     const auxModel = ctx.get('auxiliaryModel');
     assert.ok(auxModel?.list?.().some((t) => t.id === 'corilo-superagent-decisions'), 'superagent auxiliary-model slot must be registered');
     console.error('[sa-driver] all 3 superagent presets resolved');

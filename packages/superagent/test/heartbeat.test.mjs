@@ -176,17 +176,17 @@ test('real Cordis pipeline exposes superagent_heartbeat_check, settings/update t
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const routes = new Map();
   ctx.provide('connection');
   ctx.set('connection', { fetch: { register(def) { routes.set(def.path, def); return () => routes.delete(def.path); } } });
 
-  await ctx.plugin(superagent, { root: dir, heartbeatMuteValve: false });
+  await ctx.use(superagent, { root: dir, heartbeatMuteValve: false });
 
   const callApi = async (name, body = {}) => {
     const req = new Request(`http://localhost/api/corilo-superagent/${name}`, {
@@ -203,10 +203,10 @@ test('real Cordis pipeline exposes superagent_heartbeat_check, settings/update t
   assert.equal(before.value.heartbeat.enabled, false);
 
   const agentCtx = new Context();
-  await agentCtx.plugin(SessionDataService);
-  await agentCtx.plugin(SessionProjections);
-  await agentCtx.plugin(SystemPrompt);
-  await agentCtx.plugin(Tools);
+  await agentCtx.use(SessionDataService);
+  await agentCtx.use(SessionProjections);
+  await agentCtx.use(SystemPrompt);
+  await agentCtx.use(Tools);
   agentCtx.tools.setRoot(new NativeToolRegistry());
   const master = { id: 'sess-hb-main', ctx: agentCtx, cwd: dir, meta: { agentPreset: 'superagent-coordinator' } };
   ctx.emit('agent/created', { agent: master });

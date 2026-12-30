@@ -2,14 +2,14 @@
 
 [简体中文](RELEASING.md) | **English**
 
-Choose a prerelease on [GitHub Releases](https://github.com/keanrain/corilo/releases). Download each required `.tgz` and the matching `SHA256SUMS`. This source tree targets DSH `0.4.0-rc.1` for Notes, Todos, SuperAgent and Learn Anything. This table describes the source tree. For older releases check their own `release-manifest.json`.
+Choose a prerelease on [GitHub Releases](https://github.com/keanrain/corilo/releases). Download each required `.tgz` and the matching `SHA256SUMS`. This source tree targets DSH `0.4.1-alpha.1` for Notes, Todos, SuperAgent and Learn Anything. This table describes the source tree. For older releases check their own `release-manifest.json`.
 
 | Product selector | Directory and installation guide | Version | Before installing |
 |---|---|---|---|
-| `notes` | [plugins/notes](../plugins/notes/README.md) | 0.16.2 | The package CLI creates a Notes-only instance |
-| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.15.2 | Planner v3 only. Keep 0.12.0 for v1 and 0.10.1 for v2 |
-| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.10.2 | Requires an existing DSH profile |
-| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.4.0-alpha.20 | Requires an existing Web profile |
+| `notes` | [plugins/notes](../plugins/notes/README.md) | 0.16.3 | The package CLI creates a Notes-only instance |
+| `todos` | [plugins/todos](../plugins/todos/README.en.md) | 0.15.3 | Planner v3 only. Keep 0.12.0 for v1 and 0.10.1 for v2 |
+| `superagent` | [packages/superagent](../packages/superagent/README.md) | 0.10.3 | Requires an existing DSH profile |
+| `learn-anything` | [packages/learn-anything](../packages/learn-anything/README.en.md) | 0.4.0-alpha.21 | Requires an existing Web profile |
 
 ## Verify and install
 

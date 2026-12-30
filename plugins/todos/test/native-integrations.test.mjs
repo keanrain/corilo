@@ -177,12 +177,12 @@ test("all 13 Agent tools including requestId, lists, reminders, and reschedule_o
     await ctx.fiber.dispose();
     await rm(root, { recursive: true, force: true });
   });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber = await ctx.plugin(todosPlugin, { root });
+  const fiber = await ctx.use(todosPlugin, { root });
 
   assert.equal(ctx.tools.getAll().length, 13);
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
@@ -306,13 +306,13 @@ test("host slash command /todo validates empty input, creates an inbox task dire
     await ctx.fiber.dispose();
     await rm(root, { recursive: true, force: true });
   });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
-  await ctx.plugin(CommandRuntime);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
+  await ctx.use(CommandRuntime);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber = await ctx.plugin(todosPlugin, { root });
+  const fiber = await ctx.use(todosPlugin, { root });
 
   const events = [];
   const fakeAgent = {

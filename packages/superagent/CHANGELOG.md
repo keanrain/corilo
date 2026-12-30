@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3
+
+- 适配 DSH `0.4.1-alpha.1`。内部 `superagent-worker` 与 `superagent-researcher` 预设改用原生 `availability: hidden` 隐藏出模式选择器。同步升级至 Cordis `4.3.1-alpha.1` 和 Schemastery `3.21.1-alpha.1`。
+  Target DSH `0.4.1-alpha.1`. Hide internal `superagent-worker` and `superagent-researcher` presets from the picker using native `availability: hidden`. Update Cordis to `4.3.1-alpha.1` and Schemastery to `3.21.1-alpha.1`.
+
 ## 0.10.2
 
 - 适配 DSH `0.4.0-rc.1`。同步升级至 Cordis 4.3.0 和 Schemastery 3.21.0。

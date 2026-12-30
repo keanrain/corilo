@@ -2,7 +2,7 @@
 
 **简体中文** | [English](TECHNICAL_DESIGN.en.md)
 
-当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.0-rc.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
+当前源码中的 Notes、Todos、SuperAgent 和 Learn Anything 均适配 DSH `0.4.1-alpha.1`。DSH 提供认证、会话、模型、工具权限和调度。四个插件各有入口、锁文件和发行包。[启动器](../launcher/corilo.mjs)为新实例组合 Notes 和 Todos，校验已知配置后委托 Harness 启动。在同一 Web profile 加载 SuperAgent 和 Learn Anything 即可使用学习主题联动。
 
 ## 从界面到数据
 
@@ -19,15 +19,15 @@
 
 Notes 界面与 Agent 共用文件写入队列，读写校验内容版本。固定的 Files.md 资源留在 `plugins/notes/vendor/filesmd/`，通过持久 iframe 加载。编辑器通过 DSH 的 `theme.getTheme()` 和 `theme/change` 获取 `active.colorScheme`，自定义主题也按实际明暗模式显示。宿主鉴权、生命周期和文件访问由适配层处理，保留上游源码、许可与 CSP。`corilo_notes_read` 的大纲/窗口读取、来源 `trust_tier`、单页 `<!-- timeline -->` 演进约定及决策槽位见[知识库与记忆设计决策](reference/knowledge-memory-design.md)。
 
-从文件菜单或文档预览保存到 Notes 时，客户端把绝对路径和可选的 `hostId` 一起传给 DSH 的 `workspaceFiles.readBytes`。DSH 按会话授权读取，Notes 在自己的工作区保存副本。Learn 的精读入口只接受本机文档。
+从文件菜单或文档预览保存到 Notes 时，客户端把绝对路径和可选的 `hostId` 一起传给 DSH 的 `workspaceFiles.readBytes`。DSH 按会话授权读取并在浏览器端返回 `Blob`（预读校验 1 MiB 上限并响应取消信号），Notes 在自己的工作区保存副本。Learn 的精读入口只接受本机文档。
 
-Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。后台提醒扫描交给 Cordis 的 `fiber.task()` 跟踪。卸载开始时 `fiber.signal` 中止新扫描，运行中的扫描结束后再关闭数据库。
+Todos 仅支持 Planner v3。`schedule-schema.mjs` 定义任务、清单、提醒与通知。`task-service.mjs` 校验输入，`schedule-queries.mjs` 提供列表和日历查询。FullCalendar 展示任务时间段，Temporal 处理日期和时区。后台提醒扫描交给 Cordis 的 `fiber.task()` 跟踪，并在启动前校验 `fiber.isLive` 与 `fiber.signal.aborted`。卸载开始时 `fiber.signal` 同步中止，运行中的扫描结束后再关闭数据库。
 
 **路由中的 v2 与库格式是两回事。** [HTTP 接口](../plugins/todos/schedule-api.mjs)沿用 `/api/corilo-todos/v2/`，`identity` 返回 `format: 3`。`tasks/create` 要求 `{ value, requestId }`，`tasks/update` 接受 `{ id, patch }`。缺少请求编号的创建返回 `schedule/400`。同一编号对应不同内容时返回 `schedule/409`。清空回收站时必须提交未筛选列表返回的快照。身份检查失败时显示错误，不回退到 v1。启动时不迁移旧库。
 
 ## 协调与学习
 
-SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，维护当前关注目标，分派独立会话并处理执行与汇报。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。辅助决策支持按槽位（`decisionSlots`）控制，主会话纠错遵循先溯源再修正的纪律（见[知识库与记忆设计决策](reference/knowledge-memory-design.md)）。
+SuperAgent 的 [runtime.js](../packages/superagent/src/host/runtime.js) 绑定主会话，维护当前关注目标，分派独立会话并处理执行与汇报。内部的 `superagent-worker` 和 `superagent-researcher` 预设声明原生 `availability: hidden`，不在模式选择器中展示。队列和待投递消息可持久化。定时剧本交给 DSH，个人记忆保存在 Markdown 文件。辅助决策支持按槽位（`decisionSlots`）控制，主会话纠错遵循先溯源再修正的纪律（见[知识库与记忆设计决策](reference/knowledge-memory-design.md)）。
 
 DSH 可能只删除会话树的一部分。SuperAgent 只将 `workspace/session-deleted` 确认删除的 Worker 所属的运行中或等待决定的任务标为失败。主会话被删除时，插件解除绑定，并将待发汇报标为未送达。下次打开主会话或新建定时任务时，插件复用唯一在线的候选主会话，没有候选时才新建。停止或归档不会触发删除处理。学习会话被删除后，下一次续学会在原主题目录创建新会话，保留学习记录。
 

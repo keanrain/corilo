@@ -853,7 +853,7 @@ test('real Cordis Context mounts learn-anything /review command dynamically and 
     register: def => { registeredCommands.set(def.name, def); return () => registeredCommands.delete(def.name) },
   })
   root.logger = Object.assign(() => ({ warn() {}, error() {} }), { warn() {}, error() {} })
-  const fiber = await root.plugin(learnHost, {})
+  const fiber = await root.use(learnHost, {})
   assert.ok(registeredCommands.has('review'), 'Cordis should inject commands and register /review')
   assert.ok(registeredTools.has('learn_map'))
 

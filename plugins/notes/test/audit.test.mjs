@@ -201,12 +201,12 @@ test('real Cordis pipeline enforces module switches, exposes identity toolModule
     const routes = new Map();
     ctx.provide('connection');
     ctx.set('connection', { fetch: { register(def) { routes.set(def.path, def); return () => routes.delete(def.path); } } });
-    await ctx.plugin(SessionDataService);
-    await ctx.plugin(SessionProjections);
-    await ctx.plugin(SystemPrompt);
-    await ctx.plugin(Tools);
+    await ctx.use(SessionDataService);
+    await ctx.use(SessionProjections);
+    await ctx.use(SystemPrompt);
+    await ctx.use(Tools);
     ctx.tools.setRoot(new NativeToolRegistry());
-    const fiber = await ctx.plugin(notes, { root, ...extraConfig });
+    const fiber = await ctx.use(notes, { root, ...extraConfig });
     const cleanup = async () => {
       await ctx.fiber.dispose();
       await rm(root, { recursive: true, force: true });
