@@ -17,11 +17,11 @@ test('published Cordis pipeline manages Planner v3 without a mode flag and unloa
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-todos-pipeline-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt); await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber = await ctx.plugin(todos, { root });
+  const fiber = await ctx.use(todos, { root });
   assert.equal(ctx.tools.getAll().length, 13);
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   let callId = 0;
@@ -66,17 +66,21 @@ test('Cordis unload waits for a reminder scan before closing the store', async t
   t.after(() => ctx.fiber.dispose());
   const check = Promise.withResolvers();
   const events = [];
+  let capturedSignal;
   const store = {
     check: () => check.promise,
     transaction() { events.push('scan'); },
   };
-  const plugin = await ctx.plugin(scope => {
+  const plugin = await ctx.use(scope => {
     scope.effect(() => {
+      capturedSignal = scope.fiber.signal;
       const stop = startReminders(store, scope.fiber);
       return () => { stop(); events.push('close'); };
     });
   });
   const unloading = plugin.dispose();
+  assert.equal(capturedSignal.aborted, true, 'fiber.signal aborts synchronously when unloading starts');
+  assert.equal(plugin.isLive, false, 'fiber.isLive becomes false when unloading starts');
   await Promise.resolve();
   assert.deepEqual(events, []);
   check.resolve();

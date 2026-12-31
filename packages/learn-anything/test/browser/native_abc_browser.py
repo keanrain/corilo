@@ -1,4 +1,4 @@
-"""Verify Learn Anything Phases A, B, and C (F1-F6) in real DSH 0.4.0-rc.1 + Chromium."""
+"""Verify Learn Anything Phases A, B, and C (F1-F6) in real DSH 0.4.1-alpha.1 + Chromium."""
 import json
 import os
 import re
@@ -60,7 +60,7 @@ def check_abc(page, url, base):
     meta = json.loads((base / 'abc-meta.json').read_text(encoding='utf-8'))
     sign_in(page, url)
 
-    # Initial default standard session must stay completely isolated from F3/F6.
+    # Initial default session must stay completely isolated from F3/F6.
     expect(page.locator('[data-stage-goal]')).to_have_count(0)
     expect(page.get_by_role('button', name=re.compile(r'^会话面板\s+学习'))).to_have_count(0)
 
@@ -233,7 +233,7 @@ def check_abc(page, url, base):
     page.locator('[data-action="hide-stage-goal"]').click()
     expect(page.locator('[data-stage-goal]')).to_have_count(0)
 
-    # Scope isolation check after leaving tutor session via 新建会话 (standard preset):
+    # Scope isolation check after leaving tutor session via 新建会话 (default session):
     page.get_by_role('button', name='新建会话').first.click()
     expect(page.locator('[data-stage-goal]')).to_have_count(0)
     expect(page.get_by_role('button', name=re.compile(r'^会话面板\s+Tutor'))).to_have_count(0)

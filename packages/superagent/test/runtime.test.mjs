@@ -41,10 +41,10 @@ function createMockSessionController(rootCtx) {
     async create(req = {}) {
       const sessionId = req.sessionId || `sess-${++seq}`;
       const agentCtx = new Context();
-      await agentCtx.plugin(SessionDataService);
-      await agentCtx.plugin(SessionProjections);
-      await agentCtx.plugin(SystemPrompt);
-      await agentCtx.plugin(Tools);
+      await agentCtx.use(SessionDataService);
+      await agentCtx.use(SessionProjections);
+      await agentCtx.use(SystemPrompt);
+      await agentCtx.use(Tools);
       agentCtx.tools.setRoot(new NativeToolRegistry());
       const agent = {
         id: sessionId,
@@ -93,10 +93,10 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const sessionController = createMockSessionController(ctx);
@@ -169,7 +169,7 @@ test('real Cordis orchestration: dispatch, report, decide, memory tools, schedul
     },
   });
 
-  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2 });
+  await ctx.use(superagent, { root: dataDir, maxConcurrent: 2 });
 
   const callApi = async (name, body = {}) => {
     const route = routes.get(`/api/corilo-superagent/${name}`);
@@ -358,10 +358,10 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const sessionController = createMockSessionController(ctx);
@@ -444,10 +444,10 @@ test('v0.3 orchestration: role routing, Maker-Checker auto-review, real DSH usag
 
 test('DSH registry exposes learning tools only to the authorized bound agent', async (t) => {
   const ctx = new Context();
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const main = { id: 'owner', ctx, session: { id: 'owner' } };
   const other = { id: 'other', ctx, session: { id: 'other' } };
@@ -486,10 +486,10 @@ test('DSH registry exposes learning tools only to the authorized bound agent', a
 
 test('learning is available at step capture and a peer claim blocks the entire turn, including the resume card', async (t) => {
   const ctx = new Context();
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const main = { id: 'main', ctx, session: { id: 'main' } };
   const store = new superagent.SuperagentStore(':memory:');
@@ -564,10 +564,10 @@ test('learning is available at step capture and a peer claim blocks the entire t
 
 test('a managed child with stale coordinator composition selects its role before the first step', async (t) => {
   const ctx = new Context();
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const store = new superagent.SuperagentStore(':memory:');
   const runtime = new superagent.SuperagentRuntime(ctx, store, { researcherPreset: 'custom-reader' });
@@ -823,10 +823,10 @@ test('no model reply or a stopped turn never triggers a nudge; real unreported r
 test('native DSH ctx.subagents: spawns workers as continuable children, routes messages/retries/interrupts, and enriches workerParentSessionId', async (t) => {
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const sessionController = createMockSessionController(ctx);
@@ -856,10 +856,10 @@ test('native DSH ctx.subagents: spawns workers as continuable children, routes m
       activations.push(spec);
       const childId = spec.childId;
       const childCtx = new Context();
-      await childCtx.plugin(SessionDataService);
-      await childCtx.plugin(SessionProjections);
-      await childCtx.plugin(SystemPrompt);
-      await childCtx.plugin(Tools);
+      await childCtx.use(SessionDataService);
+      await childCtx.use(SessionProjections);
+      await childCtx.use(SystemPrompt);
+      await childCtx.use(Tools);
       childCtx.tools.setRoot(new NativeToolRegistry());
       const session = {
         id: childId,
@@ -1001,10 +1001,10 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const routes = new Map();
@@ -1027,7 +1027,7 @@ test('host /dispatch command registers via ctx.inject(commands) and dispatches 0
     },
   });
 
-  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2 });
+  await ctx.use(superagent, { root: dataDir, maxConcurrent: 2 });
 
   const dispatchCmd = registeredCommands.get('dispatch');
   assert.ok(dispatchCmd, '/dispatch command must be registered');
@@ -1128,10 +1128,10 @@ test('Master Session scope.tools.guard blocks send_message/interrupt_agent/wait_
     store.close();
     await ctx.fiber.dispose();
   });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const liveAgents = new Map();
@@ -1234,10 +1234,10 @@ test('guardMasterSubagentControl blocks cold/evicted workers via subagentCatalog
     store.close();
     await ctx.fiber.dispose();
   });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const liveAgents = new Map();
@@ -1343,9 +1343,9 @@ test('idle escalation pauses task with plain Chinese copy and decideTask cancels
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   const ctx = new Context();
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   t.after(() => ctx.fiber.dispose());
 
   const store = new superagent.SuperagentStore(join(dir, 'superagent.sqlite'));
@@ -1448,10 +1448,10 @@ test('opt-in geminiDecisions routes read-only /dispatch, tailors silent turn nud
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const routes = new Map();
@@ -1492,7 +1492,7 @@ test('opt-in geminiDecisions routes read-only /dispatch, tailors silent turn nud
     },
   });
 
-  await ctx.plugin(superagent, { root: dataDir, maxConcurrent: 2, useDecisions: true, decisionTimeoutMs: 3000 });
+  await ctx.use(superagent, { root: dataDir, maxConcurrent: 2, useDecisions: true, decisionTimeoutMs: 3000 });
   await new Promise(resolve => setTimeout(resolve, 20));
 
   const dispatchCmd = registeredCommands.get('dispatch');
@@ -1643,10 +1643,10 @@ test('worker report relay isolates untrusted data and relay-only turns block pri
 
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   const store = new SuperagentStore(':memory:');
@@ -1687,10 +1687,10 @@ test('standby coordinator only exposes read-only tools, flips on rebind, and rec
   const makeScope = async (id) => {
     const c = new Context();
     t.after(async () => { await c.fiber.dispose(); });
-    await c.plugin(SessionDataService);
-    await c.plugin(SessionProjections);
-    await c.plugin(SystemPrompt);
-    await c.plugin(Tools);
+    await c.use(SessionDataService);
+    await c.use(SessionProjections);
+    await c.use(SystemPrompt);
+    await c.use(Tools);
     c.tools.setRoot(new NativeToolRegistry());
     return { id, ctx: c, session: { id, header: { agentPreset: 'superagent-coordinator' } } };
   };

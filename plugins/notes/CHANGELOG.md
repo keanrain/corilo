@@ -4,6 +4,11 @@
 
 This records currently distributable code, not an npm publication. Maintain changes and compatibility boundaries separately for each future version.
 
+## 0.16.3
+
+- 适配 DSH `0.4.1-alpha.1`。浏览器侧 `workspaceFiles.readBytes` 适配 `Blob` 返回并保留 1 MiB 预读校验与取消传播。同步更新 Cordis `4.3.1-alpha.1` 和 Schemastery `3.21.1-alpha.1`。
+  Target DSH `0.4.1-alpha.1`. Adapt browser `workspaceFiles.readBytes` handling to `Blob` payloads with pre-read 1 MiB checks and `AbortSignal` propagation. Update Cordis to `4.3.1-alpha.1` and Schemastery to `3.21.1-alpha.1`.
+
 ## 0.16.2
 
 - 适配 DSH `0.4.0-rc.1`。笔记编辑器直接跟随宿主的主题设置，包括自定义主题的明暗模式。

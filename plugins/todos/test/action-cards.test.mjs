@@ -73,16 +73,16 @@ async function createActionCardsHarness(t, root) {
     await rm(root, { recursive: true, force: true });
   });
 
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionStore);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
-  await ctx.plugin(SkillRegistry);
-  await ctx.plugin(ActionCards);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionStore);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
+  await ctx.use(SkillRegistry);
+  await ctx.use(ActionCards);
   ctx.tools.setRoot(new NativeToolRegistry());
 
-  const fiber = await ctx.plugin(todosPlugin, { root });
+  const fiber = await ctx.use(todosPlugin, { root });
 
   function createLiveAgent(id) {
     const header = buildSessionHeader({ id: SessionId(id), origin: 'user' });

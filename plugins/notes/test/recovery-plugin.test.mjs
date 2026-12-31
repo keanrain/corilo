@@ -18,11 +18,11 @@ test('current plugin ignores legacy recovery configuration and exposes only core
   await writeFile(path.join(stateRoot, 'keep'), 'existing history stays byte-for-byte');
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(temporary, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt); await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber = await ctx.plugin(notes, { root, stateRoot });
+  const fiber = await ctx.use(notes, { root, stateRoot });
   assert.equal(ctx.tools.getAll().length, 12);
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   const prepared = await pipeline.prepare({ callId: 'one', name: 'corilo_notes_save', arguments: { path: '普通.md', text: 'only Markdown', expected: null }, signal: new AbortController().signal });

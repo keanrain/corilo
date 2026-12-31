@@ -1,12 +1,33 @@
 # Corilo 接手指南
 
-从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.0-rc.1`，各自维护依赖锁、测试和发行包。
+从[开发指南](DEVELOPMENT.md)选择要运行的插件。当前源码中的四个包都使用 DeepSeek Harness（DSH）`0.4.1-alpha.1`，各自维护依赖锁、测试和发行包。
 
 | 要验证的流程 | 从哪里开始 | 容易遗漏的条件 |
 |---|---|---|
 | 笔记与日程 | [源码启动器](../launcher/corilo.mjs)为新实例加载 [Notes](../plugins/notes/README.zh-CN.md) 和 [Todos](../plugins/todos/README.md) | Planner v3 首次启用需要空目录。v1、v2 旧库请分别保留 Todos 0.12.0、0.10.1 和原目录。 |
 | 任务分派与汇报 | 在已有 DSH 中单独启用 [SuperAgent](../packages/superagent/README.md) | 从主会话分派任务，确认 Worker 完成后，主会话能收到结果。 |
 | 从主会话继续学习 | 在同一 DSH Web profile 中另装 [Learn Anything](../packages/learn-anything/README.md) | 在绑定的主会话中打开已有主题，核对进度与待复习数量。导师也可单独使用。 |
+
+## DSH `0.4.1-alpha.1`（`16ee395`）
+
+基于 PR #77 合并后的 `35277ce`，四包升级为 Notes `0.16.3`、Todos `0.15.3`、SuperAgent `0.10.3` 和 Learn Anything `0.4.0-alpha.21`（独立锁文件锁定 DSH `0.4.1-alpha.1`、`@deepseek-ai/cordis@4.3.1-alpha.1`、`@deepseek-ai/schemastery@3.21.1-alpha.1`）。Learn 市场条目指向 `16ee3959c438d37040835a9cdb7e79f3324c3775`。
+
+[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1)与 `dsh-v0.4.0-rc.1...dsh-v0.4.1-alpha.1` 对比（17 份升级指南）主要涉及：浏览器端 `workspaceFiles.readBytes` 改返 `Blob`、Cordis `ctx.use()`/`fiber.isLive`/同步 `fiber.signal` 中止/`FiberError`/`bail()` 语义调整、会话模式默认切换为 Agent Mode（`ptc`）、`agentPresets.select()` 替代 `recompose()`、侧栏纯文本预览统一复用 `ui-code-viewer`、`tool.call.annotation` 附属位及实验性会话搜索等。
+
+- **本轮已复用与适配**：
+  - Notes：适配浏览器端 `workspaceFiles.readBytes` 的 `Blob` 返回（`readWorkspaceFileText()` 在 `arrayBuffer()` 前校验 1 MiB 上限并响应 `AbortSignal`）。
+  - Todos：`startReminders()` 增加 `fiber.isLive` 守卫以对齐 Cordis `4.3.1-alpha.1` 同步 `fiber.signal` 中止与 `NOT_LIVE` 语义。
+  - SuperAgent：内部 `superagent-worker` 与 `superagent-researcher` 预设声明原生 `availability: hidden`，不再出现在模式选择器中（并移除旧描述前缀）；headless 启动测试适配 `tool-registry-ptc`/`tool-registry-native` 与 base 自带的 `agent-preset-registry`。
+  - 四包测试均已迁移弃用的 `ctx.plugin()` 为 `ctx.use()`。
+- **评估后可留作后续复用的新增原生能力**：`@deepseek-ai/dsh-util-text-secrets`（`CredentialScanner` 可用于笔记/记忆/汇报脱敏）、`@deepseek-ai/dsh-client-ui-code-viewer`（Notes 预览与 Learn 源码查看可评估复用 `code.viewer`）、`tool.call.annotation` + `DisclosureRow`（工具行轻量标注）、`@deepseek-ai/dsh-experimental-session-search`（辅助回找历史对话，不替代笔记/任务/学习库）。
+
+在 Linux、Node.js `v24.22.3`、`npm v11.19.1`、`restic 0.16.4`、DSH `0.4.1-alpha.1` 和 Playwright Chromium（合成数据与本地模拟模型）下验证：
+
+- 版本与工具：`npm run check:dsh` 通过；`npm run test:tooling` 20/20 通过；`npm run test:startup` 10/10 通过；`npm run test:data:boot` 通过。
+- 单元测试：Notes（`CORILO_REQUIRE_RESTIC=1`）116/116 通过、Todos 79/79 通过、SuperAgent 108/108 通过、Learn Anything 322/322 通过（含 `market.test.js` 与 `build.test.js`）。
+- 真实宿主启动：`superagent test:boot` 通过（8 次模拟请求、330 tokens，含 `availability: hidden` 校验）；`learn-anything test:boot` 通过（`useDecisions=false` 与 `true` 各 18 次调用）。
+- Chromium 浏览器回归：以 `env -u DEEPSEEK_API_KEY -u DEEPSEEK_API_KEY_test` 执行，四插件联合 `launcher/test/plugins_browser.py` 通过；Notes 三套（`workspace_browser.py`、`core_browser.py`、`i18n_browser.py` 实测 `Blob` 文档工具栏与文件菜单「存入笔记」）通过；Todos 两套（`i18n_browser.py`、`planner_browser.py`）通过；SuperAgent 两套（`overview_browser.py`、`subagent_browser.py`）通过；Learn Anything 六套（`tutor_flow_browser.py`、`native_questions.py`、`practice_browser.py`、`visual_extra.py`、`native_abc_browser.py`、`topics_panel_browser.py`）通过。
+- 未验证边界：本机无 SQL 沙箱后端（宿主拒绝无隔离执行）；未验证真实线上模型调用、实体手机与目标 NAS 部署。
 
 ## DSH `0.4.0-rc.1`（`3b402ed`）
 

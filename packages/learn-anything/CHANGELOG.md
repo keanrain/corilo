@@ -4,6 +4,11 @@
 
 This changelog tracks code changes. Check the local package version and host compatibility before installing.
 
+## 0.4.0-alpha.21
+
+- 适配 DSH `0.4.1-alpha.1`。同步更新 Cordis、Schemastery 和插件市场兼容版本。
+  Target DSH `0.4.1-alpha.1`. Update Cordis, Schemastery and the plugin market compatibility entry.
+
 ## 0.4.0-alpha.20
 
 - 适配 DSH `0.4.0-rc.1`。同步更新 Cordis、Schemastery 和插件市场兼容版本。

@@ -17,11 +17,11 @@ test('published Cordis and Harness pipeline load notes tools, validate calls and
   const root=await mkdtemp(path.join(os.tmpdir(),'corilo-plugin-'));
   const ctx=new Context();
   t.after(async()=>{await ctx.fiber.dispose();await rm(root,{recursive:true,force:true});});
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber=await ctx.plugin(notes,{root});
+  const fiber=await ctx.use(notes,{root});
   assert.equal(ctx.tools.getAll().length,12);
   const pipeline=new ToolExecutionPipeline(ctx, ctx.tools);
   let callId=0;
@@ -91,12 +91,12 @@ const bootWithWorkspaceController = async (t, controller, extra = {}) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-workspace-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt); await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   if (controller) ctx.provide('workspaceController', controller);
-  await ctx.plugin(notes, { root, ...extra });
+  await ctx.use(notes, { root, ...extra });
   return { ctx, root };
 };
 
@@ -134,13 +134,13 @@ test('a default installation serves only Files.md', async t => {
   const ctx = new Context();
   ctx.logger.exporters.set('test', { export: message => messages.push(message) });
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt); await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt); await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const routes = new Map();
   ctx.provide('connection', { fetch: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path); } } });
-  await ctx.plugin(notes, { root });
+  await ctx.use(notes, { root });
   assert.equal(ctx.tools.getAll().length, 12);
   await waitFor(() => routes.has('/api/corilo-notes/identity'), 'identity route');
   const identity = await (await routes.get('/api/corilo-notes/identity').fetch(new Request('http://host/api/corilo-notes/identity', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))).json();
@@ -154,10 +154,10 @@ test('/note host command creates and appends timestamped entries to Later.md wit
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-cmd-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
   const registered = new Map();
   ctx.provide('commands', {
@@ -166,7 +166,7 @@ test('/note host command creates and appends timestamped entries to Later.md wit
       return () => registered.delete(definition.name);
     },
   });
-  const fiber = await ctx.plugin(notes, { root });
+  const fiber = await ctx.use(notes, { root });
   assert.equal(ctx.tools.getAll().length, 12);
   await waitFor(() => registered.has('note'), '/note command registration');
   const command = registered.get('note');
@@ -459,7 +459,7 @@ async function loadClientHarness({ fetchImpl, reactImpl = React } = {}) {
       workspaceFiles: {
         async readBytes(sessionId, location, _options, signal) {
           fileReads.push({ sessionId, location: { ...location }, signal });
-          return { ok: true, value: { data: new TextEncoder().encode('# Hello\nBody\n') } };
+          return { ok: true, value: { data: new Blob([new TextEncoder().encode('# Hello\nBody\n')]) } };
         },
       },
     },
@@ -698,6 +698,63 @@ test('file menu and document action preserve the execution host and save only a 
   assert.equal(harness.fileReads[1].sessionId, 's2');
   assert.ok(harness.fileReads[1].signal instanceof AbortSignal);
   assert.deepEqual(copies.map(copy => copy.name), ['a.md', 'b.md']);
+  for (const copy of copies) {
+    assert.equal(copy.text, '# Hello\nBody\n');
+  }
+});
+
+test('saveWorkspaceFileToNotes reads Blob payloads, fast-rejects oversized Blobs, rejects binary Blobs, and honors AbortSignal', async t => {
+  let activeResponse = null;
+  let bufferedOversized = false;
+  const saved = [];
+  const harness = await loadClientHarness({
+    fetchImpl: async (_url, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (body.method === 'namedCopy') {
+        saved.push({ name: body.name, text: body.text });
+        return { ok: true, async json() { return { ok: true, value: { path: body.name } }; } };
+      }
+      return { ok: true, async json() { return { ok: true, value: { workspaceId: 'test' } }; } };
+    },
+  });
+  t.after(() => harness.dispose());
+  harness.ctx.get('remote').workspaceFiles.readBytes = async () => activeResponse;
+  const docSlot = harness.registeredSlots.get('sidebar.right.tab.document.actions:corilo-notes.save-document');
+  const runSave = (location, signal) => docSlot.options.inject('s-blob').saveDocument(location, signal);
+
+  // 1. UTF-8 Blob decodes exact content.
+  activeResponse = { ok: true, value: { data: new Blob([new TextEncoder().encode('# Blob Note\n中文内容\n')]) } };
+  await runSave({ path: '/work/blob.md' });
+  assert.deepEqual(saved, [{ name: 'blob.md', text: '# Blob Note\n中文内容\n' }]);
+
+  // 2. Oversized Blob-like object rejects before calling arrayBuffer().
+  activeResponse = {
+    ok: true,
+    value: {
+      data: {
+        size: 1024 * 1024 + 1,
+        arrayBuffer() {
+          bufferedOversized = true;
+          throw new Error('must not buffer oversized blob');
+        },
+      },
+    },
+  };
+  await assert.rejects(() => runSave({ path: '/work/huge.txt' }), { message: '文件超过 1 MiB，无法保存为笔记' });
+  assert.equal(bufferedOversized, false);
+
+  // 3. Binary Blob containing NUL rejects.
+  activeResponse = { ok: true, value: { data: new Blob([new Uint8Array([0x61, 0x00, 0x62])]) } };
+  await assert.rejects(() => runSave({ path: '/work/bin.txt' }), { message: '仅支持将 UTF-8 文本文件保存到笔记库' });
+
+  // 4. Aborted signal while Blob.arrayBuffer() is pending rejects with AbortError.
+  const pending = Promise.withResolvers();
+  const controller = new AbortController();
+  activeResponse = { ok: true, value: { data: { size: 12, arrayBuffer: () => pending.promise } } };
+  const savePromise = runSave({ path: '/work/slow.txt' }, controller.signal);
+  controller.abort();
+  await assert.rejects(() => savePromise, { name: 'AbortError' });
+  pending.resolve(new Uint8Array([0x61]).buffer);
 });
 
 test('client integrations handle /note executed toast, Open Later.md picker option, preview Refresh/Retry, standardized 存入笔记 copy, savedPath toast, and Settings row title', async () => {
@@ -860,10 +917,10 @@ test('corilo_notes_search reranks via optional geminiDecisions only when useDeci
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-decisions-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   let decideCalls = 0;
@@ -889,7 +946,7 @@ test('corilo_notes_search reranks via optional geminiDecisions only when useDeci
   };
 
   // Default opt-in disabled: never invokes geminiDecisions.
-  const disabledFiber = await ctx.plugin(notes, { root });
+  const disabledFiber = await ctx.use(notes, { root });
   await call('corilo_notes_save', { path: 'a-keyword.md', text: 'budget keyword only', expected: null });
   await call('corilo_notes_save', { path: 'z-answer.md', text: 'budget final decision summary', expected: null });
   const baseline = await call('corilo_notes_search', { query: 'budget' });
@@ -900,7 +957,7 @@ test('corilo_notes_search reranks via optional geminiDecisions only when useDeci
   await disabledFiber.dispose();
 
   // Opt-in enabled: reranks hits after store.search() completes.
-  const enabledFiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  const enabledFiber = await ctx.use(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
   await waitFor(() => true, 'plugin ready');
   // Allow async inject callback to attach geminiDecisions.
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -915,10 +972,10 @@ test('corilo_notes_search falls back to native auxiliaryModel + llm when geminiD
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-aux-fallback-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   let llmCalls = 0;
@@ -950,7 +1007,7 @@ test('corilo_notes_search falls back to native auxiliaryModel + llm when geminiD
     return pipeline.complete(prepared.exec, dispatched);
   };
 
-  const disabledFiber = await ctx.plugin(notes, { root });
+  const disabledFiber = await ctx.use(notes, { root });
   await call('corilo_notes_save', { path: 'a-first.md', text: 'topic keyword', expected: null });
   await call('corilo_notes_save', { path: 'z-best.md', text: 'topic complete answer', expected: null });
   const baseline = await call('corilo_notes_search', { query: 'topic' });
@@ -958,7 +1015,7 @@ test('corilo_notes_search falls back to native auxiliaryModel + llm when geminiD
   assert.equal(llmCalls, 0);
   await disabledFiber.dispose();
 
-  const enabledFiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  const enabledFiber = await ctx.use(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
   await new Promise(resolve => setTimeout(resolve, 20));
   const reranked = await call('corilo_notes_search', { query: 'topic' });
   assert.equal(reranked.isError, false, JSON.stringify(reranked));
@@ -971,10 +1028,10 @@ test('corilo_notes_search applies per-file diversity before reranking and edge-w
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-diversity-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   let decideCalls = 0;
@@ -993,7 +1050,7 @@ test('corilo_notes_search applies per-file diversity before reranking and edge-w
     },
   });
 
-  const fiber = await ctx.plugin(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
+  const fiber = await ctx.use(notes, { root, useDecisions: true, decisionTimeoutMs: 3000 });
   await new Promise(resolve => setTimeout(resolve, 20));
 
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
@@ -1032,7 +1089,7 @@ test('corilo_notes_search applies per-file diversity before reranking and edge-w
   await fiber.dispose();
 
   // Without semantic reranking (useDecisions: false), default returns ordering='diversified' without U-shape scrambling or rank.
-  const offlineFiber = await ctx.plugin(notes, { root, useDecisions: false });
+  const offlineFiber = await ctx.use(notes, { root, useDecisions: false });
   const divRes = await call('corilo_notes_search', { query: 'needle' });
   assert.equal(divRes.isError, false, JSON.stringify(divRes));
   assert.equal(divRes.value.ordering, 'diversified');
@@ -1048,12 +1105,12 @@ test('corilo_notes_read supports full (default), outline, and window modes and r
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-read-modes-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  const fiber = await ctx.plugin(notes, { root });
+  const fiber = await ctx.use(notes, { root });
   t.after(() => fiber.dispose());
 
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
@@ -1112,10 +1169,10 @@ test('decisionSlots independently gates rerank and conflict calls through the re
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-slots-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
   let decideCalls = 0;
@@ -1130,7 +1187,7 @@ test('decisionSlots independently gates rerank and conflict calls through the re
     },
   });
 
-  const fiber = await ctx.plugin(notes, {
+  const fiber = await ctx.use(notes, {
     root,
     useDecisions: true,
     decisionSlots: { rerank: false, conflict: true },

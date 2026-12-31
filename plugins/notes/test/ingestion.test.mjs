@@ -305,13 +305,13 @@ test('real Cordis pipeline loads and runs stage_draft, check_conflicts, and prom
   const root = await mkdtemp(path.join(os.tmpdir(), 'corilo-ingest-cordis-'));
   const ctx = new Context();
   t.after(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }); });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
 
-  const fiber = await ctx.plugin(notes, { root });
+  const fiber = await ctx.use(notes, { root });
   assert.equal(ctx.tools.getAll().length, 12);
 
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);

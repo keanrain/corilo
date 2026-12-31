@@ -42,15 +42,19 @@
   disabled: true
 - id: tool-web
   disabled: true
+- id: tool-registry-ptc
+  disabled: true
+- id: tool-registry-native
+  disabled: false
+- id: agent-preset-registry
+  disabled: false
+  config:
+    default: superagent-coordinator
 - insert:
     - id: workspace
       name: '@deepseek-ai/dsh-workspace'
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
-    - id: agent-preset-registry
-      name: '@deepseek-ai/dsh-agent-preset-registry'
-      config:
-        default: superagent-coordinator
     - id: subagent-model-selection-settings
       name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
     - id: sa-driver

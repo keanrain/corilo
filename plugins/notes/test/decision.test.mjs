@@ -218,7 +218,7 @@ test('real Cordis LlmRuntime + AuxiliaryModel execute createAuxiliaryDecisionSer
 
   const ctx = new Context();
   t.after(() => ctx.fiber.dispose());
-  await ctx.plugin(LlmRuntime);
+  await ctx.use(LlmRuntime);
 
   let mode = 'ok';
   let adapterCalls = 0;
@@ -254,7 +254,7 @@ test('real Cordis LlmRuntime + AuxiliaryModel execute createAuxiliaryDecisionSer
   }
 
   ctx.llm.registerAdapter(['mock-provider'], new MockAdapter());
-  await ctx.plugin(AuxiliaryModel, {
+  await ctx.use(AuxiliaryModel, {
     model: 'automatic',
     candidates: [{ provider: 'mock-provider', model: 'mock-flash' }],
   });

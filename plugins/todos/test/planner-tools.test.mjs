@@ -16,12 +16,12 @@ test("real Cordis planner tools manage unified work items, calendar range, soft-
     await ctx.fiber.dispose();
     await rm(root, { recursive: true });
   });
-  await ctx.plugin(SessionDataService);
-  await ctx.plugin(SessionProjections);
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(Tools);
+  await ctx.use(SessionDataService);
+  await ctx.use(SessionProjections);
+  await ctx.use(SystemPrompt);
+  await ctx.use(Tools);
   ctx.tools.setRoot(new NativeToolRegistry());
-  await ctx.plugin(plugin, { root });
+  await ctx.use(plugin, { root });
   const pipeline = new ToolExecutionPipeline(ctx, ctx.tools);
   let sequence = 0;
   async function call(name, args) {
